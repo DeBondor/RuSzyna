@@ -443,6 +443,19 @@ impl Objects {
         self.squares.values().filter(|square| square.stale).count()
     }
 
+    /// The numbers of the models in the squares which are there, each with its model for the card. What is hidden is left out.
+    pub fn standing(&self) -> impl Iterator<Item = (usize, ModelId)> + '_ {
+        self.squares.values().flat_map(|square| {
+            let still = square.groups.iter().flat_map(|group| &group.models);
+            let still = still.map(|instance| ((instance.id & !ids::OBJECT) as usize, instance.model));
+            let lively = square.lively.iter().filter(|lively| {
+                let change = self.changed.get(&InstanceId::from(lively.place));
+                !change.is_some_and(|change| change.hidden)
+            });
+            still.chain(lively.map(|lively| (lively.place, lively.model)))
+        })
+    }
+
     /// The model of a path, if it stands somewhere near.
     pub fn model(&self, path: &str) -> Option<ModelId> {
         self.models.get(path).copied()

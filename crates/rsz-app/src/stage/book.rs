@@ -7,17 +7,20 @@ use std::sync::Arc;
 use rsz_core::glam::Vec4;
 use rsz_render::material::{Features, MaterialDesc, ModelMaterials, Role};
 use rsz_render::nature::Sway;
-use rsz_render::{MaterialId, Resources};
+use rsz_render::{MaterialId, Resources, TextureId};
 
 use crate::content::ground::GroundSurface;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::LoadedModel;
+use crate::stage::effects::known::is_wet;
 
 /// What a material is made for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Use {
     /// As its file says.
     Plain,
+    /// The glass of a cab, on which rain, snow and dirt lie.
+    Glass,
     /// Among the opaque things whatever its textures say, as the original draws tracks and roads.
     Opaque,
     /// Ballast. `stones`: without the sleepers painted on it. `passes`: the number of the track which passes into its neighbours.
@@ -39,6 +42,8 @@ pub enum Use {
 pub struct Book {
     /// By the addresses of what they were made of, which is kept for as long as they are.
     known: HashMap<(usize, Use), (Arc<MaterialSpec>, MaterialId)>,
+    /// The pictures of the fields of the wipers of the materials of wet glass.
+    fields: HashMap<MaterialId, TextureId>,
     colours: HashMap<[u32; 3], MaterialId>,
     unknown_shaders: HashSet<String>,
 }
@@ -77,6 +82,16 @@ impl Book {
         self.make(resources, spec, Use::Opaque)
     }
 
+    /// The same for the glass of a cab, with whatever lies on it.
+    pub fn glass(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>) -> MaterialId {
+        self.make(resources, spec, Use::Glass)
+    }
+
+    /// The picture which tells where the wipers go on a material of [`Book::glass`].
+    pub fn field(&self, material: MaterialId) -> Option<TextureId> {
+        self.fields.get(&material).copied()
+    }
+
     /// The same for what it is needed for.
     pub fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, needed: Use) -> MaterialId {
         let address = (Arc::as_ptr(spec) as usize, needed);
@@ -105,15 +120,18 @@ impl Book {
                 None => plain([0.5; 3]),
             }
         });
-        if let Use::Tree { leaves } = needed {
-            // the same height for all, so that a skin fits to any tree
-            let sway = Sway {
-                flutter: if leaves { 0.035 } else { 0.0 },
-                ..Sway::default()
-            };
-            desc = desc.swaying(&sway);
-        } else if needed != Use::Plain {
-            desc.opacity = Some(opaque_from(desc.opacity));
+        match needed {
+            Use::Plain => {}
+            Use::Glass => desc = desc.with_weather(),
+            Use::Tree { leaves } => {
+                // the same height for all, so that a skin fits to any tree
+                let sway = Sway {
+                    flutter: if leaves { 0.035 } else { 0.0 },
+                    ..Sway::default()
+                };
+                desc = desc.swaying(&sway);
+            }
+            Use::Opaque | Use::Ballast { .. } => desc.opacity = Some(opaque_from(desc.opacity)),
         }
         if let Use::Ballast {
             passes: Some(number), ..
@@ -121,7 +139,9 @@ impl Book {
         {
             desc = desc.passing(number);
         }
+        let field = desc.textures[Role::Mask as usize].filter(|_| needed == Use::Glass);
         let id = resources.material(desc);
+        self.fields.extend(field.map(|field| (id, field)));
         self.known.insert(address, (Arc::clone(spec), id));
         id
     }
@@ -158,6 +178,7 @@ impl Book {
                     Some(leaves) => Use::Tree {
                         leaves: leaves.contains(name),
                     },
+                    None if is_wet(name) => Use::Glass,
                     None => Use::Plain,
                 };
                 named.insert(name.clone(), self.make(resources, spec, needed));

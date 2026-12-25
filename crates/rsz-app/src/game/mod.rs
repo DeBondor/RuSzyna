@@ -30,6 +30,7 @@ use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
 use crate::screens::pages::Page;
 use crate::screens::{Ask, Menu, drive, hud, keys, settings, weather};
+use crate::settings::wishes::Wishes;
 use crate::sound::{Mixing, Sound};
 use crate::text::{say, say_with};
 use crate::ui::paint::Painter;
@@ -141,6 +142,8 @@ pub struct Game {
     sound: Option<Sound>,
     setup: Setup,
     settings: Settings,
+    /// What of the picture is chosen beside them.
+    wishes: Wishes,
     input: Input,
     head: HeadTracking,
     devices: Devices,
@@ -178,6 +181,10 @@ impl Game {
     /// Begins to load. The graphics card has to be there already.
     pub fn new(gpu: &Gpu, setup: Setup, begin: Begin) -> Result<Self, Message> {
         let settings = crate::settings::safe(setup.settings.clone(), setup.safe_mode);
+        let wishes = match (&setup.settings_dir, setup.safe_mode) {
+            (Some(dir), SafeMode::Off) => Wishes::load(dir),
+            _ => Wishes::default(),
+        };
         let scenery = begin.wish.scenery.clone();
         let loader = Loader::start(begin.files, begin.wish, begin.maker).map_err(|error| {
             tracing::error!(%error, "no thread for the loading");
@@ -185,7 +192,10 @@ impl Game {
         })?;
         let windows = windows::Windows::new(setup.settings_dir.as_ref());
         let mut game = Self {
-            renderer: Renderer::new(gpu, crate::settings::of_renderer(&settings)),
+            renderer: Renderer::new(
+                gpu,
+                wishes.over(&settings, crate::settings::of_renderer(&settings)),
+            ),
             painter: Painter::new(gpu),
             ui: Ui::default(),
             sound: setup.sound.then(|| Sound::new(None)),
@@ -197,6 +207,7 @@ impl Game {
             live: LiveWeather::new(None),
             setup,
             settings,
+            wishes,
             state: State::Loading(loader),
             menus: Vec::new(),
             settings_state: settings::State::default(),
@@ -254,6 +265,11 @@ impl Game {
     /// The renderer, for measuring.
     pub fn renderer(&mut self) -> &mut Renderer {
         &mut self.renderer
+    }
+
+    /// How many seconds of the world go by in a second, as the panel of the weather sets it.
+    pub fn set_speed(&mut self, speed: f64) {
+        self.speed = speed;
     }
 
     /// The numbers of the last picture.
@@ -347,7 +363,7 @@ impl Game {
 
     /// Another graphics card took the place of one which was lost.
     pub fn rebuild(&mut self, gpu: &Gpu) {
-        self.renderer = Renderer::new(gpu, crate::settings::of_renderer(&self.settings));
+        self.renderer = Renderer::new(gpu, self.of_renderer());
         self.painter = Painter::new(gpu);
         self.painter.set_picture(gpu, self.preview.picture.as_deref());
         self.renderer.measure(self.numbers);
@@ -358,12 +374,41 @@ impl Game {
         self.toasts.say(say("say.card_lost"));
     }
 
+    /// The settings of the renderer, by all the player chose.
+    fn of_renderer(&self) -> rsz_render::Settings {
+        let made = crate::settings::of_renderer(&self.settings);
+        self.wishes.over(&self.settings, made)
+    }
+
+    /// What of the picture is chosen beside the settings.
+    pub fn wishes(&self) -> &Wishes {
+        &self.wishes
+    }
+
+    /// Changes a wish for the picture by its id.
+    fn wish(&mut self, id: &str, value: &serde_json::Value) {
+        if self.wishes.set(id, value) {
+            self.keep_wishes();
+        } else {
+            tracing::warn!("{id} doesn't take {value}");
+        }
+    }
+
+    /// The wishes for the picture hold from now on, and for the next games.
+    fn keep_wishes(&mut self) {
+        if let Some(dir) = &self.setup.settings_dir
+            && let Err(error) = self.wishes.save(dir)
+        {
+            tracing::warn!("the settings of the picture can't be saved: {error}");
+        }
+        self.take_settings();
+    }
+
     fn take_settings(&mut self) {
         let interface = &self.settings.interface;
         let (scale, ground) = (interface.scale as f32, interface.background as f32);
         self.ui.set_look(self.language(), scale, ground);
-        self.renderer
-            .set_settings(crate::settings::of_renderer(&self.settings));
+        self.renderer.set_settings(self.of_renderer());
         let volumes = crate::settings::volumes(&self.settings);
         if let Some(sound) = &mut self.sound {
             sound.set_volumes(&volumes);
@@ -719,7 +764,7 @@ impl Game {
                     play.act(Act::Weather(command));
                 }
             }
-            Ask::Speed(speed) => self.speed = speed,
+            Ask::Speed(speed) => self.set_speed(speed),
             Ask::Live(allowed) => self.live.allow(allowed),
             other => self.answer_window(other),
         }

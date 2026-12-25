@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What the settings of the player mean for the renderer, the window and the sound.
 
+pub mod wishes;
+
 use rsz_launcher_core::run::SafeMode;
-use rsz_launcher_core::settings::{AntiAliasing, Quality, Settings};
+use rsz_launcher_core::settings::{AntiAliasing, Graphics, Quality, Settings};
 
 use crate::sound::Volumes;
 use crate::stage::Reach;
@@ -21,10 +23,63 @@ fn level_of(quality: Quality) -> rsz_render::Quality {
     }
 }
 
+/// The settings of a level as the game uses them: those of the renderer, but with shorter rays of the reflections. In rain everything is wet, and
+/// at High they were 1.6 of 8.5 ms of the card at 2560x1440; nobody sees the difference in the ballast.
+fn of_level(quality: rsz_render::Quality) -> rsz_render::Settings {
+    let mut made = rsz_render::Settings::of(quality);
+    let (steps, roughness, range) = match quality {
+        rsz_render::Quality::Ultra => (96, 0.45, 1000.0),
+        _ => (48, 0.35, 300.0),
+    };
+    let picture = &mut made.picture;
+    if picture.reflection_steps == 0 {
+        return made;
+    }
+    picture.reflection_steps = picture.reflection_steps.min(steps);
+    picture.reflection_roughness = picture.reflection_roughness.min(roughness);
+    picture.reflection_range = picture.reflection_range.min(range);
+    made
+}
+
+/// Lays the levels the player chose for single kinds of effects over those of the quality.
+fn effects(own: &Graphics, made: &mut rsz_render::Settings) {
+    let of = |chosen: Option<Quality>| chosen.map(|quality| of_level(level_of(quality)));
+    if let Some(chosen) = of(own.shadows) {
+        made.shadow_cascades = chosen.shadow_cascades;
+        made.shadow_size = chosen.shadow_size;
+        made.soft_shadows = chosen.soft_shadows;
+    }
+    if let Some(chosen) = of(own.picture) {
+        made.picture = chosen.picture;
+    }
+    if let Some(chosen) = of(own.air) {
+        made.sky_volume = chosen.sky_volume;
+        // clouds in depth are clouds first
+        made.clouds |= made.sky_volume.clouds;
+    }
+    if let Some(chosen) = of(own.particles) {
+        made.particles = chosen.particles;
+        made.precipitation = chosen.precipitation;
+    }
+    if let Some(chosen) = of(own.nature) {
+        made.nature = chosen.nature;
+    }
+    if let Some(chosen) = of(own.snow_and_water) {
+        made.ground = chosen.ground;
+    }
+    if let Some(chosen) = of(own.lamp_light) {
+        made.lamp_effects = chosen.lamp_effects;
+    }
+    if let Some(chosen) = of(own.windscreen) {
+        made.windscreen = chosen.windscreen;
+    }
+}
+
 /// The settings of the renderer: those of the quality, and over them what the player chose by itself.
 pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     let own = &settings.graphics;
-    let mut made = rsz_render::Settings::of(quality(settings));
+    let mut made = of_level(quality(settings));
+    effects(own, &mut made);
     if let Some(aliasing) = own.anti_aliasing {
         made.anti_aliasing = match aliasing {
             AntiAliasing::None => rsz_render::AntiAliasing::None,
@@ -137,6 +192,30 @@ mod tests {
         let made = of_renderer(&settings);
         assert_eq!((made.bloom, made.shadow_cascades), (false, 0));
         assert_eq!(made.anti_aliasing, rsz_render::AntiAliasing::Temporal);
+    }
+
+    #[test]
+    fn each_kind_of_effects_has_a_level_of_its_own() {
+        let mut settings = Settings::default();
+        settings.graphics.quality = Quality::Low;
+        settings.graphics.air = Some(Quality::Ultra);
+        settings.graphics.windscreen = Some(Quality::High);
+        settings.graphics.shadows = Some(Quality::Medium);
+        let made = of_renderer(&settings);
+        let [low, medium, high, ultra] = [
+            rsz_render::Quality::Low,
+            rsz_render::Quality::Medium,
+            rsz_render::Quality::High,
+            rsz_render::Quality::Ultra,
+        ]
+        .map(rsz_render::Settings::of);
+        assert_eq!((&made.sky_volume, made.clouds), (&ultra.sky_volume, true));
+        assert_eq!(made.windscreen, high.windscreen);
+        assert_eq!(
+            (made.shadow_size, made.shadow_cascades),
+            (medium.shadow_size, medium.shadow_cascades)
+        );
+        assert_eq!((&made.ground, &made.particles), (&low.ground, &low.particles));
     }
 
     #[test]

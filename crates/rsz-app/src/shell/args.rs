@@ -52,6 +52,9 @@ pub struct Args {
     /// The language of --headless-frames in place of that of the settings: pl or en
     #[arg(long, value_name = "CODE")]
     pub language: Option<String>,
+    /// Any setting of --headless-frames by its id, as graphics.air=low or lens.upscaler=fsr. May be given several times
+    #[arg(long, value_name = "ID=VALUE")]
+    pub set: Vec<String>,
     /// Draws the interface over the pictures of --headless-frames
     #[arg(long)]
     pub interface: bool,

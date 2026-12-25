@@ -30,6 +30,8 @@ pub struct Around {
     pub overcast: f32,
     /// The hour, 0 to 23.
     pub hour: u8,
+    /// The time of the picture, as the renderer gets it, seconds.
+    pub time: f64,
 }
 
 /// What a light does, by the whole part of its state. The fraction says more, see [`Lights::step`].
@@ -210,6 +212,7 @@ mod tests {
         luminance: 1.2,
         overcast: 0.2,
         hour: 12,
+        time: 0.0,
     };
 
     fn after(state: f32, around: Around, seconds: f32) -> f32 {
@@ -297,6 +300,7 @@ mod tests {
             luminance: 1.0,
             overcast: 1.8,
             hour: 12,
+            time: 0.0,
         };
         assert_eq!(after(3.0, storm, 0.1), 1.0);
     }

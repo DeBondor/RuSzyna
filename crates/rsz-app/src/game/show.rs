@@ -163,12 +163,12 @@ impl Game {
                 pause::show(&mut self.ui, &self.preview.title, report)
             }
             Menu::Settings => {
-                // the panels are a page as any other, kept where the game needs them
-                let own: Box<dyn crate::screens::pages::Page> = Box::new(self.windows.panels.clone());
-                self.pages.insert(0, own);
+                // the panels and the wishes for the picture are pages as any other, kept where the game needs them
+                self.pages.insert(0, Box::new(self.wishes.clone()));
+                self.pages.insert(0, Box::new(self.windows.panels.clone()));
                 let state = &mut self.settings_state;
                 let asked = settings::show(&mut self.ui, state, &self.setup.settings, &self.pages);
-                self.pages.remove(0);
+                self.pages.drain(..2);
                 asked
             }
             Menu::Keys => {

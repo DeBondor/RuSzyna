@@ -166,17 +166,42 @@ pub fn in_both(text: impl Fn(rsz_input::Language) -> String) -> Message {
     }
 }
 
-/// The light of the lamps at the head of a train: two low ones and one high up. `strength` is 1 for the usual one.
+/// How strong each headlight of an end is, 1 for each of three usual ones (`light_array::update`, `renderlight.factor`): all of them get brighter
+/// by their number. `multiplier` is that of the dimmer of the vehicle.
+pub fn headlight_strength(lit: usize, multiplier: f32, is_dimmed: bool) -> f32 {
+    let dimmed = if is_dimmed { 0.5 } else { 1.0 };
+    lit as f32 / 3.0 * multiplier.max(0.0) * dimmed
+}
+
+/// The light of the lamps at the head of a train: the left one, the right one and the one high up. `strength` is 1 for the usual one.
 pub fn headlights(kind: &VehicleKind, end: End, strength: f32) -> [SceneLamp; 3] {
     let sign = end.sign();
     let along = kind.length() * 0.5 + 0.1;
     let places = [(0.85, 1.7), (-0.85, 1.7), (0.0, 3.6)];
+    let lamps = &kind.def.fiz.lights.headlights;
+    // the glass of the lamps is what colours the light of a bulb, which is this warm itself
+    let glass = Vec3::new(lamps.red as f32, lamps.green as f32, lamps.blue as f32) / 255.0;
+    let colour = Vec3::new(1.0, 0.86, 0.62) * glass.clamp(Vec3::ZERO, Vec3::ONE).powf(2.2);
     places.map(|(x, y)| SceneLamp {
         position: DVec3::new(x, y, along * sign),
         direction: Some(Vec3::new(0.0, -0.025, sign as f32)),
-        colour: Vec3::new(1.0, 0.86, 0.62) * 0.45 * strength,
+        colour: colour * 0.45 * strength,
         range: 250.0,
         angle: 0.32,
         beam: true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn headlights_get_brighter_by_their_number_and_weaker_dimmed() {
+        assert_eq!(headlight_strength(3, 1.0, false), 1.0);
+        assert!((headlight_strength(3, 0.6, true) - 0.3).abs() < 1e-6);
+        // the high beams burn beside the others, at their own multiplier
+        assert!(headlight_strength(5, 2.8, false) > 4.0);
+        assert_eq!(headlight_strength(0, 1.0, false), 0.0);
+    }
 }

@@ -23,6 +23,7 @@ pub mod still;
 pub mod thread;
 pub mod walking;
 pub mod weather;
+pub mod works;
 
 use std::sync::Arc;
 

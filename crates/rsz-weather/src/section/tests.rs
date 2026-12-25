@@ -155,3 +155,17 @@ proptest! {
         prop_assert!(weather.is_sound());
     }
 }
+
+#[test]
+fn a_kind_of_weather_may_have_the_name_of_an_entry() {
+    let falls = |words: &str| {
+        let (weather, extras) = read_words(words);
+        assert!(extras.faults.is_empty(), "{words}: {:?}", extras.faults);
+        weather.precipitation_intensity
+    };
+    assert!(falls("seed 5 climate precipitation") > 0.1);
+    assert!(falls("seed 5 climate precipitation visibility 4000") > 0.1);
+    // here the entry follows an average day
+    assert_eq!(falls("seed 5 climate precipitation rain 0.7"), 0.7);
+    assert_eq!(falls("seed 5 climate precipitation 0.3"), 0.3);
+}

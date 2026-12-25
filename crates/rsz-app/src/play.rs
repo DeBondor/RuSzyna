@@ -4,11 +4,11 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use rsz_core::glam::{DQuat, DVec2, DVec3, Vec2, Vec3};
+use rsz_core::glam::{DQuat, DVec2, DVec3, Vec2};
 use rsz_core::{Frame, Pose};
 use rsz_input::{Action, Command, HeadPose, InputEvent, Phase, PlayerAction};
 use rsz_render::avatar::Avatar;
-use rsz_render::frame::{Frame as Picture, Lamp, LampShape, Shade};
+use rsz_render::frame::{Frame as Picture, Lamp, Shade};
 use rsz_render::{Camera, Overlay, Renderer, Stats, Target};
 use rsz_vfs::UserDir;
 
@@ -103,6 +103,8 @@ pub struct Play {
     avatars: Vec<Avatar>,
     lamps: Vec<Lamp>,
     costs: (f64, f64),
+    /// Seconds all of the game but the renderer worked on this picture.
+    worked: f64,
     walked: Vec<rsz_walk::WalkEvent>,
     /// The screens and signs.
     displays: Displays,
@@ -165,6 +167,7 @@ impl Play {
             avatars: Vec::new(),
             lamps: Vec::new(),
             costs: (0.0, 0.0),
+            worked: 0.0,
             walked: Vec::new(),
         }
     }
@@ -566,6 +569,7 @@ impl Play {
 
     /// Goes on by some seconds of the clock on the wall. `patient` is for what is hidden behind a loading screen, or has no window.
     pub fn update(&mut self, renderer: &mut Renderer, seconds: f64, patient: bool) {
+        let begun = Instant::now();
         let free = !self.camera.view().walks();
         self.controls.forward = if free { 0.0 } else { self.walk[1] as f32 };
         self.controls.right = if free { 0.0 } else { self.walk[0] as f32 };
@@ -620,6 +624,7 @@ impl Play {
                 luminance: self.luminance,
                 overcast: scene.weather.overcast,
                 hour: (scene.weather.seconds / 3600.0) as u8,
+                time: self.time,
             },
             passed as f32,
             patient,
@@ -640,6 +645,7 @@ impl Play {
         }
         self.costs.0 = start.elapsed().as_secs_f64();
         self.look(&scene, seconds);
+        self.worked = begun.elapsed().as_secs_f64();
     }
 
     fn advance(&mut self, seconds: f64) {
@@ -748,6 +754,8 @@ impl Play {
         }
         self.half = half;
         let weather = sky::weather(&scene.weather, self.stage.shelters());
+        let effects = self.stage.effects();
+        let emitters = effects.emitters();
         let picture = Picture {
             camera: Camera {
                 position: self.shot.position,
@@ -772,6 +780,13 @@ impl Play {
             cut: std::mem::take(&mut self.cut),
             ..Picture::default()
         };
+        let picture = effects.put_into(
+            picture,
+            &scene.weather,
+            (self.worked * 1000.0) as f32,
+            &emitters,
+            self.stage.glass(),
+        );
         let start = Instant::now();
         let stats = renderer.render(&picture, target);
         self.costs.1 = start.elapsed().as_secs_f64();
@@ -829,21 +844,9 @@ fn seen_at(place: DVec3, half: Vec2) -> Seen {
 fn torch(scene: &Scene, controls: &Controls) -> Option<Lamp> {
     let player = scene.player.filter(|_| controls.torch)?;
     let of: Pose = scene.pose(player.frame)?;
-    let ahead = of.rotation * player.eyes.rotation * DVec3::Z;
-    let right = ahead.cross(DVec3::Y).normalize_or(DVec3::X);
-    Some(Lamp {
-        position: of.to_parent(player.eyes.position) + right * 0.22 - DVec3::Y * 0.35 + ahead * 0.25,
-        colour: Vec3::new(1.0, 0.95, 0.85) * 5.0,
-        radius: 0.03,
-        range: 45.0,
-        shape: LampShape::Cone {
-            direction: ahead.as_vec3(),
-            inner: 0.10,
-            outer: 0.36,
-        },
-        shadows: true,
-        beam: 0.25,
-    })
+    // the eyes look along `+z`, a camera along `-z`
+    let turned = of.rotation * player.eyes.rotation * DQuat::from_rotation_y(std::f64::consts::PI);
+    Some(Lamp::torch(of.to_parent(player.eyes.position), turned))
 }
 
 /// How far a ray goes before it comes to a wall of a vehicle or to the ground, metres.

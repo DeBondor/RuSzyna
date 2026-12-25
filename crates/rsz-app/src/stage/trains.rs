@@ -1,31 +1,37 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The vehicles as they are drawn: their models with what moves, their lamps, and the forms people walk in.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::time::Instant;
 
-use rsz_core::glam::{DVec3, Mat4, Vec3};
+use rsz_core::glam::{DMat4, DVec3, Mat4, Vec3};
 use rsz_core::{Frame, Pose, VehicleId};
 use rsz_model::{Model, Motion, Submodel, SubmodelId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter, SubmodelState, Surrounding};
 use rsz_render::{MaterialId, ModelId, Renderer};
+use rsz_scenery::Name;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
 use crate::content::Content;
-use crate::content::models::ModelInfo;
+use crate::content::models::{ModelInfo, model_file};
 use crate::content::vehicle::VehicleKind;
 use crate::stage::book::Book;
+use crate::stage::effects::known::Known;
 use crate::stage::objects::surroundings;
-use crate::stage::{Source, cone, ids};
+use crate::stage::{Source, cone, ids, rooms};
 use crate::world::scene::{Below, PartState, Scene, SceneLamp, VehicleModel, VehicleScene};
+use crate::world::works::SectionScene;
 
 /// Vehicles are drawn this near, metres.
 const SEEN: f64 = 5000.0;
-/// The detailed cabs are, metres from the middle of the vehicle.
+/// Over the last of them they fade, metres.
+const FADES: f64 = 400.0;
+/// The detailed cabs are, metres from the middle of the vehicle, and over so many more they fade into the simple ones.
 const CABS: f64 = 30.0;
+const CAB_FADES: f64 = 6.0;
 /// The boxes without rain are given for vehicles this near, metres.
 const SHELTERS: f64 = 60.0;
 /// The version of the kept forms: another one makes them anew.
@@ -33,6 +39,9 @@ const FORMS: u32 = 1;
 
 struct Look {
     parts: Arc<[PartState]>,
+    sections: Arc<[SectionScene]>,
+    load: f32,
+    sign: Option<(u32, bool)>,
     cabs: bool,
     pose: Option<Arc<[Mat4]>>,
     states: Arc<[SubmodelState]>,
@@ -49,6 +58,13 @@ pub struct Trains {
     /// The models and the skin of each kind, by its address, and the kind, which keeps the address its own.
     kinds: HashMap<usize, Drawn>,
     looks: HashMap<(VehicleId, VehicleModel), Look>,
+    /// The vehicle whose cab the player is in and the model of its body with wet glass, once that is on the card.
+    wet: Option<(VehicleId, ModelId)>,
+    /// Such bodies are asked for before they are drawn: each once.
+    asked: HashSet<ModelId>,
+    /// The models of the adapters of couplers, by their names. Nothing for one whose file isn't there.
+    adapters: HashMap<Name, Option<ModelId>>,
+    wanted: Vec<ModelId>,
 }
 
 /// What a round needs of the stage.
@@ -59,9 +75,52 @@ pub(super) struct View<'v> {
     pub book: &'v mut Book,
     pub scene: &'v Scene,
     pub eye: DVec3,
+    /// The vehicle whose glass gets wet.
+    pub wet: Option<VehicleId>,
+    pub known: &'v HashMap<ModelId, Arc<Known>>,
+}
+
+/// How much of a thing is seen at a distance, when it ends at `far` and fades over the last `over` metres.
+fn presence(away: f64, far: f64, over: f64) -> f32 {
+    ((far - away) / over).clamp(0.0, 1.0) as f32
 }
 
 impl Trains {
+    /// The model of a vehicle, if it was drawn already.
+    pub(super) fn model_of(&self, vehicle: &VehicleScene, which: VehicleModel) -> Option<ModelId> {
+        if let Some((_, body)) = self
+            .wet
+            .filter(|(id, _)| *id == vehicle.id && which == VehicleModel::Main)
+        {
+            return Some(body);
+        }
+        let (_, models, _) = self.kinds.get(&(Arc::as_ptr(&vehicle.kind) as usize))?;
+        let found = models.iter().find(|(own, _)| *own == which);
+        found.map(|(_, model)| *model)
+    }
+
+    /// The pose a model of a vehicle was drawn with. Nothing when all of it is at rest.
+    pub(super) fn pose_of(&self, vehicle: &VehicleScene, which: VehicleModel) -> Option<&[Mat4]> {
+        self.looks.get(&(vehicle.id, which))?.pose.as_deref()
+    }
+
+    /// The detailed cab of a vehicle at a place in it: its model, and its number, 1 the front one and 2 the rear one.
+    pub(super) fn cab_at(&self, vehicle: &VehicleScene, place: DVec3) -> Option<(VehicleModel, u8)> {
+        let own = vehicle.motion.pose.to_local(place);
+        let number = if own.z < 0.0 { 2 } else { 1 };
+        let models = vehicle.kind.models.iter().map(|(which, _)| *which);
+        let cabs = || {
+            models
+                .clone()
+                .filter(|which| matches!(which, VehicleModel::Cab(_)))
+        };
+        // one model may hold the cabs of both ends
+        let which = cabs()
+            .find(|which| *which == VehicleModel::Cab(number))
+            .or_else(|| cabs().next())?;
+        Some((which, number))
+    }
+
     fn models(
         &mut self,
         renderer: &mut Renderer,
@@ -110,6 +169,42 @@ impl Trains {
             })
     }
 
+    /// The models to be read although nothing draws them yet.
+    pub(super) fn take_wanted(&mut self) -> Vec<ModelId> {
+        std::mem::take(&mut self.wanted)
+    }
+
+    /// The body of a vehicle with glass on which rain lies. It wears the livery of its vehicle, so it is a model of its own; until it is
+    /// there the usual one is drawn.
+    fn wet_body(
+        &mut self,
+        renderer: &mut Renderer,
+        view: &mut View<'_>,
+        vehicle: &VehicleScene,
+        body: ModelId,
+    ) -> Option<ModelId> {
+        if view.wet != Some(vehicle.id) || !view.known.get(&body)?.has_glass {
+            return None;
+        }
+        let kind = &vehicle.kind;
+        let (_, path) = kind
+            .models
+            .iter()
+            .find(|(which, _)| *which == VehicleModel::Main)?;
+        let skin = kind.skin.as_deref().unwrap_or_default();
+        let id = renderer.resources.model(&format!("{path}|{skin}|wet"));
+        view.sources
+            .entry(id)
+            .or_insert_with(|| Source::Body(Arc::clone(kind), path.as_str().into()));
+        if view.infos.contains_key(&id) && renderer.resources.model_ball(id).is_some() {
+            return Some(id);
+        }
+        if self.asked.insert(id) {
+            self.wanted.push(id);
+        }
+        None
+    }
+
     /// Adds what is seen of the vehicles.
     pub(super) fn add(
         &mut self,
@@ -122,6 +217,7 @@ impl Trains {
         let scene = view.scene;
         self.looks.retain(|(id, _), _| scene.vehicle(*id).is_some());
         let riding = scene.player.map(|player| player.frame);
+        let last = self.wet.take();
         for vehicle in &scene.vehicles {
             let pose = vehicle.motion.pose;
             let away = pose.position.distance(view.eye);
@@ -129,9 +225,34 @@ impl Trains {
                 continue;
             }
             let (models, skins) = self.models(renderer, &mut view, &vehicle.kind);
-            let near = away < CABS || riding == Some(Frame::Vehicle(vehicle.id));
+            let rides = riding == Some(Frame::Vehicle(vehicle.id));
+            // a cab is there before the simple one goes
+            let near = away < CABS || rides;
+            let cab_presence = if rides {
+                1.0
+            } else {
+                presence(away, CABS + CAB_FADES, CAB_FADES)
+            };
+            let whole = presence(away, SEEN, FADES);
+            let main = models.iter().find(|(which, _)| *which == VehicleModel::Main);
+            let wet = main.and_then(|(_, body)| self.wet_body(renderer, &mut view, vehicle, *body));
+            if let Some(body) = wet {
+                self.wet = Some((vehicle.id, body));
+            }
+            for id in [last, self.wet].into_iter().flatten().map(|(id, _)| id) {
+                if last != self.wet && id == vehicle.id {
+                    // the numbers of its submodels may be others
+                    self.looks.remove(&(id, VehicleModel::Main));
+                }
+            }
             for (which, model) in &models {
-                if matches!(which, VehicleModel::Cab(_)) && !near {
+                let model = &wet.filter(|_| *which == VehicleModel::Main).unwrap_or(*model);
+                let is_cab = matches!(which, VehicleModel::Cab(_));
+                if is_cab && cab_presence <= 0.0 {
+                    continue;
+                }
+                let load = vehicle.works.load;
+                if matches!(which, VehicleModel::Load) && load.share <= 0.0 {
                     continue;
                 }
                 let number = match which {
@@ -143,6 +264,10 @@ impl Trains {
                 };
                 let id = ids::VEHICLE | u64::from(vehicle.id.0) << 10 | number;
                 let (pose_of_parts, states) = self.look(&view, vehicle, *which, *model, near, &models);
+                let mut transform = pose.matrix();
+                if matches!(which, VehicleModel::Load) && load.offset != 0.0 {
+                    transform *= DMat4::from_translation(DVec3::Y * f64::from(load.offset));
+                }
                 instances.push(Instance {
                     pose: pose_of_parts,
                     states,
@@ -151,7 +276,32 @@ impl Trains {
                         VehicleModel::Cab(_) | VehicleModel::Interior => Surrounding::Inside,
                         _ => Surrounding::Open,
                     },
-                    ..Instance::new(id, *model, pose.matrix())
+                    presence: if is_cab { cab_presence } else { whole },
+                    ..Instance::new(id, *model, transform)
+                });
+            }
+            for (number, adapter) in (0_u64..).zip(&vehicle.works.adapters) {
+                let known = self
+                    .adapters
+                    .entry(Arc::clone(&adapter.model))
+                    .or_insert_with(|| {
+                        let path = model_file(&view.content.files, &adapter.model)?;
+                        let model = renderer.resources.model(&path);
+                        let source = || Source::Vehicle(Arc::clone(&vehicle.kind), path.as_str().into());
+                        view.sources.entry(model).or_insert_with(source);
+                        Some(model)
+                    });
+                let Some(model) = *known else { continue };
+                let id = ids::VEHICLE | u64::from(vehicle.id.0) << 10 | 0x200 | number;
+                let turn = if adapter.place.z < 0.0 {
+                    std::f64::consts::PI
+                } else {
+                    0.0
+                };
+                let place = DMat4::from_translation(adapter.place) * DMat4::from_rotation_y(turn);
+                instances.push(Instance {
+                    skins,
+                    ..Instance::new(id, model, pose.matrix() * place)
                 });
             }
             lamps.extend(vehicle.lamps.iter().filter_map(|own| lamp(own, &pose)));
@@ -171,21 +321,28 @@ impl Trains {
         cabs: bool,
         models: &[(VehicleModel, ModelId)],
     ) -> (Option<Arc<[Mat4]>>, Arc<[SubmodelState]>) {
+        let works = &vehicle.works;
         let key = (vehicle.id, which);
         if let Some(known) = self.looks.get(&key)
             && known.complete
             && known.cabs == cabs
             && Arc::ptr_eq(&known.parts, &vehicle.parts)
+            && Arc::ptr_eq(&known.sections, &works.sections)
+            && known.load == works.load.share
+            && known.sign == works.sign
         {
             return (known.pose.clone(), Arc::clone(&known.states));
         }
         let info = view.infos.get(&model);
         let (pose, states) = match info {
-            Some(info) => look_of(info, which, &vehicle.parts, view.scene, cabs, models),
+            Some(info) => look_of(info, which, vehicle, view.scene, cabs, models),
             None => (None, Vec::new()),
         };
         let look = Look {
             parts: Arc::clone(&vehicle.parts),
+            sections: Arc::clone(&works.sections),
+            load: works.load.share,
+            sign: works.sign,
             cabs,
             pose,
             states: states.into(),
@@ -200,14 +357,14 @@ impl Trains {
 fn look_of(
     info: &ModelInfo,
     which: VehicleModel,
-    parts: &[PartState],
+    vehicle: &VehicleScene,
     scene: &Scene,
     cabs: bool,
     models: &[(VehicleModel, ModelId)],
 ) -> (Option<Arc<[Mat4]>>, Vec<SubmodelState>) {
     let mut motions: HashMap<SubmodelId, Motion> = HashMap::new();
     let mut states: HashMap<u32, SubmodelState> = HashMap::new();
-    for part in parts.iter().filter(|part| part.model == which) {
+    for part in vehicle.parts.iter().filter(|part| part.model == which) {
         for id in info.tree.find_all(&part.submodel) {
             if part.motion != Motion::None {
                 motions.insert(id, part.motion);
@@ -238,6 +395,19 @@ fn look_of(
                 state.visible = Some(false);
             }
         }
+    }
+    if let Some((sign, lit)) = vehicle.works.sign.filter(|_| which == VehicleModel::Main) {
+        let state = states.entry(sign).or_insert_with(|| SubmodelState {
+            submodel: sign,
+            ..SubmodelState::default()
+        });
+        state.emission = Some(if lit { 1.0 } else { 0.0 });
+    }
+    if matches!(which, VehicleModel::Interior | VehicleModel::Load) {
+        rooms::light(info, vehicle, &mut states);
+    }
+    if which == VehicleModel::Load {
+        rooms::fill(info, vehicle, &mut states);
     }
     let pose = (!motions.is_empty()).then(|| {
         let pose = info.tree.pose(&surroundings(scene), |id| {

@@ -17,9 +17,11 @@ use rsz_sim::view::VehicleView;
 use rsz_walk::VehicleWalk;
 use rsz_walk::vehicle::OpeningKind;
 
+use super::works::works;
 use crate::content::vehicle::VehicleKind;
-use crate::world::looks::headlights;
+use crate::world::looks::{headlight_strength, headlights};
 use crate::world::scene::{Below, PartState, SceneLamp, VehicleModel};
+use crate::world::works::Works;
 
 /// Openings of two forms of a vehicle farther apart than this aren't the same one, metres.
 const SAME: f64 = 1.0;
@@ -29,7 +31,8 @@ const SAME: f64 = 1.0;
 pub struct Names(HashMap<String, Name>);
 
 impl Names {
-    fn get(&mut self, name: &str) -> Name {
+    /// A name, the same one each time.
+    pub fn get(&mut self, name: &str) -> Name {
         if let Some(known) = self.0.get(name) {
             return Name::clone(known);
         }
@@ -59,6 +62,7 @@ pub struct Shape {
     pub parts: Arc<[PartState]>,
     pub doors: Arc<[f32]>,
     pub lamps: Arc<[SceneLamp]>,
+    pub works: Arc<Works>,
 }
 
 impl Default for Shape {
@@ -67,6 +71,7 @@ impl Default for Shape {
             parts: Arc::from([]),
             doors: Arc::from([]),
             lamps: Arc::from([]),
+            works: Arc::default(),
         }
     }
 }
@@ -82,6 +87,13 @@ impl Shape {
     pub fn update(&mut self, look: &Look<'_>, names: &mut Names) {
         keep(&mut self.parts, parts(look, names));
         keep(&mut self.lamps, lamps(look));
+        let mut works = works(look.simulation, look.seen, look.cab.map(|(cab, _)| cab), names);
+        if self.works.sections == works.sections {
+            works.sections = Arc::clone(&self.works.sections);
+        }
+        if *self.works != works {
+            self.works = Arc::new(works);
+        }
         if let Some(form) = look.form {
             keep(&mut self.doors, doors(look, form));
         }
@@ -165,8 +177,15 @@ fn movement(movement: &Movement) -> (Motion, Below) {
 /// The beams of the headlights. The red lamps are only seen.
 fn lamps(look: &Look<'_>) -> Vec<SceneLamp> {
     let lit = look.seen.lamps();
-    let bright = look.seen.headlights() as f32;
+    let switches = &look.seen.vehicle().state.lamp_switches;
+    let fleet = look.simulation.vehicles().fleet();
+    let is_powered = fleet
+        .vehicle(look.seen.id())
+        .is_some_and(|body| rsz_vehicle::lights::are_powered(&body.state));
     let mut all = Vec::new();
+    if !is_powered {
+        return all;
+    }
     for end in End::BOTH {
         let lit = lit[end];
         let white = [
@@ -175,16 +194,26 @@ fn lamps(look: &Look<'_>) -> Vec<SceneLamp> {
             LampSet::HEADLIGHT_UPPER,
         ];
         let high = [
-            LampSet::HIGH_BEAM_LEFT,
-            LampSet::HIGH_BEAM_RIGHT,
-            LampSet::HIGH_BEAM_LEFT,
+            Some(LampSet::HIGH_BEAM_LEFT),
+            Some(LampSet::HIGH_BEAM_RIGHT),
+            None,
         ];
-        let of_kind = headlights(look.kind, end, bright.max(0.2));
-        for ((lamp, low), high) in of_kind.into_iter().zip(white).zip(high) {
-            if lit.has(low) || lit.has(high) {
-                all.push(lamp);
-            }
+        if switches.off[end] {
+            continue;
         }
+        let shines =
+            |(low, high): (LampSet, Option<LampSet>)| lit.has(low) || high.is_some_and(|high| lit.has(high));
+        // the high beams count by themselves, as in the original
+        let count = white
+            .iter()
+            .chain(high.iter().flatten())
+            .filter(|lamp| lit.has(**lamp))
+            .count();
+        let strength = headlight_strength(count, look.seen.headlights() as f32, switches.dimmed);
+        let of_kind = headlights(look.kind, end, strength)
+            .into_iter()
+            .zip(white.into_iter().zip(high));
+        all.extend(of_kind.filter(|(_, lamps)| shines(*lamps)).map(|(lamp, _)| lamp));
     }
     all
 }

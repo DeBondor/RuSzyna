@@ -16,6 +16,8 @@ use rsz_weather::{Date, Season};
 use crate::content::vehicle::VehicleKind;
 use crate::world::running::facts::Facts;
 use crate::world::running::facts::steps::Mark;
+use crate::world::weather::AirScene;
+use crate::world::works::Works;
 use crate::world::{Pace, Thing};
 
 /// The world at a moment.
@@ -36,6 +38,8 @@ pub struct Scene {
     pub tracks: Option<Arc<rsz_track::State>>,
     /// Lamps which belong to no model: flares, the lamp of somebody else.
     pub lamps: Arc<[SceneLamp]>,
+    /// The animals beside the line, as they are at the moment.
+    pub animals: Vec<rsz_wildlife::Instance>,
     /// The weather and the time of the day.
     pub weather: WeatherScene,
     /// The answer to the last [`Act::Look`](crate::world::Act::Look).
@@ -125,6 +129,8 @@ pub struct VehicleScene {
     pub coupled: [Option<(VehicleId, rsz_core::End)>; 2],
     /// Its lamps, in its own frame.
     pub lamps: Arc<[SceneLamp]>,
+    /// What of it smokes, sparks and shines from inside.
+    pub works: Arc<Works>,
 }
 
 /// Which model of a vehicle.
@@ -320,6 +326,8 @@ pub struct WeatherScene {
     pub wire_ice: [f32; 4],
     /// The sky is looked at from the moment itself, so the sun stands where it should. A change by hand is a cut.
     pub cuts: u32,
+    /// The clouds, and what lies on the ground.
+    pub air: AirScene,
 }
 
 impl Default for WeatherScene {
@@ -346,6 +354,7 @@ impl Default for WeatherScene {
             wind: Vec2::ZERO,
             wire_ice: [0.0; 4],
             cuts: 0,
+            air: AirScene::default(),
         }
     }
 }

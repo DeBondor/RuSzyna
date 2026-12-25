@@ -11,6 +11,7 @@ use crate::screens::pages::Page;
 use crate::screens::panels::{Amount, Panels};
 use crate::screens::task::Entry;
 use crate::screens::{Ask, Menu, drive, map, steps};
+use crate::settings::wishes::Wishes;
 use crate::text::plain;
 use crate::world::running::facts::Wanted;
 use crate::world::{Act, Scene};
@@ -198,6 +199,8 @@ impl Game {
     pub fn set_entry(&mut self, id: &str, value: &serde_json::Value) {
         if self.windows.panels.set(id, value) {
             self.save_panels();
+        } else if Wishes::has(id) {
+            self.wish(id, value);
         } else if !self.pages.iter_mut().any(|page| page.set(id, value)) {
             self.set(|settings| settings.set(id, value));
         }
@@ -207,6 +210,8 @@ impl Game {
     pub(super) fn reset_entries(&mut self) {
         self.windows.panels.reset();
         self.save_panels();
+        self.wishes = Wishes::default();
+        self.keep_wishes();
         self.pages.iter_mut().for_each(|page| page.reset());
         self.set(|settings| settings.reset(None));
     }

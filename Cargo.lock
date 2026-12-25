@@ -4500,6 +4500,7 @@ dependencies = [
  "rsz-vfs",
  "rsz-walk",
  "rsz-weather",
+ "rsz-wildlife",
  "serde",
  "serde_json",
  "tempfile",

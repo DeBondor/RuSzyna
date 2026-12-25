@@ -7,6 +7,7 @@
 
 pub mod book;
 pub mod controls;
+pub mod effects;
 pub mod jobs;
 pub mod land;
 pub mod lights;
@@ -14,6 +15,7 @@ pub mod line;
 pub mod objects;
 pub mod people;
 pub mod pick;
+mod rooms;
 pub mod sky;
 mod squares;
 pub mod trains;
@@ -30,9 +32,10 @@ use rsz_render::{
     Gpu, MaterialId, ModelId, PreparedModel, PreparedTexture, Renderer, SectionId, TextureId, Wanted,
 };
 use rsz_scenery::Lines as SceneryLines;
-use rsz_track::Blades;
+use rsz_texture::Image;
 use rsz_track::catenary::Detail;
 use rsz_track::look::{ChunkId, Level, Look};
+use rsz_track::{Blades, Network};
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
@@ -47,6 +50,9 @@ use crate::world::runner::Order;
 use crate::world::scene::{Scene, VehicleModel};
 use book::Book;
 use controls::Controls;
+use effects::Effects;
+use effects::glass::{GlassOfCab, marks_of};
+use effects::known::{Known, dress_glass, is_wet};
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
@@ -80,6 +86,8 @@ pub struct Reach {
     pub tracks: f64,
     /// Models.
     pub objects: f64,
+    /// The level it is of.
+    pub quality: rsz_render::Quality,
     /// Rails, sleepers and fastenings in 3D. Nothing: as the original draws them.
     pub rails: Option<rails::Reach>,
     /// Blades of grass on sceneries which know nothing of them. Nothing: none.
@@ -100,6 +108,7 @@ impl Reach {
             ground: ground * factor,
             tracks: tracks * factor,
             objects: objects * factor,
+            quality,
             rails: rails::Reach::of(quality, factor),
             grass: None,
         }
@@ -125,6 +134,8 @@ enum Source {
     Scenery(Arc<str>, Arc<str>),
     /// One of a vehicle.
     Vehicle(Arc<VehicleKind>, Arc<str>),
+    /// The body of a vehicle whose cab the player is in: its glass gets wet, too.
+    Body(Arc<VehicleKind>, Arc<str>),
     Ground(Plot),
     Tracks(Cell),
     Rails(ChunkId),
@@ -140,8 +151,13 @@ type FoundSkin = (SkinKey, [Option<Arc<MaterialSpec>>; 4], Option<[bool; 4]>);
 /// What comes back from the other threads.
 enum Answer {
     /// Read, but not ready yet: its materials have to be made here first.
-    Read(ModelId, LoadedModel, Source),
+    Read(ModelId, LoadedModel, Source, Known),
     Ready(ModelId, PreparedModel),
+    /// The glass of a cab, with the picture of the field of its wipers.
+    Glass(ModelId, GlassOfCab, Option<Image>),
+    Ways(Vec<rsz_render::ground::Way>),
+    /// The marks of insects on the glass of a cab.
+    Marks(PreparedModel),
     NoModel(ModelId),
     Texture(TextureId, Option<PreparedTexture>),
     Ground(Plot, Vec<GroundPart>),
@@ -214,6 +230,11 @@ pub struct Stage {
     grid: Arc<ModelGrid>,
     sources: HashMap<ModelId, Source>,
     infos: HashMap<ModelId, Arc<ModelInfo>>,
+    known: HashMap<ModelId, Arc<Known>>,
+    glass: HashMap<ModelId, Arc<GlassOfCab>>,
+    fields: HashMap<ModelId, Arc<Image>>,
+    effects: Effects,
+    marks: u64,
     ground: HashMap<Plot, Kept<GroundSquare>>,
     ground_squares: Vec<Plot>,
     tracks: HashMap<Cell, Kept<TrackCell>>,
@@ -291,6 +312,11 @@ impl Stage {
             grid: Arc::new(ModelGrid::new(&content.places.models)),
             sources: HashMap::new(),
             infos: HashMap::new(),
+            known: HashMap::new(),
+            glass: HashMap::new(),
+            fields: HashMap::new(),
+            effects: Effects::new(content.seed, reach.quality),
+            marks: 0,
             ground: HashMap::new(),
             ground_squares: content.ground.squares().collect(),
             tracks: HashMap::new(),
@@ -336,6 +362,9 @@ impl Stage {
 
     /// Another reach from now on.
     pub fn set_reach(&mut self, renderer: &mut Renderer, reach: Reach) {
+        if self.reach.quality != reach.quality {
+            self.effects.set_quality(reach.quality);
+        }
         if reach.rails.is_some() != self.reach.rails.is_some() {
             // the squares of tracks are made otherwise now
             for (_, kept) in self.tracks.drain() {
@@ -407,6 +436,16 @@ impl Stage {
         self.wires.lines()
     }
 
+    /// What the effects of the renderer are told.
+    pub fn effects(&self) -> &Effects {
+        &self.effects
+    }
+
+    /// The glass of the cabs which are there.
+    pub fn glass(&self) -> &HashMap<ModelId, Arc<GlassOfCab>> {
+        &self.glass
+    }
+
     /// The places the rain doesn't get into.
     pub fn shelters(&self) -> &[Shelter] {
         &self.shelters
@@ -464,6 +503,7 @@ impl Stage {
             eye,
             &mut self.instances,
         );
+        let wets_glass = renderer.settings().windscreen.water;
         let view = trains::View {
             content: &self.content,
             infos: &self.infos,
@@ -471,6 +511,8 @@ impl Stage {
             book: &mut self.book,
             scene,
             eye,
+            wet: self.effects.glass.vehicle().filter(|_| wets_glass),
+            known: &self.known,
         };
         self.trains.add(
             renderer,
@@ -480,8 +522,60 @@ impl Stage {
             &mut self.shelters,
         );
         self.lamps.extend(self.built.lamps(lights::is_dark(around)));
+        for id in self.trains.take_wanted() {
+            if let Some(source) = self.sources.get(&id).cloned() {
+                self.ask_model(id, source, 1.0);
+            }
+        }
         for lamp in scene.lamps.iter() {
             self.lamps.extend(trains::lamp(lamp, &rsz_core::Pose::IDENTITY));
+        }
+        self.step_effects(renderer, scene, eye, around, dt);
+    }
+
+    fn step_effects(&mut self, renderer: &mut Renderer, scene: &Scene, eye: DVec3, around: Around, dt: f32) {
+        let walk = &self.walk;
+        let floor = |place: DVec3| walk.get(&footing::cell_of(place))?.as_ref()?.floor(place);
+        let height = |place: DVec3| walk.get(&footing::cell_of(place))?.as_ref()?.height(place);
+        let round = effects::Round {
+            content: &self.content,
+            scene,
+            eye,
+            dt,
+            time: around.time,
+            luminance: around.luminance,
+            objects: &self.objects,
+            trains: &self.trains,
+            infos: &self.infos,
+            known: &self.known,
+            finds_dark_places: effects::finds_dark_places(renderer),
+            floor: &floor,
+            height: &height,
+        };
+        let wanted = self.effects.update(
+            renderer,
+            &mut self.sources,
+            &round,
+            &mut self.instances,
+            &mut self.lamps,
+            &mut self.shelters,
+        );
+        if wanted.ways {
+            let content = Arc::clone(&self.content);
+            self.jobs.give(-3.0, move || {
+                Some(Answer::Ways(effects::ground::ways_around(&content, eye)))
+            });
+        }
+        if let Some(model) = self.effects.glass.model(&self.glass).filter(|_| wanted.marks)
+            && let Some(glass) = self.glass.get(&model)
+        {
+            let (glass, field) = (Arc::clone(glass), self.fields.get(&model).cloned());
+            let (insects, end) = self.effects.glass.insects();
+            let dark = self.book.colour(&mut renderer.resources, [0.30, 0.27, 0.16]);
+            self.jobs.give(-3.0, move || {
+                let marks = marks_of(&glass, &insects, end, field.as_deref(), dark);
+                Some(Answer::Marks(marks))
+            });
         }
     }
 
@@ -521,37 +615,62 @@ impl Stage {
             Source::Scenery(path, folder) => self.jobs.give(rank, move || {
                 let source = Source::Scenery(Arc::clone(&path), Arc::clone(&folder));
                 Some(match footing::scenery_model(&content, &path, &folder) {
-                    Some(loaded) => Answer::Read(id, loaded, source),
+                    Some(loaded) => {
+                        let loaded = with_lamps(loaded);
+                        let known = Known::of_scenery(&loaded.model);
+                        Answer::Read(id, loaded, source, known)
+                    }
                     None => Answer::NoModel(id),
                 })
             }),
-            Source::Vehicle(kind, path) => self.jobs.give(rank, move || {
-                let files = &content.files;
-                let moves = |name: &str| kind.moves(name);
-                let known = content.shelf.get(&path).map(Ok);
-                let loaded = known.unwrap_or_else(|| {
-                    let purpose = Purpose::Vehicle(&moves);
-                    load(
-                        files,
-                        &content.materials,
-                        &path,
-                        &kind.folder,
-                        purpose,
-                        &content.diagnostics,
-                    )
+            Source::Vehicle(ref kind, ref path) | Source::Body(ref kind, ref path) => {
+                let (kind, path) = (Arc::clone(kind), Arc::clone(path));
+                let is_body = matches!(source, Source::Body(..));
+                self.jobs.give(rank, move || {
+                    let files = &content.files;
+                    let moves = |name: &str| kind.moves(name);
+                    let known = content.shelf.get(&path).map(Ok);
+                    let loaded = known.unwrap_or_else(|| {
+                        let purpose = Purpose::Vehicle(&moves);
+                        load(
+                            files,
+                            &content.materials,
+                            &path,
+                            &kind.folder,
+                            purpose,
+                            &content.diagnostics,
+                        )
+                    });
+                    Some(match loaded {
+                        Ok(loaded) => {
+                            content.shelf.put(&path, &loaded);
+                            let known = Known::of_vehicle(&loaded.model, &kind);
+                            let is_cab = is_cab(&kind, &path);
+                            let source = if is_body {
+                                Source::Body(Arc::clone(&kind), Arc::clone(&path))
+                            } else {
+                                Source::Vehicle(Arc::clone(&kind), Arc::clone(&path))
+                            };
+                            let loaded = if is_body {
+                                let skin = kind
+                                    .skin
+                                    .as_deref()
+                                    .map(|skin| content.materials.skins(&kind.folder, skin));
+                                dress_glass(loaded, skin.as_ref())
+                            } else if is_cab {
+                                dress_glass(loaded, None)
+                            } else {
+                                loaded
+                            };
+                            Answer::Read(id, loaded, source, known)
+                        }
+                        Err(error) => {
+                            tracing::warn!("{error}");
+                            Answer::NoModel(id)
+                        }
+                    })
                 });
-                Some(match loaded {
-                    Ok(loaded) => {
-                        content.shelf.put(&path, &loaded);
-                        let source = Source::Vehicle(Arc::clone(&kind), Arc::clone(&path));
-                        Answer::Read(id, loaded, source)
-                    }
-                    Err(error) => {
-                        tracing::warn!("{error}");
-                        Answer::NoModel(id)
-                    }
-                })
-            }),
+            }
             // thrown out of the memory of the card and seen again: the whole square is made anew
             Source::Ground(plot) => self.ask_ground(plot, rank),
             Source::Tracks(cell) => self.ask_tracks(cell, rank),
@@ -715,18 +834,22 @@ impl Stage {
     fn take(&mut self, renderer: &mut Renderer, answer: Answer) {
         let resources = &mut renderer.resources;
         match answer {
-            Answer::Read(id, loaded, source) => {
+            Answer::Read(id, loaded, source, known) => {
                 let named = self.book.of_model(resources, &loaded);
+                if !known.is_empty() {
+                    self.known.insert(id, Arc::new(known));
+                }
                 let info = Arc::clone(&loaded.info);
                 if self.infos.insert(id, Arc::clone(&info)).is_none() && !info.is_still() {
                     self.objects.is_lively(id, info.only_sways());
                 }
+                if matches!(source, Source::Body(..)) {
+                    self.find_glass(id, &loaded, &named);
+                }
                 if let Source::Vehicle(kind, path) = &source
-                    && kind
-                        .models
-                        .iter()
-                        .any(|(which, own)| matches!(which, VehicleModel::Cab(_)) && **own == **path)
+                    && is_cab(kind, path)
                 {
+                    self.find_glass(id, &loaded, &named);
                     let controls = Controls::of(&loaded.model, &controls::names_of(kind));
                     self.cabs.insert(id, controls);
                 }
@@ -741,7 +864,24 @@ impl Stage {
                     Some(Answer::Ready(id, prepare(&loaded, &named, &alone)))
                 });
             }
-            Answer::Ready(id, model) => resources.supply_model(id, model),
+            Answer::Ready(id, model) => {
+                resources.supply_model(id, model);
+                self.effects.still_changed();
+            }
+            Answer::Glass(id, glass, field) => {
+                self.glass.insert(id, Arc::new(glass));
+                if let Some(field) = field {
+                    self.fields.insert(id, Arc::new(field));
+                }
+            }
+            Answer::Ways(ways) => self.effects.ground.set_ways(ways),
+            Answer::Marks(model) => {
+                // two in turn, so that the old ones are seen until the new ones are on the card
+                self.marks += 1;
+                let id = resources.model(&format!("marks on glass/{}", self.marks % 2));
+                resources.supply_model(id, model);
+                self.effects.glass.set_marks(id);
+            }
             Answer::NoModel(id) => resources.model_missing(id),
             Answer::Texture(id, Some(texture)) => resources.supply_texture(id, texture),
             Answer::Texture(id, None) => resources.texture_missing(id),
@@ -816,6 +956,34 @@ impl Stage {
                 }
             }
         }
+    }
+
+    /// Looks for the panes of the glass of a cab, on another thread.
+    fn find_glass(
+        &mut self,
+        id: ModelId,
+        loaded: &LoadedModel,
+        named: &rsz_render::material::ModelMaterials,
+    ) {
+        let fields: HashMap<String, TextureId> = named
+            .named
+            .iter()
+            .filter_map(|(name, material)| Some((name.clone(), self.book.field(*material)?)))
+            .collect();
+        let field = loaded.materials.iter().find_map(|(name, spec)| {
+            let spec = spec.as_ref().filter(|_| is_wet(name))?;
+            let binding = spec.material.texture(2, "wipermask")?;
+            spec.textures.get(spec.material.texture_name(binding, 0))?.clone()
+        });
+        let (model, content) = (Arc::clone(&loaded.model), Arc::clone(&self.content));
+        self.jobs.give(-2.0, move || {
+            let glass = GlassOfCab::find(&model, |name| fields.get(name).copied());
+            let field = field.and_then(|path| {
+                let file = content.files.find(&path)?;
+                rsz_texture::thumbnail_file(&file.disk_path(), 256, &rsz_texture::Options::default()).ok()
+            });
+            Some(Answer::Glass(id, glass, field))
+        });
     }
 
     /// Keeps the ground to walk on around the player, and the forms of the vehicles.
@@ -895,6 +1063,33 @@ pub(crate) mod ids {
     pub const SWITCH: u64 = 1 << 44;
     pub const TABLE: u64 = 1 << 45;
     pub const WIRE: u64 = 1 << 46;
+}
+
+/// Whether a model is that of a cab.
+fn is_cab(kind: &VehicleKind, path: &str) -> bool {
+    kind.models
+        .iter()
+        .any(|(which, own)| matches!(which, VehicleModel::Cab(_)) && **own == *path)
+}
+
+/// The lamps of old models light the ground under them.
+fn with_lamps(mut loaded: LoadedModel) -> LoadedModel {
+    let lit = |submodel: &rsz_model::Submodel| {
+        matches!(
+            submodel.kind,
+            rsz_model::Kind::Light(_) | rsz_model::Kind::Stars(_)
+        )
+    };
+    if !loaded.model.iter().any(|(_, submodel)| lit(submodel)) {
+        return loaded;
+    }
+    let before = loaded.model.len();
+    rsz_render::lamps::LampRules::default().apply(Arc::make_mut(&mut loaded.model));
+    if loaded.model.len() != before {
+        // the poses of the model have a place for each submodel, the new ones too
+        loaded.info = Arc::new(ModelInfo::of(&loaded.model));
+    }
+    loaded
 }
 
 fn read_texture(

@@ -12,6 +12,7 @@ pub mod noises;
 pub mod outside;
 mod panel;
 mod shape;
+mod works;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -88,12 +89,7 @@ impl WorldMaker for RunningMaker {
         let took = |what: &str| tracing::debug!("{what}: {:.2} s", clock.elapsed().as_secs_f64());
         let simulated = read(content, watch)?;
         took("the simulation has read the scenery");
-        // nobody draws animals yet, and one can't be struck by what isn't seen
-        let rules = Rules {
-            animals: false,
-            ..facts::rules::rules(&self.rules)
-        };
-        let simulation = Simulation::new(&simulated, rules);
+        let simulation = Simulation::new(&simulated, facts::rules::rules(&self.rules));
         took("it is made");
         let kinds = Kinds::new(content);
         let start = {
@@ -812,6 +808,7 @@ impl World for RunningWorld {
                 doors: Arc::clone(&kept.shape.doors),
                 coupled: rsz_core::End::BOTH.map(|end| seen.coupled(end)),
                 lamps: Arc::clone(&kept.shape.lamps),
+                works: Arc::clone(&kept.shape.works),
             })
         });
         scene.vehicles = vehicles.collect();
@@ -823,6 +820,8 @@ impl World for RunningWorld {
             self.tracks = Some(Arc::new(network.seen()));
         }
         scene.tracks = self.tracks.clone();
+        let now = self.simulation.time() - (1.0 - share) * FRAME;
+        self.simulation.wildlife().show(now, &mut scene.animals);
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);
         scene.weather.seconds -= (1.0 - share) * FRAME;
         scene.looked = self.looked.clone();

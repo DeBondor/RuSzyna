@@ -14,6 +14,7 @@ use rsz_render::{Gpu, GpuOptions};
 use crate::camera::Bookmark;
 use crate::game::{Event, Game, Progress};
 use crate::screens::Menu;
+use crate::settings::wishes::Wishes;
 use crate::shell::args::{Args, CameraArg, InputArg, ScreenArg, Size};
 use crate::shell::start;
 use crate::text::{plain, say};
@@ -66,6 +67,9 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     let begun = Instant::now();
     let begin = start::begin(&args.game, folders, &setup.settings)?;
     let mut game = Game::new(&gpu, setup, begin)?;
+    for set in args.set.iter().filter(|set| Wishes::has(&set.id)) {
+        game.set_entry(&set.id, &set.value);
+    }
     if args.programs
         && let Some(folders) = folders
     {
@@ -162,6 +166,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             );
         }
         let (mut times, mut pictures) = (Vec::new(), Vec::new());
+        let mut card = CardTimes::default();
         let from = game.play().map(|play| play.camera.here());
         for number in 0..frames {
             if let Some(from) = from.filter(|_| args.fly != 0.0) {
@@ -173,6 +178,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             // in a window the world is stepped on a thread of its own
             let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
             pictures.push((stage + drawing) * 1000.0);
+            card.add(game.renderer().times());
             if args.fly != 0.0 {
                 // the threads which bring what comes nearer have as long as they have in a window
                 let left = FRAME - start.elapsed().as_secs_f64();
@@ -182,7 +188,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         // the last frame comes again, with the interface or without it
         game.picture_into(&target, shows);
         save(&gpu, &target, &file_for(&path, number, count))?;
-        tell(&mut game, &mut times);
+        tell(&mut game, &mut times, &mut card);
         let worst = pictures.iter().copied().fold(0.0, f64::max);
         let long = pictures.iter().filter(|time| **time > 25.0).count();
         println!(
@@ -263,7 +269,7 @@ fn fly(game: &mut Game, from: Bookmark, way: f64) {
     }
 }
 
-fn tell(game: &mut Game, times: &mut [f64]) {
+fn tell(game: &mut Game, times: &mut [f64], card: &mut CardTimes) {
     times.sort_by(f64::total_cmp);
     let late = times.iter().filter(|time| **time > FRAME * 1000.0).count();
     if late > 0 {
@@ -275,7 +281,7 @@ fn tell(game: &mut Game, times: &mut [f64]) {
     let median = times.get(times.len() / 2).copied().unwrap_or_default();
     let worst = times.last().copied().unwrap_or_default();
     let holdings = game.renderer().resources.holdings();
-    let card = game.renderer().times().map_or(0.0, |times| times.whole);
+    let (card, passes) = card.medians();
     let counts = game.stats().counts;
     let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
     println!(
@@ -287,6 +293,48 @@ fn tell(game: &mut Game, times: &mut [f64]) {
         counts.triangles as f64 / 1e6,
         (holdings.texture_bytes + holdings.model_bytes) >> 20
     );
+    let passes: Vec<String> = passes
+        .iter()
+        .filter(|(_, time)| *time >= 0.02)
+        .map(|(name, time)| format!("{name} {time:.2}"))
+        .collect();
+    println!("  passes: {}", passes.join(", "));
+}
+
+/// The times of the card in the frames of a camera.
+#[derive(Default)]
+struct CardTimes {
+    whole: Vec<f32>,
+    passes: std::collections::BTreeMap<&'static str, Vec<f32>>,
+}
+
+impl CardTimes {
+    fn add(&mut self, times: Option<&rsz_render::Times>) {
+        let Some(times) = times else { return };
+        self.whole.push(times.whole);
+        for pass in &times.passes {
+            self.passes.entry(pass.name).or_default().push(pass.milliseconds);
+        }
+    }
+
+    /// The middle one of the whole frames, and of each pass, the longest first.
+    fn medians(&mut self) -> (f32, Vec<(&'static str, f32)>) {
+        let count = self.whole.len();
+        let middle = |times: &mut Vec<f32>| {
+            // a pass which isn't in every frame took no time in the others
+            times.resize(times.len().max(count), 0.0);
+            times.sort_by(f32::total_cmp);
+            times.get(times.len() / 2).copied().unwrap_or_default()
+        };
+        let whole = middle(&mut self.whole);
+        let mut passes: Vec<_> = self
+            .passes
+            .iter_mut()
+            .map(|(name, times)| (*name, middle(times)))
+            .collect();
+        passes.sort_by(|a, b| b.1.total_cmp(&a.1));
+        (whole, passes)
+    }
 }
 
 #[cfg(test)]

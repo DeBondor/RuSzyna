@@ -28,7 +28,7 @@ use rsz_script::ladder::vehicle::Ladders;
 use rsz_text::Diagnostics;
 use rsz_track::buckle::rail_temperature;
 use rsz_track::catenary::{Supply, Weather as LineWeather, WireShape};
-use rsz_track::{Buckling, Network, Turn};
+use rsz_track::{Buckling, Network, Turn, Wires};
 use rsz_vehicle::world::{Surroundings, VehicleWorld};
 use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
 use rsz_walk::{WalkInput, WalkState};
@@ -598,6 +598,11 @@ impl Simulation {
     /// The tracks.
     pub fn network(&self) -> &Network {
         &self.rail.network
+    }
+
+    /// The overhead wires.
+    pub fn wires(&self) -> &Wires {
+        &self.rail.wires
     }
 
     /// The current of the lines made by types: substations, breakers, disconnectors. None in a scenery with older wires only.
