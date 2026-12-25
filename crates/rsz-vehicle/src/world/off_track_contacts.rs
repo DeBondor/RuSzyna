@@ -24,6 +24,17 @@ use crate::num::left_of;
 /// Pushed across so many times harder than a flange climbs at, the wheels jump the rail at once.
 const JUMP: f64 = 3.0;
 
+/// How deep the vehicles off the track are in each other and in the others.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Overlap {
+    /// Of the two deepest in each other \[m\].
+    pub depth: f64,
+    /// Those two.
+    pub pair: Option<(VehicleId, VehicleId)>,
+    /// All which are off the track have come to rest.
+    pub resting: bool,
+}
+
 impl WorldVehicle {
     /// It as a body in a contact (`contact_body_of`): on the rails it goes along them only.
     fn contact_body(&self, state: &VehicleState) -> ContactBody {
@@ -56,6 +67,48 @@ impl VehicleWorld {
         self.fleet
             .vehicle(id)
             .is_some_and(|body| body.state.off_track.active)
+    }
+
+    /// The two bodies which are deepest in each other \[m\], of those off the track and the others, and whether all off it rest. For the
+    /// log of a test: a contact leaves only a little of it. None: nobody is off the track.
+    pub fn deepest_overlap(&self) -> Option<Overlap> {
+        let off_track: Vec<_> = (self.ids().into_iter())
+            .filter(|id| self.is_off_the_track(*id))
+            .collect();
+        if off_track.is_empty() {
+            return None;
+        }
+        let mut result = Overlap {
+            resting: true,
+            ..Overlap::default()
+        };
+        let print = |id: VehicleId| {
+            let (vehicle, body) = (self.vehicle(id)?, self.fleet.vehicle(id)?);
+            let on_road = !body.state.off_track.active && self.is_road_target(id);
+            Some(if on_road {
+                vehicle.contact_print(rsz_core::ByEnd::default())
+            } else {
+                vehicle.body_print(&body.state)
+            })
+        };
+        for id in &off_track {
+            let (Some(body), Some(own)) = (self.fleet.vehicle(*id), print(*id)) else {
+                continue;
+            };
+            result.resting &= body.state.off_track.is_at_rest();
+            for other in self.vehicles().filter(|other| other.state.enabled) {
+                let is_known = other.id < *id && self.is_off_the_track(other.id);
+                if other.id == *id || is_known {
+                    continue;
+                }
+                let hit = print(other.id).and_then(|theirs| collide(&own, &theirs));
+                if let Some(hit) = hit.filter(|hit| hit.depth > result.depth) {
+                    result.depth = hit.depth;
+                    result.pair = Some((*id, other.id));
+                }
+            }
+        }
+        Some(result)
     }
 
     /// The bodies of the vehicles off the track against all the others in a frame \[s\] (`update_off_track_contacts`).
@@ -135,6 +188,12 @@ impl VehicleWorld {
         if other_off {
             self.throw(other, &other_body, impulse, &hit, hit.normal * correction);
         } else {
+            // a wreck of another machine is pushed on there, and lies in the way here till that is told
+            let is_theirs = self.vehicle(id).is_some_and(WorldVehicle::is_replica);
+            let is_own = self.vehicle(other).is_some_and(|other| !other.is_replica());
+            if is_theirs && is_own && !self.is_hit_anew(id) {
+                return;
+            }
             let sliding = (body.velocity_at(hit.point) - other_body.velocity).length() * time;
             self.strike(other, &other_body, impulse, sliding, time);
         }

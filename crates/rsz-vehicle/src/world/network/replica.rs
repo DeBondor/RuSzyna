@@ -2,8 +2,9 @@
 //! A train another machine moves, shown here on the same tracks.
 
 use rsz_core::glam::DVec3;
-use rsz_core::{ByEnd, End, Pose, TrackId, VehicleId};
+use rsz_core::{ByEnd, End, Pose, TrackId, VehicleId, math};
 use rsz_physics::cab::update_wipers;
+use rsz_physics::offtrack::body::ON_ITS_SIDE;
 use rsz_physics::types::BySide;
 use rsz_physics::{VehicleCommand, VehicleDefinition, VehicleState};
 use rsz_track::{Network, Run, Train};
@@ -28,6 +29,14 @@ const FARTHEST: f64 = 1e7;
 pub(super) const FASTEST: f64 = 500.0;
 /// How long the doors take to follow what is told of them \[s\]: about the time between two reports.
 const DOOR_TIME: f64 = 0.15;
+/// The fastest a vehicle beside its track is taken to go by the places told of it \[m/s\].
+const FASTEST_WRECK: f64 = 60.0;
+/// The least time between two of those places \[s\]: news may come in bunches.
+const LEAST_BETWEEN: f64 = 0.02;
+/// No news of such a vehicle for so long \[s\]: it stands.
+const SILENCE: f64 = 0.5;
+/// So long after a vehicle of this machine was in one of another machine the last time, it can hit it again \[s\].
+const SAME_HIT: f64 = 1.5;
 
 /// Where a train is and how it moves, by one of its vehicles, the reference one.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -94,6 +103,12 @@ pub(in crate::world) struct Replica {
     pub doors: BySide<DoorPlaces>,
     /// Somebody leads its train.
     pub driven: bool,
+    /// Where it was told to be beside its track the last time, and when \[s\].
+    #[serde(skip)]
+    laid: Option<(f64, DVec3)>,
+    /// When a vehicle of this machine was in it the last time \[s\].
+    #[serde(skip)]
+    touched: Option<f64>,
 }
 
 impl DoorPlaces {
@@ -367,13 +382,21 @@ impl VehicleWorld {
         }
     }
 
-    /// Shows a derailed vehicle of another machine where it lies, or, with None, lets it stand on its axles again. False: there is
-    /// none such, or the place makes no sense.
-    pub fn show_off_track(&mut self, id: VehicleId, pose: Option<&Pose>, network: &Network) -> bool {
+    /// Shows a derailed vehicle of another machine where it lies, and whether it rests there, or, with None, lets it stand on its
+    /// axles again. False: there is none such, or the place makes no sense.
+    pub fn show_off_track(&mut self, id: VehicleId, laid: Option<(&Pose, bool)>, network: &Network) -> bool {
+        let now = self.time;
+        let shape = self
+            .vehicle(id)
+            .zip(self.fleet.vehicle(id))
+            .map(|(vehicle, body)| vehicle.sliding_shape(&body.state));
         let Some(vehicle) = self.vehicle_mut(id).filter(|vehicle| vehicle.is_replica()) else {
             return false;
         };
-        let Some(pose) = pose else {
+        let Some((pose, rests)) = laid else {
+            if let Some(replica) = &mut vehicle.state.replica {
+                replica.laid = None;
+            }
             self.order(id, VehicleCommand::Rerail);
             self.place_by_axles(id, network);
             self.locate(id);
@@ -395,19 +418,75 @@ impl VehicleWorld {
         state.before = state.frame.position;
         state.frame = frame;
         state.on_ground = true;
+        // how fast it goes isn't told, but where it was before is
+        let before = (state.replica.as_mut()).and_then(|replica| replica.laid.replace((now, frame.position)));
+        let velocity = match before {
+            _ if rests => Some(DVec3::ZERO),
+            Some((then, place)) if now > then => {
+                let gone = (frame.position - place) / (now - then).max(LEAST_BETWEEN);
+                Some(DVec3::new(gone.x, 0.0, gone.z).clamp_length_max(FASTEST_WRECK))
+            }
+            // two at once
+            Some(_) => None,
+            None => Some(DVec3::ZERO),
+        };
+        let over = math::atan2(-frame.left.y, frame.up.y);
         self.fleet.with_turn(id, |turn| {
             let state = turn.state_mut();
             let crushed = [
                 state.off_track.pose.crushed_front,
                 state.off_track.pose.crushed_rear,
             ];
-            state.off_track.active = true;
-            state.off_track.position = frame.position;
-            state.off_track.heading = frame.level_front();
-            state.off_track.pose = frame.body(ByEnd(crushed));
+            let motion = &mut state.off_track;
+            if let Some(shape) = shape.filter(|_| !motion.active) {
+                motion.shape = shape;
+            }
+            motion.active = true;
+            motion.position = frame.position;
+            motion.axis = frame.level_front();
+            motion.side = if over < 0.0 { -1 } else { 1 };
+            motion.tipping = over.abs().min(ON_ITS_SIDE);
+            // a replica has no motion of its own, so this only says whether it still slides
+            motion.grounded = rests;
+            if let Some(velocity) = velocity {
+                motion.speed = velocity.length();
+                motion.heading = motion.axis;
+                if motion.speed > 0.0 {
+                    // along the front of the body, or against it with a speed under 0
+                    motion.heading = velocity / motion.speed;
+                    if motion.heading.dot(motion.axis) < 0.0 {
+                        (motion.heading, motion.speed) = (-motion.heading, -motion.speed);
+                    }
+                }
+            }
+            motion.pose = frame.body(ByEnd(crushed));
             state.body.location = frame.position;
         });
         true
+    }
+
+    /// A vehicle of this machine is in one of another machine, which can't give way before that machine hears of it: whether it is a
+    /// hit of its own. The frames after it belong to the same one, or a train would be braked anew in each of them.
+    pub(in crate::world) fn is_hit_anew(&mut self, replica: VehicleId) -> bool {
+        let now = self.time;
+        let state = self
+            .vehicle_mut(replica)
+            .and_then(|vehicle| vehicle.state.replica.as_mut());
+        let before = state.and_then(|replica| replica.touched.replace(now));
+        before.is_none_or(|before| now - before > SAME_HIT)
+    }
+
+    /// One nobody tells of any more stands still.
+    fn stop_shown(&mut self, id: VehicleId) {
+        let now = self.time;
+        let is_old = |vehicle: &WorldVehicle| {
+            let laid = vehicle.state.replica.as_ref().and_then(|replica| replica.laid);
+            laid.is_some_and(|(then, _)| now - then > SILENCE)
+        };
+        if self.vehicle(id).is_some_and(is_old) {
+            self.fleet
+                .with_turn(id, |turn| turn.state_mut().off_track.speed = 0.0);
+        }
     }
 
     /// What moves on a vehicle of another machine in a frame.
@@ -424,6 +503,7 @@ impl VehicleWorld {
             return;
         };
         let (moved, doors) = (std::mem::take(&mut replica.moved), replica.doors);
+        self.stop_shown(id);
         self.read_points(id, around);
         self.clatter(id, moved, around.network);
         self.turn_wheels(id, total);

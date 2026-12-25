@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use rsz_core::VehicleId;
-use rsz_core::glam::DVec3;
+use rsz_core::glam::{DVec2, DVec3};
+use rsz_physics::offtrack::ground::Triangle;
 use rsz_physics::rig::wagon;
 use rsz_physics::{FrameTime, VehicleState};
 use rsz_text::Diagnostics;
@@ -14,7 +15,7 @@ use rsz_vehicle_def::VehicleDef;
 use rsz_vehicle_def::fiz::{Couplings, FizDef};
 
 use super::placing::Placing;
-use super::{Report, Settings, Stock, Surroundings, VehicleWorld, WeatherAround};
+use super::{Report, Settings, Stock, Surroundings, Terrain, VehicleWorld, WeatherAround};
 use crate::layout::{Layout, at};
 
 /// A world on its tracks.
@@ -25,8 +26,33 @@ pub(crate) struct Scene {
     pub weather: WeatherAround,
     pub observers: Vec<DVec3>,
     pub points: TrackPoints,
+    pub ground: Field,
     /// The steps of a frame.
     pub steps: u32,
+}
+
+/// The ground of a scene, none at first.
+#[derive(Default)]
+pub(crate) struct Field(Vec<Triangle>);
+
+impl Field {
+    /// A level one, a kilometre to each side.
+    pub fn level(height: f64) -> Self {
+        let corner = |x: f64, z: f64| DVec3::new(1000.0 * x, height, 1000.0 * z);
+        let (a, b, c, d) = (
+            corner(-1.0, -1.0),
+            corner(-1.0, 1.0),
+            corner(1.0, 1.0),
+            corner(1.0, -1.0),
+        );
+        Self(vec![[a, b, c], [a, c, d]])
+    }
+}
+
+impl Terrain for Field {
+    fn triangles(&self, _low: DVec2, _high: DVec2, into: &mut Vec<Triangle>) {
+        into.extend(&self.0);
+    }
 }
 
 /// The type of [`wagon`], with changes to it.
@@ -62,6 +88,7 @@ impl Scene {
             weather: WeatherAround::default(),
             observers: Vec::new(),
             points: TrackPoints::default(),
+            ground: Field::default(),
             steps: 2,
         }
     }
@@ -130,6 +157,7 @@ impl Scene {
             weather: self.weather,
             observers: &self.observers,
             points: Some(&self.points),
+            terrain: &self.ground,
             ..Surroundings::of(&mut self.network, &mut self.wires)
         };
         self.world.step(&mut around, FrameTime::of_steps(self.steps))

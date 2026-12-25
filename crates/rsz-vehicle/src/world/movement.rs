@@ -75,7 +75,8 @@ impl VehicleWorld {
         let active = if state.axles[0].track() == state.axles[1].track() && body.state.body.speed > TREMBLES {
             usize::from(velocity >= 0.0)
         } else {
-            state.active_axle
+            // what another machine sends may be anything
+            state.active_axle & 1
         };
         let train = train_of(&body.state, vehicle);
         let (on_rails, cab_occupied) = (vehicle.is_rail(), body.state.cab.occupied != 0);

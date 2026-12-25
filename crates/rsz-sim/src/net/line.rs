@@ -30,6 +30,8 @@ const VALUES_EVERY: u64 = 5;
 const MOST_VALUES: usize = 128;
 /// Metres a derailed vehicle has to move to be told of again.
 const MOVED: f64 = 0.02;
+/// Or to turn, or to tip over \[rad\].
+const TURNED: f64 = 0.02;
 
 /// A session, seen from the simulation.
 pub(super) trait Line {
@@ -232,10 +234,11 @@ impl Told {
                 continue;
             }
             let (pose, rests) = (vehicle.state.frame.pose(), body.state.off_track.is_at_rest());
-            let is_known = self
-                .off_track
-                .get(&id)
-                .is_some_and(|(known, was)| *was == rests && known.position.distance(pose.position) < MOVED);
+            let is_known = self.off_track.get(&id).is_some_and(|(known, was)| {
+                *was == rests
+                    && known.position.distance(pose.position) < MOVED
+                    && known.rotation.angle_between(pose.rotation) < TURNED
+            });
             let change = WorldChange::OffTrack {
                 vehicle: id,
                 position: pose.position,
@@ -494,13 +497,14 @@ pub(super) fn follow_change(simulation: &mut Simulation, change: &WorldChange) -
             vehicle,
             position,
             rotation,
-            ..
+            rests,
         } => {
             let pose = Pose {
                 position: *position,
                 rotation: *rotation,
             };
-            rail.vehicles.show_off_track(*vehicle, Some(&pose), &rail.network);
+            rail.vehicles
+                .show_off_track(*vehicle, Some((&pose, *rests)), &rail.network);
         }
         _ => return false,
     }
