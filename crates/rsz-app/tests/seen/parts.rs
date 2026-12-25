@@ -104,6 +104,8 @@ pub fn follow(eye: &mut Eye, id: VehicleId, wanted: &dyn Fn(&PartState) -> bool)
         let middle = pose.to_parent(((low + high) * 0.5).as_dvec3());
         let size = f64::from(low.distance(high));
         let label = format!("{model:?} {name}");
+        // needles which are only there while the light is on, lamps which hang on a switch
+        let groups = shapes.hidden_above(*model, name);
         let mut ways: Vec<DVec3> = [
             (1.0, 0.6, -0.4),
             (-1.0, 0.6, -0.4),
@@ -123,11 +125,14 @@ pub fn follow(eye: &mut Eye, id: VehicleId, wanted: &dyn Fn(&PartState) -> bool)
         for way in ways {
             eye.look(middle + way * (0.14 + size * 1.2), middle);
             let area = eye.whole();
+            let change = |bends| staged(id, *model, part.submodel.clone(), groups.clone(), bends);
+            eye.change(Some(change(false)));
+            eye.frames(2);
             let still = eye.picture("still");
-            eye.change(Some(bending(id, *model, part.submodel.clone())));
+            eye.change(Some(change(true)));
             eye.frames(2);
             let bent = eye.picture(&label.replace([' ', '(', ')'], "_"));
-            eye.change(None);
+            eye.change(Some(change(false)));
             eye.frames(2);
             let back = eye.picture("back");
             let noise = changed(&still, &back, area);
@@ -142,6 +147,7 @@ pub fn follow(eye: &mut Eye, id: VehicleId, wanted: &dyn Fn(&PartState) -> bool)
             found.unseen.push(label);
         }
     }
+    eye.change(None);
     eye.hold(false);
     found
 }
@@ -155,16 +161,33 @@ fn lamp_of(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-fn bending(id: VehicleId, model: VehicleModel, name: Name) -> Box<dyn FnMut(&mut Scene) + Send> {
+/// Shows the groups a part hangs in, and with `bends` bends the part as well.
+fn staged(
+    id: VehicleId,
+    model: VehicleModel,
+    name: Name,
+    groups: Vec<Name>,
+    bends: bool,
+) -> Box<dyn FnMut(&mut Scene) + Send> {
     Box::new(move |scene| {
         let Some(vehicle) = scene.vehicles.iter_mut().find(|vehicle| vehicle.id == id) else {
             return;
         };
         let mut parts = vehicle.parts.to_vec();
-        for part in &mut parts {
-            if part.model == model && lamp_of(&part.submodel).eq_ignore_ascii_case(lamp_of(&name)) {
+        for part in parts.iter_mut().filter(|part| part.model == model) {
+            if bends && lamp_of(&part.submodel).eq_ignore_ascii_case(lamp_of(&name)) {
                 bend(part);
             }
+        }
+        for group in &groups {
+            let is_it = |part: &PartState| part.model == model && part.submodel.eq_ignore_ascii_case(group);
+            parts.retain(|part| !is_it(part));
+            parts.push(PartState {
+                model,
+                submodel: group.clone(),
+                visible: Some(true),
+                ..PartState::default()
+            });
         }
         vehicle.parts = parts.into();
     })
@@ -199,6 +222,22 @@ impl Shapes {
     fn corners(&self, model: VehicleModel, name: &str, drums: bool, eyes: Vec3) -> Option<[Vec3; 2]> {
         let ends = around(&self.0.get(&model)?.model, name, drums, eyes)?;
         (f64::from(ends[0].distance(ends[1])) > SMALLEST).then_some(ends)
+    }
+
+    /// The groups above a part which are hidden until something is switched on.
+    fn hidden_above(&self, model: VehicleModel, name: &str) -> Vec<Name> {
+        let Some(tree) = self.0.get(&model).map(|read| &read.model) else {
+            return Vec::new();
+        };
+        let mut above = tree.find(name).and_then(|id| tree[id].parent());
+        let mut groups = Vec::new();
+        while let Some(id) = above {
+            if !tree[id].visible {
+                groups.push(tree[id].name.as_str().into());
+            }
+            above = tree[id].parent();
+        }
+        groups
     }
 
     /// All corners of the box around a part, in the world: of the one the nearest to `eyes`.

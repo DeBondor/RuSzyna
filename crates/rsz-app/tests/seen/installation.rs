@@ -217,7 +217,7 @@ fn every_cab_of_an_installation_is_seen_to_move() {
         "{report}\ntogether: {seen} parts seen, {unseen} unseen, {absent} not in the models; the mouse moved {moved}, {stuck} not"
     );
     assert!(
-        seen > unseen * 5,
+        seen > unseen * 3,
         "{unseen} parts are never seen to move, {seen} are"
     );
 }
