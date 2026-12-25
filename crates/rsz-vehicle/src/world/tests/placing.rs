@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+use std::sync::Arc;
+
 use rsz_physics::types::LampSet;
 use rsz_scenery::{Name, Node, Trainset};
 use rsz_track::Effect;
