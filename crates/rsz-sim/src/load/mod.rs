@@ -284,11 +284,16 @@ fn submodels(files: &Vfs, places: &Places, entries: &[Entry]) -> HashMap<Arc<str
         .filter_map(|model| Some((model.name.as_ref()?, model.path.as_ref()?)))
         .collect();
     let mut wanted: Vec<&Arc<str>> = Vec::new();
+    let mut rigged: Vec<(&Arc<str>, &rsz_scenery::Event, &rsz_scenery::Animation)> = Vec::new();
     for entry in entries {
         if let Item::Event(event) = &entry.item
-            && matches!(event.action, rsz_scenery::Action::Animation(_))
+            && let rsz_scenery::Action::Animation(animation) = &event.action
         {
-            wanted.extend(event.targets.iter().filter_map(|name| names.get(name)));
+            let models = event.targets.iter().filter_map(|name| names.get(name));
+            for model in models {
+                wanted.push(model);
+                rigged.push((model, event, animation));
+            }
         }
     }
     wanted.sort();
@@ -298,6 +303,13 @@ fn submodels(files: &Vfs, places: &Places, entries: &[Entry]) -> HashMap<Arc<str
         .map(|path| {
             let options = rsz_model::LoadOptions::scenery();
             let model = Rigged::load(files, path, &options, &Diagnostics::default());
+            if let Ok(model) = &model {
+                for (_, event, animation) in rigged.iter().filter(|(own, ..)| *own == path) {
+                    if let Some(missing) = crate::movement::missing(&model.rig, animation) {
+                        tracing::warn!("the event {} moves {path}, which has no {missing}", event.name);
+                    }
+                }
+            }
             let names = model.map(|rigged| {
                 let names = rigged
                     .model

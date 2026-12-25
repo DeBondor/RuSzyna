@@ -6,9 +6,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use rsz_model::{
-    LoadError, LoadOptions, MaterialName, Model, Surface, TEXTURE_EXTENSIONS, material_name, search_paths,
-};
+use rsz_model::eu07m::{Rigged, RiggedError};
+use rsz_model::{LoadOptions, MaterialName, Model, Surface, TEXTURE_EXTENSIONS, material_name, search_paths};
 use rsz_text::{Diagnostic, Diagnostics};
 use rsz_vfs::{Vfs, VfsFile, VfsPath};
 
@@ -76,7 +75,7 @@ impl ModelInfo {
 pub(crate) struct Loaded {
     pub info: Option<ModelInfo>,
     /// Why there is none.
-    pub error: Option<LoadError>,
+    pub error: Option<RiggedError>,
     /// What the parser says.
     pub said: Mutex<Vec<Diagnostic>>,
 }
@@ -142,7 +141,7 @@ impl Finder {
         if folder.is_empty() && name.strip_prefix("models/").unwrap_or(&name).starts_with(TREES) {
             return ModelPlace::Made;
         }
-        for extension in ["e3d", "t3d"] {
+        for extension in ["ng3d", "e3d", "t3d"] {
             for path in [name.clone(), format!("models/{name}")] {
                 if self.with_extension(&path, &[extension]).is_some() {
                     return ModelPlace::File(path);
@@ -159,11 +158,11 @@ impl Finder {
         let slot = lock(&self.models).entry(path.clone()).or_default().clone();
         slot.get_or_init(|| {
             let diagnostics = Diagnostics::default();
-            let loaded = Model::load(&self.vfs, &path, &LoadOptions::scenery(), &diagnostics);
-            let file = self.with_extension(&path, &["e3d", "t3d"]);
+            let loaded = Rigged::load(&self.vfs, &path, &LoadOptions::scenery(), &diagnostics);
+            let file = self.with_extension(&path, &["ng3d", "e3d", "t3d"]);
             let file = file.map_or_else(|| path.as_str().into(), |file| file.path().as_str().into());
             let (info, error) = match loaded {
-                Ok(model) => (Some(ModelInfo::new(file, &model)), None),
+                Ok(rigged) => (Some(ModelInfo::new(file, &rigged.model)), None),
                 Err(error) => (None, Some(error)),
             };
             Arc::new(Loaded {
@@ -262,6 +261,7 @@ mod tests {
             ("dynamic/car/body.e3d", ""),
             ("models/both.t3d", ""),
             ("both.e3d", ""),
+            ("models/town/crane.ng3d", ""),
         ]);
         let finder = Finder::new(game.vfs());
         let file = |path: &str| ModelPlace::File(path.into());
@@ -272,6 +272,7 @@ mod tests {
         );
         assert_eq!(finder.model("dynamic/Car/", "/body"), file("dynamic/Car/body"));
         assert_eq!(finder.model("", "both"), file("both"));
+        assert_eq!(finder.model("", "town/crane.t3d"), file("models/town/crane"));
         assert_eq!(finder.model("", "body"), ModelPlace::Missing);
         assert_eq!(finder.model("", ""), ModelPlace::Missing);
         assert_eq!(finder.model("", "treegenx/oak_12"), ModelPlace::Made);

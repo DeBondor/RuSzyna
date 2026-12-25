@@ -96,11 +96,22 @@ impl Movement {
     }
 }
 
+/// What an event asks of a model which it doesn't have, in words for the log.
+pub(crate) fn missing(rig: &Rig, animation: &Animation) -> Option<String> {
+    match animation {
+        // that one stops them all, whatever name it gives
+        Animation::Clip { pace, .. } if *pace <= 0.0 => None,
+        Animation::Clip { name, .. } if rig.clip(name).is_none() => Some(format!("clip {name}")),
+        Animation::Channel { name, .. } if rig.channel(name).is_none() => Some(format!("channel {name}")),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use rsz_core::glam::Vec3;
     use rsz_model::rig::{Binding, Channel, Clip, ClipPart, Driven, Pose, Trs, VectorKeys, VectorTrack};
-    use rsz_model::{Kind, Model, Submodel, SubmodelId};
+    use rsz_model::{Kind, Model, Submodel};
 
     use super::*;
 
@@ -122,6 +133,7 @@ mod tests {
                 markers: Vec::new(),
             });
         }
+        rig.release(&mut model);
         (model, rig)
     }
 
@@ -129,7 +141,9 @@ mod tests {
         let mut pose = Pose::new(model);
         movement.animator(rig).apply(rig, now, &mut pose);
         let places = model.pose(&Default::default(), |id| pose.motion(id));
-        places[SubmodelId(0).index()].w_axis.truncate()
+        places[model.find("arm").expect("the arm").index()]
+            .w_axis
+            .truncate()
     }
 
     fn clip(name: &str, pace: f64) -> Animation {
@@ -161,6 +175,12 @@ mod tests {
         );
         movement.take(&clip("nothing", 1.0), 201.0);
         assert_eq!(place(&movement, &thing, 201.5), Vec3::X * 1.5, "no such clip");
+        assert_eq!(
+            missing(&thing.1, &clip("nothing", 1.0)).as_deref(),
+            Some("clip nothing")
+        );
+        assert_eq!(missing(&thing.1, &clip("nothing", 0.0)), None);
+        assert_eq!(missing(&thing.1, &clip("UP", 1.0)), None);
     }
 
     #[test]

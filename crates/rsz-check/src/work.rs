@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use rayon::prelude::*;
 use rsz_model::LoadError;
+use rsz_model::eu07m::RiggedError;
 use rsz_text::{Diagnostics, Location, RandomSource};
 use rsz_vehicle_def::read_fiz;
 use rsz_vfs::VfsFile;
@@ -140,6 +141,15 @@ impl<'a> Work<'a> {
         if let Some(error) = &loaded.error
             && self.told.is_new(file)
         {
+            let error = match error {
+                RiggedError::Load(error) => error,
+                error => {
+                    let at = Location::new(format!("{path}.ng3d"), 0);
+                    self.faults
+                        .add(Fault::new(Kind::BrokenModel, at, error.to_string()));
+                    return loaded;
+                }
+            };
             let (file, kind, what) = match error {
                 LoadError::NotFound { path } => (path.clone(), Kind::Unreadable, error.to_string()),
                 LoadError::Io { path, source } => {

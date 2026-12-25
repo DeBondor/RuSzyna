@@ -8,7 +8,7 @@ What is followed:
 
 - vehicles: `.fiz`, `.mmd` and all they include, models, loads, cabs with their controls, lamps and screens, sounds, scripts,
   skins and pictures of `textures.txt`; a file with random choices is read with each of them,
-- models: `.e3d` and `.t3d`, their materials and textures,
+- models: `.ng3d`, `.e3d` and `.t3d`, their materials and textures,
 - sceneries: includes, models, textures, vehicles with their skins and loads, sounds, timetables, scripts, terrain, and the
   names of tracks, events, memory cells, models and power sources, and names used twice,
 - tracks: speed limits a vehicle doesn't survive in a curve, cant on straight tracks or too much of it, very tight curves, unevenness out of
