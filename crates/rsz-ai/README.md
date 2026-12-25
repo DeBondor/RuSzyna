@@ -114,7 +114,7 @@ nor in the original).
   speed of the EU07 within 0.5 km/h over a minute. The original's own test is a single run with fixed dice.
 - A triple valve without a control reservoir (ET21, EU04) which is in lap with an empty cylinder doesn't hold the train
   (`holds_nothing`). Such a locomotive put down ready to go is so from the first step, in the C++ physics too, and the driver of
-  the original waits about 20 minutes until enough of the air has leaked.
+  the original waits more than 20 minutes until enough of the air has leaked.
 - A train which rolls with its engine off (a dead wire, torn pantographs) is still braked by the computer (`coasts`). The driver of
   the original touches nothing until the engine runs again, so his train passes the stations and the signals at stop.
 - The original keeps every track which a `switch` event names in the table (`iAction 0x100`). Here plain tracks the search left out
@@ -188,6 +188,42 @@ No train passed a signal at stop, derailed, crushed a vehicle or broke a coupler
 vehicles at 40 km/h, as `test_crew` does:
 an EU07 climbing by 2 % stands after 10 s with 4.0 bar in its cylinders and stays, one with two coaches stands after 11 s, a bus after 3 s.
 All these figures are of the dev profile, on a machine busy with other work.
+
+### An hour of traffic
+
+3600 s of each scenery in the simulation of the game (`--test endurance`, release, the usual rules, 25 December 2026), one after
+another. In this run `rsz-vehicle` had a correction which isn't in it yet, see below the table.
+
+| | drawinowo | linia61_osobowy1 | baltyk_skm1 | calkowo_osobowy | lk197_osobowy | zwierzyniec_sm42 | braniewo_szeroki | l61+l144_osobowy | l053_poranek |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| vehicles, drivers | 446, 13 | 74, 21 | 410, 65 | 153, 72 | 79, 75 | 103, 7 | 510, 3 | 101, 4 | 486, 73 |
+| went, km together | 13, 442 | 15, 438 | 54, 1851 | 69, 3339 | 74, 2764 | 5, 7 | 1, 6 | 4, 38 | 66, 1742 |
+| signals passed, stops made | 410, 86 | 40, 49 | 254, 86 | 28, 22 | 1, 8 | 7, 2 | 2, 0 | 16, 15 | 402, 187 |
+| **passed a signal at danger** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ran through a switch | 2 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| vehicles derailed, couplers broken | 10, 1 | 2 cars, 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| stood 10 min without a reason | 2 wrecks | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| over 5 min later than at its first station | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 6 |
+| time it took \[s\] | 117 | 52 | 195 | 168 | 101 | 90 | 241 | 47 | 291 |
+
+What was found, and why:
+
+- drawinowo: the routes `Gra_It3-Drw2` and `Gra_It5-Drw2` (`grabowek.ctr`) forget the switch `Gra_5`, which the other routes set. The
+  102e runs through it at 937 s and derails, and at 1594 s an express hits the wreck. `Grabowek_wjazd2_brutto1` (`sc3_events.ctr`)
+  sets the crossing `Gra_31` as `ac` 314 s before a goods train comes over it as `ad`. Both are faults of the scenery.
+- calkowo_osobowy: the route `wos_sp45_1zwr` (`events_os.ctr`) forgets switch 13. The late train waits 1302 s at signals which the
+  scenery clears by chance within 600 s, and has 20 and 40 km/h to go.
+- l053_poranek: four of the late trains stood 677 to 1399 s before signals at stop. A fifth stood 208 s, followed another train for
+  208 s and had low limits. The goods train t448p-020 never stood: signals at 20 and 40 km/h and limits of 60 and 70 km/h kept it
+  from its times, and it went as fast as they allow. The trains hold each other up on the single tracks.
+- baltyk_skm1: the late unit stood 470 s before a signal at stop. linia61: 30 to 50 km/h for most of the way, which the unit keeps
+  to the kilometre an hour.
+- linia61, two cars: one turns from a side road into a road where another comes at 98 km/h. The original has no right of way at
+  junctions of roads either, so it is a matter of chance; the two hours driven before had no such hit.
+- In a run before this one an EP07 in baltyk_skm1 passed a signal at danger with both pantographs torn off, one of them in the step it
+  came back from going without forces (`kinematic_radius`), and on linia61 an EN57 without power rolled into a standing one. The
+  strips have the height of a wire far behind at that moment, and a wire more than 15 cm lower breaks them; the source of the original
+  has the same. Now the computer brakes such a train too (`coasts`), but it doesn't go on without its pantographs. The correction belongs into `VehicleWorld::touch_wires` of `rsz-vehicle`.
 
 ## Missing
 
