@@ -260,7 +260,6 @@ fn running_world_cab_shake_at_rest_at_speed_in_coach_and_when_off() {
         yaw: 0.15,
         pitch: -0.05,
         roll: 0.02,
-        ..HeadPose::default()
     };
     let head_rot = DQuat::from_mat3(&head.rotation());
     let shot_on = cam_on.shoot(
