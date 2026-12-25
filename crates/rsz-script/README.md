@@ -157,6 +157,9 @@ element goes on or off. `Ladders::state` and `set_state` are for a saved game.
 Differences from the original: a timer saturates instead of wrapping, a fault while running is told once, a missing element or a
 number out of 16 bits is an error of the load, and the quotes and `include` of the game's parser are not supported.
 
+The file of a vehicle's program is named by `ladderprogram:` in `internaldata:` of its `.mmd`, a key of ours; `rsz-sim` puts it into the vehicle
+and saves its state.
+
 ## Speed
 
 Release build on a busy desktop computer, a sign of 128 x 16 diodes with its glow and a thousand values for the script:
@@ -177,8 +180,7 @@ cargo test --release -p rsz-script --test installation --test lua_same_everywher
 - `goto` and the numbers `1LL`, `1i` of LuaJIT.
 - Nobody implements `World` over the real simulation yet: `ScriptEvents`, `rsz-events` (cells, circuits, `launch_named`), `rsz-track`
   and `rsz-vehicle` have the parts. A scenery's own events can't dispatch those of scripts by name until then.
-- Which file has the ladder program of a vehicle: no format of the original names one, so whoever puts the vehicle down decides.
-- Which commands a screen may give isn't decided here, nor are their names checked.
+- Which commands a screen may give isn't decided here, nor are their names checked: `displays::commands` of `rsz-app` does.
 - The state of a screen isn't saved: after loading a game its script starts anew, as in the original whenever the cab is left.
 - The steps left to the renderer: `rsz-render` doesn't do them yet, so leave `leaves_post` off.
 - The installation looked at has no Lua script, no WebAssembly module and no ladder program. The port is checked against the C++, its

@@ -22,7 +22,8 @@ output. A port of the behaviour of `audio/` of MaSzyna without OpenAL.
 - **Broadcast receiver.** `FmRadio` stands in a cab: noise and crackle between the stations, their streams over plain http,
   the loudspeaker of a cheap or a wooden set. No list of stations comes with the game; without one the network is never
   used. The rights to a stream are the matter of whoever writes it into the list.
-- **Singing of the rails** before a train, with the tracks supplied through the `Rails` trait.
+- **Singing of the rails** before a train, with the tracks supplied through the `Rails` trait. `listen` and `RailSinging::follow`
+  are its two halves, for a simulation on another thread than the sound.
 - **Definitions written back:** `SoundDef` displays itself as the block it is read from.
 - **Output** through cpal behind the `OutputBackend` trait: it follows the default device, comes back after a loss, and
   keeps to a chosen device with the default one standing in while that is missing.
@@ -112,11 +113,10 @@ stations of the receiver are tested with a server within the test itself, on 127
   back can be told apart by ear is not known.
 - The choice of the resampler and of the mixing rate: it is always cubic, at the rate of the device. The limiter is always on.
 - Opus files of more than two channels. Stations over https, which the original doesn't have either. The knobs of the receiver
-  are in `rsz-cab`; nobody joins them with `FmRadio` yet, nor reads the list of the player.
+  are in `rsz-cab`, and `rsz-app` joins them with `FmRadio`.
 - The start offset of a streamed sound (longer than 30 s) whose file doesn't tell its length: it starts at its beginning.
 - Repairing a lost frame of a voice from the next one (the in-band correction of Opus), and cleaning the microphone of
   noise and echo.
-- What the vehicles do with their sounds (`vehicle/dynamic/sounds.cpp`, `vehicle/cab/sounds.cpp`) belongs to the
-  simulation.
+- What the vehicles do with their sounds (`vehicle/dynamic/sounds.cpp`, `vehicle/cab/sounds.cpp`) is in `rsz-app`.
 - `Output::open`, `Microphone::open` and `SystemBackend` have never been run on a real device: the tests may not open one. Everything above
   the backend is tested with a made up one.

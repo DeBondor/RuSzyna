@@ -12,7 +12,9 @@ use crate::gamepad::{AxisBinding, ButtonBinding, PadAxis, PadButton, PadMap, wor
 use crate::head::{HeadAxes, HeadSettings, HeadSource};
 use crate::key::{Chord, Key};
 use crate::keyboard_ini::numbered_lines;
+use crate::lock_lamps::LockLamps;
 use crate::motion::{MotionProtocol, MotionSettings};
+use crate::pokeys::{CARD_LEVERS, CARD_NEEDLES, CardSettings, Factors};
 use crate::warning::{Warning, Warnings, decode, excerpt};
 use std::str::FromStr;
 
@@ -474,6 +476,80 @@ pub fn read_motion_settings(bytes: &[u8]) -> (MotionSettings, Vec<Warning>) {
     (settings, tokens.warnings.finish())
 }
 
+/// Reads what a PoKeys55 card and the lamps of the keyboard do from `eu07.ini`: `feedbackmode`, `calibratein`, `calibrateout`,
+/// `calibrateoutmaxvalues` and `pwm`. Without a `feedbackmode` the lamps of the keyboard are left alone, which the original doesn't do.
+pub fn read_card_settings(bytes: &[u8]) -> (CardSettings, LockLamps, Vec<Warning>) {
+    let mut card = CardSettings::default();
+    let mut lamps = LockLamps::Off;
+    let mut warnings = Warnings::default();
+    let text = without_comments(&decode(bytes, &mut warnings));
+    let mut tokens = Tokens::new(&text, warnings);
+    // `calibrate5din` and `calibrate5dout` have all six factors, the others the first four
+    let row = |tokens: &mut Tokens<'_>, count: usize| -> Factors {
+        let mut factors = [0.0; 6];
+        for factor in factors.iter_mut().take(count) {
+            tokens.number(factor);
+        }
+        factors
+    };
+    while let Some(word) = tokens.next() {
+        let word = word.to_ascii_lowercase();
+        match word.as_str() {
+            "feedbackmode" => {
+                let mut mode = 0_i32;
+                tokens.read(&mut mode, "the number of a mode");
+                card.enabled = mode == 4;
+                lamps = match mode {
+                    1 => LockLamps::Resistors,
+                    2 => LockLamps::Shp,
+                    _ => LockLamps::Off,
+                };
+                if mode == 3 {
+                    let line = tokens.line;
+                    let text = "a desk on the printer port needs a driver of its own and isn't supported";
+                    tokens.warnings.add(line, text);
+                }
+            }
+            "calibratein" | "calibrate5din" => {
+                // the inputs from the fourth on have no use in the original either
+                let mut input = CARD_LEVERS;
+                tokens.read(&mut input, "the number of an input");
+                let factors = row(&mut tokens, if word == "calibratein" { 4 } else { 6 });
+                if let Some(own) = card.levers.get_mut(input) {
+                    *own = factors;
+                }
+            }
+            "calibrateout" | "calibrate5dout" => {
+                let mut output = CARD_NEEDLES;
+                tokens.read(&mut output, "the number of an output");
+                let factors = row(&mut tokens, if word == "calibrateout" { 4 } else { 6 });
+                if let Some(own) = card.needles.get_mut(output) {
+                    *own = factors;
+                }
+            }
+            "calibrateoutmaxvalues" => {
+                for end in &mut card.ends {
+                    tokens.number(end);
+                }
+            }
+            "pwm" => {
+                let (mut needle, mut output) = (CARD_NEEDLES, CARD_NEEDLES);
+                tokens.read(&mut needle, "the number of a needle");
+                tokens.read(&mut output, "the number of an output");
+                match (card.outputs.get_mut(needle), u8::try_from(output)) {
+                    (Some(own), Ok(output)) if usize::from(output) < CARD_NEEDLES => *own = output,
+                    // the C++ writes beyond the end of its table then
+                    _ => tokens
+                        .warnings
+                        .add(tokens.line, "expected two numbers from 0 to 6"),
+                }
+            }
+            _ => {}
+        }
+    }
+    (card, lamps, tokens.warnings.finish())
+}
+
 /// Reads which levers a desk has: names joined by `|`, or in older files four times yes or no. Returns whether it has a
 /// master controller.
 fn read_features(tokens: &mut Tokens<'_>, settings: &mut DeskSettings) -> bool {
@@ -720,5 +796,26 @@ mod tests {
             config.motion = read_motion_settings(&bytes).0;
             prop_assert_eq!(InputConfig::from_toml(&config.to_toml()), (config, vec![]));
         }
+    }
+
+    #[test]
+    fn a_card_is_read() {
+        let text =
+            b"feedbackmode 4\ncalibratein 0 -2 8 0 0\ncalibrate5din 2 0 1 0 0 0 0.5\ncalibratein 5 1 2 3 4\n\
+            calibrateout 6 0.1 0.9 0 0\ncalibrateoutmaxvalues 10 10 10 5000 400 400 200\npwm 0 1\npwm 9 9";
+        let (card, lamps, warnings) = read_card_settings(text);
+        assert!(card.enabled);
+        assert_eq!(lamps, LockLamps::Off);
+        assert_eq!(card.levers[0], [-2.0, 8.0, 0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(card.levers[2], [0.0, 1.0, 0.0, 0.0, 0.0, 0.5]);
+        assert_eq!(card.needles[6][..2], [0.1, 0.9]);
+        assert_eq!((card.ends[3], card.outputs[0]), (5000.0, 1));
+        assert_eq!(warnings.iter().map(|w| w.line).collect::<Vec<_>>(), [Some(8)]);
+        let mode = |text: &[u8]| read_card_settings(text).1;
+        assert_eq!(mode(b"feedbackmode 1"), LockLamps::Resistors);
+        assert_eq!(mode(b"feedbackmode 2"), LockLamps::Shp);
+        let (card, _, warnings) = read_card_settings(b"feedbackmode 3");
+        assert!(!card.enabled && warnings.len() == 1);
+        assert_eq!(read_card_settings(b"width 800").1, LockLamps::Off);
     }
 }

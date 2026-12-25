@@ -956,6 +956,39 @@ pub fn picture_of(drive: &SavedDrive) -> Option<&PathBuf> {
 }
 
 /// Nothing is written over by a colour which can't be seen.
+/// A window which is drawn for a test, by its name.
+#[cfg(test)]
+type Example = (&'static str, Box<dyn FnMut(&mut Ui)>);
+
+/// The windows with something in them, for the test which looks for words cut off.
+#[cfg(test)]
+pub(crate) fn examples() -> Vec<Example> {
+    let quit = |name, how| -> Example { (name, Box::new(move |ui: &mut Ui| drop(quit(ui, how)))) };
+    vec![
+        quit("quit a drive", Leaving::Drive { saves: true }),
+        quit("quit without saving", Leaving::Drive { saves: false }),
+        quit("quit a session", Leaving::Lead),
+        quit("quit a visit", Leaving::Visit),
+        ("microphone", Box::new(|ui| drop(microphone(ui)))),
+        (
+            "session",
+            Box::new(|ui| drop(session(ui, &mut State::default(), &tests::scene()))),
+        ),
+        (
+            "chat",
+            Box::new(|ui| drop(chat(ui, &mut State::default(), &tests::scene()))),
+        ),
+        (
+            "drives",
+            Box::new(|ui| drop(drives(ui, &mut State::default(), true))),
+        ),
+        (
+            "session over",
+            Box::new(|ui| drop(ended(ui, &mut State::default(), &say("session.left"), true))),
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -968,7 +1001,7 @@ mod tests {
     use rsz_net::roles::Permissions;
     use std::sync::Arc;
 
-    fn scene() -> SessionScene {
+    pub(super) fn scene() -> SessionScene {
         let player = |id: u16, name: &str, role| PlayerLine {
             id: PlayerId(id),
             name: name.into(),

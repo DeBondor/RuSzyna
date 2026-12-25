@@ -463,8 +463,11 @@ impl World for StillWorld {
             // there is nobody here to answer the rest
             Act::Use(_)
             | Act::Input(_)
+            | Act::Power(_)
             | Act::SceneryEvent(_)
-            | Act::Order(_)
+            | Act::Watch(_)
+            | Act::Do { .. }
+            | Act::EndDrive
             | Act::Save(_)
             | Act::Session(_) => {}
         }

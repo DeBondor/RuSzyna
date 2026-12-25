@@ -139,13 +139,28 @@ pub trait Rails {
     fn train(&self, vehicle: VehicleId, found: &mut Vec<TrainVehicle>);
 }
 
-/// A line of rails by the listener and what its trains give.
-struct Line {
+/// A line of rails by the listener and what its trains give, as [`listen`] finds it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RailLine {
     track: TrackId,
     ahead: Heard,
     behind: Heard,
+    /// How much louder it is for what surrounds it.
+    factor: f64,
     /// The tracks of the line near the rail, by which the voice playing it is found again.
     covered: Vec<TrackId>,
+}
+
+impl RailLine {
+    /// The track nearest the listener.
+    pub fn track(&self) -> TrackId {
+        self.track
+    }
+
+    /// Whether any train makes it sing.
+    pub fn sings(&self) -> bool {
+        self.ahead.iter().chain(&self.behind).any(|part| *part > 0.0)
+    }
 }
 
 /// The sound of one of the lines.
@@ -266,8 +281,9 @@ impl Walk<'_> {
     }
 }
 
-/// The lines of rails by the listener, the nearest first, and what their trains give.
-fn hear_lines(rails: &dyn Rails, listener: DVec3, tuning: &Tuning) -> Vec<Line> {
+/// The lines of rails by the listener, the nearest first, and what their trains give. For [`RailSinging::follow`], where the rails
+/// and the sound live on different threads; [`RailSinging::update`] does both.
+pub fn listen(rails: &dyn Rails, listener: DVec3, tuning: &Tuning) -> Vec<RailLine> {
     let mut near = Vec::new();
     rails.near(listener, REACH, &mut near);
     near.retain(|r| r.point.distance(listener) <= REACH);
@@ -275,7 +291,7 @@ fn hear_lines(rails: &dyn Rails, listener: DVec3, tuning: &Tuning) -> Vec<Line> 
         let [a, b] = [a, b].map(|r| r.point.distance_squared(listener));
         a.total_cmp(&b)
     });
-    let mut lines: Vec<Line> = Vec::new();
+    let mut lines: Vec<RailLine> = Vec::new();
     for rail in near {
         if lines.len() == LINES {
             break;
@@ -300,8 +316,9 @@ fn hear_lines(rails: &dyn Rails, listener: DVec3, tuning: &Tuning) -> Vec<Line> 
             (ahead, behind) = (None, None);
         }
         let sound = |found: Option<(Heard, VehicleId)>| found.map_or(Heard::default(), |f| f.0);
-        lines.push(Line {
+        lines.push(RailLine {
             track: rail.track,
+            factor: rails.surroundings(rail.track).factor(),
             ahead: sound(ahead),
             behind: sound(behind),
             covered: walk.covered,
@@ -341,21 +358,47 @@ impl RailSinging {
         self.voices[0].sources.is_some()
     }
 
+    /// How loud the rails sing now, 0 when they are silent.
+    pub fn loudness(&self) -> f64 {
+        let parts = self.voices.iter().flat_map(|voice| voice.played);
+        parts.fold(0.0, f64::max)
+    }
+
     /// Follows the trains and the listener; to be called every frame before [`Audio::update`].
     pub fn update(&mut self, audio: &mut Audio, rails: &dyn Rails, dt: f64) {
+        self.since_scan += dt.max(0.0);
+        let looks = self.since_scan >= SCAN_EVERY && self.is_ready();
+        let lines = looks.then(|| {
+            self.since_scan = 0.0;
+            listen(rails, audio.listener().position, &self.tuning)
+        });
+        self.follow(
+            audio,
+            lines,
+            &|track, listener| rails.nearest_on(track, listener),
+            dt,
+        );
+    }
+
+    /// The same with the rails looked at by somebody else: `lines` are what [`listen`] found since the last call, if it looked
+    /// again, and `nearest` is the point of a track nearest to a place. To be called every frame before [`Audio::update`].
+    pub fn follow(
+        &mut self,
+        audio: &mut Audio,
+        lines: Option<Vec<RailLine>>,
+        nearest: &dyn Fn(TrackId, DVec3) -> Option<RailPoint>,
+        dt: f64,
+    ) {
         self.prepare(audio);
+        if let Some(lines) = lines {
+            self.assign(lines);
+        }
         if !self.is_ready() || dt <= 0.0 {
             return;
         }
-        let listener = audio.listener().position;
-        self.follow(listener, dt);
-        self.since_scan += dt;
-        if self.since_scan >= SCAN_EVERY {
-            self.since_scan = 0.0;
-            self.scan(rails, listener);
-        }
+        self.move_listener(audio.listener().position, dt);
         for index in 0..LINES {
-            self.play(index, audio, rails, dt);
+            self.play(index, audio, nearest, dt);
         }
     }
 
@@ -410,7 +453,7 @@ impl RailSinging {
         }
     }
 
-    fn follow(&mut self, position: DVec3, dt: f64) {
+    fn move_listener(&mut self, position: DVec3, dt: f64) {
         if let Some(before) = self.position {
             let velocity = (position - before) / dt;
             // a jump of the camera leaves the speed as it was
@@ -421,16 +464,14 @@ impl RailSinging {
         self.position = Some(position);
     }
 
-    fn scan(&mut self, rails: &dyn Rails, listener: DVec3) {
-        let mut lines = hear_lines(rails, listener, &self.tuning);
+    fn assign(&mut self, mut lines: Vec<RailLine>) {
         let mut taken = [false; LINES];
         let tracks = self.voices.each_ref().map(|voice| voice.track);
         let voices = &mut self.voices;
-        let mut assign = |index: usize, line: &Line| {
-            let factor = rails.surroundings(line.track).factor();
+        let mut assign = |index: usize, line: &RailLine| {
             let voice = &mut voices[index];
             voice.track = Some(line.track);
-            voice.target = combine(&line.ahead, &line.behind).map(|v| v * factor);
+            voice.target = combine(&line.ahead, &line.behind).map(|v| v * line.factor);
             voice.ahead = line.ahead;
             voice.behind = line.behind;
         };
@@ -461,7 +502,13 @@ impl RailSinging {
         }
     }
 
-    fn play(&mut self, index: usize, audio: &mut Audio, rails: &dyn Rails, dt: f64) {
+    fn play(
+        &mut self,
+        index: usize,
+        audio: &mut Audio,
+        nearest: &dyn Fn(TrackId, DVec3) -> Option<RailPoint>,
+        dt: f64,
+    ) {
         let voice = &mut self.voices[index];
         let Some(sources) = voice.sources else {
             return;
@@ -469,9 +516,7 @@ impl RailSinging {
         let share = (dt * EASING).clamp(0.0, 1.0);
         ease(&mut voice.played, &voice.target, share, self.tuning.audible);
         let listener = *audio.listener();
-        let rail = voice
-            .track
-            .and_then(|track| rails.nearest_on(track, listener.position));
+        let rail = voice.track.and_then(|track| nearest(track, listener.position));
         let mut pitch = 1.0;
         if let Some(rail) = rail {
             // the sound comes from the rail where it's nearest the listener, moving with them
@@ -614,8 +659,8 @@ mod tests {
         }
     }
 
-    fn lines(world: &World) -> Vec<Line> {
-        hear_lines(world, DVec3::new(2.0, 1.5, 30.0), &Tuning::default())
+    fn lines(world: &World) -> Vec<RailLine> {
+        listen(world, DVec3::new(2.0, 1.5, 30.0), &Tuning::default())
     }
 
     #[test]
@@ -657,6 +702,38 @@ mod tests {
         assert_eq!((found[0].ahead, found[0].behind), Default::default());
         world.trains[1].train = 1;
         assert!(lines(&world)[0].ahead[0] > 0.0 && lines(&world)[0].behind[0] > 0.0);
+    }
+
+    #[test]
+    fn what_is_heard_on_another_thread_plays_the_same() {
+        let options = AudioOptions {
+            threads: false,
+            ..AudioOptions::default()
+        };
+        let mut audio = Audio::new(MemoryFiles::default(), options);
+        let mut singing = RailSinging::new(Tuning::default());
+        let mut world = World::with(0, 530.0, 100.0);
+        world.tunnel = true;
+        audio.set_listener(Listener {
+            position: DVec3::new(2.0, 1.5, 30.0),
+            ..Listener::default()
+        });
+        let found = lines(&world);
+        assert!(found[0].sings() && !found[1].sings());
+        let nearest = |track, listener| world.nearest_on(track, listener);
+        let begun = std::time::Instant::now();
+        while !singing.is_ready() {
+            singing.follow(&mut audio, None, &nearest, 0.02);
+            assert!(begun.elapsed().as_secs() < 50);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        singing.follow(&mut audio, Some(found.clone()), &nearest, 0.02);
+        assert!((singing.voices[0].target[0] / found[0].ahead[0] - 1.3).abs() < 1e-9);
+        // no news leaves the targets as they are, an empty look ends them
+        singing.follow(&mut audio, None, &nearest, 0.02);
+        assert!(singing.voices[0].target[0] > 0.0 && singing.loudness() > 0.0);
+        singing.follow(&mut audio, Some(Vec::new()), &nearest, 0.02);
+        assert_eq!(singing.voices[0].target, Heard::default());
     }
 
     #[test]

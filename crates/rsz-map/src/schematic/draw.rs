@@ -9,7 +9,6 @@ use crate::draw::{AHEAD_DASH, OCCUPIED_WIDTH, SET_WIDTH, TRACK_WIDTH};
 use crate::lines::joined;
 use crate::map::{Live, Map};
 use crate::shapes::{Align, Role, Shape, Sheet};
-use crate::switches::SwitchState;
 
 /// Around the tracks, columns and levels.
 const EDGE: [f32; 2] = [0.6, 0.9];
@@ -201,7 +200,7 @@ impl Schematic {
             if !is_switch {
                 continue;
             }
-            let state = SwitchState::of(live.network, piece.path.track);
+            let state = live.switch(piece.path.track);
             let [first, second, ..] = piece.points[..] else {
                 continue;
             };

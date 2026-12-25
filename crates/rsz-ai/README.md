@@ -115,6 +115,8 @@ nor in the original).
 - A triple valve without a control reservoir (ET21, EU04) which is in lap with an empty cylinder doesn't hold the train
   (`holds_nothing`). Such a locomotive put down ready to go is so from the first step, in the C++ physics too, and the driver of
   the original waits about 20 minutes until enough of the air has leaked.
+- A train which rolls with its engine off (a dead wire, torn pantographs) is still braked by the computer (`coasts`). The driver of
+  the original touches nothing until the engine runs again, so his train passes the stations and the signals at stop.
 - The original keeps every track which a `switch` event names in the table (`iAction 0x100`). Here plain tracks the search left out
   are watched beside it, and come into it when they are closed (`table::watch`). They don't break a limit which goes on through
   them, as those in the table would.

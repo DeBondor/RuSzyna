@@ -151,6 +151,25 @@ impl Stage {
         best.map(|(distance, name)| (f64::from(distance), name))
     }
 
+    /// The corners of the box around a control of a cab as it stands now, in the world. `control` is its name from [`Stage::pick`].
+    pub fn control_box(&self, vehicle: &VehicleScene, control: &str) -> Option<[DVec3; 8]> {
+        let found = self.trains.cabs(vehicle).find_map(|(model, pose, states)| {
+            let (controls, info) = (self.cabs.get(&model)?, self.infos.get(&model)?);
+            let is_shown = |id: SubmodelId| {
+                let state = states.iter().find(|state| state.submodel as usize == id.index());
+                let usual = info.tree.get(id).is_none_or(|submodel| submodel.visible);
+                state.and_then(|state| state.visible).unwrap_or(usual)
+            };
+            controls.around(pose, is_shown, control)
+        });
+        let ends = found?;
+        Some(std::array::from_fn(|corner| {
+            let end = |axis: usize| ends[corner >> axis & 1][axis];
+            let point = Vec3::new(end(0), end(1), end(2));
+            vehicle.motion.pose.to_parent(point.as_dvec3())
+        }))
+    }
+
     /// The track a ray meets the ground at.
     fn track_under(&self, eye: DVec3, way: DVec3) -> Option<(f64, rsz_core::TrackId)> {
         if way.y > -0.01 {

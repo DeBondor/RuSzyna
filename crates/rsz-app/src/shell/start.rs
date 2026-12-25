@@ -144,22 +144,22 @@ fn take_saved(args: &mut GameArgs, id: &str, folders: Option<&Folders>) -> Resul
     Ok(saves)
 }
 
-/// The rules of the drive by the settings of the player.
-fn rules_of(folders: Option<&Folders>) -> rsz_sim::Rules {
+/// The settings of the player as they are now.
+pub fn settings_of(folders: Option<&Folders>) -> Settings {
     let settings = folders.and_then(|folders| Settings::load(&folders.settings).ok());
-    let settings = settings.map(|(settings, _)| settings).unwrap_or_default();
-    crate::session::rules::of(&settings.realism)
+    settings.map(|(settings, _)| settings).unwrap_or_default()
 }
 
 /// What a game begins with: the files, the wish and the maker of the world.
-pub fn begin(args: &GameArgs, folders: Option<&Folders>) -> Result<Begin, Message> {
+pub fn begin(args: &GameArgs, folders: Option<&Folders>, settings: &Settings) -> Result<Begin, Message> {
     let visit = VisitWish::of(args, folders)?;
-    begin_with(args, folders, visit)
+    begin_with(args, folders, settings, visit)
 }
 
 fn begin_with(
     args: &GameArgs,
     folders: Option<&Folders>,
+    settings: &Settings,
     visit: Option<VisitWish>,
 ) -> Result<Begin, Message> {
     let mut args = args.clone();
@@ -201,7 +201,9 @@ fn begin_with(
         player: args.player.clone(),
         cache: cache.cloned(),
         folders: folders.cloned(),
-        rules: Some(rules_of(folders)),
+        rules: settings.realism.clone(),
+        keep: rsz_launcher_core::recordings::keep(settings),
+        without_recording: !settings.general.recordings,
         lead: LeadWish::of(&args, folders),
         visit,
         saved,
@@ -231,7 +233,8 @@ pub fn ways(args: &GameArgs, folders: Option<&Folders>) -> Ways {
                 on_foot: false,
                 ..own.clone()
             };
-            begin(&args, own_folders.as_ref())
+            let settings = settings_of(own_folders.as_ref());
+            begin(&args, own_folders.as_ref(), &settings)
         }
         Again::Join(password) => {
             let visit = VisitWish::of(&own, own_folders.as_ref())?;
@@ -239,7 +242,8 @@ pub fn ways(args: &GameArgs, folders: Option<&Folders>) -> Ways {
                 password: password.clone().or(visit.password.clone()),
                 ..visit
             });
-            begin_with(&own, own_folders.as_ref(), visit)
+            let settings = settings_of(own_folders.as_ref());
+            begin_with(&own, own_folders.as_ref(), &settings, visit)
         }
     };
     Ways {
@@ -257,6 +261,11 @@ fn open_folders(home: Option<&Path>) -> Option<Folders> {
     folders
         .inspect_err(|failure| eprintln!("the folders of the player can't be used: {failure}"))
         .ok()
+}
+
+/// Whether the player never chose any keys: neither here nor in the launcher.
+pub fn is_first(folders: Option<&Folders>) -> bool {
+    folders.is_some_and(|folders| !folders.settings.exists("keys.toml"))
 }
 
 /// How the game is set up for the player whose folders these are.

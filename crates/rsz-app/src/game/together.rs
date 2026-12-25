@@ -140,7 +140,7 @@ impl Game {
 
     pub(super) fn list_drives(&mut self) {
         let listed = self.ways.saves.as_ref().map(|saves| saves.list());
-        self.windows.drives = match listed {
+        self.session_state.drives = match listed {
             Some(Ok(drives)) => drives,
             Some(Err(failure)) => {
                 self.toasts.say(failure.message);

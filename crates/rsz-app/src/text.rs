@@ -4,6 +4,8 @@
 
 use rsz_launcher_core::text::Message;
 
+mod windows;
+
 /// The message of a key. One without a text shows its key.
 pub fn say(key: &str) -> Message {
     say_with(key, &[])
@@ -11,7 +13,7 @@ pub fn say(key: &str) -> Message {
 
 /// The message of a key with values in the places named `{so}`.
 pub fn say_with(key: &str, values: &[(&str, &str)]) -> Message {
-    let found = TEXTS.iter().find(|(own, ..)| *own == key);
+    let found = all().find(|(own, ..)| *own == key);
     debug_assert!(found.is_some(), "no text for the key {key}");
     let (en, pl) = found.map_or((key, key), |(_, en, pl)| (*en, *pl));
     let fill = |text: &str| {
@@ -29,6 +31,11 @@ pub fn say_with(key: &str, values: &[(&str, &str)]) -> Message {
 /// A text which is the same in both languages: a name.
 pub fn plain(text: impl Into<String>) -> Message {
     Message::plain(text)
+}
+
+/// All texts of the game.
+fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
+    TEXTS.iter().chain(windows::TEXTS)
 }
 
 /// Key, English, Polish.
@@ -357,38 +364,10 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("hint.horn", "Horn", "Syrena"),
     ("drive.unit", "km/h", "km/h"),
-    ("drive.limit", "Allowed {speed}", "Dozwolone {speed}"),
     (
         "drive.stop",
         "Stop: no leave to go",
         "Stój: nie ma zgody na jazdę",
-    ),
-    (
-        "drive.next",
-        "{speed} km/h in {distance} m",
-        "{speed} km/h za {distance} m",
-    ),
-    ("drive.stop_in", "Stop in {distance} m", "Stój za {distance} m"),
-    (
-        "drive.throttle",
-        "Controller {main} / {second}",
-        "Nastawnik {main} / {second}",
-    ),
-    ("drive.brake", "Train brake {brake}", "Hamulec pociągu {brake}"),
-    (
-        "drive.independent",
-        "Locomotive brake {brake}",
-        "Hamulec lokomotywy {brake}",
-    ),
-    (
-        "drive.pipe",
-        "Brake pipe {pressure} bar",
-        "Przewód główny {pressure} bar",
-    ),
-    (
-        "drive.cylinder",
-        "Brake cylinders {pressure} bar",
-        "Cylindry hamulcowe {pressure} bar",
     ),
     ("drive.forward", "Forwards", "Do przodu"),
     ("drive.backward", "Backwards", "Do tyłu"),
@@ -397,6 +376,309 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("drive.press", "press", "naciśnij"),
     ("drive.hold", "hold", "przytrzymaj"),
     ("drive.wait", "Wait a moment", "Poczekaj chwilę"),
+    // devices
+    ("pause.devices", "Devices", "Urządzenia"),
+    ("devices.set", "Set", "Ustaw"),
+    ("devices.title", "Devices", "Urządzenia"),
+    ("devices.mouse", "Mouse", "Mysz"),
+    (
+        "devices.wheel",
+        "The wheel works the controls",
+        "Kółko porusza przyrządami",
+    ),
+    (
+        "devices.wheel_help",
+        "Over a control the wheel turns it. Beside the controls it is the master controller.",
+        "Nad przyrządem kółko nim porusza. Poza przyrządami steruje nastawnikiem jazdy.",
+    ),
+    ("devices.sensitivity", "Speed of the mouse", "Szybkość myszy"),
+    (
+        "devices.sensitivity_help",
+        "How fast the mouse turns the view.",
+        "Jak szybko mysz obraca widok.",
+    ),
+    (
+        "devices.invert",
+        "Up and down the other way",
+        "Odwrócona góra i dół",
+    ),
+    (
+        "devices.invert_help",
+        "Moving the mouse away looks down.",
+        "Odsunięcie myszy kieruje wzrok w dół.",
+    ),
+    ("devices.desk", "Desks and gamepads", "Pulpity i pady"),
+    (
+        "devices.desk_enabled",
+        "Desk on a serial port",
+        "Pulpit na porcie szeregowym",
+    ),
+    (
+        "devices.desk_enabled_help",
+        "A home-built desk with the protocol of MaSzyna drives the train and shows its gauges and lamps.",
+        "Pulpit własnej roboty z protokołem MaSzyny prowadzi pociąg i pokazuje jego mierniki i lampki.",
+    ),
+    ("devices.desk_port", "Port", "Port"),
+    (
+        "devices.desk_port_help",
+        "The port the desk is plugged into.",
+        "Port, do którego podłączono pulpit.",
+    ),
+    ("devices.no_port", "none", "brak"),
+    ("devices.desk_baud", "Speed of the line", "Prędkość transmisji"),
+    (
+        "devices.desk_baud_help",
+        "The same as in the program of the desk.",
+        "Taka sama jak w programie pulpitu.",
+    ),
+    ("devices.desk_master", "Master controller", "Nastawnik jazdy"),
+    (
+        "devices.desk_master_help",
+        "What the desk sends for its lever.",
+        "Co pulpit wysyła dla dźwigni nastawnika.",
+    ),
+    ("devices.lever_off", "has none", "nie ma"),
+    ("devices.lever_position", "position", "pozycja"),
+    ("devices.lever_percent", "percent", "procent"),
+    (
+        "devices.card_enabled",
+        "Desk with a PoKeys55 card",
+        "Pulpit z kartą PoKeys55",
+    ),
+    (
+        "devices.card_enabled_help",
+        "Its levers are calibrated in the file keys.toml.",
+        "Kalibracja dźwigni znajduje się w pliku keys.toml.",
+    ),
+    (
+        "devices.lock_lamps",
+        "Caps Lock and Scroll Lock as lamps",
+        "Caps Lock i Scroll Lock jako lampki",
+    ),
+    (
+        "devices.lock_lamps_help",
+        "While you play the game switches these keys; afterwards they are as before.",
+        "W czasie gry przełącza je gra, a potem są takie jak przedtem.",
+    ),
+    ("devices.lock_lamps_off", "no", "nie"),
+    (
+        "devices.lock_lamps_resistors",
+        "alerter, resistors",
+        "czuwak, opory",
+    ),
+    ("devices.lock_lamps_shp", "alerter, SHP", "czuwak, SHP"),
+    (
+        "devices.desk_answers",
+        "The desk on the serial port answers.",
+        "Pulpit na porcie szeregowym odpowiada.",
+    ),
+    (
+        "devices.desk_silent",
+        "No desk on a serial port answers.",
+        "Żaden pulpit na porcie szeregowym nie odpowiada.",
+    ),
+    (
+        "devices.card_answers",
+        "The PoKeys55 card answers.",
+        "Karta PoKeys55 odpowiada.",
+    ),
+    (
+        "devices.card_silent",
+        "No PoKeys55 card answers.",
+        "Żadna karta PoKeys55 nie odpowiada.",
+    ),
+    (
+        "devices.no_pads",
+        "No gamepad is connected.",
+        "Nie podłączono żadnego pada.",
+    ),
+    ("devices.pads", "Connected: {names}", "Podłączone: {names}"),
+    ("devices.head", "Head tracking", "Śledzenie głowy"),
+    (
+        "devices.head_enabled",
+        "Moving the head moves the view",
+        "Ruch głowy porusza widokiem",
+    ),
+    (
+        "devices.head_enabled_help",
+        "Takes the output \"UDP over network\" of OpenTrack.",
+        "Odbiera wyjście „UDP over network” programu OpenTrack.",
+    ),
+    (
+        "devices.head_window",
+        "The screen is a window",
+        "Ekran jest oknem",
+    ),
+    (
+        "devices.head_window_help",
+        "Only the place of the head counts, not its turns.",
+        "Liczy się tylko położenie głowy, a nie jej obrót.",
+    ),
+    (
+        "devices.head_distance",
+        "Eyes to the screen, m",
+        "Oczy od ekranu, m",
+    ),
+    (
+        "devices.head_distance_help",
+        "Only for the screen as a window.",
+        "Tylko dla ekranu jako okna.",
+    ),
+    ("devices.head_smoothing", "Smoothing, s", "Wygładzanie, s"),
+    (
+        "devices.head_smoothing_help",
+        "0 follows the head at once.",
+        "0 podąża za głową natychmiast.",
+    ),
+    ("devices.head_port", "Port", "Port"),
+    (
+        "devices.head_port_help",
+        "The same as in OpenTrack, usually 4242.",
+        "Taki sam jak w OpenTrack, zwykle 4242.",
+    ),
+    (
+        "devices.head_network",
+        "Also from other devices",
+        "Także z innych urządzeń",
+    ),
+    (
+        "devices.head_network_help",
+        "For a phone in your network. Otherwise only this computer is heard.",
+        "Dla telefonu w Twojej sieci. Inaczej gra słucha tylko tego komputera.",
+    ),
+    ("devices.head_there", "The head is seen.", "Głowa jest widoczna."),
+    (
+        "devices.head_silent",
+        "Nothing tells of a head.",
+        "Nic nie podaje położenia głowy.",
+    ),
+    ("devices.motion", "Motion platform", "Platforma ruchowa"),
+    (
+        "devices.motion_enabled",
+        "Send the motion of the vehicle",
+        "Wysyłaj ruch pojazdu",
+    ),
+    (
+        "devices.motion_enabled_help",
+        "Speed, accelerations and tilt go to the address below, for a seat which moves.",
+        "Prędkość, przyspieszenia i przechył trafiają pod poniższy adres, do ruchomego fotela.",
+    ),
+    (
+        "devices.motion_address",
+        "Address of the computer with the platform",
+        "Adres komputera z platformą",
+    ),
+    ("devices.motion_protocol", "Protocol", "Protokół"),
+    (
+        "devices.motion_protocol_help",
+        "The same as in the program of the platform.",
+        "Taki sam jak w programie platformy.",
+    ),
+    ("devices.motion_port", "Port", "Port"),
+    (
+        "devices.motion_port_help",
+        "The port the program of the platform listens on.",
+        "Port, na którym nasłuchuje program platformy.",
+    ),
+    (
+        "devices.motion_gravity",
+        "With the pull of the earth",
+        "Z przyciąganiem ziemskim",
+    ),
+    (
+        "devices.motion_gravity_help",
+        "A seat at rest feels its weight then.",
+        "Fotel w spoczynku czuje wtedy swój ciężar.",
+    ),
+    ("devices.programs", "Other programs", "Inne programy"),
+    (
+        "devices.programs_enabled",
+        "Let other programs in",
+        "Wpuszczaj inne programy",
+    ),
+    (
+        "devices.programs_enabled_help",
+        "Programs on this computer may read the state of the game and give commands as you do.",
+        "Programy na tym komputerze mogą odczytywać stan gry i wydawać polecenia tak jak Ty.",
+    ),
+    ("devices.programs_port", "Port", "Port"),
+    (
+        "devices.programs_port_help",
+        "A program has to be told the same.",
+        "Ten sam trzeba podać programowi.",
+    ),
+    (
+        "devices.word",
+        "A program needs the word from this file: {file}",
+        "Program potrzebuje hasła z tego pliku: {file}",
+    ),
+    (
+        "say.desk_there",
+        "The desk on {port} is connected.",
+        "Pulpit na {port} jest połączony.",
+    ),
+    (
+        "say.desk_failed",
+        "The desk on {port} can't be reached: {reason}",
+        "Brak połączenia z pulpitem na {port}: {reason}",
+    ),
+    (
+        "say.head_failed",
+        "Head tracking doesn't work: {reason}",
+        "Śledzenie głowy nie działa: {reason}",
+    ),
+    (
+        "say.motion_failed",
+        "The motion platform can't be reached: {reason}",
+        "Brak połączenia z platformą ruchową: {reason}",
+    ),
+    (
+        "say.door_failed",
+        "Other programs can't be let in: {reason}",
+        "Nie można wpuścić innych programów: {reason}",
+    ),
+    (
+        "say.program_came",
+        "Another program is connected.",
+        "Połączył się inny program.",
+    ),
+    (
+        "say.program_named_came",
+        "Another program is connected: {name}",
+        "Połączył się inny program: {name}",
+    ),
+    (
+        "say.program_refused",
+        "A program without the right word was turned away.",
+        "Odprawiono program, który nie znał hasła.",
+    ),
+    (
+        "say.program_stops",
+        "Another program stopped the time.",
+        "Inny program zatrzymał czas.",
+    ),
+    ("say.program_goes_on", "The time goes on.", "Czas znów płynie."),
+    ("tip.no_key", "no key", "brak klawisza"),
+    (
+        "tip.drag",
+        "Drag it, or turn the wheel",
+        "Przeciągnij lub użyj kółka",
+    ),
+    ("tip.hold", "Works while you hold it", "Działa, dopóki trzymasz"),
+    ("tip.click", "Click it", "Kliknij"),
+    ("tip.right", "Right button: {action}", "Prawy przycisk: {action}"),
+    ("layout.title", "Your keyboard", "Twoja klawiatura"),
+    (
+        "layout.text",
+        "Does it have a number pad, the block of digits on the right? You can change this later under Keys.",
+        "Czy ma blok numeryczny, czyli cyfry po prawej stronie? Później zmienisz to w dziale Klawisze.",
+    ),
+    ("layout.with_pad", "With a number pad", "Z blokiem numerycznym"),
+    (
+        "layout.without_pad",
+        "Without a number pad",
+        "Bez bloku numerycznego",
+    ),
     // faults
     ("fault.title", "This can't be played", "Nie da się zagrać"),
     (
@@ -682,8 +964,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "session.waiting",
-        "{count} waiting for your answer: F2",
-        "Czekają na Twoją odpowiedź: {count}. Klawisz F2",
+        "{count} waiting for your answer: Shift+F2",
+        "Czekają na Twoją odpowiedź: {count}. Klawisze Shift+F2",
     ),
     (
         "session.voice.none",
@@ -773,7 +1055,10 @@ mod tests {
         for entry in std::fs::read_dir(folder).expect("the sources").flatten() {
             let path = entry.path();
             if path.is_dir() {
-                sources(&path, all);
+                // the lists of the texts aren't uses of them
+                if !path.ends_with("src/text") {
+                    sources(&path, all);
+                }
             } else if path.extension().is_some_and(|extension| extension == "rs")
                 && !path.ends_with("text.rs")
             {
@@ -790,7 +1075,7 @@ mod tests {
             &mut all,
         );
         let mut seen = BTreeMap::new();
-        for (key, en, pl) in TEXTS {
+        for (key, en, pl) in super::all() {
             assert!(!en.trim().is_empty() && !pl.trim().is_empty(), "{key}");
             assert!(seen.insert(*key, ()).is_none(), "{key} is there twice");
             // some keys are put together of parts
@@ -802,15 +1087,14 @@ mod tests {
         for kind in rsz_weather::Kind::ALL {
             assert!(seen.contains_key(format!("weather.preset.{}", kind.name()).as_str()));
         }
-        let groups: BTreeSet<&str> = TEXTS
-            .iter()
+        let groups: BTreeSet<&str> = super::all()
             .filter_map(|(key, ..)| key.split('.').next())
             .collect();
         for word in all.split('"') {
             let is_key = word.split_once('.').is_some_and(|(group, rest)| {
                 groups.contains(group) && !rest.contains(['.', '/', ' ', '{']) && !rest.is_empty()
             });
-            let is_file = [".t3d", ".rs", ".scn", ".png"]
+            let is_file = [".t3d", ".rs", ".scn", ".png", ".toml", ".json"]
                 .iter()
                 .any(|end| word.ends_with(end));
             let is_setting = word.starts_with("settings.toml");
@@ -828,7 +1112,7 @@ mod tests {
                 .filter_map(|part| Some(part.split_once('}')?.0.to_owned()))
                 .collect()
         };
-        for (key, en, pl) in TEXTS {
+        for (key, en, pl) in super::all() {
             assert_eq!(places(en), places(pl), "{key}");
         }
     }

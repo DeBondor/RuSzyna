@@ -118,7 +118,7 @@ pub struct FmState {
 }
 
 /// Where the sound of a station comes from.
-trait Broadcast {
+trait Broadcast: Send {
     fn rate(&self) -> u32;
     fn available(&self) -> usize;
     fn read(&mut self, out: &mut [f32]) -> usize;
@@ -144,7 +144,7 @@ impl Broadcast for WebStream {
     }
 }
 
-type Opener = Box<dyn FnMut(&str) -> Box<dyn Broadcast>>;
+type Opener = Box<dyn FnMut(&str) -> Box<dyn Broadcast> + Send>;
 
 /// The set without its place in the world: the knobs in, samples out.
 struct Receiver {
@@ -401,6 +401,11 @@ impl FmRadio {
             .map_or((FM_BAND.0 + FM_BAND.1) / 2.0, |station| station.frequency)
     }
 
+    /// Whether its loudspeaker is among the sources of the sound, with a station or only with noise.
+    pub fn is_playing(&self) -> bool {
+        self.playing.is_some()
+    }
+
     /// The station being received, and how its stream is doing.
     pub fn station(&self) -> Option<(&Station, StreamState)> {
         let (station, stream) = self.receiver.stream.as_ref()?;
@@ -459,8 +464,7 @@ mod tests {
     use super::*;
     use crate::bank::tests::MemoryFiles;
     use crate::system::AudioOptions;
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use std::sync::{Arc, Mutex};
 
     /// A tone of 1 kHz without an end.
     struct Tone(usize, u32);
@@ -495,11 +499,11 @@ mod tests {
         stations
     }
 
-    fn rig(speaker: Option<Speaker>) -> (Receiver, Rc<RefCell<Vec<String>>>) {
-        let opened = Rc::new(RefCell::new(Vec::new()));
+    fn rig(speaker: Option<Speaker>) -> (Receiver, Arc<Mutex<Vec<String>>>) {
+        let opened = Arc::new(Mutex::new(Vec::new()));
         let log = opened.clone();
         let open: Opener = Box::new(move |address| {
-            log.borrow_mut().push(address.to_owned());
+            log.lock().unwrap().push(address.to_owned());
             Box::new(Tone(0, 32_000))
         });
         (Receiver::new(stations(), speaker, open), opened)
@@ -553,9 +557,9 @@ mod tests {
         let (mut receiver, opened) = rig(None);
         let between = listen(&mut receiver, 95.0, 1.0);
         assert!((rms(&between) - NOISE / 3.0_f32.sqrt()).abs() < 0.01);
-        assert!(opened.borrow().is_empty());
+        assert!(opened.lock().unwrap().is_empty());
         let on = listen(&mut receiver, 90.5, 1.0);
-        assert_eq!(*opened.borrow(), ["http://a/x;1"]);
+        assert_eq!(*opened.lock().unwrap(), ["http://a/x;1"]);
         assert!((level(&on[22_050..], 1000.0) - 0.5).abs() < 0.01);
         assert!(rms(&on[22_050..]) < 0.36, "the noise is gone");
         // beside it, the peaks are cut off and the noise comes back
@@ -571,17 +575,17 @@ mod tests {
             let frequency = 90.0 + step as f32 * 0.25;
             receiver.tune(frequency, 0.02);
         }
-        assert!(opened.borrow().is_empty());
+        assert!(opened.lock().unwrap().is_empty());
         listen(&mut receiver, 101.2, 0.5);
-        assert_eq!(opened.borrow().len(), 1);
+        assert_eq!(opened.lock().unwrap().len(), 1);
         // away for less than eight seconds: the same stream goes on
         listen(&mut receiver, 95.0, 5.0);
         listen(&mut receiver, 101.2, 1.0);
-        assert_eq!(opened.borrow().len(), 1);
+        assert_eq!(opened.lock().unwrap().len(), 1);
         listen(&mut receiver, 95.0, 9.0);
         assert!(receiver.stream.is_none());
         listen(&mut receiver, 101.2, 1.0);
-        assert_eq!(opened.borrow().len(), 2);
+        assert_eq!(opened.lock().unwrap().len(), 2);
     }
 
     #[test]

@@ -95,10 +95,12 @@ fn who_leaves_a_train_to_the_computer_is_asked_by_the_policy() {
     ] {
         let (_dir, server, mut driver) = at_speed(policy, 60.0);
         assert_eq!(driver.act(&Action::LeaveCab(Leaving::ToComputer)), Ok(()));
+        // for a frame or two it may be nobody's before the computer has it
         until(10, "the server has it", || {
             driver.step();
-            !state(&server).unwrap().1.starts_with("player#")
+            state(&server).unwrap().1 == by
         });
+        driver.play(1.0);
         assert_eq!(state(&server).unwrap().1, by);
         server.stop();
     }

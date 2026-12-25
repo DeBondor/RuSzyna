@@ -55,12 +55,31 @@ pub struct Args {
     /// Draws the interface over the pictures of --headless-frames
     #[arg(long)]
     pub interface: bool,
+    /// Another value for a setting in --headless-frames, as interface.scale=1.5 or panels.timetable=full. May be given several times
+    #[arg(long, value_name = "ID=VALUE")]
+    pub set: Vec<SetArg>,
+    /// Lets the computer drive the train of the player in --headless-frames
+    #[arg(long)]
+    pub autopilot: bool,
+    /// Does this in --headless-frames when all else is set, one after another: key:F2 presses a key, click:640,360 the mouse at a
+    /// pixel, wheel:3 turns it there, look:200,50 moves it, type:testowo writes, wait:2 lets seconds pass
+    #[arg(long, value_name = "WHAT", allow_hyphen_values = true)]
+    pub input: Vec<InputArg>,
+    /// Puts the player there on foot in --headless-frames, as --camera has it: at x,y,z in metres, looking along yaw
+    #[arg(long, value_name = "PLACE", allow_hyphen_values = true)]
+    pub stand: Option<CameraArg>,
     /// Turns the torch on in --headless-frames
     #[arg(long)]
     pub torch: bool,
     /// Plays without a window and without a card by the lines of a file, to try sessions and saving
     #[arg(long, value_name = "FILE", hide = true)]
     pub trial: Option<PathBuf>,
+    /// Opens the door for other programs during --headless-frames, if the settings of the player do
+    #[arg(long)]
+    pub programs: bool,
+    /// Points at a place of the picture in --headless-frames, as 640x400 pixels from its left upper corner
+    #[arg(long, value_name = "XxY")]
+    pub pointer: Option<Size>,
     /// Ends the game after so many seconds, for trying the window
     #[arg(long, value_name = "SECONDS", hide = true)]
     pub quit_after: Option<f64>,
@@ -90,6 +109,76 @@ impl FromStr for CameraArg {
     }
 }
 
+/// Something the player does in a picture without a window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InputArg {
+    /// A key is pressed and let go.
+    Key(rsz_input::Key),
+    /// The left button of the mouse at a pixel.
+    Click(f32, f32),
+    /// Notches of the wheel.
+    Wheel(f32),
+    /// The mouse is moved by so many counts.
+    Look(f64, f64),
+    /// Letters.
+    Type(String),
+    /// Seconds.
+    Wait(f64),
+}
+
+impl FromStr for InputArg {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let wrong = || format!("expected something as key:F2 or click:640,360, found `{text}`");
+        let (what, value) = text.split_once(':').ok_or_else(wrong)?;
+        let number = |text: &str| {
+            text.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|number| number.is_finite())
+        };
+        let pair = || {
+            let (one, other) = value.split_once(',')?;
+            Some((number(one)?, number(other)?))
+        };
+        let read = match what {
+            "key" => rsz_input::Key::from_name(&value.to_ascii_lowercase()).map(Self::Key),
+            "click" => pair().map(|(x, y)| Self::Click(x as f32, y as f32)),
+            "wheel" => number(value).map(|notches| Self::Wheel(notches as f32)),
+            "look" => pair().map(|(x, y)| Self::Look(x, y)),
+            "type" => Some(Self::Type(value.to_owned())),
+            "wait" => number(value).map(|seconds| Self::Wait(seconds.clamp(0.0, 3600.0))),
+            _ => None,
+        };
+        read.ok_or_else(wrong)
+    }
+}
+
+/// A setting and its value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetArg {
+    /// The id of the setting.
+    pub id: String,
+    /// The value: a number, yes or no as `true` and `false`, or a word.
+    pub value: serde_json::Value,
+}
+
+impl FromStr for SetArg {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let (id, value) = text
+            .split_once('=')
+            .ok_or_else(|| format!("expected a setting as interface.scale=1.5, found `{text}`"))?;
+        Ok(Self {
+            id: id.trim().to_owned(),
+            // what isn't a number or a yes is a word
+            value: serde_json::from_str(value.trim()).unwrap_or_else(|_| value.trim().into()),
+        })
+    }
+}
+
 /// Width and height, pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size(pub u32, pub u32);
@@ -114,6 +203,9 @@ impl FromStr for Size {
 pub enum ViewArg {
     Eyes,
     Behind,
+    Front,
+    Rear,
+    Bogie,
     Orbit,
     Above,
     Coupling,
@@ -125,6 +217,9 @@ impl From<ViewArg> for View {
         match view {
             ViewArg::Eyes => View::Eyes,
             ViewArg::Behind => View::Behind,
+            ViewArg::Front => View::Front,
+            ViewArg::Rear => View::Rear,
+            ViewArg::Bogie => View::Bogie,
             ViewArg::Orbit => View::Orbit,
             ViewArg::Above => View::Above,
             ViewArg::Coupling => View::Coupling,
@@ -147,6 +242,13 @@ pub enum ScreenArg {
     Chat,
     Drives,
     Microphone,
+    Devices,
+    Layout,
+    Map,
+    Trains,
+    Hands,
+    Realism,
+    Drive,
     /// That of the loading, before it is over.
     Loading,
 }
@@ -165,6 +267,13 @@ impl ScreenArg {
             ScreenArg::Chat => Menu::Chat,
             ScreenArg::Drives => Menu::Drives,
             ScreenArg::Microphone => Menu::Microphone,
+            ScreenArg::Devices => Menu::Devices,
+            ScreenArg::Layout => Menu::Layout,
+            ScreenArg::Map => Menu::Map,
+            ScreenArg::Trains => Menu::Trains,
+            ScreenArg::Hands => Menu::Hands,
+            ScreenArg::Realism => Menu::Realism,
+            ScreenArg::Drive => Menu::Drive,
             ScreenArg::Loading => return None,
         })
     }
@@ -226,12 +335,25 @@ mod tests {
             "--camera",
             "-1,2,3,0,0",
             "--size=640x360",
+            "--set=interface.scale=1.5",
+            "--set=panels.timetable=full",
         ];
         let args = Args::try_parse_from(words).expect("a sound line");
         assert_eq!(args.camera.len(), 2);
         assert_eq!(args.camera[0].0.position, DVec3::new(-4.1, 2.6, 53.0));
         assert!((args.camera[0].0.yaw - 170_f64.to_radians()).abs() < 1e-12);
         assert_eq!(args.size, Size(640, 360));
+        assert_eq!(
+            (args.set[0].id.as_str(), &args.set[0].value),
+            ("interface.scale", &1.5.into())
+        );
+        assert_eq!(args.set[1].value, "full");
+        assert_eq!("key:F2".parse(), Ok(InputArg::Key(rsz_input::Key::F2)));
+        assert_eq!("click:10,20.5".parse(), Ok(InputArg::Click(10.0, 20.5)));
+        assert_eq!("type:a:b".parse(), Ok(InputArg::Type("a:b".into())));
+        for wrong in ["key:nothing", "click:1", "wheel:nan", "F2"] {
+            assert!(wrong.parse::<InputArg>().is_err(), "{wrong}");
+        }
         for wrong in ["1,2,3", "1,2,3,4,x", "1,2,3,4,5,6", "nan,0,0,0,0", ""] {
             assert!(wrong.parse::<CameraArg>().is_err(), "{wrong}");
         }

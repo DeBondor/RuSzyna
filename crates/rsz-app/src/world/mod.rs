@@ -98,18 +98,29 @@ pub enum Act {
     Input(InputEvent),
     /// The event of the scenery under a number, 0 to 9.
     SceneryEvent(u8),
+    /// The lever of a desk of the player which gives the power as a share, 0 to 1.
+    Power(f64),
     /// The panel of the weather.
     Weather(rsz_weather::Command),
     /// The player looks at something and wants to know its name and state: [`Scene::looked`] answers.
     Look(Option<Thing>),
     /// The report of the drive up to now is written into the player's folder, in this language.
     Report(rsz_launcher_core::text::Language),
-    /// Something ordered from where the player is, as on a map or in a list. The world looks whether they may.
-    Order(Box<rsz_sim::Action>),
     /// The drive is to be saved. [`News::Say`] tells what came of it.
     Save(crate::session::saving::SaveWish),
     /// Something of the session with others.
     Session(crate::session::SessionAct),
+    /// The windows of the player show these facts from now on: [`Scene::facts`] has them.
+    Watch(running::facts::Wanted),
+    /// Something done from a window. With `afar` nobody has to be there: the map works switches from anywhere, as far as the player may.
+    Do {
+        /// What.
+        action: Box<rsz_sim::Action>,
+        /// The player's person needn't be there.
+        afar: bool,
+    },
+    /// The drive is over: the recording ends, and [`News::Ended`] has the driving log.
+    EndDrive,
 }
 
 /// What happened, told once.
@@ -130,6 +141,8 @@ pub enum News {
     },
     /// The session is over, and why.
     Over(Message),
+    /// The drive the player asked to be ended by [`Act::EndDrive`]. Nothing when none was recorded.
+    Ended(Option<running::facts::EndedDrive>),
 }
 
 /// What runs behind the game. It lives on the thread of the simulation.
@@ -155,6 +168,11 @@ pub trait World: Send {
         false
     }
 
+    /// The door for other programs was opened, or shut: from now on the world answers what they ask.
+    fn let_in(&mut self, programs: Option<Arc<crate::devices::programs::Board>>) {
+        let _ = programs;
+    }
+
     /// Fills in all that is seen of the world but the player's own person. `scene` is empty.
     fn show(&mut self, scene: &mut Scene);
 
@@ -173,6 +191,21 @@ pub trait World: Send {
 pub trait WorldSound: Send {
     /// Called for every picture with the scene which is drawn. `dt` is the time of the world which has passed.
     fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64);
+
+    /// What of it plays now, for whoever looks for a fault.
+    fn heard(&self, audio: &Audio) -> Vec<Heard> {
+        let _ = audio;
+        Vec::new()
+    }
+}
+
+/// A sound of a world which plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heard {
+    /// What makes it: the number of a vehicle and the key of the sound in its files, or what else there is.
+    pub source: String,
+    /// Its volume and its pitch by the rules, before the walls and the distance.
+    pub level: [f32; 2],
 }
 
 /// A world just made.

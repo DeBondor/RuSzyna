@@ -19,6 +19,8 @@ crate opens no window and reads no files.
 - **Stations** come from the stop points (W4) of the memory cells and events. `Map::find_stations` finds them by a part of the name
   in any spelling. A `Station` has its stops with their tracks, its platforms, its extent, and `standing`, a place for somebody
   who begins on foot. `sure` says that it is on a platform which is there; otherwise look for the ground below it.
+- **`Moment`** is the state of a world as plain data, for a window on another thread than the simulation: `Moment::of` there, `Live::at`
+  here. Drawing, `under` and the orders work on it as on the running world; only `strip` needs the world itself.
 - **`Map::strip`** is the route set ahead of a train: signals with their aspects, stops, limits, gradients, switches, kilometre
   posts, taken tracks. `Strip::draw` makes a picture of it.
 - **`Map::schematic`** straightens a station into parallel tracks, the main one on level 0. `Schematic::at` puts a train on it,
@@ -29,7 +31,7 @@ crate opens no window and reads no files.
 ```rust,ignore
 let map = Map::new(&entries, &network, &wires, &events, &Options { size_of: Some(&size_of), surfaces: Some(&surfaces) });
 
-let live = Live { network: &network, wires: &wires, events: &events, vehicles: &vehicles };
+let live = Live::new(&network, &wires, &events, &vehicles);
 let marks = live.marks(); // goes through all tracks: once for a picture, or a few times a second
 let mut view = View::of(map.bounds(), [1280.0, 800.0], 40.0);
 view.zoom(mouse, 2.0);
@@ -90,7 +92,7 @@ ground, on a computer which was building other things. The peak is that of the e
 
 ## Missing
 
-- The window (P28 in `rsz-app`): buttons, mouse, texts with a real font. Nothing is sent over a network here.
+- Nothing is sent over a network here. The window is `screens/map.rs` of `rsz-app`.
 - Obstacles, end signals and commands to a train: the tools of an instructor, L03. The lamps of a signal one by one are there
   (`Map::lamp_orders`), but no crate gives the states of the lamps back yet, so the caller has to.
 - Routes of a dispatcher: the scenery's own events are offered, nobody works out a route from one signal to another.

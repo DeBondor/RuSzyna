@@ -661,7 +661,8 @@ impl Trial {
 /// Plays the script of a file with the game of a command line.
 pub fn run(args: &Args, script: &Path, folders: Option<&Folders>) -> Result<(), String> {
     let text = std::fs::read_to_string(script).map_err(|error| format!("{}: {error}", script.display()))?;
-    let begin = start::begin(&args.game, folders).map_err(|message| message.en)?;
+    let begin =
+        start::begin(&args.game, folders, &start::settings_of(folders)).map_err(|message| message.en)?;
     let name = args.game.player.clone().unwrap_or_else(|| "player".into());
     let start = Instant::now();
     let mut trial = Trial::new(&name, begin, folders.map(|folders| folders.cache.clone()))?;

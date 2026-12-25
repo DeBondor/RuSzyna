@@ -2,16 +2,26 @@
 //! What is heard of the game itself: wind, rain, steps, doors, the interface. The sounds of the world come on top of it, from a
 //! [`WorldSound`].
 
+pub mod cab;
+mod ears;
 pub mod made;
+pub mod made_world;
+mod rain;
+pub mod running;
+pub mod scenery;
+pub mod trains;
+pub mod voice;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rsz_audio::{
-    Audio, AudioOptions, BankOptions, Bus, Listener, ListenerPlace, Output, OutputNews, Play, SampleId,
-    SourceId, SourceSetup,
+    Audio, AudioOptions, BankOptions, Bus, Output, OutputMode, OutputNews, Play, SampleId, SourceId,
+    SourceSetup,
 };
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, VehicleId};
+use rsz_launcher_core::settings::Settings;
+use rsz_vehicle_def::cab::CabSound;
 use rsz_vfs::Vfs;
 use rsz_walk::WalkEvent;
 
@@ -20,6 +30,7 @@ use crate::content::footing::Floor;
 use crate::ui::UiSound;
 use crate::world::WorldSound;
 use crate::world::scene::Scene;
+use voice::Voice;
 
 /// Doors are heard this far, metres.
 const DOOR_RANGE: f32 = 25.0;
@@ -54,6 +65,31 @@ pub struct Volumes {
     pub buses: [f32; 6],
 }
 
+/// How the player wants the sound to be mixed. All of it changes while it plays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mixing {
+    /// For which speakers.
+    pub output: OutputMode,
+    /// The radius of the head of the player \[m\], for headphones.
+    pub head_radius: f32,
+    /// The most sounds heard at a time.
+    pub voices: u32,
+}
+
+impl Mixing {
+    /// By the settings.
+    pub fn of(settings: &Settings) -> Self {
+        let sound = &settings.sound;
+        let word = sound.output.word();
+        let output = OutputMode::ALL.into_iter().find(|mode| mode.name() == word);
+        Self {
+            output: output.unwrap_or(OutputMode::Auto),
+            head_radius: (sound.head_radius / 1000.0) as f32,
+            voices: sound.voices,
+        }
+    }
+}
+
 /// All sound of the game.
 pub struct Sound {
     /// The mixer and its sources.
@@ -62,6 +98,8 @@ pub struct Sound {
     wind: SourceId,
     rain: SourceId,
     roof: SourceId,
+    /// The rain of the installation or of the player, in place of the game's own.
+    recorded_rain: Option<Voice>,
     /// How loud wind, rain and roof are now.
     levels: [f32; 3],
     steps: HashMap<Floor, Vec<SourceId>>,
@@ -74,6 +112,8 @@ pub struct Sound {
     tick: SourceId,
     shutter: SourceId,
     silent: bool,
+    /// What was wrong is told once.
+    told: HashSet<String>,
 }
 
 const FLOORS: [Floor; 6] = [
@@ -92,7 +132,8 @@ impl Sound {
             bank: BankOptions::default(),
             ..AudioOptions::default()
         };
-        let mut audio = Audio::new(GameFiles(files), options);
+        let mut audio = Audio::new(GameFiles(files.clone()), options);
+        let recorded_rain = files.and_then(|files| rain::rain(&mut audio, &files));
         let around = |bus: Bus| SourceSetup {
             range: -1.0,
             bus: Some(bus),
@@ -116,13 +157,14 @@ impl Sound {
             });
             steps.insert(floor, own.collect());
         }
-        let door = audio.bank().generated("ruszyna_door", made::door(), made::RATE);
+        let door = made::door_sample(audio.bank());
         Self {
             audio,
             output: None,
             wind,
             rain,
             roof,
+            recorded_rain,
             levels: [0.0; 3],
             steps,
             turn: 0,
@@ -134,6 +176,7 @@ impl Sound {
             tick,
             shutter,
             silent: false,
+            told: HashSet::new(),
         }
     }
 
@@ -147,6 +190,16 @@ impl Sound {
     /// Whether a device plays it.
     pub fn is_open(&self) -> bool {
         self.output.is_some()
+    }
+
+    /// Mixes it as the player wants it.
+    pub fn set_mixing(&mut self, mixing: &Mixing) {
+        self.audio.set_options(&AudioOptions {
+            output: mixing.output,
+            head_radius: mixing.head_radius,
+            max_voices: mixing.voices,
+            ..AudioOptions::default()
+        });
     }
 
     /// Takes over the volumes.
@@ -208,27 +261,29 @@ impl Sound {
         dt: f64,
         seconds: f64,
     ) {
-        self.audio.set_listener(Listener {
-            position: shot.position,
-            forward: shot.ahead().as_vec3(),
-            up: (shot.rotation * DVec3::Y).as_vec3(),
-            vehicle: shot.inside,
-            place: match shot.inside {
-                Some(_) => ListenerPlace::EngineCompartment,
-                None => ListenerPlace::FreeCamera,
-            },
-        });
+        self.audio.set_listener(ears::listener(scene, shot));
         let weather = &scene.weather;
-        let enclosed = shot.inside.is_some();
+        let noises = scene.noises.as_ref();
+        let enclosed = shot.inside.is_some() && !noises.is_some_and(|noises| noises.open);
         // up in the air it blows harder
         let height = ((shot.position.y - f64::from(weather.ground)) / 60.0).clamp(0.0, 1.0) as f32;
         let wind = (weather.wind.length() / STRONG_WIND * (1.0 + height) + 0.03).clamp(0.0, 1.0);
         let wind = wind.powf(0.8) * if enclosed { 0.18 } else { 0.75 };
         let rain = weather.rain.clamp(0.0, 1.0).sqrt();
+        // a cab with a recording of the rain on its roof needs no other
+        let cab = noises.and_then(|noises| noises.cab.as_ref());
+        let has_roof = cab.is_some_and(|cab| {
+            shot.inside == Some(cab.vehicle) && cab.loops.iter().any(|(sound, _)| *sound == CabSound::Rain)
+        });
+        let recorded = self.recorded_rain.is_some();
         let wanted = [
             wind,
-            rain * if enclosed { 0.12 } else { 0.8 },
-            rain * if enclosed { 0.75 } else { 0.0 },
+            rain * match (enclosed, recorded) {
+                (true, _) => 0.12,
+                (false, true) => 0.0,
+                (false, false) => 0.8,
+            },
+            rain * if enclosed && !has_roof { 0.75 } else { 0.0 },
         ];
         let share = (seconds as f32 / FOLLOW).clamp(0.0, 1.0);
         for ((level, wanted), source) in self
@@ -245,8 +300,19 @@ impl Sound {
                 self.audio.stop(source, true);
             }
         }
+        if let Some(voice) = &mut self.recorded_rain {
+            if weather.rain > 0.0 && !enclosed {
+                if voice.is_combined {
+                    voice.set_pitch(&mut self.audio, f64::from(weather.overcast) - 1.0);
+                }
+                voice.set_gain(&mut self.audio, voice.gain_at(1.0));
+            }
+            voice.hold_if(&mut self.audio, weather.rain > 0.0 && !enclosed);
+        }
         self.steps_of(scene, floor);
-        self.doors_of(scene);
+        if scene.noises.is_none() {
+            self.doors_of(scene);
+        }
         if let Some(world) = world {
             world.update(&mut self.audio, scene, dt);
         }
@@ -313,17 +379,14 @@ impl Sound {
             tracing::info!("sound: {news:?}");
         }
         for warning in self.audio.bank().take_warnings() {
-            tracing::warn!("sound: {warning}");
+            // every vehicle of a kind misses the same files
+            if self.told.len() < 10_000 && !self.told.contains(&warning) {
+                tracing::warn!("sound: {warning}");
+                self.told.insert(warning);
+            }
         }
-    }
-
-    /// The texts of what is spoken now.
-    pub fn take_captions(&mut self) -> Vec<String> {
-        let captions = self.audio.take_captions();
-        captions
-            .into_iter()
-            .map(|caption| caption.text.to_string())
-            .collect()
+        // the world tells what is spoken in it, also to who plays without sound
+        self.audio.take_captions();
     }
 }
 
@@ -339,6 +402,7 @@ mod tests {
             rotation: DQuat::IDENTITY,
             inside,
             view: crate::camera::View::Eyes,
+            follows: None,
         }
     }
 
@@ -374,6 +438,22 @@ mod tests {
         );
         let rain = hear(&mut sound, &of_weather(0.0, 1.0), None);
         assert!(rain > 2.0 * calm, "{rain} {calm}");
+    }
+
+    #[test]
+    fn every_output_of_the_settings_is_one_of_the_mixer() {
+        use rsz_launcher_core::settings::SoundOutput;
+        let mut settings = Settings::default();
+        for output in SoundOutput::ALL {
+            settings.sound.output = output;
+            settings.sound.head_radius = 90.0;
+            settings.sound.voices = 48;
+            let mixing = Mixing::of(&settings);
+            assert_eq!(mixing.output.name(), output.word());
+            assert!((mixing.head_radius - 0.09).abs() < 1e-6);
+            assert_eq!(mixing.voices, 48);
+            Sound::new(None).set_mixing(&mixing);
+        }
     }
 
     #[test]

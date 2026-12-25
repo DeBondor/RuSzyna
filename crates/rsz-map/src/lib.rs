@@ -42,7 +42,7 @@
 //! let station = map.find_stations("nowa wies").next().ok_or("no such station")?;
 //! assert!(station.standing.is_some());
 //!
-//! let live = Live { network: &network, wires: &wires, events: &events, vehicles: &[] };
+//! let live = Live::new(&network, &wires, &events, &[]);
 //! let view = View::of(map.bounds(), [640.0, 480.0], 20.0);
 //! assert!(!map.draw(&view, &live, &live.marks(), &DrawOptions::default()).is_empty());
 //!
@@ -59,6 +59,7 @@ mod index;
 mod legend;
 mod lines;
 mod map;
+mod moment;
 mod orders;
 mod plan;
 mod platforms;
@@ -79,6 +80,7 @@ pub use besides::Place;
 pub use draw::DrawOptions;
 pub use legend::legend;
 pub use map::{HIGHLIGHT_DISTANCE, Live, Map, Options, VehicleMark, route_place, train_label};
+pub use moment::Moment;
 pub use orders::{Doing, Order};
 pub use plan::{Rect, View, plan, world};
 pub use platforms::{Platform, PlatformSource, PlatformSurfaces, SizeOf, Standing};

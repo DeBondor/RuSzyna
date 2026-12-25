@@ -15,6 +15,9 @@ use rsz_vfs::UserDir;
 use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
 use crate::content::footing::Floor;
 use crate::content::places::camera_view;
+use crate::devices::programs::Board;
+use crate::devices::window_view::through;
+use crate::displays::{Displays, Round};
 use crate::loader::Loaded;
 use crate::session::screens::Label;
 use crate::session::steps::Steps;
@@ -24,10 +27,12 @@ use crate::stage::lights::Around;
 use crate::stage::pick::{Picked, into_box};
 use crate::stage::{Reach, Stage, people, sky};
 use crate::world::runner::{Happened, Order, Runner};
+use crate::world::running::facts::steps::Mark;
 use crate::world::scene::{Looked, Scene};
 use crate::world::thread::WorldThread;
 use crate::world::walking::Controls;
 use crate::world::{Act, News, Pace, Thing, WorldSound};
+use rsz_sim::record::Ended;
 
 /// Radians for a pixel of the mouse, as in the original.
 const TURN: f64 = 0.0025;
@@ -58,6 +63,8 @@ pub enum Told {
     News(News),
     /// The way of looking changed.
     View(View),
+    /// The player wants to work at the vehicle beside them.
+    Hands,
 }
 
 /// A scenery which is played.
@@ -79,6 +86,14 @@ pub struct Play {
     pointer: Option<Vec2>,
     /// The height of half of the picture, 1 m from the eyes.
     half: f32,
+    /// The width of the picture by its height.
+    aspect: f32,
+    /// The screen is a window into the world, this far from the eyes when the head is in the middle, metres.
+    window: Option<f64>,
+    /// Where the middle of the picture is then, 1 m from the eyes: to the right and up.
+    shift: Vec2,
+    /// The mouse holds a control, so nothing else is looked for.
+    holds: bool,
     pace: Pace,
     cut: bool,
     cuts: u32,
@@ -97,6 +112,9 @@ pub struct Play {
     walked: Vec<rsz_walk::WalkEvent>,
     voices: Voices,
     steps: Steps,
+    /// The screens and signs.
+    displays: Displays,
+    cache: Option<UserDir>,
 }
 
 impl Play {
@@ -115,6 +133,8 @@ impl Play {
         let runner = Runner::new(made.world, made.start);
         let scene = Arc::clone(runner.scene());
         Self {
+            displays: Displays::new(Arc::clone(&content), form_cache.as_ref(), None),
+            cache: form_cache.clone(),
             stage: Stage::new(content, renderer, reach, form_cache),
             camera: CameraMan::default(),
             driver: Some(Driver::Direct(Box::new(runner), Arc::clone(&scene))),
@@ -124,6 +144,7 @@ impl Play {
                 rotation: rsz_core::glam::DQuat::IDENTITY,
                 inside: None,
                 view: View::Eyes,
+                follows: None,
             },
             scene,
             controls: Controls::default(),
@@ -133,6 +154,10 @@ impl Play {
             head: HeadPose::default(),
             pointer: None,
             half: 0.5,
+            aspect: 16.0 / 9.0,
+            window: None,
+            shift: Vec2::ZERO,
+            holds: false,
             pace: Pace::default(),
             cut: true,
             cuts: 0,
@@ -154,8 +179,33 @@ impl Play {
         }
     }
 
+    /// Where the scripts of the screens keep what they write. To be told before the first picture.
+    pub fn keep_in(&mut self, kept: Option<&UserDir>) {
+        let content = Arc::clone(self.stage.content());
+        self.displays = Displays::new(content, self.cache.as_ref(), kept.cloned());
+    }
+
+    /// The screens and signs.
+    pub fn displays(&self) -> &Displays {
+        &self.displays
+    }
+
+    /// Touches the screen the player points at. False when there is none, or a control lies before it.
+    pub fn touch(&mut self) -> bool {
+        let (eye, way) = (self.shot.position, self.aim());
+        let Some(screen) = self.displays.touchable(eye, way).filter(|away| *away < HAND) else {
+            return false;
+        };
+        let control = self.stage.pick(&self.scene, eye, way, self.shot.inside);
+        let is_covered = control.is_some_and(|control| {
+            matches!(control.thing, Thing::Control(..)) && control.distance < screen - 0.005
+        });
+        !is_covered && self.displays.touch(eye, way)
+    }
+
     /// Puts everything on another card, after the last one was lost.
     pub fn restage(&mut self, renderer: &mut Renderer, reach: Reach, form_cache: Option<UserDir>) {
+        self.displays.forget_card();
         self.stage = Stage::new(Arc::clone(self.stage.content()), renderer, reach, form_cache);
         self.cut = true;
     }
@@ -212,6 +262,11 @@ impl Play {
         self.order(Order::Act(act));
     }
 
+    /// Lets other programs in, or shuts them out.
+    pub fn let_in(&mut self, programs: Option<Arc<Board>>) {
+        self.order(Order::Programs(programs));
+    }
+
     /// The last scene drawn.
     pub fn scene(&self) -> &Arc<Scene> {
         &self.scene
@@ -250,10 +305,11 @@ impl Play {
     }
 
     /// How the head of the player is, for the next picture. `window` leaves out its turns: the screen is a window into the world, which
-    /// doesn't turn with who looks through it.
-    pub fn set_head(&mut self, head: HeadPose, window: bool) {
+    /// doesn't turn with who looks through it. It is so far from the eyes when the head is in the middle, metres.
+    pub fn set_head(&mut self, head: HeadPose, window: Option<f64>) {
         self.head = head;
-        if window {
+        self.window = window;
+        if window.is_some() {
             (self.head.yaw, self.head.pitch, self.head.roll) = (0.0, 0.0, 0.0);
         }
     }
@@ -261,16 +317,46 @@ impl Play {
     /// Where the pointer is: from the middle of the picture to its right edge and to its top it is 1 each. Nothing: the mark in the
     /// middle is meant. `aspect` is the width of the picture by its height.
     pub fn set_pointer(&mut self, pointer: Option<Vec2>, aspect: f32) {
+        self.aspect = aspect;
         self.pointer = pointer.map(|pointer| pointer * Vec2::new(aspect, 1.0));
     }
 
     /// The way the pointer or the mark in the middle points.
     fn aim(&self) -> DVec3 {
-        let Some(pointer) = self.pointer else {
-            return self.shot.ahead();
-        };
-        let aside = pointer.as_dvec2() * f64::from(self.half);
+        let pointer = self.pointer.unwrap_or_default();
+        let aside = (pointer * self.half + self.shift).as_dvec2();
         self.shot.rotation * DVec3::new(aside.x, aside.y, -1.0).normalize()
+    }
+
+    /// The mouse holds a control and moves it: what is told of it goes on, wherever the hidden pointer is.
+    pub fn set_holding(&mut self, holds: bool) {
+        self.holds = holds;
+    }
+
+    /// The control the player looks at, as it was found last: its label, and where it is in the picture as its left lower and right upper
+    /// corner, from -1 to 1 each.
+    pub fn marked(&self) -> Option<(String, [Vec2; 2])> {
+        let Thing::Control(vehicle, submodel) = &self.picked.as_ref()?.thing else {
+            return None;
+        };
+        let vehicle = self.scene.vehicle(*vehicle)?;
+        let rsz_vehicle_def::cab::Shows::Control(control) = vehicle.kind.control_at(submodel)? else {
+            return None;
+        };
+        let back = self.shot.rotation.inverse();
+        let scale = self.half.max(1e-6) * Vec2::new(self.aspect, 1.0);
+        let mut around: Option<[Vec2; 2]> = None;
+        for corner in self.stage.control_box(vehicle, submodel)? {
+            let seen = (back * (corner - self.shot.position)).as_vec3();
+            if seen.z > -0.02 {
+                // it reaches behind the eyes
+                return None;
+            }
+            let point = (seen.truncate() / -seen.z - self.shift) / scale;
+            let [low, high] = around.unwrap_or([point; 2]);
+            around = Some([low.min(point), high.max(point)]);
+        }
+        Some((control.key().trim_end_matches(':').to_owned(), around?))
     }
 
     /// The control of a cab the player points at now, by the name its `.mmd` has for it.
@@ -351,8 +437,86 @@ impl Play {
             self.controls.uses = self.controls.uses.wrapping_add(1);
         } else if let Some(picked) = self.picked.as_ref().filter(|picked| picked.distance < HAND) {
             let thing = picked.thing.clone();
-            self.act(Act::Use(thing));
+            if matches!(thing, Thing::Vehicle(_)) && picked.distance < HAND && self.is_on_ground() {
+                // a vehicle has many things to be done with, so there is a list of them
+                self.told.push(Told::Hands);
+            } else {
+                self.act(Act::Use(thing));
+            }
         }
+    }
+
+    /// Whether the player walks outside of any vehicle.
+    pub fn is_on_ground(&self) -> bool {
+        self.scene
+            .player
+            .is_some_and(|player| player.frame == Frame::World)
+    }
+
+    /// Whether the player walks at all, and doesn't drive.
+    pub fn is_on_foot(&self) -> bool {
+        !self.scene.drives && self.scene.player.is_some()
+    }
+
+    /// Whether the use key would open the list of what can be done at a vehicle.
+    pub fn is_beside_vehicle(&self) -> bool {
+        let picked = self.picked.as_ref();
+        self.is_on_ground()
+            && picked
+                .is_some_and(|picked| matches!(picked.thing, Thing::Vehicle(_)) && picked.distance < HAND)
+    }
+
+    /// The player is put somewhere on foot, and looks from their own eyes.
+    pub fn go_to(&mut self, position: DVec3, yaw: f64) {
+        self.order(Order::Place {
+            frame: Frame::World,
+            position,
+            yaw,
+        });
+        self.camera.set_view(View::Eyes);
+        self.cut = true;
+    }
+
+    /// The player is put on the seat of a cab, and takes it.
+    pub fn sit(&mut self, vehicle: rsz_core::VehicleId, cab: u8) {
+        self.order(Order::Sit(vehicle, cab));
+        self.camera.set_view(View::Eyes);
+        self.cut = true;
+    }
+
+    /// Looks at a vehicle from outside.
+    pub fn look_at(&mut self, vehicle: rsz_core::VehicleId) {
+        self.camera.look_at(vehicle);
+        self.changed_view();
+    }
+
+    /// Where a place in a vehicle is in the picture. Nothing when one doesn't look from the eyes of the player.
+    pub fn in_picture(&self, mark: &Mark, aspect: f32) -> Option<Seen> {
+        if self.shot.view != View::Eyes {
+            return None;
+        }
+        let pose = self.scene.vehicle(mark.vehicle)?.motion.pose;
+        let place = pose.to_parent(mark.place.as_dvec3()) - self.shot.position;
+        let seen = self.shot.rotation.inverse() * place;
+        Some(seen_at(seen, self.half * Vec2::new(aspect, 1.0)))
+    }
+
+    /// Ends the recording of the drive and gives its log. The world has a second for it; one which hangs keeps nobody from leaving.
+    pub fn end_drive(&mut self) -> Option<Box<Ended>> {
+        self.act(Act::EndDrive);
+        let begun = Instant::now();
+        while begun.elapsed().as_secs_f64() < 1.0 && self.is_running() {
+            self.advance(0.0);
+            let ended = self
+                .told
+                .iter()
+                .position(|told| matches!(told, Told::News(News::Ended(_))));
+            if let Some(Told::News(News::Ended(ended))) = ended.map(|place| self.told.remove(place)) {
+                return ended.map(|ended| ended.0);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        None
     }
 
     fn changed_view(&mut self) {
@@ -470,6 +634,20 @@ impl Play {
             passed as f32,
             patient,
         );
+        let asked = self.stage.take_made();
+        let round = Round {
+            scene: &scene,
+            asked,
+            eye: self.shot.position,
+            seconds,
+            // pictures without a window are to have the screens on them
+            patient: !patient && matches!(self.driver, Some(Driver::Direct(..))),
+        };
+        let instances = self.stage.instances_mut();
+        self.displays.update(&mut renderer.resources, instances, round);
+        for event in self.displays.take_commands() {
+            self.act(Act::Input(event));
+        }
         self.costs.0 = start.elapsed().as_secs_f64();
         self.look(&scene, seconds);
     }
@@ -502,13 +680,19 @@ impl Play {
 
     fn look(&mut self, scene: &Scene, seconds: f64) {
         self.look_in -= seconds;
-        if self.look_in > 0.0 {
+        if self.look_in > 0.0 || self.holds {
             return;
         }
         self.look_in = LOOK_EVERY;
         let far = matches!(
             self.shot.view,
-            View::Above | View::Trackside | View::Coupling | View::Orbit
+            View::Front
+                | View::Rear
+                | View::Bogie
+                | View::Above
+                | View::Trackside
+                | View::Coupling
+                | View::Orbit
         );
         self.picked = if far {
             None
@@ -580,7 +764,11 @@ impl Play {
         self.lamps.extend_from_slice(self.stage.lamps());
         self.lamps.extend(torch(&scene, &self.controls));
         let zoom = self.camera.zoom();
-        let half = (field_of_view * 0.5).tan() / zoom;
+        let mut half = (field_of_view * 0.5).tan() / zoom;
+        self.shift = Vec2::ZERO;
+        if let Some(distance) = self.window {
+            (half, self.shift) = through(half, distance, self.head.offset);
+        }
         self.half = half;
         let weather = sky::weather(&scene.weather, self.stage.shelters());
         let picture = Picture {
@@ -588,6 +776,7 @@ impl Play {
                 position: self.shot.position,
                 rotation: self.shot.rotation,
                 fov: 2.0 * half.atan(),
+                shift: self.shift,
                 near: if self.shot.inside.is_some() { 0.05 } else { 0.12 },
                 ..Camera::default()
             },
@@ -676,6 +865,29 @@ impl Play {
     }
 }
 
+/// Where something is as seen in the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Seen {
+    /// In it, from its left upper corner, 0 to 1 each.
+    At(Vec2),
+    /// Out of sight: the way to turn, a unit vector to the right and down.
+    Towards(Vec2),
+}
+
+/// Where a place is as the camera has it: to the right, up and back. `half` is the half of the picture 1 m from the eyes.
+fn seen_at(place: DVec3, half: Vec2) -> Seen {
+    if place.z < -0.02 {
+        let at = (place.truncate() / -place.z).as_vec2() / half;
+        let at = (at * Vec2::new(1.0, -1.0) + 1.0) * 0.5;
+        if at.cmpge(Vec2::ZERO).all() && at.cmple(Vec2::ONE).all() {
+            return Seen::At(at);
+        }
+    }
+    let way = (place.truncate() * DVec2::new(1.0, -1.0)).as_vec2();
+    // right behind: one turns to the right
+    Seen::Towards(way.normalize_or(Vec2::X))
+}
+
 /// The torch in the hand of the player.
 fn torch(scene: &Scene, controls: &Controls) -> Option<Lamp> {
     let player = scene.player.filter(|_| controls.torch)?;
@@ -735,4 +947,21 @@ fn clear_way(stage: &Stage, scene: &Scene, from: DVec3, way: DVec3) -> f64 {
         }
     }
     free
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_control_is_in_the_picture_or_one_is_told_which_way_to_turn() {
+        let half = Vec2::new(0.8, 0.4);
+        let seen = |x, y, z| seen_at(DVec3::new(x, y, z), half);
+        assert_eq!(seen(0.0, 0.0, -1.0), Seen::At(Vec2::splat(0.5)));
+        assert_eq!(seen(0.8, 0.4, -1.0), Seen::At(Vec2::new(1.0, 0.0)));
+        // down to the left, beside and behind
+        assert_eq!(seen(-2.0, 0.0, -1.0), Seen::Towards(Vec2::NEG_X));
+        assert_eq!(seen(0.0, -3.0, 0.5), Seen::Towards(Vec2::Y));
+        assert_eq!(seen(0.0, 0.0, 2.0), Seen::Towards(Vec2::X));
+    }
 }

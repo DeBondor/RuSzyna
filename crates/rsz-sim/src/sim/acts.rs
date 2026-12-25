@@ -274,7 +274,9 @@ impl Simulation {
             }
             Action::Spawn(text) => {
                 let content = std::sync::Arc::clone(&self.content);
-                placing::put_text(&content, &mut self.rail, &mut self.events, text).map(drop)
+                let placed = placing::put_text(&content, &mut self.rail, &mut self.events, text)?;
+                super::ladders::put(&mut self.ladders, &self.rail.vehicles, &content.files, placed);
+                Ok(())
             }
             Action::Remove(vehicle) => {
                 let vehicle = self.own(*vehicle)?;
@@ -304,6 +306,23 @@ impl Simulation {
                     return Err(Refusal::Impossible);
                 }
                 self.rail.radio_stop(&mut self.events, *position);
+                Ok(())
+            }
+            Action::Power(share) => {
+                let vehicle = self.desks.of_player(player).ok_or(Refusal::NoCab)?;
+                let vehicle = self.own(vehicle)?;
+                let position = share.clamp(0.0, 1.0);
+                self.command(vehicle, VehicleCommand::SetEimicAnalog { position })
+            }
+            Action::Faults { vehicle, faults } => {
+                let vehicle = self.own(*vehicle)?;
+                for (id, _) in placing::train_of(&self.rail, vehicle) {
+                    match self.command(id, VehicleCommand::SetEquipmentFaults { faults: *faults }) {
+                        // some of them may be so already
+                        Ok(()) | Err(Refusal::NothingToDo) => {}
+                        Err(why) => return Err(why),
+                    }
+                }
                 Ok(())
             }
         }

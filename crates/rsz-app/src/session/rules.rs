@@ -30,6 +30,24 @@ pub fn of(chosen: &settings::Rules) -> Rules {
     rules
 }
 
+/// The settings which make these rules: what a guest is shown of the host's choice, and who goes on of that of the saved drive.
+pub fn told(rules: &Rules) -> settings::Rules {
+    let (physics, vehicles) = (&rules.physics, &rules.vehicles);
+    settings::Rules {
+        crash_damage: physics.crash_damage,
+        switch_damage: physics.run_through_damage,
+        slippery_rails: physics.weather.enabled,
+        derailments: physics.derailment != DerailmentModel::Off,
+        couplers_break: physics.couplers == CouplerModel::Marked,
+        wire_power: vehicles.live_wires,
+        pantographs_break: vehicles.wires_break,
+        // the settings have it in hundredths, and an `f32` a hair beside them
+        friction: (f64::from(vehicles.friction) * 100.0).round() / 100.0,
+        // as long as none are drawn, their absence says nothing of a choice
+        animals: rules.animals || !ANIMALS_ARE_DRAWN,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,6 +66,19 @@ mod tests {
             ..Rules::default()
         };
         assert_eq!(rules(Realism::Usual), usual);
+    }
+
+    #[test]
+    fn rules_tell_the_settings_they_were_made_of() {
+        for set in [Realism::Easy, Realism::Usual, Realism::Full] {
+            let mut settings = Settings::default();
+            set_realism(&mut settings, set);
+            let chosen = settings::Rules {
+                animals: true,
+                ..settings.realism
+            };
+            assert_eq!(told(&of(&chosen)), chosen, "{set:?}");
+        }
     }
 
     #[test]

@@ -13,7 +13,13 @@ RuSzyna, ported from the input of [MaSzyna](https://github.com/MaSzyna-EU07/masz
   reported with its line and the rest still counts.
 - The mouse on the controls of a cab: clicking, holding, dragging handles.
 - Gamepads by `gilrs`: dead zones, curves, calibration, buttons which change what the sticks do.
-- Desks on a serial port with the protocol of MaSzyna.
+- Desks on a serial port with the protocol of MaSzyna, and desks with a PoKeys55 card on USB: lamps and needles out, train brake,
+  independent brake and controller in. `card_link.rs` has the thread, `pokeys.rs` the talk, `usb_card.rs` the real device.
+- The lamps of Caps Lock and Scroll Lock as those of the cab (`feedbackmode` 1 and 2): `LockLamps` says how they should be.
+- The wheel over a control of the cab works that control (`Input::scroll_on`): more, on or up away from the player. Beside the controls it
+  is the master controller, as in MaSzyna.
+- `IniFile` reads a file of the player with those it takes in by `include`, with parameters; `IniFile::trace` tells of a warning in which
+  file it is.
 - "Press a key to bind" for the launcher: `KeyCapture`, `PadCapture`, `CalibrationRecorder`, and `KeyMapper`, the whole window
   for changing keys without its picture: the list, the clashes, the question when a key is taken.
 - Named layouts to choose from at the first start: `KeyLayout::ALL`. `Laptop` does without a number pad and has no key twice.
@@ -85,6 +91,9 @@ between the press and the release of a key.
 - Dragging a handle past its end and back moves it at once. The dynamic brake can be dragged.
 - `alarmchainoff` switches the alarm chain off; there it switches it on.
 - Brake levers of a desk beyond their range count as its end. Pins above 127 are refused.
+- A needle of a PoKeys55 card beyond its end stays there; in MaSzyna it begins anew. The card is asked again every second when it is
+  lost, and the game isn't paused for it. Its independent brake lever works any kind of handle, not `FD1` alone.
+- The lamps of the keyboard are left alone unless the player wants them; MaSzyna uses them without being asked.
 
 - The first two packets for a motion platform have no accelerations from positions. There the vehicle seems to come from the
   origin of the world, which throws the seat about. Packets with a NaN aren't sent. A lost connection is tried again.
@@ -125,8 +134,9 @@ not in the sources, so its few functions are written out in `surroundings.h`.
 
 ## Missing
 
-- PoKeys55 desks, desks on the printer port, the lamps of the keyboard (`feedbackmode`), input by ZeroMQ and by window
-  messages.
+- **No PoKeys55 card was there to try.** The packets were compared with the C++ by reading and tested with a stand-in, and the finding of
+  the device on USB has never run. As in MaSzyna the switches of such a desk come as keys, since the card is a keyboard for them.
+- Desks on the printer port (`feedbackmode 3`): they need a driver of their own.
 - Controllers for virtual reality.
 - The keys and the mouse of the scenery editor, and the keys MaSzyna handles outside its bindings: windows on F1 to F12, camera
   places on Ctrl with a digit, going along the train with `[` and `]`.
@@ -134,8 +144,7 @@ not in the sources, so its few functions are written out in `surroundings.h`.
 - Head tracking with a real OpenTrack and a motion platform with a real seat haven't been tried. The directions of OpenTrack are taken
   as right, up, back, left, up, left; if one is wrong, a negative number in `movement_scale` or `rotation_scale` turns it.
 - The texts of `HeadTracking::fault` and `MotionStatus::Failed` are in English or in the language of the system.
-- The interface for other programs in place of window messages and ZeroMQ.
-- `include` in the ini files.
+- `include` in the importer of `rsz-launcher-core`, which reads the files as they are: it should read them through `IniFile`.
 - The repeat rate and delay of the keyboard set in Windows. `mouse.repeat_interval` is set by hand; the delay is 0.25 s.
 - `uartdebug`, the log of all bytes.
 - The gamepad and the serial port were tested with stand-ins only, not with real devices.

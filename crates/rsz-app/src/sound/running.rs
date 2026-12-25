@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The running scenery as it is heard: its vehicles, the cab of the player, what stands beside the line, the rails. The world says in
+//! [`NoiseScene`] what there is to hear, and is told where one listens from.
+
+use std::sync::Arc;
+
+use rsz_audio::rail_singing::{RailPoint, RailSinging, Tuning};
+use rsz_audio::{Audio, Space, Station};
+use rsz_core::TrackId;
+use rsz_core::glam::DVec3;
+use rsz_vehicle_def::cab::CabSound;
+
+use super::cab::CabSounds;
+use super::scenery::ScenerySounds;
+use super::trains::{self, Tick, Trains};
+use crate::content::Content;
+use crate::world::running::noises::{Ear, Ears, Noise, NoiseScene, nearest_on};
+use crate::world::scene::Scene;
+use crate::world::{Heard, WorldSound};
+
+/// The list of the stations of the broadcast receiver, which the player writes into the folder of the game or an add-on. Without it
+/// the receiver only hisses, and the network is never asked for anything.
+const STATIONS: &str = "fmradio.txt";
+/// The most seconds the rules go on by at a time.
+const LONGEST: f64 = 0.5;
+
+/// The sounds of a [`RunningWorld`](crate::world::running::RunningWorld).
+pub struct RunningSound {
+    content: Arc<Content>,
+    ears: Arc<Ears>,
+    trains: Trains,
+    cab: CabSounds,
+    scenery: ScenerySounds,
+    singing: Option<RailSinging>,
+    /// The last look at the rails.
+    rails: u64,
+    /// The last thing which was played.
+    last: Option<u64>,
+    time: f64,
+    in_tunnel: bool,
+}
+
+fn stations(content: &Content) -> Vec<Station> {
+    let Some(file) = content.files.find(STATIONS) else {
+        return Vec::new();
+    };
+    let Ok(bytes) = file.read_limited(1 << 20) else {
+        return Vec::new();
+    };
+    let mut warnings = Vec::new();
+    let list = Station::read_list(&rsz_text::decode(&bytes), &mut warnings);
+    for warning in warnings {
+        tracing::warn!("{STATIONS}: {warning}");
+    }
+    list
+}
+
+impl RunningSound {
+    /// For a scenery. The ears are those the world asks.
+    pub fn new(content: &Arc<Content>, ears: Arc<Ears>) -> Self {
+        Self {
+            trains: Trains::default(),
+            cab: CabSounds::new(stations(content)),
+            scenery: ScenerySounds::new(content),
+            content: Arc::clone(content),
+            ears,
+            singing: None,
+            rails: 0,
+            last: None,
+            time: 0.0,
+            in_tunnel: false,
+        }
+    }
+
+    fn step(&mut self, audio: &mut Audio, scene: &Scene, noises: &NoiseScene) {
+        let listener = *audio.listener();
+        let dt = (noises.time - self.time).clamp(0.0, LONGEST);
+        self.time = noises.time;
+        let cab = noises.cab.as_ref();
+        let shut = cab.is_some_and(|cab| {
+            listener.vehicle == Some(cab.vehicle) && listener.place.enclosed() && !noises.open
+        });
+        let outside = !listener.place.enclosed() && !noises.open;
+        let runs = |sound: CabSound| {
+            cab.is_some_and(|cab| cab.book.sounds.contains_key(&rsz_cab::SoundSource::Cab(sound)))
+        };
+        let tick = Tick {
+            dt,
+            ear: listener.position,
+            outside,
+            cab_runs: shut && runs(CabSound::RunningNoise),
+        };
+        self.trains.step(audio, scene, noises, &tick);
+        let own = cab.and_then(|cab| {
+            let at = noises
+                .vehicles
+                .binary_search_by_key(&cab.vehicle, |(id, _)| *id)
+                .ok()?;
+            Some((cab, noises.vehicles[at].1.stock.folder.as_str()))
+        });
+        self.cab.step(audio, own, (shut, outside));
+        self.happen(audio, noises);
+        self.scenery.step(audio, &noises.loops, listener.position);
+        if noises.rails.in_tunnel != self.in_tunnel {
+            self.in_tunnel = noises.rails.in_tunnel;
+            let space = if self.in_tunnel {
+                Space::Tunnel
+            } else {
+                Space::Open
+            };
+            audio.set_echo(space.echo());
+        }
+    }
+
+    /// Plays what happened since the last look, each once.
+    fn happen(&mut self, audio: &mut Audio, noises: &NoiseScene) {
+        let last = self.last.unwrap_or(0);
+        for own in noises.happened.iter().filter(|own| own.number > last) {
+            match &own.noise {
+                Noise::Cab(cue) => self.cab.cue(audio, cue),
+                Noise::Scenery(sound, order) => {
+                    self.scenery.play(audio, &mut self.cab, *sound, *order);
+                }
+                Noise::Conductor(vehicle, place, file) => {
+                    self.scenery.conductor(audio, *vehicle, *place, file);
+                }
+                Noise::ConductorByRadio(vehicle, channel, file) => {
+                    if let Some(place) = audio.carrier_position(*vehicle) {
+                        let cab = &mut self.cab;
+                        ScenerySounds::conductor_by_radio(audio, cab, place, *channel, file);
+                    }
+                }
+                noise => self.trains.hear(audio, noises, noise),
+            }
+        }
+        self.last = noises.happened.last().map_or(self.last, |own| Some(own.number));
+    }
+
+    fn sing(&mut self, audio: &mut Audio, noises: &NoiseScene, dt: f64) {
+        let singing = self
+            .singing
+            .get_or_insert_with(|| RailSinging::new(Tuning::default()));
+        let rails = &noises.rails;
+        let is_new = std::mem::replace(&mut self.rails, rails.number) != rails.number;
+        let network = &self.content.network;
+        let nearest = |id: TrackId, place: DVec3| -> Option<RailPoint> {
+            let path = rails.paths.iter().find(|(own, _)| *own == id);
+            Some(nearest_on(
+                network.track(id)?,
+                id,
+                path.map_or(0, |(_, path)| *path),
+                place,
+            ))
+        };
+        let lines = is_new.then(|| rails.lines.clone());
+        singing.follow(audio, lines, &nearest, dt);
+    }
+}
+
+impl WorldSound for RunningSound {
+    fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64) {
+        if !audio.is_enabled() {
+            self.ears.set(None);
+            return;
+        }
+        self.ears.set(Some(Ear {
+            place: audio.listener().position,
+            first_station: self.cab.first_station(),
+            radio_speaks: self.cab.speaks(),
+        }));
+        let Some(noises) = &scene.noises else { return };
+        self.trains.place(audio, scene, noises);
+        // one listens in a vehicle which may have no sounds of its own
+        if let Some(vehicle) = audio.listener().vehicle
+            && let Some(own) = scene.vehicle(vehicle)
+        {
+            let of = noises.vehicles.binary_search_by_key(&vehicle, |(id, _)| *id);
+            let table = of.map_or_else(
+                |_| Default::default(),
+                |at| trains::proofing(&noises.vehicles[at].1.stock),
+            );
+            audio.set_carrier(vehicle, own.motion.pose, table);
+        }
+        if noises.time != self.time || self.last.is_none() {
+            self.last.get_or_insert(0);
+            self.step(audio, scene, noises);
+        }
+        self.cab.play(audio, noises.cab.as_ref(), dt);
+        self.sing(audio, noises, dt);
+    }
+
+    fn heard(&self, audio: &Audio) -> Vec<Heard> {
+        let mut all = self.trains.playing(audio);
+        let cab = self.cab.playing(audio).into_iter();
+        all.extend(cab.map(|(name, level)| Heard {
+            source: format!("cab {name}"),
+            level,
+        }));
+        all.extend(self.scenery.playing(audio).into_iter().map(|source| Heard {
+            source,
+            level: [1.0; 2],
+        }));
+        let rails = self.singing.as_ref().map_or(0.0, RailSinging::loudness);
+        if rails > 0.0 {
+            all.push(Heard {
+                source: "rails".to_owned(),
+                level: [rails as f32, 1.0],
+            });
+        }
+        all
+    }
+}

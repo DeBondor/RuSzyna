@@ -298,6 +298,11 @@ impl ClientBridge {
                 }
                 _ => simulation.act(me, action),
             },
+            // the lever of a desk goes by the seat, too; beside somebody else it does nothing
+            Action::Power(_) => match simulation.desks().of_player(me) {
+                Some(vehicle) if !session.is_own(vehicle) => Err(Refusal::Elsewhere),
+                _ => simulation.act(me, action),
+            },
             Action::Couple { vehicle, end } if session.is_own(*vehicle) => {
                 let body = simulation.vehicles().fleet().vehicle(*vehicle);
                 let neighbour = body.and_then(|body| body.state.neighbours[*end]);
@@ -346,14 +351,24 @@ impl ClientBridge {
         done
     }
 
-    /// The player orders something without being there, from a map or a list: a switch, an event. The host looks whether they may, and
-    /// does it. Everything else is as with [`ClientBridge::act_with`].
+    /// The player orders something without being there: from a map, or a list. Only the right counts then.
+    pub fn order(&mut self, session: &mut ClientSession, action: &Action) -> Result<(), Refusal> {
+        let mut simulation = self.simulation.take().ok_or(Refusal::NoPlayer)?;
+        let done = self.order_with(&mut simulation, session, action);
+        self.simulation = Some(simulation);
+        done
+    }
+
+    /// The same for a simulation the game keeps itself. The host does it. What isn't a matter of the scenery is as with
+    /// [`ClientBridge::act_with`].
     pub fn order_with(
         &mut self,
         simulation: &mut Simulation,
         session: &mut ClientSession,
         action: &Action,
     ) -> Result<(), Refusal> {
+        // the host looks as well, but nobody would hear of it here
+        simulation.may(session.player(), action)?;
         let change = match action {
             Action::Switch { track, path } => WorldChange::Switch {
                 track: *track,

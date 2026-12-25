@@ -133,7 +133,8 @@ struct Screen {
 
 struct Task {
     id: u32,
-    values: Values,
+    /// Shared by the screens of a cab. A copy is made by the thread which draws.
+    values: Arc<Values>,
     touches: Vec<[f32; 2]>,
 }
 
@@ -238,7 +239,7 @@ impl Shared {
         lines: &mut Vec<LogLine>,
     ) -> Result<(ScreenProgram, Drawn), ScreenError> {
         let now = self.start.elapsed().as_secs_f64();
-        let mut values = task.values;
+        let mut values = Values::clone(&task.values);
         values.extend(request.parameters.clone());
         if request.kind == ScreenKind::Cab {
             values.set("touches", task.touches);
@@ -423,7 +424,8 @@ impl ScriptScreens {
 
     /// Orders a picture with these values, and the points touched since the last one (each part from 0 to 1). An order of the
     /// screen which still waits gets the new values.
-    pub fn submit(&self, id: ScreenId, values: Values, touches: Vec<[f32; 2]>) {
+    pub fn submit(&self, id: ScreenId, values: impl Into<Arc<Values>>, touches: Vec<[f32; 2]>) {
+        let values = values.into();
         let mut board = self.shared.board();
         let is_there = |screen: &Screen| !matches!(screen.state, ScreenState::Off(_));
         if !board.screens.get(&id.0).is_some_and(is_there) {

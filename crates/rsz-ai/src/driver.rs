@@ -342,6 +342,8 @@ impl Driver {
         self.pick_optimal_speed(scene, range);
         if self.power.engine_active {
             self.control_tractive_and_braking_force(scene);
+        } else if self.coasts(scene) {
+            self.control_braking_force(scene);
         }
         self.hand_road_demand(scene);
         self.set_time_controllers(scene);

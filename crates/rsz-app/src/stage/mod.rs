@@ -37,6 +37,7 @@ use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
 use crate::content::materials::MaterialSpec;
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
 use crate::content::vehicle::VehicleKind;
+use crate::displays::Asked;
 use crate::world::runner::Order;
 use crate::world::scene::{Scene, VehicleModel};
 use book::Book;
@@ -181,6 +182,8 @@ pub struct Stage {
     looked_from: Option<DVec3>,
     /// The most work there was at a time since the count began, for a progress.
     most_waiting: usize,
+    /// Textures scripts are to draw, for the displays.
+    made: Vec<Asked>,
 }
 
 impl Stage {
@@ -243,6 +246,7 @@ impl Stage {
             shelters: Vec::new(),
             looked_from: None,
             most_waiting: 0,
+            made: Vec::new(),
             content,
         }
     }
@@ -291,6 +295,16 @@ impl Stage {
     /// The models of the frame which aren't a part of the scenery at rest.
     pub fn instances(&self) -> &[Instance] {
         &self.instances
+    }
+
+    /// The same, for the displays to lay their pictures on.
+    pub fn instances_mut(&mut self) -> &mut Vec<Instance> {
+        &mut self.instances
+    }
+
+    /// The textures scripts are to draw, asked for since this was asked last.
+    pub fn take_made(&mut self) -> Vec<Asked> {
+        std::mem::take(&mut self.made)
     }
 
     /// The lamps of vehicles and of the world.
@@ -367,6 +381,12 @@ impl Stage {
     fn serve(&mut self, renderer: &mut Renderer) {
         let compressed = renderer.resources.compressed();
         for request in renderer.resources.take_requests() {
+            if let Wanted::Texture(id, _) = request.wanted
+                && let Some(asked) = Asked::of(id, &request.name, request.distance)
+            {
+                self.made.push(asked);
+                continue;
+            }
             match request.wanted {
                 Wanted::Texture(id, colour) => {
                     let content = Arc::clone(&self.content);

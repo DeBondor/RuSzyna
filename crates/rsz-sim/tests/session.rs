@@ -792,3 +792,41 @@ fn a_person_walked_by_the_game_is_told_of_as_they_are() {
         .expect("the host was told");
     assert_eq!(told.posture & 7, 2);
 }
+
+#[test]
+fn a_map_works_a_switch_for_all_and_only_for_who_may() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let network = play.simulation.network();
+    let number = network
+        .tracks()
+        .iter()
+        .position(|track| track.kind == rsz_scenery::TrackKind::Switch);
+    let track = rsz_core::TrackId(number.expect("a switch") as u32);
+    let set = |simulation: &Simulation| simulation.network().state(track).set & 1;
+    let before = set(&play.simulation);
+    let turn = Action::Switch {
+        track,
+        path: 1 - before,
+    };
+    let order = |play: &mut Play| {
+        let session = &mut play.net.clients[index].session;
+        play.clients[index].order(session, &turn)
+    };
+    let player = play.player(index);
+    play.net.host.set_role(player, Role::Driver);
+    play.run(1.0);
+    // a driver has no say over the switches of the scenery, wherever they stand
+    assert_eq!(order(&mut play), Err(rsz_sim::Refusal::NotAllowed));
+    play.run(1.0);
+    assert_eq!((set(&play.simulation), set(play.of(index))), (before, before));
+    play.net.host.set_role(player, Role::Dispatcher);
+    play.run(1.0);
+    assert_eq!(order(&mut play), Ok(()));
+    let is_turned = |play: &Play| set(&play.simulation) == 1 - before && set(play.of(index)) == 1 - before;
+    assert!(
+        play.run_until(5.0, is_turned),
+        "the switch isn't the same for all"
+    );
+}

@@ -10,6 +10,7 @@ use rsz_walk::ground::{ChunkId, GroundChunk};
 use rsz_walk::{VehicleWalk, WalkEvent, WalkState};
 
 use crate::content::vehicle::VehicleKind;
+use crate::devices::programs::Board;
 use crate::world::walking::{Asked, Controls, Walking};
 use crate::world::{Act, Me, News, Pace, Scene, Start, World};
 
@@ -30,6 +31,8 @@ pub enum Order {
     Ground(ChunkId, Arc<GroundChunk>),
     /// A piece of the ground is no longer needed.
     DropGround(ChunkId),
+    /// The door for other programs was opened, or shut.
+    Programs(Option<Arc<Board>>),
     /// The walkable form of a kind of vehicles is known.
     Form(Arc<VehicleKind>, Arc<VehicleWalk>),
     /// The player is put somewhere.
@@ -41,6 +44,8 @@ pub enum Order {
         /// Where they look.
         yaw: f64,
     },
+    /// The player is put on the seat of a cab, as soon as its form is known.
+    Sit(VehicleId, u8),
 }
 
 /// Something which happened, for the game.
@@ -119,6 +124,7 @@ impl Runner {
             Order::Pace(pace) => self.wanted = pace,
             Order::Ground(id, chunk) => self.walking.add_ground(id, chunk),
             Order::DropGround(id) => self.walking.drop_ground(id),
+            Order::Programs(board) => self.world.let_in(board),
             Order::Form(kind, form) => {
                 self.world.know_form(&kind, &form);
                 self.walking.add_form(&kind, form);
@@ -128,6 +134,12 @@ impl Runner {
             Order::Place { frame, position, yaw } => {
                 self.walking.place(frame, position, yaw);
                 self.happened.push_back(Happened::Jumped);
+            }
+            Order::Sit(vehicle, cab) => {
+                if self.last.vehicle(vehicle).is_some() {
+                    self.seat = Some(Seat::Cab(vehicle, cab));
+                    self.take_seat();
+                }
             }
         }
     }
@@ -189,6 +201,8 @@ impl Runner {
 
     /// Lets so many seconds of the clock on the wall pass. The scenes of the steps made are added to `scenes`.
     pub fn advance(&mut self, seconds: f64, scenes: &mut Vec<Arc<Scene>>) {
+        // what came of an order is told without a step too, and so in a pause
+        self.hear();
         let mut pace = self.pace();
         let stands = pace.paused || pace.speed == 0.0;
         if stands && self.world.is_shared() {
@@ -234,6 +248,13 @@ impl Runner {
         if !pace.paused && pace.speed > 0.0 {
             self.time += PHYSICS_DT;
         }
+        self.hear();
+        self.last = self.show(PHYSICS_DT);
+        self.take_seat();
+    }
+
+    /// Takes what the world has to tell.
+    fn hear(&mut self) {
         for news in self.world.take_news() {
             if let News::Place { frame, position, yaw } = &news {
                 self.walking.place(*frame, *position, *yaw);
@@ -241,8 +262,6 @@ impl Runner {
             }
             self.happened.push_back(Happened::News(news));
         }
-        self.last = self.show(PHYSICS_DT);
-        self.take_seat();
     }
 
     fn show(&mut self, dt: f64) -> Arc<Scene> {

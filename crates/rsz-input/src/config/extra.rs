@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The layout of the keys, head tracking and the motion platform in the settings file.
+//! The layout of the keys, head tracking, the motion platform, the PoKeys55 card and the other programs in the settings file.
 
 use super::InputConfig;
 use super::read::{Reader, Value};
@@ -7,8 +7,11 @@ use super::write::{list, table};
 use crate::gamepad::PadAxis;
 use crate::head::{HeadAxes, HeadSettings, HeadSource};
 use crate::layout::KeyLayout;
+use crate::lock_lamps::LockLamps;
 use crate::motion::{MotionProtocol, MotionSettings};
 use crate::opentrack::OPENTRACK_PORT;
+use crate::pokeys::{CARD_LEVERS, CARD_NEEDLES, CardSettings, Factors};
+use crate::programs::ProgramSettings;
 
 impl Reader<'_> {
     pub(super) fn layout(&mut self, value: &Value<'_>, config: &mut InputConfig) {
@@ -75,6 +78,7 @@ impl Reader<'_> {
             "movement_axes" => reader.axes(value, &mut axes.movement),
             "rotation_axes" => reader.axes(value, &mut axes.rotation),
             "window" => reader.flag(value, &mut head.window),
+            "window_distance" => reader.number(value, 0.1..=5.0, &mut head.window_distance),
             "smoothing" => reader.number(value, 0.0..=5.0, &mut head.smoothing),
             "movement_dead_zone" => reader.number(value, 0.0..=1.0, &mut head.movement_dead_zone),
             "rotation_dead_zone" => reader.number(value, 0.0..=90.0, &mut head.rotation_dead_zone),
@@ -113,6 +117,91 @@ impl Reader<'_> {
             _ => false,
         });
     }
+
+    /// Lists of up to six factors, those left out being 0.
+    fn factors<const N: usize>(&mut self, value: &Value<'_>, to: &mut [Factors; N]) -> bool {
+        let row = |value: &Value<'_>| {
+            let row = value.get_ref().as_array()?;
+            let mut factors = [0.0; 6];
+            for (at, factor) in row.iter().enumerate() {
+                *factors.get_mut(at)? = super::read::as_number(factor.get_ref())?;
+            }
+            Some(factors)
+        };
+        let array = value.get_ref().as_array();
+        let rows: Option<Vec<_>> = array.and_then(|a| a.iter().map(row).collect());
+        match rows.and_then(|rows| <[_; N]>::try_from(rows).ok()) {
+            Some(rows) => *to = rows,
+            None => self.unexpected(value, &format!("{N} lists of up to six numbers")),
+        }
+        true
+    }
+
+    pub(super) fn card(&mut self, value: &Value<'_>, card: &mut CardSettings) {
+        self.fields(value, |reader, key, value| match key {
+            "enabled" => reader.flag(value, &mut card.enabled),
+            "levers" => reader.factors::<CARD_LEVERS>(value, &mut card.levers),
+            "needles" => reader.factors::<CARD_NEEDLES>(value, &mut card.needles),
+            "needle_ends" => {
+                card.ends = reader.numbers(value).unwrap_or(card.ends);
+                true
+            }
+            "outputs" => {
+                if let Some(outputs) = reader.numbers::<CARD_NEEDLES>(value) {
+                    let is_output = |n: &f64| n.fract() == 0.0 && (0.0..CARD_NEEDLES as f64).contains(n);
+                    if outputs.iter().all(is_output) {
+                        card.outputs = outputs.map(|n| n as u8);
+                    } else {
+                        reader.unexpected(value, "numbers from 0 to 6");
+                    }
+                }
+                true
+            }
+            _ => false,
+        });
+    }
+
+    pub(super) fn keyboard(&mut self, value: &Value<'_>, lamps: &mut LockLamps) {
+        self.fields(value, |reader, key, value| match key {
+            "lock_lamps" => {
+                match value.get_ref().as_str().and_then(LockLamps::from_name) {
+                    Some(chosen) => *lamps = chosen,
+                    None => reader.unexpected(value, "\"off\", \"resistors\" or \"shp\""),
+                }
+                true
+            }
+            _ => false,
+        });
+    }
+
+    pub(super) fn programs(&mut self, value: &Value<'_>, programs: &mut ProgramSettings) {
+        self.fields(value, |reader, key, value| match key {
+            "enabled" => reader.flag(value, &mut programs.enabled),
+            "port" => reader.port(value, &mut programs.port),
+            _ => false,
+        });
+    }
+}
+
+pub(super) fn write_card(card: &CardSettings) -> toml::Value {
+    let rows = |rows: &[Factors]| list(rows.iter().map(|row| list(row.map(Into::into))));
+    table([
+        ("enabled", card.enabled.into()),
+        ("levers", rows(&card.levers)),
+        ("needles", rows(&card.needles)),
+        ("needle_ends", list(card.ends.map(Into::into))),
+        (
+            "outputs",
+            list(card.outputs.map(|output| i64::from(output).into())),
+        ),
+    ])
+}
+
+pub(super) fn write_programs(programs: &ProgramSettings) -> toml::Value {
+    table([
+        ("enabled", programs.enabled.into()),
+        ("port", i64::from(programs.port).into()),
+    ])
 }
 
 pub(super) fn write_head(head: &HeadSettings) -> toml::Value {
@@ -136,6 +225,7 @@ pub(super) fn write_head(head: &HeadSettings) -> toml::Value {
     }
     entries.extend([
         ("window", head.window.into()),
+        ("window_distance", head.window_distance.into()),
         ("smoothing", head.smoothing.into()),
         ("movement_dead_zone", head.movement_dead_zone.into()),
         ("rotation_dead_zone", head.rotation_dead_zone.into()),

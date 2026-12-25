@@ -7,8 +7,11 @@
 
 mod company;
 mod drive;
+pub mod facts;
 mod kinds;
 mod making;
+pub mod noises;
+pub mod outside;
 mod panel;
 mod shape;
 
@@ -31,6 +34,7 @@ use rsz_walk::{VehicleMotion, VehicleWalk};
 
 use crate::content::Content;
 use crate::content::vehicle::VehicleKind;
+use crate::devices::programs::Board;
 use crate::session::Party;
 use crate::session::saving::{SaveWish, Saver};
 use crate::text::{plain, say, say_with};
@@ -40,8 +44,11 @@ use crate::world::weather::weather_scene;
 use crate::world::{Act, Me, News, Pace, Thing, World};
 use company::Company;
 use drive::Drive;
+use facts::Reporter;
+use facts::rules::RulesFacts;
 use kinds::Kinds;
 pub use making::RunningMaker;
+use outside::{Outside, Within};
 use shape::Shape;
 
 /// The forms of the vehicles this near to the start are worked out while the game loads, metres.
@@ -52,6 +59,8 @@ const CLOSE: f64 = 120.0;
 const LIVELY: f64 = 700.0;
 /// So many frames go by between two looks at a vehicle which stands farther away than [`CLOSE`], and at one beyond [`LIVELY`].
 const SELDOM: [u64; 2] = [5, 25];
+/// Frames a cab is asked for again when the player was just put into it.
+const LONGEST_WAY: u32 = 50;
 /// The assistant is asked this many frames apart.
 const ADVISED: u64 = 10;
 
@@ -80,6 +89,8 @@ pub struct RunningWorld {
     driven: f64,
     /// The cab the player sat down in last, asked for once.
     seat: Option<(VehicleId, u8)>,
+    /// Frames that cab was waited for.
+    waited: u32,
     /// The next step is the second one of a frame.
     halfway: bool,
     /// The last frame was one: in a session the time may stand still.
@@ -96,10 +107,14 @@ pub struct RunningWorld {
     driving: Option<Arc<DrivingScene>>,
     asked: Option<Thing>,
     looked: Option<Arc<Looked>>,
+    outside: Outside,
     cuts: u32,
     news: Vec<News>,
     /// What is kept of the drive in the player's folders.
     drive: Option<Drive>,
+    displays: crate::displays::watch::Watcher,
+    noises: noises::Noises,
+    reporter: Reporter,
 }
 
 fn address(kind: &Arc<VehicleKind>) -> usize {
@@ -107,7 +122,15 @@ fn address(kind: &Arc<VehicleKind>) -> usize {
 }
 
 impl RunningWorld {
-    fn new(content: &Arc<Content>, simulation: Party, kinds: Kinds, me: PlayerId, saver: Saver) -> Self {
+    fn new(
+        content: &Arc<Content>,
+        simulation: Party,
+        kinds: Kinds,
+        saver: Saver,
+        ears: &Arc<noises::Ears>,
+        rules: RulesFacts,
+    ) -> Self {
+        let me = simulation.me();
         let place = simulation.folk().feet(rsz_sim::walker_of(me));
         let desk = simulation.desks().of_player(me);
         let seat = desk.and_then(|id| Some((id, simulation.desks().get(id)?.place)));
@@ -122,6 +145,7 @@ impl RunningWorld {
             saver,
             driven: 0.0,
             seat,
+            waited: 0,
             halfway: false,
             moved: false,
             kept: BTreeMap::new(),
@@ -134,9 +158,13 @@ impl RunningWorld {
             driving: None,
             asked: None,
             looked: None,
+            outside: Outside::default(),
             cuts: 0,
             news: Vec::new(),
             drive: None,
+            displays: Default::default(),
+            noises: noises::Noises::new(Arc::clone(ears), content.files.clone(), content.seed),
+            reporter: Reporter::new(content, rules),
         };
         world.look_over(true);
         world
@@ -244,9 +272,15 @@ impl RunningWorld {
             return;
         }
         let at = self.simulation.desks().of_player(self.me);
-        self.seat = driving;
+        let before = std::mem::replace(&mut self.seat, driving);
         match driving {
             Some((vehicle, cab)) => match self.simulation.act(self.me, &Action::TakeCab { vehicle, cab }) {
+                // who was put into a train far away is there for the simulation some frames later
+                Err(Refusal::TooFar) if self.waited < LONGEST_WAY => {
+                    self.waited += 1;
+                    self.seat = before;
+                    return;
+                }
                 // in a session it takes a moment: `Happening::CabTaken` tells of it
                 Ok(()) => {}
                 Err(Refusal::NothingToDo | Refusal::NoSuchThing) => {
@@ -269,6 +303,7 @@ impl RunningWorld {
                 }
             }
         }
+        self.waited = 0;
     }
 
     /// Whether the player has a desk which is out of their reach.
@@ -424,6 +459,17 @@ impl RunningWorld {
         }
     }
 
+    /// The programs outside with what they are answered with.
+    fn with_outside(&mut self, work: impl FnOnce(&mut Outside, Within<'_>)) {
+        let within = Within {
+            simulation: &mut self.simulation,
+            content: &self.content,
+            me: self.me,
+            pace: Pace::default(),
+        };
+        work(&mut self.outside, within);
+    }
+
     /// A frame of the simulation, with what came of it.
     fn frame(&mut self, me: &Me) {
         if !me.waits {
@@ -446,17 +492,29 @@ impl RunningWorld {
         for command in std::mem::take(&mut self.pressed) {
             self.attempt(&Action::cab(command, Phase::Release));
         }
+        let around = noises::Around {
+            me: self.me,
+            feet: (me.state.frame, me.state.position),
+        };
         for happening in self.simulation.take_happenings() {
+            self.noises.hear(&self.simulation, &around, &happening);
+            self.outside.hear(&self.simulation, &happening);
             self.tell(happening);
         }
         let news = self.simulation.take_news();
         self.news.extend(news);
         self.news.extend(self.saver.take_news());
+        self.noises.frame(&mut self.simulation, &around);
+        let spoken = self.noises.take_captions(&self.simulation);
+        self.news.extend(spoken.into_iter().map(News::Caption));
         self.look_over(false);
         let frame = self.simulation.frames();
         let advice = frame.is_multiple_of(ADVISED).then(|| {
+            let vehicle = self.simulation.desks().of_player(self.me);
             let advice = self.simulation.advise(self.me, rsz_cab::guide::Goal::Moving);
-            advice.map(panel::advice)
+            advice
+                .zip(vehicle)
+                .map(|(advice, vehicle)| panel::advice(&self.simulation, vehicle, advice))
         });
         let vehicle = self.simulation.desks().of_player(self.me);
         let before = self.driving.take();
@@ -465,10 +523,6 @@ impl RunningWorld {
             if self.moved && vehicles.vehicle(vehicle).is_some_and(|own| !own.is_replica()) {
                 let body = vehicles.fleet().vehicle(vehicle);
                 self.driven += body.map_or(0.0, |body| body.state.body.velocity.abs()) * FRAME;
-            }
-            // nobody plays them yet, and they would gather
-            if let Some(desk) = self.simulation.desks_mut().get_mut(vehicle) {
-                desk.cab.noise_mut().take_cues();
             }
             let last = before.and_then(|before| before.advice.clone());
             self.driving = panel::driving(&self.simulation, vehicle, advice.unwrap_or(last)).map(Arc::new);
@@ -479,6 +533,7 @@ impl RunningWorld {
         if frame.is_multiple_of(ADVISED) {
             self.look();
         }
+        self.reporter.follow(&mut self.simulation, self.me);
     }
 
     /// Writes the drive down. Why it can't be is told, if the player asked for it.
@@ -518,6 +573,7 @@ impl RunningWorld {
                     tracing::info!("a script: {text}");
                 }
             }
+            Happening::Driver(telling) => self.reporter.hear(&self.simulation, &telling),
             Happening::Accident(notice) => tracing::info!("an accident: {notice:?}"),
             _ => {}
         }
@@ -601,6 +657,7 @@ impl World for RunningWorld {
                     });
                 }
             }
+            Act::Power(share) => self.attempt(&Action::Power(share)),
             Act::SceneryEvent(number) => {
                 let name = format!("keyctrl{number:02}");
                 if let Some(event) = self.simulation.content().program.event(&name) {
@@ -617,6 +674,18 @@ impl World for RunningWorld {
                     }
                 }
             }
+            Act::Watch(wanted) => self.reporter.want(wanted, &mut self.simulation, self.me),
+            Act::Do { action, afar } => {
+                let done = if afar {
+                    self.simulation.order(self.me, &action)
+                } else {
+                    self.simulation.act(self.me, &action)
+                };
+                if let Err(why) = done {
+                    self.refuse(why);
+                }
+                self.reporter.hurry(&mut self.simulation, self.me);
+            }
             Act::Report(language) => {
                 let written = match &self.drive {
                     Some(drive) => drive.export_report(&mut self.simulation, language),
@@ -630,14 +699,17 @@ impl World for RunningWorld {
                     }
                 }));
             }
+            Act::EndDrive => {
+                let ended = self
+                    .drive
+                    .take()
+                    .and_then(|drive| drive.finish(&mut self.simulation));
+                self.news
+                    .push(News::Ended(ended.map(|ended| facts::EndedDrive(Box::new(ended)))));
+            }
             Act::Look(thing) => {
                 self.asked = thing;
                 self.look();
-            }
-            Act::Order(action) => {
-                if let Err(why) = self.simulation.order(self.me, &action) {
-                    self.refuse(why);
-                }
             }
             Act::Save(wish) => self.save(wish),
             Act::Session(act) => self.simulation.command(act),
@@ -655,7 +727,13 @@ impl World for RunningWorld {
         self.look_over(true);
     }
 
+    fn let_in(&mut self, programs: Option<Arc<Board>>) {
+        self.with_outside(|outside, mut within| outside.connect(programs, &mut within));
+    }
+
     fn show(&mut self, scene: &mut Scene) {
+        // also while the time stands
+        self.with_outside(Outside::serve);
         let share = if self.halfway && self.moved { 0.5 } else { 1.0 };
         let view = self.simulation.view();
         let vehicles = view.vehicles().filter_map(|seen| {
@@ -688,6 +766,9 @@ impl World for RunningWorld {
         scene.drives = self.simulation.desks().of_player(self.me).is_some();
         scene.cab = self.cab.clone();
         scene.driving = self.driving.clone();
+        self.displays.follow(&self.simulation, self.me, self.place, scene);
+        scene.noises = self.noises.scene();
+        scene.facts = self.reporter.facts();
         scene.voices = self.simulation.voices();
         scene.session = self.simulation.scene();
         if let Some(session) = &scene.session {

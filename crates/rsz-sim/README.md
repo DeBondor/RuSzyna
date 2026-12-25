@@ -81,6 +81,10 @@ stops, its doors, the signals and the events go on as ever. It comes back to its
 as a player is near, without a leap. In a session a train is moved by one machine only, which knows where all players are, so there is
 nothing to agree on. `kinematic_radius: 0.0` reckons all trains whole.
 
+Where there is no player at all, as on a dedicated server nobody has joined, everybody is far from every train: all those driven by the
+computer go without their forces, and a train at rest costs nothing. This is meant. What compares trains with the original, like the test
+mode, sets the radius to 0.
+
 `cargo run --release -p rsz-sim --example traffic -- <scenery> [seconds=600] [radius=0] [log=out.txt]` tells what a scenery costs, and writes
 down when each train passed its signals and stations, so that two ways of reckoning can be compared.
 

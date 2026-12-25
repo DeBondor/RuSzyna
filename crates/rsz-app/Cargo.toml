@@ -33,24 +33,36 @@ rsz-events.workspace = true
 rsz-vehicle.workspace = true
 rsz-cab.workspace = true
 rsz-sim.workspace = true
-# playing together, and saving
+# playing together, saving, what is heard and what the windows show
+rsz-ai.workspace = true
+rsz-brakes.workspace = true
 rsz-net.workspace = true
 rsz-map.workspace = true
 miniz_oxide = "0.9.1"
-serde.workspace = true
 rsz-record.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-addon.workspace = true
+# the pictures scripts draw
+rsz-pyhost.workspace = true
+rsz-script = { path = "../rsz-script" }
 ab_glyph = "0.2.33"
+# the door for other programs: WebSockets, and a word nobody guesses
+getrandom = "0.4.4"
+tungstenite = "0.30.0"
 bytemuck.workspace = true
 clap.workspace = true
 postcard.workspace = true
 rayon.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 wgpu.workspace = true
 winit.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# the language of the keyboard and the lamps of its lock keys, which winit has no way to
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 proptest.workspace = true

@@ -116,7 +116,11 @@ impl Driver {
         let Some(roof) = scene.body(self.pantographs) else {
             return;
         };
-        if !roof.definition.collector().is_some_and(|collector| collector.count > 0) {
+        if !roof
+            .definition
+            .collector()
+            .is_some_and(|collector| collector.count > 0)
+        {
             return;
         }
         let auto_valve = roof.definition.fiz.control.starts.pantograph_auto_valve;
@@ -230,7 +234,8 @@ impl Driver {
         }
         if stands {
             self.secure_standing_train(scene);
-        } else if !released {
+        } else if !released && !(self.coasts(scene) && self.speeds.acceleration < 0.0) {
+            // not while he stops a train whose engine is off
             self.cue(scene, Hint::TrainBrakeRelease, 0.0);
         }
         // all vehicles as his own

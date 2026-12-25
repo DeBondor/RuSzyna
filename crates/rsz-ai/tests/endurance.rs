@@ -61,7 +61,7 @@ fn state(simulation: &Simulation, content: &Content, driver: &Driver) -> String 
     let speeds = &driver.speeds;
     format!(
         "{:?} {:?}, wants {:.0}, then {:.0} in {:.0} m by {}, signal {:.0}/{:.0}, vehicle ahead {:.0} m, waits {:.0} s, action {:.0} s, \
-         engine {}, ready {}, brakes {:.1} bar, train \"{}\" {}/{} to \"{}\", {:?}",
+         engine {}, power {}, ready {}, brakes {:.1} bar, train \"{}\" {}/{} to \"{}\", {:?}",
         driver.assignment.list.current(),
         driver.stop_reason,
         speeds.desired,
@@ -74,6 +74,7 @@ fn state(simulation: &Simulation, content: &Content, driver: &Driver) -> String 
         driver.timers.stop,
         driver.timers.action,
         driver.power.engine_active,
+        power(simulation, driver),
         driver.train.ready,
         driver.train.brake_pressure,
         driver.service.run.name(),
@@ -85,6 +86,24 @@ fn state(simulation: &Simulation, content: &Content, driver: &Driver) -> String 
             .vehicle(driver.vehicle)
             .map(|vehicle| vehicle.state.frame.position.round()),
     )
+}
+
+/// The voltage over the vehicle with the motors and what of its devices is off.
+fn power(simulation: &Simulation, driver: &Driver) -> String {
+    let motors = simulation.vehicles().fleet().vehicle(driver.controlling);
+    let volts = motors.map_or(0.0, |motors| {
+        motors.state.electrics.pantograph_circuit.supply_voltage
+    });
+    let train = &driver.train;
+    let off = [
+        (train.line_breaker_open, "line breaker"),
+        (train.converter.present && !train.converter.on, "converter"),
+        (train.compressor.present && !train.compressor.on, "compressor"),
+        (train.converter_overloaded, "converter's relay"),
+        (driver.power.too_cold, "warmth"),
+    ];
+    let off: Vec<_> = off.iter().filter(|(is, _)| *is).map(|(_, name)| *name).collect();
+    format!("{volts:.0} V, off {off:?}")
 }
 
 /// Why a train stands, where that is as it should be.
@@ -101,6 +120,8 @@ fn reason(driver: &Driver) -> Option<&'static str> {
         Some("before a signal at stop")
     } else if driver.flags.stop_here && speeds.signal_next == 0.0 {
         Some("until a signal clears")
+    } else if driver.service.run.count() > 0 && driver.service.run.index >= driver.service.run.count() {
+        Some("at the end of its run")
     } else if driver.flags.track_end {
         Some("at the end of the line")
     } else {
@@ -263,6 +284,12 @@ fn play(files: &Vfs, scenery: &str, seconds: f64) {
         }
         if frame % 50 != 0 {
             continue;
+        }
+        // a cab its driver has left for the other one doesn't stand and wait
+        for (id, train) in &mut trains {
+            if simulation.driver(*id).is_none() {
+                (train.stands_since, train.told) = (None, false);
+            }
         }
         for driver in simulation.drivers().iter() {
             let Some(vehicle) = simulation.vehicles().vehicle(driver.vehicle) else {

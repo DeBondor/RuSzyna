@@ -19,7 +19,8 @@ fn begin(home: &Path, name: &str, line: &[&str]) -> Result<Trial, String> {
         .into_iter()
         .chain(line.iter().copied());
     let args = Args::try_parse_from(words).map_err(|error| error.to_string())?;
-    let begin = start::begin(&args.game, Some(&folders)).map_err(|message| message.key)?;
+    let settings = start::settings_of(Some(&folders));
+    let begin = start::begin(&args.game, Some(&folders), &settings).map_err(|message| message.key)?;
     // the forms people walk in are worked out once for all games
     let cache = Folders::at(&home.join("forms"))
         .map_err(|failure| failure.message.en)?

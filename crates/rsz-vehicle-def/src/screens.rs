@@ -10,7 +10,7 @@ use crate::mmd::walk::{key, number, value};
 words! {
     /// The language of the script of a screen.
     pub enum Language {
-        /// Python 2, which only the original runs; RuSzyna draws the known ones itself.
+        /// Python 3.14, run by `rsz-pyhost` with the interpreter of the installation.
         Python,
         /// Lua.
         Lua,

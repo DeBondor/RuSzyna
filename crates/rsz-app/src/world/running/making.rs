@@ -11,12 +11,14 @@ use rsz_launcher_core::saves::Saves;
 use rsz_launcher_core::text::Message;
 use rsz_record::blackbox::{Keep, LocalTime};
 use rsz_sim::net::{Terms, settle};
-use rsz_sim::{Leaving, Rules, Simulation, walker_of};
+use rsz_sim::{Leaving, Simulation, walker_of};
 use rsz_vfs::UserDir;
 
 use super::RunningWorld;
 use super::drive::Drive;
+use super::facts::rules::RulesFacts;
 use super::kinds::Kinds;
+use super::noises;
 use crate::content::{Content, LoadFailure, Stage, Watch, Wish};
 use crate::session::Party;
 use crate::session::lead::{Lead, LeadWish};
@@ -46,14 +48,18 @@ pub struct RunningMaker {
     pub player: Option<String>,
     /// Where the forms people walk in are kept.
     pub cache: Option<UserDir>,
-    /// The rules of the drive; the usual ones without.
-    pub rules: Option<Rules>,
+    /// The difficulty the player chose.
+    pub rules: rsz_launcher_core::settings::Rules,
     /// Lets others in.
     pub lead: Option<LeadWish>,
     /// Goes to somebody else.
     pub visit: Option<VisitWish>,
     /// The player's folders, for what stays of the drive: the black box, the log and the odometers. None: nothing stays.
     pub folders: Option<Folders>,
+    /// How many recordings of the black box stay there.
+    pub keep: Keep,
+    /// The player wants no recordings. There is a driving log all the same.
+    pub without_recording: bool,
     /// Goes on with this saved drive.
     pub saved: Option<(Saves, String)>,
     /// Where drives are saved.
@@ -112,6 +118,8 @@ impl WorldMaker for RunningMaker {
         let simulated = read(content, &begun, watch)?;
         let kinds = Kinds::new(content);
         let (me, party, start, saver, driven);
+        // a drive which goes on, and that of a host, have the rules they were begun with
+        let begins = self.prepared.arrival.is_none() && self.prepared.saved.is_none();
         if let Some(arrival) = self.prepared.arrival.take() {
             let (simulation, visit) = arrival.enter(content, simulated, watch)?;
             let terms = Terms::of(&begun, simulation.rules(), 0);
@@ -135,10 +143,7 @@ impl WorldMaker for RunningMaker {
                     simulation
                 }
                 None => {
-                    let rules = self.rules.take().unwrap_or(Rules {
-                        animals: crate::session::rules::ANIMALS_ARE_DRAWN,
-                        ..Rules::default()
-                    });
+                    let rules = crate::session::rules::of(&self.rules);
                     Simulation::new(
                         &simulated,
                         if self.lead.is_some() {
@@ -173,22 +178,29 @@ impl WorldMaker for RunningMaker {
             };
             saver = Saver::new(self.shelf.take(), terms);
         }
-        let mut world = RunningWorld::new(content, party, kinds, me, saver);
+        let in_force = RulesFacts {
+            chosen: if begins {
+                self.rules.clone()
+            } else {
+                crate::session::rules::told(party.rules())
+            },
+            locked: party.is_visit(),
+        };
+        let ears = Arc::new(noises::Ears::default());
+        let mut world = RunningWorld::new(content, party, kinds, saver, &ears, in_force);
         world.driven = driven;
         world.prepare_forms(self.cache.as_ref());
-        world.drive = self.folders.as_ref().map(|folders| {
-            Drive::start(
-                &mut world.simulation,
-                me,
-                folders,
-                Keep::default(),
-                env!("CARGO_PKG_VERSION"),
-            )
-        });
+        world.drive = Some(Drive::start(
+            &mut world.simulation,
+            me,
+            self.folders.as_ref(),
+            (!self.without_recording).then_some(self.keep),
+            env!("CARGO_PKG_VERSION"),
+        ));
         watch.at(Stage::World, 1.0);
         Ok(Made {
             world: Box::new(world),
-            sound: None,
+            sound: Some(Box::new(crate::sound::running::RunningSound::new(content, ears))),
             start,
         })
     }

@@ -546,7 +546,15 @@ mod tests {
 
     #[test]
     fn the_rear_cab_freight_train_heads_backwards() {
-        assert!(goods_train(true).text().starts_with("trainset te602 te_b_t2_3350 110 -0.1\n"));
-        assert!(goods_train(false).text().starts_with("trainset none te_b_t2_3350 110 0\n"));
+        assert!(
+            goods_train(true)
+                .text()
+                .starts_with("trainset te602 te_b_t2_3350 110 -0.1\n")
+        );
+        assert!(
+            goods_train(false)
+                .text()
+                .starts_with("trainset none te_b_t2_3350 110 0\n")
+        );
     }
 }

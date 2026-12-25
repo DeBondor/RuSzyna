@@ -573,3 +573,24 @@ proptest! {
         read_with(&engine(), &words.join(" "));
     }
 }
+
+#[test]
+fn a_ladder_program_is_beside_the_vehicle_or_from_the_folder_of_the_game() {
+    let ladder = |name: &str| {
+        read_with(
+            &engine(),
+            &format!("internaldata:\nladderprogram: {name}\njointcabs: 1"),
+        )
+    };
+    let (mmd, faults) = ladder("control.lad");
+    assert_eq!(mmd.internal.ladder.as_deref(), Some("dynamic/fox/control.lad"));
+    assert!(
+        mmd.internal.joint_cabs,
+        "the reading goes on after it: {faults:?}"
+    );
+    let (mmd, _) = ladder("scripts/control.lad");
+    assert_eq!(mmd.internal.ladder.as_deref(), Some("scripts/control.lad"));
+    let (mmd, faults) = ladder("../../../control.lad");
+    assert_eq!(mmd.internal.ladder, None);
+    assert!(faults.iter().any(|fault| fault.contains("outside")), "{faults:?}");
+}
