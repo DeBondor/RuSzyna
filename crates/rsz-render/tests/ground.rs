@@ -167,6 +167,62 @@ fn a_track_nobody_clears_is_buried() {
 }
 
 #[test]
+fn a_track_under_a_roof_stays_free_of_snow() {
+    let Some(mut yard) = Plumb::new() else { return };
+    // through the middle of the roof on posts
+    let shift = DVec3::new(-15.5, 0.0, 0.0);
+    let way = &mut yard.yard.ways[0];
+    (way.from, way.to) = (way.from + shift, way.to + shift);
+    yard.yard.ways.truncate(1);
+    yard.yard.ways[0].snow = Some(0.4);
+    let mut deep = |z: f64| {
+        // from below the roof
+        let camera = Camera {
+            fov: 0.4,
+            ..from_to([-15.5, 3.0, z], [-15.5, 0.0, z])
+        };
+        let mut floor = |depth| {
+            yard.draw(camera, even(depth));
+            yard.heights()[SIDE * SIDE / 2 + SIDE / 2]
+        };
+        floor(0.4) - floor(0.0)
+    };
+    let (open, roofed) = (deep(0.0), deep(10.0));
+    assert!(open > 0.3, "in the open {open}");
+    assert!(roofed.abs() < 0.03, "under the roof {roofed}");
+}
+
+#[test]
+fn a_train_clears_a_track_in_the_map_which_is_there() {
+    let Some(mut yard) = Plumb::new() else { return };
+    let bare = yard.height(0.7525, 0.3, GroundInput::default());
+    yard.yard.ways[0].snow = Some(0.35);
+    assert!(yard.height(0.7525, 0.3, even(0.4)) - bare > 0.05);
+    yard.yard.ways[0].snow = Some(0.0);
+    let cleared = GroundInput {
+        way_snow_version: 1,
+        ..even(0.4)
+    };
+    // in steps of one a frame, while the old map is read
+    let ways = yard.yard.ways.clone();
+    let heights: Vec<f64> = (0..12)
+        .map(|_| {
+            yard.stage.draw(&Frame {
+                camera: Plumb::above(0.7525, 0.3),
+                sky: winter(),
+                ground: GroundInput {
+                    ways: &ways,
+                    ..cleared
+                },
+                ..Frame::default()
+            });
+            yard.heights()[SIDE * SIDE / 2 + SIDE / 2] - bare
+        })
+        .collect();
+    assert!(heights[0] > 0.05 && heights[11].abs() < 0.01, "{heights:.2?}");
+}
+
+#[test]
 fn the_wind_lays_the_snow_behind_what_stands_in_its_way() {
     let Some(mut yard) = Plumb::new() else { return };
     // the wind blows to the east, over the barrier onto the track

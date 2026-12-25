@@ -114,6 +114,7 @@ pub fn snow_cover(depth: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use rsz_core::glam::DVec3;
     use rsz_weather::Kind;
 
     use super::*;
@@ -140,6 +141,30 @@ mod tests {
             );
             assert_eq!(scene.cuts, 3);
         }
+    }
+
+    #[test]
+    fn the_picture_has_the_gusts_of_the_simulation() {
+        let setup = Setup {
+            choice: Choice::Preset(Some(Kind::Gale)),
+            ..Setup::default()
+        };
+        let mut weather = begin_weather(&setup);
+        for _ in 0..200 {
+            weather.advance(0.1);
+        }
+        let scene = weather_scene(&weather, 0);
+        let speed = |x: f64, z: f64| {
+            let felt = scene.wind_at(DVec3::new(x, 3.0, z));
+            let blown = weather.wind().at(DVec2::new(x, z));
+            assert!(felt.distance(blown) < 0.02 * blown.length(), "{felt} {blown}");
+            felt.length()
+        };
+        let along: Vec<f32> = (0..16).map(|part| speed(f64::from(part) * 16.0, 90.0)).collect();
+        let (least, most) = along.iter().fold((f32::MAX, 0.0_f32), |(least, most), speed| {
+            (least.min(*speed), most.max(*speed))
+        });
+        assert!(most > least * 1.3, "a gust and a lull: {along:.1?}");
     }
 
     #[test]

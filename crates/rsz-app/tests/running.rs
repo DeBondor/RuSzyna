@@ -363,7 +363,11 @@ fn a_train_clears_the_snow_the_tracks_hold() {
     };
     let depth = |place: DVec3| {
         let spot = content.network.nearest(place, 5.0, |_| true).expect("a track");
-        swept.get(&spot.track).copied().unwrap_or_default().depth(spot.distance, 1.0, &snow)
+        swept
+            .get(&spot.track)
+            .copied()
+            .unwrap_or_default()
+            .depth(spot.distance, 1.0, &snow)
     };
     let way = (now - start).normalize();
     // behind it, and as far ahead as it hasn't come yet

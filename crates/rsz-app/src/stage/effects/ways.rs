@@ -192,7 +192,10 @@ mod tests {
             stretch: Some([111.0, 119.0, 0.3]),
         };
         assert_eq!(lying(inside, [100.0, 150.0]).len(), 3);
-        assert_eq!(lying(under_way, [200.0, 250.0]), [(0.0, 50.0, (0.3_f64 - 0.1) as f32)]);
+        assert_eq!(
+            lying(under_way, [200.0, 250.0]),
+            [(0.0, 50.0, (0.3_f64 - 0.1) as f32)]
+        );
         // a road, or a track in a tunnel
         assert_eq!(with_snow(&[stretch(None)], None, &SNOW)[0].snow, None);
     }

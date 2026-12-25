@@ -259,7 +259,11 @@ fn the_snow_is_cleared_where_it_holds_nobody_back() {
         };
         scene.weather.snow_density = 200.0;
         scene.run(1.0);
-        let depth = |distance| scene.network.snow_at(line, distance, 0.0, &scene.weather.snowfall);
+        let depth = |distance| {
+            scene
+                .network
+                .snow_at(line, distance, 0.0, &scene.weather.snowfall)
+        };
         assert_eq!((depth(130.0), depth(50.0), depth(300.0)), (0.0, 0.1, 0.1));
         (scene.state(id).body.velocity, scene.world.snow_wake(id).is_some())
     };

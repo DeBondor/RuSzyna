@@ -213,7 +213,10 @@ fn everybody_has_the_same_snow_on_the_tracks() {
     push(&mut play.simulation, engine, 15.0);
     play.run(4.0);
     let before = play.simulation.network().swept();
-    assert!(!before.is_empty(), "nobody is held back by it here, and still it is cleared");
+    assert!(
+        !before.is_empty(),
+        "nobody is held back by it here, and still it is cleared"
+    );
     // who joins later has what was cleared before
     let index = play.join(LineQuality::BAD);
     assert!(play.run_until(20.0, is_playing(index)));
@@ -236,7 +239,10 @@ fn everybody_has_the_same_snow_on_the_tracks() {
     let (host, client) = (of(&play.simulation), of(play.of(index)));
     assert!(play.simulation.network().swept().len() > before.len());
     let differing = |(one, other): (&[f64; 3], &[f64; 3])| {
-        one.iter().zip(other).filter(|(one, other)| (*one - *other).abs() > 0.01).count()
+        one.iter()
+            .zip(other)
+            .filter(|(one, other)| (*one - *other).abs() > 0.01)
+            .count()
     };
     let differ: usize = host.iter().zip(&client).map(differing).sum();
     // the train is shown to a guest a moment later

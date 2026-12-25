@@ -29,7 +29,11 @@ impl Cleared {
             .stretch
             .filter(|[from, to, _]| distance >= from - slack && distance <= to + slack)
             .map_or(self.whole, |[_, _, brought]| brought);
-        clamp(snow.brought - cleared, 0.0, snow.depth * (1.0 + DRIFT * snow.drift))
+        clamp(
+            snow.brought - cleared,
+            0.0,
+            snow.depth * (1.0 + DRIFT * snow.drift),
+        )
     }
 }
 

@@ -190,11 +190,7 @@ pub fn over_land(vector: Vec2, carried: DVec2, place: DVec2) -> Vec2 {
 
 fn gust_at(carried: DVec2, place: DVec2) -> f32 {
     // taken into the period first: a scenery may lie hundreds of kilometres from the origin
-    gust(
-        (place - carried)
-            .rem_euclid(DVec2::splat(GUST_PERIOD))
-            .as_vec2(),
-    )
+    gust((place - carried).rem_euclid(DVec2::splat(GUST_PERIOD)).as_vec2())
 }
 
 /// How far the wind has carried the gusts after some more seconds.

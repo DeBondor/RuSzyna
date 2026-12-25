@@ -706,7 +706,8 @@ fn a_buried_track_before_and_after_a_train() {
         let scene = Arc::clone(fixture.play().scene());
         found = scene.vehicles.iter().find_map(|vehicle| {
             let gone = vehicle.motion.pose.position - begin.vehicle(vehicle.id)?.motion.pose.position;
-            let leads = vehicle.coupled.iter().any(Option::is_none) && vehicle.motion.velocity.dot(gone) > 0.0;
+            let leads =
+                vehicle.coupled.iter().any(Option::is_none) && vehicle.motion.velocity.dot(gone) > 0.0;
             (gone.length() > 15.0 && leads).then_some((vehicle.id, gone.normalize()))
         });
         if found.is_some() {
@@ -715,15 +716,29 @@ fn a_buried_track_before_and_after_a_train() {
     }
     let (id, way) = found.expect("a train goes");
     let network = &Arc::clone(fixture.play().stage.content()).network;
-    let ahead = fixture.play().scene().vehicle(id).expect("it").motion.pose.position + way * 130.0;
+    let ahead = fixture
+        .play()
+        .scene()
+        .vehicle(id)
+        .expect("it")
+        .motion
+        .pose
+        .position
+        + way * 130.0;
     let spot = network.nearest(ahead, 12.0, |_| true).expect("its track");
     let track = network.track(spot.track).expect("this one");
     let place = track.paths[usize::from(spot.path)].point_at(spot.distance);
-    println!("{} goes to {place:.0}", fixture.play().scene().vehicle(id).expect("it").name);
+    println!(
+        "{} goes to {place:.0}",
+        fixture.play().scene().vehicle(id).expect("it").name
+    );
     let aside = way.cross(DVec3::Y).normalize();
     let mut seen = Vec::new();
     let mut look = |fixture: &mut Fixture, name: &str| {
-        fixture.look(place + aside * 2.6 + DVec3::Y * 2.0 - way * 5.0, place + way * 2.0);
+        fixture.look(
+            place + aside * 2.6 + DVec3::Y * 2.0 - way * 5.0,
+            place + way * 2.0,
+        );
         fixture.frames(120);
         fixture.picture(&format!("track {name}"));
         // from above: how much of the row is as dark as a rail
