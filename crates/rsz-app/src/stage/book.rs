@@ -11,7 +11,7 @@ use rsz_render::{MaterialId, Resources, TextureId};
 use crate::content::ground::GroundSurface;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::LoadedModel;
-use crate::stage::effects::known::is_wet;
+use crate::stage::effects::known::{is_wet, is_whole};
 
 /// What a material is used for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -20,6 +20,8 @@ enum Use {
     Plain,
     /// For tracks and roads.
     Opaque,
+    /// For a part without the holes its texture has elsewhere.
+    Whole,
     /// For the glass of a cab, on which rain, snow and dirt lie.
     Glass,
 }
@@ -87,6 +89,7 @@ impl Book {
         });
         match used {
             Use::Plain => {}
+            Use::Whole => desc.features = desc.features | Features::WHOLE,
             Use::Opaque => desc.opacity = Some(opaque_from(desc.opacity)),
             Use::Glass => desc = desc.with_weather(),
         }
@@ -127,6 +130,8 @@ impl Book {
             if let Some(spec) = spec {
                 let material = if is_wet(name) {
                     self.glass(resources, spec)
+                } else if is_whole(name) {
+                    self.make(resources, spec, Use::Whole)
                 } else {
                     self.material(resources, spec)
                 };

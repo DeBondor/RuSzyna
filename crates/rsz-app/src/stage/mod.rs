@@ -46,7 +46,7 @@ use book::Book;
 use controls::Controls;
 use effects::Effects;
 use effects::glass::{GlassOfCab, marks_of};
-use effects::known::{Known, dress_glass, is_wet};
+use effects::known::{Known, dress_glass, is_wet, mark_whole};
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
@@ -488,7 +488,7 @@ impl Stage {
                 let source = Source::Scenery(Arc::clone(&path), Arc::clone(&folder));
                 Some(match footing::scenery_model(&content, &path, &folder) {
                     Some(loaded) => {
-                        let loaded = with_lamps(loaded);
+                        let loaded = mark_whole(with_lamps(loaded), &content.materials);
                         let known = Known::of_scenery(&loaded.model);
                         Answer::Read(id, loaded, source, known)
                     }

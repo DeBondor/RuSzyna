@@ -9,12 +9,14 @@ use rsz_core::glam::{Mat4, Vec3};
 use rsz_model::{Aabb, Kind, Model, Submodel, SubmodelId, Surface};
 use rsz_render::windscreen::is_glass;
 
-use crate::content::materials::MaterialSpec;
+use crate::content::materials::{MaterialSpec, Materials};
 use crate::content::models::LoadedModel;
 use crate::content::vehicle::VehicleKind;
 
 /// The end of the name of a material which stands for the same one with rain on it.
 pub const WET: &str = "\u{1}wet";
+/// The end of the name of one whose holes aren't in the part which is seen.
+pub const WHOLE: &str = "\u{1}whole";
 /// The materials [`rsz_render::windscreen::split_glass`] makes begin with this.
 pub const SKIN_GLASS: &str = "glass of skin ";
 /// Lamps which shine down at least this steeply light the ground: the cosine of the angle.
@@ -210,6 +212,50 @@ pub fn dress_glass(mut loaded: LoadedModel, skin: Option<&[Option<Arc<MaterialSp
         }
     }
     loaded
+}
+
+/// Gives the parts of a model whose piece of the texture has no holes a material which says so, where the texture has some elsewhere. Without it a
+/// roof with a window in another corner of its texture would let the snow through, as a tree does.
+pub fn mark_whole(mut loaded: LoadedModel, materials: &Materials) -> LoadedModel {
+    let specs: HashMap<&str, &Arc<MaterialSpec>> = loaded
+        .materials
+        .iter()
+        .filter_map(|(name, spec)| Some((name.as_str(), spec.as_ref()?)))
+        .collect();
+    let whole = loaded.model.iter().filter_map(|(id, submodel)| {
+        let Surface::Material(name) = &submodel.surface else {
+            return None;
+        };
+        let geometry = submodel.geometry()?;
+        let spec = specs.get(name.as_str())?;
+        let opacity = materials.opacity(spec)?;
+        let vertices = geometry.vertices();
+        let is_whole = geometry.indices().as_chunks::<3>().0.iter().all(|corners| {
+            let [a, b, c] = corners.map(|corner| vertices.get(corner as usize).map(|vertex| vertex.uv));
+            a.zip(b)
+                .zip(c)
+                .is_none_or(|((a, b), c)| opacity.is_opaque_in([a, b, c]))
+        });
+        is_whole.then(|| (id, name.clone(), Arc::clone(spec)))
+    });
+    let whole: Vec<_> = whole.collect();
+    if whole.is_empty() {
+        return loaded;
+    }
+    let model = Arc::make_mut(&mut loaded.model);
+    for (id, name, spec) in whole {
+        let name = format!("{name}{WHOLE}");
+        model[id].surface = Surface::Material(name.clone());
+        if !loaded.materials.iter().any(|(known, _)| *known == name) {
+            loaded.materials.push((name, Some(spec)));
+        }
+    }
+    loaded
+}
+
+/// Whether the name of a material in a model stands for one whose holes aren't seen.
+pub fn is_whole(name: &str) -> bool {
+    name.ends_with(WHOLE)
 }
 
 /// Whether the name of a material in a model stands for wet glass.

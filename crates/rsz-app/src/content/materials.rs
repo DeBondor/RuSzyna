@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use rsz_core::glam::Vec2;
 use rsz_model::{
     Conditions, Material, MaterialFile, MaterialName, Skins, TEXTURE_EXTENSIONS, material_name, search_paths,
 };
@@ -40,6 +41,68 @@ impl MaterialSpec {
 
 type Found = Option<Arc<MaterialSpec>>;
 
+/// The side of the picture clear texels are looked for in, pixels.
+const FINE: u32 = 128;
+/// A texel less opaque than this has something clear in it, 0 to 255.
+const CLEAR: u8 = 250;
+
+/// How opaque a texture is, coarsely.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opacity {
+    width: u32,
+    /// Row by row, the top one first.
+    texels: Vec<u8>,
+}
+
+impl Opacity {
+    /// Of a small picture of the texture. Nothing when all of it is opaque.
+    pub fn of(image: &rsz_texture::Image) -> Option<Self> {
+        let texels: Vec<u8> = image
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|texel| texel[3])
+            .collect();
+        let has_clear = image.width > 0 && texels.iter().any(|texel| *texel < CLEAR);
+        has_clear.then_some(Self {
+            width: image.width,
+            texels,
+        })
+    }
+
+    /// Whether nothing clear is at a place of the texture, which repeats; `v` counts from the bottom.
+    fn is_opaque_at(&self, uv: Vec2) -> bool {
+        let height = self.texels.len() as u32 / self.width;
+        let at = (uv - uv.floor()) * Vec2::new(self.width as f32, height as f32);
+        let column = (at.x as u32).min(self.width - 1);
+        let row = height.saturating_sub(1).saturating_sub(at.y as u32);
+        let texel = self.texels.get((row * self.width + column) as usize);
+        texel.is_some_and(|texel| *texel >= CLEAR)
+    }
+
+    /// Whether a triangle with these places in the texture shows nothing clear.
+    pub fn is_opaque_in(&self, [a, b, c]: [Vec2; 3]) -> bool {
+        if !(a.is_finite() && b.is_finite() && c.is_finite()) {
+            return false;
+        }
+        let span = (b - a).abs().max((c - a).abs()).max((c - b).abs()).max_element();
+        // a point for each texel, but for a triangle over which the texture repeats all of it is looked at
+        if span >= 1.0 {
+            return false;
+        }
+        let steps = ((span * self.width as f32).ceil() as u32).clamp(1, FINE);
+        (0..=steps).all(|u| {
+            (0..=steps - u).all(|v| {
+                let (u, v) = (u as f32 / steps as f32, v as f32 / steps as f32);
+                // a little inside, for the corners lie on the edge of the next patch
+                let place = a + (b - a) * u + (c - a) * v;
+                self.is_opaque_at(place.lerp((a + b + c) / 3.0, 0.02))
+            })
+        })
+    }
+}
+
 /// Finds materials. Shared by all threads which load.
 pub struct Materials {
     files: Vfs,
@@ -48,6 +111,7 @@ pub struct Materials {
     known: Mutex<HashMap<(String, String), Found>>,
     /// Whether the texture of a file has holes one sees through.
     holes: Mutex<HashMap<String, bool>>,
+    opacities: Mutex<HashMap<String, Option<Arc<Opacity>>>>,
     missing: Mutex<Vec<String>>,
 }
 
@@ -85,6 +149,7 @@ impl Materials {
             diagnostics,
             known: Mutex::default(),
             holes: Mutex::default(),
+            opacities: Mutex::default(),
             missing: Mutex::default(),
         }
     }
@@ -170,11 +235,66 @@ impl Materials {
         holes
     }
 
+    /// How opaque the first texture of a material is. Nothing when all of it is, or it can't be read.
+    pub fn opacity(&self, spec: &MaterialSpec) -> Option<Arc<Opacity>> {
+        let path = spec.colour_texture()?;
+        if let Some(known) = lock(&self.opacities).get(path) {
+            return known.clone();
+        }
+        let small = self.files.find(path).and_then(|file| {
+            rsz_texture::thumbnail_file(&file.disk_path(), FINE, &rsz_texture::Options::default()).ok()
+        });
+        let made = small.and_then(|image| Opacity::of(&image)).map(Arc::new);
+        lock(&self.opacities).insert(path.to_owned(), made.clone());
+        made
+    }
+
     /// Names nothing was found for, since this was asked last.
     pub fn take_missing(&self) -> Vec<String> {
         let mut missing = std::mem::take(&mut *lock(&self.missing));
         missing.sort();
         missing.dedup();
         missing
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_roof_is_whole_though_its_texture_has_a_window() {
+        // the upper right quarter is glass
+        let mut rgba = Vec::new();
+        for row in 0..64 {
+            for column in 0..64 {
+                rgba.extend([90, 90, 90, if row < 32 && column >= 32 { 90 } else { 255 }]);
+            }
+        }
+        let image = rsz_texture::Image {
+            width: 64,
+            height: 64,
+            rgba,
+        };
+        let opacity = Opacity::of(&image).expect("there is glass");
+        let triangle =
+            |x: f32, y: f32, side: f32| [Vec2::new(x, y), Vec2::new(x + side, y), Vec2::new(x, y + side)];
+        assert!(opacity.is_opaque_in(triangle(0.0, 0.0, 0.5)));
+        assert!(
+            opacity.is_opaque_in(triangle(0.0, 0.5, 0.5)),
+            "`v` counts from the bottom"
+        );
+        assert!(opacity.is_opaque_in(triangle(3.0, -2.0, 0.5)), "it repeats");
+        assert!(!opacity.is_opaque_in(triangle(0.6, 0.6, 0.1)));
+        assert!(
+            !opacity.is_opaque_in(triangle(0.1, 0.4, 0.7)),
+            "a part of it is glass"
+        );
+        assert!(!opacity.is_opaque_in(triangle(0.0, 0.0, 2.0)));
+        let solid = rsz_texture::Image {
+            rgba: vec![255; 64 * 64 * 4],
+            ..image
+        };
+        assert!(Opacity::of(&solid).is_none());
     }
 }
