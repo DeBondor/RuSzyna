@@ -6,7 +6,7 @@ A free railway simulator in Rust. Drive a train, leave the cab and walk through 
 
 > [!NOTE]
 > Early development. The game opens, loads a scenery, and trains drive in it by their timetables. You can walk around, sit down in a
-> cab and drive; a panel names the next thing to do and its key. The trains make no sound yet.
+> cab and drive; a panel names the next thing to do and its key.
 
 RuSzyna's engine is a port of the [MaSzyna](https://github.com/MaSzyna-EU07/maszyna) engine (C++, MPL-2.0). The name, the launcher,
 the vehicles and the test line in this repository are its own. It can also play the content of a MaSzyna installation you already
@@ -36,7 +36,8 @@ random runs somebody works all the switches at random. Most of the differences t
 numbers in the original.
 
 This comparison uses the math functions of the C library. The game has its own, so that all computers in a session agree. With those,
-89 of the 94 scenarios stay within 2.3 · 10⁻¹¹ of the largest value in a column, and the other five within 4.3 · 10⁻⁷.
+and leaving out what random draws decide, 89 of the 94 scenarios stay within 2.3 · 10⁻¹¹ of the largest value in a column, and the
+other five within 4.3 · 10⁻⁷.
 
 ## Speed
 
@@ -46,8 +47,8 @@ This is the time to read a scenery, without its models and textures. Ten minutes
 
 | Scenery | Vehicles | Trains that moved | Distance together | Against real time |
 | --- | ---: | ---: | ---: | ---: |
-| l053_poranek | 486 | 64 | 295 km | 6 times faster |
-| zwierzyniec_sm42 | 103 | 5 | 6.7 km | 32 times faster |
+| l053_poranek | 486 | 64 | 296 km | 11 times faster |
+| zwierzyniec_sm42 | 103 | 5 | 6.7 km | 45 times faster |
 
 Measured on an i7-13700F while other programs were running.
 

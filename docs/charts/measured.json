@@ -1,6 +1,6 @@
 {
   "physics": {
-    "from": "crates/rsz-physics/tests/reference and examples/compare.rs, 23 December 2026",
+    "from": "crates/rsz-physics/tests/reference and examples/compare.rs, the fixed scenarios on 25 December 2026, the random trains on 23 December 2026",
     "rows": [
       { "name": "94 fixed scenarios, single values", "same": 221121870, "of": 221128813 },
       { "name": "Random trains, all installed vehicles", "same": 1438, "of": 1482 },

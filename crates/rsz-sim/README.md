@@ -135,6 +135,10 @@ other work on the computer, the first four side by side:
 No train derailed, passed a signal at danger or ran through a switch, and each saved state went on to the bit for two seconds. The errors
 in the reports (0, 0, 10, 55, 524) are of the content: names of events, cells and tracks which aren't there.
 
+On 25 December 2026 `examples/traffic`, one scenery after the other with little else running, was 45.8 times as fast as the time in
+`zwierzyniec_sm42.scn` (0.44 ms a frame, the longest 9.9 ms) and 11.5 times in `l053_poranek.scn` (1.74 ms, 25.6 ms). The same 5 and 64
+trains went, 6.7 km and 296 km, without an accident.
+
 ## Missing
 
 - **Signalling by meaning** (PARITY L03) and **loading the logic by regions** (L15).
