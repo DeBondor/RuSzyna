@@ -2,10 +2,13 @@
 //! Keys which once ended nowhere, in the whole game without its window: each is pressed as a player does, and what it is for has to
 //! happen. Without a graphics card the tests pass with a word.
 
+use std::path::Path;
+
 use rsz_app::camera::View;
 use rsz_app::content::Wish;
 use rsz_app::content::files::{OWN_SCENERY, mount, own_world};
 use rsz_app::game::{Begin, Event, Game, Progress, Setup};
+use rsz_app::world::Act;
 use rsz_app::world::running::RunningMaker;
 use rsz_core::glam::DVec3;
 use rsz_input::{InputConfig, Key, KeyLayout};
@@ -24,6 +27,18 @@ struct Seat {
 impl Seat {
     /// At the controls of our own locomotive.
     fn take(layout: KeyLayout) -> Option<Self> {
+        let mut seat = Self::begin(layout, OWN_SCENERY, Some("TEK4-007"), None)?;
+        assert!(seat.game.play().expect("it goes on").scene().drives, "one drives");
+        Some(seat)
+    }
+
+    /// In a scenery of our own world, or of a folder laid over it.
+    fn begin(
+        layout: KeyLayout,
+        scenery: &str,
+        vehicle: Option<&str>,
+        overlay: Option<&Path>,
+    ) -> Option<Self> {
         let gpu = Gpu::headless(&GpuOptions::default())
             .inspect_err(|error| eprintln!("nothing is drawn: {error}"))
             .ok()?;
@@ -43,16 +58,17 @@ impl Seat {
             threaded: false,
         };
         let world = own_world().expect("our own world");
+        let overlay = overlay.map(Path::to_owned);
         let begin = Begin {
-            files: Box::new(move || mount(&world, None, None, false)),
+            files: Box::new(move || mount(&world, overlay.as_deref(), None, false)),
             wish: Wish {
-                scenery: OWN_SCENERY.into(),
+                scenery: scenery.into(),
                 time: Some((10, 5)),
                 simulated: true,
                 ..Wish::default()
             },
             maker: Box::new(RunningMaker {
-                vehicle: Some("TEK4-007".into()),
+                vehicle: vehicle.map(str::to_owned),
                 ..RunningMaker::default()
             }),
             live_weather: false,
@@ -76,7 +92,6 @@ impl Seat {
             seat.game.fault()
         );
         seat.frames(30);
-        assert!(seat.game.play().expect("it goes on").scene().drives, "one drives");
         Some(seat)
     }
 
@@ -220,4 +235,62 @@ fn outside_the_same_keys_move_the_camera_up_and_the_wheel_magnifies() {
         seat.eye().y - high.y > 1.5 * (high.y - start.y),
         "quicker with Shift"
     );
+}
+
+#[test]
+fn nobody_stands_on_what_an_event_has_hidden() {
+    let overlay = tempfile::tempdir().expect("a folder");
+    let write = |path: &str, text: &str| {
+        let path = overlay.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("its folder")).expect("a folder");
+        std::fs::write(path, text).expect("a file");
+    };
+    // seen from above, as `z` is up in the file of a model
+    write(
+        "models/table.t3d",
+        "Parent: none Type: Mesh Name: top Anim: false Ambient: 255 255 255 Diffuse: 255 255 255 Specular: 0 0 0 SelfIllum: false
+         Wire: false WireSize: 1.0 Opacity: 100.0 Map: none MaxDistance: -1 MinDistance: 0
+         Transform: 1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1
+         NumVerts: 3 1  -9 -9 1 0 0  9 -9 1 1 0  0 9 1 0 1\n",
+    );
+    write(
+        "scenery/table.scn",
+        "camera 30 2 0 0 0 0 0 endcamera
+         node -1 0 none triangles grass 60 0 -60 0 1 0 0 0 end -60 0 -60 0 1 0 1 0 end -60 0 60 0 1 0 1 1 endtri
+         node -1 0 none triangles grass 60 0 -60 0 1 0 0 0 end -60 0 60 0 1 0 1 1 end 60 0 60 0 1 0 0 1 endtri
+         node -1 0 table model 0 0 0 0 table.t3d none endmodel
+         event keyctrl01 visible 0 table 0 endevent
+         event keyctrl02 visible 0 table 1 endevent
+         FirstInit\n",
+    );
+    let Some(mut seat) = Seat::begin(KeyLayout::Standard, "table.scn", None, Some(overlay.path())) else {
+        return;
+    };
+    // a thread makes the ground
+    let mut settles = |event: Option<u8>, wanted: f64| {
+        if let Some(event) = event {
+            seat.game
+                .play()
+                .expect("it goes on")
+                .act(Act::SceneryEvent(event));
+        }
+        let height = |seat: &mut Seat| {
+            let stage = &seat.game.play().expect("it goes on").stage;
+            stage.floor_height(DVec3::new(0.0, 1.2, 0.0)).unwrap_or(f64::NAN)
+        };
+        for _ in 0..400 {
+            seat.frames(1);
+            if (height(&mut seat) - wanted).abs() < 0.05 {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!(
+            "after {event:?} the floor is at {} and not at {wanted}",
+            height(&mut seat)
+        );
+    };
+    settles(None, 1.0);
+    settles(Some(1), 0.0);
+    settles(Some(2), 1.0);
 }
