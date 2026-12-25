@@ -98,6 +98,14 @@ fn events_lift_and_turn_the_crane() {
     assert!(aside.x < -4.0 && aside.z.abs() < 0.1, "{aside}");
     go(&mut runner, 12.0);
     assert!(at(&runner).distance(rest) < 1e-2, "it is back: {}", at(&runner));
+    // a click on it does the same as the action of the scenery
+    let action = Box::new(rsz_sim::Action::Click {
+        model: id,
+        shift: false,
+    });
+    runner.order(Order::Act(Act::Do { action, afar: true }));
+    go(&mut runner, 6.0);
+    assert!(at(&runner).y > 7.8, "{}", at(&runner));
 }
 
 fn copy(from: &Path, to: &Path) {
