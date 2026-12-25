@@ -272,7 +272,9 @@ impl Wires {
             let level = (strand.run[1] - strand.run[0]).with_y(0.0);
             let length = level.length();
             let across = DVec3::new(-level.z, 0.0, level.x) / length.max(1e-6);
-            let wind = DVec3::new(weather.wind.x.into(), 0.0, weather.wind.y.into()).dot(across);
+            // the gust which bends the grass under it goes through the span; the vehicles feel the wind without it, as in the original
+            let wind = weather.wind_at(strand.run[0].midpoint(strand.run[1]));
+            let wind = DVec3::new(wind.x.into(), 0.0, wind.y.into()).dot(across);
             let sway = if length > 1.0 {
                 wire_sway(&physics, length, wind, ice.into(), 1.0)
             } else {

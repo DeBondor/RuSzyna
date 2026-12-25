@@ -237,6 +237,38 @@ fn the_snow_is_thrown_up_by_a_running_vehicle() {
 }
 
 #[test]
+fn the_snow_is_cleared_where_it_holds_nobody_back() {
+    let run = |snow: bool| {
+        let mut layout = Layout::default();
+        layout.plain("line", at(0.0, 0.0), at(0.0, 800.0));
+        let settings = Settings {
+            snow,
+            ..Settings::default()
+        };
+        let mut scene = Scene::with(&layout, rsz_physics::Settings::default(), settings);
+        let line = scene.network.find("line").expect("there");
+        let id = scene.put("wagon", "line", 100.0);
+        scene.push(&[id], 20.0);
+        scene.run(1.0);
+        // nothing is kept of a summer, unless the physics wants to know
+        assert_eq!(scene.network.swept().is_empty(), !snow);
+        scene.weather.snowfall = rsz_track::Snowfall {
+            brought: 0.1,
+            depth: 0.15,
+            drift: 0.0,
+        };
+        scene.weather.snow_density = 200.0;
+        scene.run(1.0);
+        let depth = |distance| scene.network.snow_at(line, distance, 0.0, &scene.weather.snowfall);
+        assert_eq!((depth(130.0), depth(50.0), depth(300.0)), (0.0, 0.1, 0.1));
+        (scene.state(id).body.velocity, scene.world.snow_wake(id).is_some())
+    };
+    let ((free, no_wake), (held, wake)) = (run(false), run(true));
+    assert!(!no_wake && wake);
+    assert!(held < free, "{held} {free}: deep snow holds it back");
+}
+
+#[test]
 fn the_odometers_of_the_vehicles_with_a_cab_are_kept() {
     let mut scene = Scene::line(800.0);
     let engine = scene.put_with("engine", "line", 300.0, |placing| {

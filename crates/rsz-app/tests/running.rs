@@ -329,6 +329,49 @@ fn on_foot_the_trains_go_by_themselves_and_things_answer() {
 }
 
 #[test]
+fn a_train_clears_the_snow_the_tracks_hold() {
+    let (content, mut runner) = runner("testowo_jazda.scn", Some(ENGINE));
+    // a day in summer
+    go(&mut runner, 1.5);
+    assert!(runner.scene().swept.is_none());
+    let snow = rsz_weather::Command::Snow {
+        depth: 0.4,
+        drift: 0.0,
+        fresh: 1.0,
+        tracks: 1.0,
+    };
+    runner.order(Order::Act(Act::Weather(snow)));
+    for phase in [Phase::Press, Phase::Release] {
+        key(&mut runner, Command::AiDriverEnable, phase);
+    }
+    let start = engine(runner.scene()).motion.pose.position;
+    for _ in 0..300 {
+        go(&mut runner, 2.0);
+        if engine(runner.scene()).motion.pose.position.distance(start) > 100.0 {
+            break;
+        }
+    }
+    let scene = Arc::clone(runner.scene());
+    let now = engine(&scene).motion.pose.position;
+    assert!(now.distance(start) > 100.0, "it didn't leave");
+    let swept = scene.swept.as_ref().expect("a train went over the tracks");
+    let lying = &scene.weather.air.snow;
+    let snow = rsz_track::Snowfall {
+        brought: lying.brought,
+        depth: lying.depth.into(),
+        drift: lying.drift.into(),
+    };
+    let depth = |place: DVec3| {
+        let spot = content.network.nearest(place, 5.0, |_| true).expect("a track");
+        swept.get(&spot.track).copied().unwrap_or_default().depth(spot.distance, 1.0, &snow)
+    };
+    let way = (now - start).normalize();
+    // behind it, and as far ahead as it hasn't come yet
+    assert!(depth(start.midpoint(now)) < 0.02);
+    assert!(depth(now + way * 120.0) > 0.3);
+}
+
+#[test]
 fn it_goes_on_a_thread_of_its_own_as_fast_as_the_clock() {
     let (_, runner) = runner("testowo_jazda.scn", Some(ENGINE));
     let thread = WorldThread::start(runner).expect("a thread");

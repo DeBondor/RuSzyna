@@ -125,7 +125,7 @@ impl WorldVehicle {
             .map(|(track, _, distance)| {
                 // a tunnel keeps its rails dry and clean
                 let open = !is_tunnel(network, Some(track));
-                let snow = if open {
+                let snow = if open && settings.snow {
                     network.snow_at(track, distance, SLACK, &around.weather.snowfall)
                 } else {
                     0.0
@@ -238,6 +238,11 @@ impl VehicleWorld {
                 loose: around.weather.loose,
                 wetness: around.weather.wetness,
             });
+        } else if moving && settings.clears(&snowfall) {
+            // it holds nobody back, and is seen all the same
+            for &(track, path, distance) in &axles {
+                around.network.clear_snow(track, path, distance, &snowfall);
+            }
         }
         let surface = TrackSurface {
             id: Some(track),

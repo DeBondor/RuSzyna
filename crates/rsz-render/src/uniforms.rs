@@ -115,6 +115,7 @@ impl FrameData {
             wetness,
             snow_cover,
             wind,
+            gusts: _,
             dry,
         } = frame.weather;
         let share = |value: f32| sane(value, 0.0).clamp(0.0, 1.0);

@@ -14,6 +14,7 @@ use crate::buckle::Lobes;
 use crate::heat::Heat;
 use crate::network::Network;
 use crate::num::clamp;
+use crate::swept::Cleared;
 
 /// The end of a track joined to another one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +191,17 @@ impl Default for Passages {
     }
 }
 
+impl Passages {
+    /// What is left of the snow by the trains.
+    pub(crate) fn cleared(&self) -> Cleared {
+        let stretch = &self.snow;
+        Cleared {
+            whole: self.cleared[0],
+            stretch: (stretch.from <= stretch.to).then_some([stretch.from, stretch.to, self.cleared[1]]),
+        }
+    }
+}
+
 /// What changes on one track.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TrackState {
@@ -317,6 +329,7 @@ impl Network {
         self.time = state.time;
         self.heat = state.heat.clone();
         self.relink();
+        self.find_swept();
     }
 
     /// The state of a track set to another one, with the path it stands for.
@@ -355,17 +368,15 @@ impl Network {
             passages.cleared[0] = snow.brought;
             passages.snow.clear();
         }
+        self.swept.insert(track.index() as u32);
+        self.sweeps += 1;
     }
 
     /// The depth of the snow on a track at a distance, metres. `slack`: how far off the end of a cleared stretch is still
     /// cleared.
     pub fn snow_at(&self, track: TrackId, distance: f64, slack: f64, snow: &Snowfall) -> f64 {
-        /// The snow gets so much higher on a track sunk in the snow around it.
-        const DRIFT: f64 = 1.5;
         let passages = &self.state(track).passages;
-        let cleared = usize::from(passages.snow.holds(distance, slack));
-        let since = snow.brought - passages.cleared[cleared];
-        clamp(since, 0.0, snow.depth * (1.0 + DRIFT * snow.drift))
+        passages.cleared().depth(distance, slack, snow)
     }
 
     /// Remembers that wheels went over a track at a distance: its rails are clean there.

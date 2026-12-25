@@ -6,10 +6,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
-use rsz_core::{Frame, InstanceId, Pose, VehicleId, WalkerId};
+use rsz_core::{Frame, InstanceId, Pose, TrackId, VehicleId, WalkerId};
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
 use rsz_scenery::Name;
+use rsz_track::Cleared;
 use rsz_walk::{Avatar, VehicleMotion, WalkState};
 use rsz_weather::{Date, Season};
 
@@ -38,6 +39,9 @@ pub struct Scene {
     /// The state of the tracks once it differs from the scenery: which switches are set and how far their blades are. Another
     /// `Arc` whenever something of it which is seen changed.
     pub tracks: Option<Arc<rsz_track::State>>,
+    /// How far trains have cleared the tracks of the snow which was brought, by the tracks. None yet: nobody has. Another `Arc` once a
+    /// second at most.
+    pub swept: Option<Arc<BTreeMap<TrackId, Cleared>>>,
     /// Lamps which belong to no model: flares, the lamp of somebody else.
     pub lamps: Arc<[SceneLamp]>,
     /// The animals beside the line, as they are at the moment.
@@ -362,6 +366,13 @@ impl Default for WeatherScene {
             cuts: 0,
             air: AirScene::default(),
         }
+    }
+}
+
+impl WeatherScene {
+    /// The wind at a place with the gust which goes over it, m/s: for the picture of what stands in it.
+    pub fn wind_at(&self, place: DVec3) -> Vec2 {
+        rsz_weather::wind::over_land(self.wind, self.air.gusts, DVec2::new(place.x, place.z))
     }
 }
 

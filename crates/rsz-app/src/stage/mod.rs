@@ -155,7 +155,7 @@ enum Answer {
     Ready(ModelId, PreparedModel),
     /// The glass of a cab, with the picture of the field of its wipers.
     Glass(ModelId, GlassOfCab, Option<Image>),
-    Ways(Vec<rsz_render::ground::Way>),
+    Ways(Vec<effects::ways::Stretch>),
     /// The marks of insects on the glass of a cab.
     Marks(PreparedModel),
     NoModel(ModelId),
@@ -564,7 +564,7 @@ impl Stage {
         if wanted.ways {
             let content = Arc::clone(&self.content);
             self.jobs.give(-3.0, move || {
-                Some(Answer::Ways(effects::ground::ways_around(&content, eye)))
+                Some(Answer::Ways(effects::ways::around(&content, eye)))
             });
         }
         if let Some(model) = self.effects.glass.model(&self.glass).filter(|_| wanted.marks)

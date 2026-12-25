@@ -19,6 +19,8 @@ pub struct AirScene {
     pub carried: DVec2,
     /// The wind up there, m/s.
     pub cloud_wind: Vec2,
+    /// How far the wind at the ground has carried its field of gusts, metres to the west and to the north, 0 to 256.
+    pub gusts: DVec2,
     /// Gives the clouds their shapes.
     pub seed: u32,
     /// How patchy the fog on the ground is, 0 to 1.
@@ -90,6 +92,7 @@ pub fn weather_scene(weather: &rsz_weather::World, cuts: u32) -> WeatherScene {
             clouds: conditions.clouds.clone(),
             carried: view.cloud_offset,
             cloud_wind: view.cloud_velocity,
+            gusts: view.gusts,
             seed: conditions.seed,
             patchiness: conditions.fog_noise,
             snow: *view.snow,

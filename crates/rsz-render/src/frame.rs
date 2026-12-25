@@ -141,8 +141,19 @@ pub struct Weather<'a> {
     pub snow_cover: f32,
     /// Wind, metres per second, along `x` and `z` of the world.
     pub wind: Vec2,
+    /// The gusts it carries over the land. `None`: the renderer carries a field of its own, and what falls has none.
+    pub gusts: Option<Gusts>,
     /// Places the rain does not get into: cabs, coaches, halls.
     pub dry: &'a [Shelter],
+}
+
+/// The field of gusts of `rsz_weather::wind`, the same on every computer of a session.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gusts {
+    /// How far the wind has carried it, metres along `x` and `z` of the world, 0 to 256.
+    pub carried: Vec2,
+    /// The wind at the camera with the gust which goes over it, metres per second.
+    pub here: Vec2,
 }
 
 /// A box the rain does not get into.

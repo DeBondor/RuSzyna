@@ -127,15 +127,19 @@ impl Moment {
 }
 
 impl Wind {
-    /// Goes on by a step. `cut`: nothing moved since the last frame, for there is none.
-    pub fn step(&mut self, wind: Vec2, elapsed: f32, cut: bool) {
+    /// Goes on by a step. `carried`: how far the gusts got, if the application knows. `cut`: nothing moved since the last frame, for there
+    /// is none.
+    pub fn step(&mut self, wind: Vec2, carried: Option<Vec2>, elapsed: f32, cut: bool) {
         let wind = if wind.is_finite() {
             wind.clamp_length_max(40.0)
         } else {
             Vec2::ZERO
         };
         self.last = self.now;
-        let carried = self.now.carried + wind.as_dvec2() * f64::from(elapsed);
+        let carried = match carried.filter(|carried| carried.is_finite()) {
+            Some(carried) => carried.as_dvec2(),
+            None => self.now.carried + wind.as_dvec2() * f64::from(elapsed),
+        };
         self.now = Moment {
             wind,
             carried: carried.rem_euclid(DVec2::splat(PERIOD)),
@@ -182,7 +186,7 @@ mod tests {
     fn gusts_go_with_the_wind() {
         let mut wind = Wind::default();
         for _ in 0..100 {
-            wind.step(Vec2::new(5.0, -3.0), 0.1, false);
+            wind.step(Vec2::new(5.0, -3.0), None, 0.1, false);
         }
         let carried = wind.carried();
         assert!(
@@ -191,24 +195,28 @@ mod tests {
         );
         assert!((carried.z - 49.5).abs() < 1e-3);
         assert!((wind.seconds() - 10.0).abs() < 1e-3 && (wind.last_seconds() - 9.9).abs() < 1e-3);
-        wind.step(Vec2::new(5.0, -3.0), 0.1, true);
+        wind.step(Vec2::new(5.0, -3.0), None, 0.1, true);
         let carried = wind.carried();
         assert_eq!((carried.x, carried.y), (carried.z, carried.w));
+        // the field of the simulation counts more, and the last frame had that of its own time
+        wind.step(Vec2::new(5.0, -3.0), Some(Vec2::new(255.0, 4.0)), 0.1, false);
+        wind.step(Vec2::new(5.0, -3.0), Some(Vec2::new(0.5, 3.0)), 0.1, false);
+        assert_eq!(wind.carried(), Vec4::new(0.5, 3.0, 255.0, 4.0));
     }
 
     #[test]
     fn a_storm_has_limits_and_calm_air_does_nothing() {
         let mut wind = Wind::default();
-        wind.step(Vec2::NAN, 0.1, false);
+        wind.step(Vec2::NAN, None, 0.1, false);
         assert_eq!(
             (wind.of_trees()[0].0.z, wind.of_trees()[0].0.w, wind.of_grass().z),
             (0.0, 0.0, 0.0)
         );
-        wind.step(Vec2::new(0.0, 10.0), 0.1, false);
+        wind.step(Vec2::new(0.0, 10.0), None, 0.1, false);
         let trees = wind.of_trees();
         assert_eq!(trees[0].0, Vec4::new(0.0, 1.0, 1.0, 1.25));
         assert_eq!(trees[1].0.z, 0.0, "it was calm before");
-        wind.step(Vec2::new(0.0, 100.0), 0.1, false);
+        wind.step(Vec2::new(0.0, 100.0), None, 0.1, false);
         assert_eq!(
             (wind.of_trees()[0].0.z, wind.of_trees()[0].0.w),
             (MOST_BEND, MOST_FLUTTER)

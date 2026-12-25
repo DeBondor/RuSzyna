@@ -101,6 +101,45 @@ fn the_track_under_such_a_train_goes_on() {
 }
 
 #[test]
+fn such_a_train_clears_the_snow_of_every_track_it_goes_over() {
+    let mut layout = Layout::default();
+    // short ones, which a vehicle goes over in less than one of these steps
+    for part in 0..500 {
+        let start = 6.0 * f64::from(part);
+        layout.plain(&format!("line{part}"), at(0.0, start), at(0.0, start + 6.0));
+    }
+    let settings = Settings {
+        kinematic_radius: 1000.0,
+        ..Settings::default()
+    };
+    let mut scene = Scene::with(&layout, rsz_physics::Settings::default(), settings);
+    scene.observers = vec![at(0.0, 50_000.0)];
+    scene.weather.snowfall = rsz_track::Snowfall {
+        brought: 0.2,
+        depth: 0.4,
+        drift: 0.0,
+    };
+    let id = scene.put("wagon", "line50", 3.0);
+    let plan = Plan {
+        velocity: 160.0,
+        ..going()
+    };
+    lead(&mut scene, id, plan);
+    scene.world.take_train(id, End::Front);
+    scene.push(&[id], 40.0);
+    scene.run(20.0);
+    assert!(is_kinematic(&scene, id));
+    let depth = |part: u32| {
+        let track = scene.network.find(&format!("line{part}")).expect("there");
+        scene.network.snow_at(track, 3.0, 0.0, &scene.weather.snowfall)
+    };
+    let gone = ((scene.place(id).z / 6.0) as u32) - 3;
+    assert!(gone > 150, "{gone}");
+    assert!((51..gone).all(|part| depth(part) == 0.0));
+    assert_eq!((depth(45), depth(gone + 10)), (0.2, 0.2));
+}
+
+#[test]
 fn it_goes_by_its_forces_again_near_somebody() {
     let (mut scene, train) = far_train();
     scene.run(1.0);
