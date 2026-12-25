@@ -80,7 +80,7 @@ data of the timetables is ASCII, so Próbowice is `Probowice` there.
 
 ## Missing
 
-- Sounds. The names (`testowo/...`) are in the scenery and in the `.mmd` files, but there are no files for them. What a
+- Files of sounds. The names (`testowo/...`) are in the scenery and in the `.mmd` files, and the game makes most of them itself. What a
   `.mmd` doesn't name has the default names of the original, for which there are no files either.
 - A model of the sky; the scenarios say `sky none`.
 - It has not been loaded in the original simulator. It keeps to the formats as its source reads them.
