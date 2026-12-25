@@ -426,6 +426,37 @@ fn the_blades_move_at_their_speed() {
 }
 
 #[test]
+fn who_draws_the_tracks_is_told_what_looks_otherwise() {
+    let mut network = junction().build();
+    let points = network.find("points").unwrap();
+    let still = network.outlook();
+    network.update(0.01, &mut Vec::new());
+    assert_eq!(network.outlook(), still);
+    assert!(network.seen().tracks.is_empty());
+    network.throw(points, 1, 0.2, 0.1, &mut Vec::new());
+    let mut last = network.outlook();
+    assert_ne!(last, still);
+    while network.blades(points).moving() {
+        network.update(0.01, &mut Vec::new());
+        assert_ne!(network.outlook(), last, "the blades moved");
+        last = network.outlook();
+    }
+    network.update(0.01, &mut Vec::new());
+    assert_eq!(network.outlook(), last);
+    let seen = network.seen();
+    assert_eq!(seen.tracks.keys().copied().collect::<Vec<_>>(), [points]);
+    assert_eq!(seen.tracks[&points].blades, network.blades(points));
+    // speeds, vehicles and the like aren't seen
+    network.set_velocity(network.find("aside").unwrap(), 20.0);
+    assert_eq!((network.outlook(), network.seen().tracks.len()), (last, 1));
+    // and another one which takes the state over looks the same
+    let mut other = junction().build();
+    other.restore(&network.save());
+    assert_eq!(other.seen().tracks, seen.tracks);
+    assert_ne!(other.outlook(), 0);
+}
+
+#[test]
 fn the_speed_limits_of_a_switch() {
     let mut layout = junction();
     let Item::Track(track) = &mut layout.entries[1].item else {

@@ -12,13 +12,16 @@ pub mod materials;
 pub mod models;
 pub mod names;
 pub mod places;
+pub mod reading;
+pub mod stones;
+pub mod structures;
 pub mod vehicle;
 pub mod watch;
 
-use std::collections::{BTreeMap, HashMap};
-use std::ops::ControlFlow;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -26,29 +29,28 @@ use rsz_core::Rng;
 use rsz_launcher_core::text::Message;
 use rsz_model::Conditions;
 use rsz_scenery::heightmap::Heightmap;
-use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Name, Options, Traction, Triangles, Visitor};
+use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Name, Traction};
+use rsz_sim::load::start::{Asked, Settings};
 use rsz_text::{Diagnostics, Severity};
 use rsz_track::Network;
+use rsz_track::look::{Look, SleeperKind, Sleepers};
 use rsz_track::mesh::{RailProfile, TextureInfo};
 use rsz_track::road::{RoadPlan, Roads};
-use rsz_vfs::Vfs;
-use rsz_weather::{Date, Season, Setup, Stations};
+use rsz_vfs::{UserDir, Vfs};
+use rsz_weather::{Date, Season, Setup};
 
-use crate::content::ground::{GroundBuilder, GroundStore};
+use crate::content::ground::GroundStore;
 use crate::content::materials::{MaterialSpec, Materials};
 use crate::content::models::ModelShelf;
 use crate::content::names::SceneryNames;
 use crate::content::places::Places;
+use crate::content::reading::{Platforms, Reading};
+use crate::content::structures::Structures;
 use crate::content::vehicle::{Kinds, VehicleKind, key_of};
-use crate::text::say_with;
 pub use watch::{Progress, Stage, Watch};
 
-/// Bytes of the ground kept in memory before the rest goes to the disk.
-const GROUND_IN_MEMORY: usize = 768 << 20;
 /// The most faults of each kind written to the log.
 const FAULTS_LOGGED: usize = 200;
-/// A summer's day a scenery without a date begins on, as the weather's.
-const USUAL_DAY: (u8, u8) = (6, 21);
 
 /// What to load, and how the player wants it.
 #[derive(Clone, Debug, Default)]
@@ -57,6 +59,10 @@ pub struct Wish {
     pub scenery: String,
     /// Where files which only serve this run may go.
     pub cache: Option<PathBuf>,
+    /// Where sceneries are kept, so that the next start is quicker.
+    pub kept: Option<UserDir>,
+    /// What a simulation needs is made of the same reading, on another thread.
+    pub simulated: bool,
     /// Hour and minute, over those of the scenery.
     pub time: Option<(u8, u8)>,
     /// The day.
@@ -65,10 +71,31 @@ pub struct Wish {
     pub weather: Option<rsz_weather::Choice>,
     /// Degrees Celsius.
     pub temperature: Option<f32>,
+    /// The day and the seconds since midnight on the clock of the player, for a scenery which plays today or now.
+    pub now: Option<(Date, f64)>,
+    /// A folder of the player for what the scripts of sceneries keep.
+    pub script_data: Option<PathBuf>,
     /// The number all chance follows from.
     pub seed: u64,
     /// Bytes of the ground kept in memory, if not the usual.
     pub ground_in_memory: Option<usize>,
+}
+
+impl Wish {
+    /// The same for the simulation.
+    pub fn of_simulation(&self) -> rsz_sim::load::Wish {
+        rsz_sim::load::Wish {
+            scenery: self.scenery.clone(),
+            seed: self.seed,
+            time: self.time,
+            date: self.date,
+            weather: self.weather.clone(),
+            temperature: self.temperature,
+            now: self.now,
+            script_data: self.script_data.clone(),
+            ..Default::default()
+        }
+    }
 }
 
 /// A vehicle of the scenery, before it is put on its track.
@@ -108,8 +135,8 @@ pub struct Content {
     pub scenery: String,
     /// Its title, its description, its trains.
     pub header: Header,
-    /// Everything but the shapes and the vehicles, in the order of the text.
-    pub entries: Vec<Entry>,
+    /// Everything but the shapes, in the order of the text.
+    pub entries: Arc<Vec<Entry>>,
     /// The tracks as the scenery has them, with events, cells and models by their numbers among the entries of their kind. A world makes
     /// a copy to change.
     pub network: Network,
@@ -117,12 +144,14 @@ pub struct Content {
     pub roads: Arc<Roads>,
     /// The spans of the overhead wire which are seen.
     pub wires: Vec<Traction>,
+    /// Lines made by types with their poles, and power lines.
+    pub structures: Structures,
     /// The models.
     pub places: Places,
     /// The triangles.
     pub ground: GroundStore,
     /// The triangles which are platforms, for the map.
-    pub platforms: rsz_map::PlatformSurfaces,
+    pub platforms: Platforms,
     /// The materials of the surfaces of the ground, by their numbers.
     pub ground_materials: Vec<Option<Arc<MaterialSpec>>>,
     /// Lines written into the scenery.
@@ -131,6 +160,10 @@ pub struct Content {
     pub track_materials: HashMap<Name, Option<Arc<MaterialSpec>>>,
     /// What the meshes of the tracks need to know of these.
     pub track_textures: HashMap<Name, TextureInfo>,
+    /// How wide the pictures of materials are which were asked for.
+    ratios: Mutex<HashMap<String, f32>>,
+    /// How the tracks look in 3D.
+    pub look: Arc<Look>,
     /// The profiles of rails, by their names.
     pub profiles: HashMap<Name, RailProfile>,
     /// The trains, and the vehicles by themselves.
@@ -149,34 +182,10 @@ pub struct Content {
     pub diagnostics: Arc<Diagnostics>,
     /// How it went.
     pub report: Report,
-}
-
-struct Collector<'w> {
-    entries: Vec<Entry>,
-    ground: GroundBuilder,
-    platforms: rsz_map::PlatformSurfaces,
-    lines: Vec<Lines>,
-    watch: &'w Watch,
-}
-
-impl Visitor for Collector<'_> {
-    fn entry(&mut self, entry: Entry) {
-        self.entries.push(entry);
-    }
-
-    fn triangles(&mut self, triangles: Triangles) {
-        self.platforms.add(&triangles);
-        self.ground.add(triangles);
-    }
-
-    fn lines(&mut self, lines: Lines) {
-        self.lines.push(lines);
-    }
-
-    fn progress(&mut self, done: f64) -> ControlFlow<()> {
-        self.watch.at(Stage::Scenery, done);
-        self.watch.check()
-    }
+    /// What the simulation is asked for, for who makes it anew.
+    pub simulated_wish: rsz_sim::load::Wish,
+    /// The scenery as the simulation has it, for the first who asks.
+    simulation: Mutex<Option<Simulated>>,
 }
 
 /// Why there is nothing to play.
@@ -207,34 +216,13 @@ impl Content {
         watch.at(Stage::Scenery, 0.0);
         watch.item(wish.scenery.clone());
         let header = read_header(&files, &wish.scenery, &diagnostics);
-        let mut collector = Collector {
-            entries: Vec::new(),
-            ground: GroundBuilder::new(
-                wish.ground_in_memory.unwrap_or(GROUND_IN_MEMORY),
-                wish.cache.as_deref(),
-            ),
-            platforms: rsz_map::PlatformSurfaces::default(),
-            lines: Vec::new(),
-            watch,
-        };
-        rsz_scenery::read(
-            &files,
-            &wish.scenery,
-            &Options::default(),
-            &diagnostics,
-            &mut collector,
-        )
-        .map_err(|error| match error {
-            rsz_scenery::Error::Stopped => LoadFailure::Stopped,
-            error => LoadFailure::Failed(say_with("fault.scenery", &[("reason", &error.to_string())])),
-        })?;
-        let Collector {
-            mut entries,
+        let Reading {
+            entries,
             mut ground,
+            walked,
             platforms,
             lines,
-            ..
-        } = collector;
+        } = reading::read(&files, wish, &diagnostics, watch)?;
         let maps: Vec<Heightmap> = entries
             .iter()
             .filter_map(|entry| match &entry.item {
@@ -242,8 +230,12 @@ impl Content {
                 _ => None,
             })
             .collect();
-        for water in maps.iter().flat_map(heights::waters) {
-            ground.add(water);
+        let simulation = wish
+            .simulated
+            .then(|| Simulated::begin(&files, wish, header.clone(), &entries, walked));
+        for map in &maps {
+            let own = heights::waters(map).chain(heights::patches(map));
+            own.for_each(|triangles| ground.add(triangles));
         }
         let mut ground = ground.finish();
         for map in maps {
@@ -257,16 +249,16 @@ impl Content {
             ..rsz_track::Settings::default()
         };
         // the lanes of the roads are tracks behind those of the entries, so these keep their numbers
-        let roads = RoadPlan::read(&entries, &diagnostics);
+        let roads = RoadPlan::read(entries.iter(), &diagnostics);
         let (network, roads) = Network::with_roads(
-            &entries,
+            entries.iter(),
             &roads,
             &SceneryNames::new(&entries),
             settings,
             &diagnostics,
         );
-        let trains = take_trains(&mut entries);
-        let wires = take_wires(&mut entries);
+        let trains = take_trains(&entries);
+        let wires = take_wires(&entries);
         let places = Places::find(&files, &entries);
         clock.note(Stage::Tracks);
         stop(watch)?;
@@ -286,7 +278,9 @@ impl Content {
             .collect();
         let (track_materials, track_textures) = of_tracks(&files, &network, &materials);
         let profiles = profiles(&files, &network);
+        let look = Arc::new(look_of(&network, &entries, &track_textures));
         clock.note(Stage::Materials);
+        let structures = Structures::read(&files, &entries, weather.temperature.into(), &diagnostics);
         stop(watch)?;
 
         watch.at(Stage::Vehicles, 0.0);
@@ -301,6 +295,7 @@ impl Content {
             network,
             roads: Arc::new(roads),
             wires,
+            structures,
             places,
             ground,
             platforms,
@@ -308,6 +303,8 @@ impl Content {
             lines,
             track_materials,
             track_textures,
+            look,
+            ratios: Mutex::default(),
             profiles,
             trains,
             materials,
@@ -317,6 +314,8 @@ impl Content {
             seed: wish.seed,
             diagnostics,
             report: Report::default(),
+            simulated_wish: wish.of_simulation(),
+            simulation: Mutex::new(simulation),
             files,
         };
         content.report.seconds = clock.parts;
@@ -350,10 +349,7 @@ impl Content {
             tracing::warn!("there is no file for {name}");
         }
         let kinds = |pick: fn(&Item) -> bool| self.entries.iter().filter(|entry| pick(&entry.item)).count();
-        let unknown = [
-            ("terrain", kinds(|item| matches!(item, Item::BinaryTerrain(_)))),
-            ("catenary", kinds(|item| matches!(item, Item::Catenary { .. }))),
-        ];
+        let unknown = [("terrain", kinds(|item| matches!(item, Item::BinaryTerrain(_))))];
         for (kind, count) in unknown.iter().filter(|(_, count)| *count > 0) {
             tracing::warn!("{count} entries `{kind}` of the scenery aren't drawn yet");
         }
@@ -371,6 +367,14 @@ impl Content {
         );
     }
 
+    /// The scenery as a simulation has it, made of the same reading; for the first who asks. Nothing when it wasn't wished for.
+    pub fn take_simulated(&self) -> Option<Simulated> {
+        self.simulation
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
     /// Lines of the scenery grouped by their looks, for whoever draws them.
     pub fn line_looks(&self) -> impl Iterator<Item = (&LineLook, &Lines)> {
         self.lines.iter().map(|lines| (&lines.look, lines))
@@ -385,9 +389,52 @@ impl Content {
         cameras.collect()
     }
 
+    /// How wide the picture of a material is by its height.
+    pub fn texture_ratio(&self, name: &str) -> f32 {
+        let lock = || self.ratios.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = lock().get(name) {
+            return *known;
+        }
+        let ratio = info_of(&self.files, self.materials.find("textures/", name).as_deref()).ratio;
+        lock().insert(name.to_owned(), ratio);
+        ratio
+    }
+
     /// How a track texture looks to the maker of the meshes.
     pub fn texture_info(&self, name: &str) -> TextureInfo {
         self.track_textures.get(name).copied().unwrap_or_default()
+    }
+}
+
+/// The scenery as the simulation has it, which is being made on a thread of its own.
+pub struct Simulated {
+    /// How far it is, and the way to stop it.
+    pub watch: Arc<rsz_sim::load::Watch>,
+    /// The thread.
+    pub thread: JoinHandle<Result<Arc<rsz_sim::load::Content>, rsz_sim::load::LoadError>>,
+}
+
+impl Simulated {
+    fn begin(
+        files: &Vfs,
+        wish: &Wish,
+        header: Header,
+        entries: &Arc<Vec<Entry>>,
+        ground: rsz_sim::load::ground::GroundStore,
+    ) -> Self {
+        let watch = Arc::new(rsz_sim::load::Watch::new());
+        let (files, own) = (files.clone(), Arc::clone(&watch));
+        let wish = wish.of_simulation();
+        let read = rsz_sim::load::Read {
+            header,
+            entries: Arc::clone(entries),
+            ground,
+            lines: Vec::new(),
+        };
+        Self {
+            watch,
+            thread: std::thread::spawn(move || rsz_sim::load::Content::of(files, &wish, &own, read)),
+        }
     }
 }
 
@@ -429,24 +476,20 @@ fn read_header(files: &Vfs, scenery: &str, diagnostics: &Diagnostics) -> Header 
 
 type LooseTrain = (Option<rsz_scenery::Trainset>, Vec<rsz_scenery::Vehicle>);
 
-fn take_trains(entries: &mut Vec<Entry>) -> Vec<LooseTrain> {
-    let mut trains = Vec::new();
-    entries.retain_mut(|entry| match &mut entry.item {
+fn take_trains(entries: &[Entry]) -> Vec<LooseTrain> {
+    let train = |entry: &Entry| match &entry.item {
         Item::Trainset(train) => {
+            let mut train = (**train).clone();
             let vehicles = std::mem::take(&mut train.vehicles);
-            trains.push((Some((**train).clone()), vehicles));
-            false
+            Some((Some(train), vehicles))
         }
-        Item::Vehicle(vehicle) => {
-            trains.push((None, vec![(**vehicle).clone()]));
-            false
-        }
-        _ => true,
-    });
-    trains
+        Item::Vehicle(vehicle) => Some((None, vec![(**vehicle).clone()])),
+        _ => None,
+    };
+    entries.iter().filter_map(train).collect()
 }
 
-fn take_wires(entries: &mut [Entry]) -> Vec<Traction> {
+fn take_wires(entries: &[Entry]) -> Vec<Traction> {
     // they stay among the entries too, for whoever joins them: a span has few bytes
     let spans = entries.iter().filter_map(|entry| match &entry.item {
         Item::Traction(span) if span.visible => Some((**span).clone()),
@@ -455,35 +498,41 @@ fn take_wires(entries: &mut [Entry]) -> Vec<Traction> {
     spans.collect()
 }
 
+/// The day, the hour and the weather, worked out as the simulation does.
 fn setup(wish: &Wish, header: &Header, entries: &[Entry]) -> Setup {
-    let mut setup = Setup {
+    let asked = Asked {
         seed: wish.seed,
-        place: header.georeference.and_then(Setup::place_of),
-        ..Setup::default()
+        time: wish.time,
+        date: wish.date,
+        weather: wish.weather.as_ref(),
+        temperature: wish.temperature,
+        now: wish.now,
     };
-    setup.date = wish.date.unwrap_or(Date {
-        month: USUAL_DAY.0,
-        day: USUAL_DAY.1,
-        ..setup.date
+    Settings::read(entries).start(&asked, header, entries).weather
+}
+
+/// What the makers of meshes need to know of the picture of a material.
+fn info_of(files: &Vfs, spec: Option<&MaterialSpec>) -> TextureInfo {
+    let size = spec.and_then(|spec| spec.material.size);
+    let texture = spec.and_then(|spec| files.find(spec.colour_texture()?));
+    let shape = texture.and_then(|file| {
+        rsz_texture::describe_file(&file.disk_path(), &rsz_texture::Options::default()).ok()
     });
-    setup.take_scenery(entries.iter().map(|entry| &entry.item));
-    if let Some((hour, minute)) = wish.time {
-        setup.seconds = f64::from(hour) * 3600.0 + f64::from(minute) * 60.0;
+    TextureInfo {
+        length: size.map(|size| size.y).filter(|length| *length > 0.0),
+        ratio: shape.map_or(1.0, |shape| {
+            shape.stored_width as f32 / shape.stored_height.max(1) as f32
+        }),
+        sleepers: None,
     }
-    if let Some(choice) = &wish.weather {
-        setup.choice = choice.clone();
-    }
-    // the temperature of a scenery without any is the usual one of its month, not that of the summer it was made for
-    let month = usize::from(setup.date.month.clamp(1, 12)) - 1;
-    let usual = Stations::builtin().at(setup.place).months[month].temperature();
-    setup.temperature = wish.temperature.unwrap_or(usual);
-    // heights of clouds and fog count from the ground at the place the scenery begins at
-    let cameras = entries.iter().find_map(|entry| match &entry.item {
-        Item::Camera(camera) => Some(camera.position.y),
-        _ => None,
-    });
-    setup.ground = cameras.map_or(0.0, |height| height as f32 - 3.0);
-    setup
+}
+
+fn painted_sleepers(files: &Vfs, spec: &MaterialSpec) -> Option<SleeperKind> {
+    let file = files.find(spec.colour_texture()?)?;
+    let picture =
+        rsz_texture::thumbnail_file(&file.disk_path(), 256, &rsz_texture::Options::default()).ok()?;
+    let found = stones::find(&picture.rgba, picture.width as usize, picture.height as usize)?;
+    Some(found.kind())
 }
 
 type TrackLooks = (
@@ -506,21 +555,19 @@ fn of_tracks(files: &Vfs, network: &Network, materials: &Materials) -> TrackLook
         .collect();
     names.sort();
     names.dedup();
+    let beds: HashSet<&Name> = (network.tracks().iter())
+        .filter(|track| track.way == rsz_scenery::Way::Rail)
+        .filter_map(|track| track.look.as_ref()?.side_texture.as_ref())
+        .collect();
     let found: Vec<_> = names
         .par_iter()
         .map(|name| {
             let spec = materials.find("textures/", name);
-            let size = spec.as_ref().and_then(|spec| spec.material.size);
-            let texture = spec.as_ref().and_then(|spec| files.find(spec.colour_texture()?));
-            let shape = texture.and_then(|file| {
-                rsz_texture::describe_file(&file.disk_path(), &rsz_texture::Options::default()).ok()
-            });
-            let info = TextureInfo {
-                length: size.map(|size| size.y).filter(|length| *length > 0.0),
-                ratio: shape.map_or(1.0, |shape| {
-                    shape.stored_width as f32 / shape.stored_height.max(1) as f32
-                }),
-            };
+            let mut info = info_of(files, spec.as_deref());
+            // where the name of the ballast doesn't tell of its sleepers its picture does
+            if beds.contains(name) && SleeperKind::guess(name).is_none() {
+                info.sleepers = spec.as_deref().and_then(|spec| painted_sleepers(files, spec));
+            }
             ((*name).clone(), spec, info)
         })
         .collect();
@@ -532,6 +579,16 @@ fn of_tracks(files: &Vfs, network: &Network, materials: &Materials) -> TrackLook
         found.into_iter().map(|(name, spec, _)| (name, spec)).collect(),
         infos,
     )
+}
+
+/// How the tracks look, with sleepers where the ballast or the scenery says that there are any.
+pub fn look_of(network: &Network, entries: &[Entry], textures: &HashMap<Name, TextureInfo>) -> Look {
+    let info = |name: &str| textures.get(name).copied().unwrap_or_default();
+    let options = rsz_track::look::Options {
+        sleepers: Sleepers::ByBallast(None),
+        ..rsz_track::look::Options::default()
+    };
+    Look::new(network, entries, &info, options)
 }
 
 fn profiles(files: &Vfs, network: &Network) -> HashMap<Name, RailProfile> {

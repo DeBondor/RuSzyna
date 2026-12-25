@@ -10,6 +10,7 @@ use rsz_core::InstanceId;
 use rsz_core::glam::{DMat4, DVec3, Mat4};
 use rsz_model::{ClockTime, Kind, Motion, SubmodelId, Surroundings};
 use rsz_render::frame::{Instance, SubmodelState};
+use rsz_render::nature::is_tree;
 use rsz_render::{MaterialId, ModelId, Renderer, SectionId};
 use rsz_weather::Season;
 
@@ -18,6 +19,8 @@ use crate::content::models::ModelInfo;
 use crate::content::places::ModelPlace;
 use crate::stage::land::{CELL, Cell, cell_distance, cell_of, distance_to};
 use crate::stage::lights::{Around, Lights};
+use crate::stage::line::ahead::Ahead;
+use crate::stage::line::rails::is_part;
 use crate::stage::{SLACK, Source, ids, scenery_wires};
 use crate::world::scene::{ModelChange, Scene};
 
@@ -33,8 +36,8 @@ const LETTERS: usize = 100;
 /// Models which reach farther than this from their place are looked at by their own size and not by their square, metres.
 pub const WIDE: f32 = 250.0;
 
-/// A skin as a scenery gives it: the folder it is looked for in, and its name.
-pub type SkinKey = (Arc<str>, Arc<str>);
+/// A skin as a scenery gives it: the folder it is looked for in, its name, and whether it is on a tree, which sways.
+pub type SkinKey = (Arc<str>, Arc<str>, bool);
 type Skins = [Option<MaterialId>; 4];
 
 /// What a model which changes is like now.
@@ -86,6 +89,8 @@ pub struct Objects {
     models: HashMap<Arc<str>, ModelId>,
     changed: Arc<BTreeMap<InstanceId, ModelChange>>,
     lines: Option<SectionId>,
+    /// Models of parts of switches are left out, for the tracks have their own.
+    without_parts: bool,
 }
 
 /// The square of the models which reach far: no real one is there.
@@ -138,22 +143,34 @@ impl Objects {
             models: HashMap::new(),
             changed: Arc::default(),
             lines: None,
+            without_parts: false,
         }
     }
 
     /// Decides which squares there are around a place. What is dropped leaves with the next update.
-    pub fn keep(&mut self, eye: DVec3, reach: f64) {
+    pub fn keep(&mut self, eye: DVec3, reach: f64, ahead: &Ahead) {
+        let away = |cell: Cell| ahead.away(eye, reach, |place| cell_distance(cell, place));
         for (cell, square) in &mut self.squares {
-            if *cell != FAR_SQUARE && cell_distance(*cell, eye) > reach * SLACK {
+            if *cell != FAR_SQUARE && away(*cell) > reach * SLACK {
                 square.built = false;
                 square.stale = false;
             }
         }
         for cell in self.sorted.keys() {
-            if cell_distance(*cell, eye) <= reach {
+            if away(*cell) <= reach {
                 let square = self.squares.entry(*cell).or_default();
                 square.stale |= !square.built;
             }
+        }
+    }
+
+    /// Leaves out the models of frogs, check rails and timbers, or shows them again.
+    pub fn leave_out_parts(&mut self, out: bool) {
+        if self.without_parts != out {
+            self.without_parts = out;
+            self.squares
+                .values_mut()
+                .for_each(|square| square.stale |= square.built);
         }
     }
 
@@ -208,7 +225,8 @@ impl Objects {
         let Some(skin) = &place.skin else {
             return Some([None; 4]);
         };
-        let key = (Arc::clone(&place.folder), Arc::clone(skin));
+        let tree = place.path.as_deref().is_some_and(is_tree);
+        let key = (Arc::clone(&place.folder), Arc::clone(skin), tree);
         match self.skins.get(&key) {
             Some(known) => *known,
             None => {
@@ -272,6 +290,9 @@ impl Objects {
         let mut lively = Vec::new();
         for (number, skins) in numbers.into_iter().zip(skins) {
             let place = &view.content.places.models[number];
+            if self.without_parts && place.path.as_deref().is_some_and(is_part) {
+                continue;
+            }
             let Some(model) = self.model_of(renderer, view, place) else {
                 continue;
             };

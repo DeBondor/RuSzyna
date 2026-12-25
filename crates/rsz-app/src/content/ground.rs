@@ -10,8 +10,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bytemuck::{Pod, Zeroable};
 use rayon::prelude::*;
-use rsz_core::glam::{DVec3, Vec2, Vec3};
+use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
 use rsz_render::mesh::MeshVertex;
+use rsz_scenery::cache::StoredScenery;
 use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{CELL, Name, Surface, Triangles};
 
@@ -134,9 +135,16 @@ pub struct GroundStore {
     on_disk: u64,
     open: Mutex<VecDeque<(Square, Arc<Vec<GroundMesh>>)>>,
     /// The ground which is given as heights.
-    heights: Vec<Heights>,
-    /// The squares there is any of it in.
-    high: BTreeSet<Square>,
+    pub heights: Vec<Heights>,
+    /// The triangles which stay in the cache of the scenery.
+    stored: Option<Stored>,
+}
+
+struct Stored {
+    scenery: Arc<StoredScenery>,
+    /// The number of the surface of each of its looks.
+    surfaces: HashMap<SurfaceKey, u32>,
+    squares: BTreeSet<Square>,
 }
 
 struct Raw {
@@ -249,11 +257,26 @@ fn read_at(file: &File, offset: u64, bytes: &mut [u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// What tells surfaces apart.
+type SurfaceKey = (Option<Name>, [u32; 5]);
+
+fn key_of(surface: &GroundSurface) -> SurfaceKey {
+    // the colour only matters without a material
+    let colour = if surface.material.is_some() {
+        [0; 3]
+    } else {
+        surface.colour.map(f32::to_bits)
+    };
+    let [r, g, b] = colour;
+    let ranges = [surface.nearest, surface.farthest].map(f32::to_bits);
+    (surface.material.clone(), [r, g, b, ranges[0], ranges[1]])
+}
+
 /// Takes the triangles as they are read.
 pub struct GroundBuilder {
     store: GroundStore,
     /// The surfaces with the same look and ranges, by their numbers.
-    numbers: HashMap<(Option<Name>, [u32; 5]), u32>,
+    numbers: HashMap<SurfaceKey, u32>,
     waiting: Vec<(u32, Triangles)>,
     waiting_vertices: usize,
     limit: usize,
@@ -273,31 +296,33 @@ impl GroundBuilder {
         }
     }
 
-    /// Adds triangles.
-    pub fn add(&mut self, triangles: Triangles) {
-        let surface = GroundSurface::of(&triangles.surface);
-        let [r, g, b] = surface.colour.map(f32::to_bits);
-        // the colour only matters without a material
-        let colour = if surface.material.is_some() {
-            [0; 3]
-        } else {
-            [r, g, b]
-        };
-        let key = (
-            surface.material.clone(),
-            [
-                colour[0],
-                colour[1],
-                colour[2],
-                surface.nearest.to_bits(),
-                surface.farthest.to_bits(),
-            ],
-        );
+    /// For a ground whose triangles stay in the cache of the scenery. What is added is kept in memory.
+    pub fn stored(scenery: Arc<StoredScenery>) -> Self {
+        let mut builder = Self::new(usize::MAX, None);
+        for surface in scenery.surfaces() {
+            builder.number(GroundSurface::of(surface));
+        }
+        builder.store.triangles = scenery.summary().triangles;
+        builder.store.stored = Some(Stored {
+            surfaces: builder.numbers.clone(),
+            squares: scenery.squares().map(|(square, _)| square).collect(),
+            scenery,
+        });
+        builder
+    }
+
+    /// The number of a surface, a new one for a new surface.
+    fn number(&mut self, surface: GroundSurface) -> u32 {
         let surfaces = &mut self.store.surfaces;
-        let number = *self.numbers.entry(key).or_insert_with(|| {
+        *self.numbers.entry(key_of(&surface)).or_insert_with(|| {
             surfaces.push(surface);
             surfaces.len() as u32 - 1
-        });
+        })
+    }
+
+    /// Adds triangles.
+    pub fn add(&mut self, triangles: Triangles) {
+        let number = self.number(GroundSurface::of(&triangles.surface));
         self.waiting_vertices += triangles.vertices.len();
         self.waiting.push((number, triangles));
         if self.waiting_vertices >= BATCH {
@@ -381,32 +406,44 @@ impl GroundStore {
 
     /// The squares there is something in.
     pub fn squares(&self) -> impl Iterator<Item = Square> {
-        let high = self
-            .high
-            .iter()
-            .filter(|square| !self.squares.contains_key(square));
-        self.squares.keys().chain(high).copied()
+        let stored = self.stored.iter().flat_map(|stored| &stored.squares);
+        let all: BTreeSet<Square> = (self.squares.keys()).chain(stored).copied().collect();
+        all.into_iter()
+    }
+
+    /// The triangles of a square which stay in the cache.
+    fn read_stored(&self, square: Square) -> Vec<GroundMesh> {
+        let Some(stored) = self.stored.as_ref().filter(|own| own.squares.contains(&square)) else {
+            return Vec::new();
+        };
+        let shapes = stored.scenery.read_square(square).unwrap_or_else(|error| {
+            tracing::error!("the ground can't be read back: {error}");
+            Default::default()
+        });
+        let mesh = |triangles: &Triangles| {
+            let surface = *stored
+                .surfaces
+                .get(&key_of(&GroundSurface::of(&triangles.surface)))?;
+            let raw = pack(surface, triangles);
+            let blob = Blob {
+                surface,
+                origin: raw.origin,
+                vertices: raw.vertices,
+                indices: raw.indices,
+                place: Place::Disk(0),
+            };
+            (raw.indices > 0).then(|| unpack(&blob, &raw.bytes))
+        };
+        shapes.triangles.iter().filter_map(mesh).collect()
     }
 
     /// Adds ground which is given as heights.
     pub fn add_heights(&mut self, map: Heightmap) {
         let heights = Heights::new(map, &mut self.surfaces);
-        self.high.extend(heights.squares());
         self.heights.push(heights);
     }
 
-    /// The squares which have finer ground for those nearby.
-    pub fn fine_squares(&self) -> impl Iterator<Item = Square> {
-        self.high.iter().copied()
-    }
-
-    /// The finer ground of a square, for places nearer than [`FAR`](crate::content::heights::FAR).
-    pub fn read_fine(&self, square: Square) -> Vec<GroundMesh> {
-        let heights = self.heights.iter();
-        heights.flat_map(|heights| heights.read(square, true)).collect()
-    }
-
-    /// The triangles of a square, unpacked, with the ground given as heights as it is seen from afar.
+    /// The triangles of a square, unpacked. Those of the ground given as heights aren't among them.
     pub fn read(&self, square: Square) -> Vec<GroundMesh> {
         let blobs = self.squares.get(&square).map(Vec::as_slice).unwrap_or_default();
         let written = blobs.iter().filter_map(|blob| match &blob.place {
@@ -423,21 +460,16 @@ impl GroundStore {
                 }
             }
         });
-        let heights = self.heights.iter();
-        written
-            .chain(heights.flat_map(|heights| heights.read(square, false)))
-            .collect()
+        written.chain(self.read_stored(square)).collect()
     }
 
-    /// All of it, the finer ground too, kept for the next one who asks: for looking at the ground.
+    /// The same, kept for the next one who asks: for looking at the ground.
     pub fn open(&self, square: Square) -> Arc<Vec<GroundMesh>> {
         let lock = || self.open.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, known)) = lock().iter().find(|(other, _)| *other == square) {
             return Arc::clone(known);
         }
-        let mut meshes = self.read(square);
-        meshes.extend(self.read_fine(square));
-        let meshes = Arc::new(meshes);
+        let meshes = Arc::new(self.read(square));
         let mut open = lock();
         if open.len() >= OPEN {
             open.pop_front();
@@ -450,10 +482,18 @@ impl GroundStore {
     pub fn near(&self, low: DVec3, high: DVec3, mut visit: impl FnMut(u32, [DVec3; 3])) {
         // a triangle belongs to the square of its middle and may reach out of it
         const REACH: f64 = 100.0;
+        let level = |place: DVec3| DVec2::new(place.x, place.z);
+        for heights in &self.heights {
+            heights.near(level(low), level(high), &mut visit);
+        }
         let (from, to) = (square_of(low - REACH), square_of(high + REACH));
         for x in from.0..=to.0 {
             for z in from.1..=to.1 {
-                if !self.squares.contains_key(&(x, z)) && !self.high.contains(&(x, z)) {
+                let stored = self
+                    .stored
+                    .as_ref()
+                    .is_some_and(|own| own.squares.contains(&(x, z)));
+                if !stored && !self.squares.contains_key(&(x, z)) {
                     continue;
                 }
                 for mesh in self.open((x, z)).iter() {

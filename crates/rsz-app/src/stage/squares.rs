@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The squares of ground, the cells of tracks and the blades of the switches: which are kept, and how they get to the card.
 
+use std::collections::BTreeMap;
+
+use rsz_scenery::{Name, TrackKind};
+use rsz_track::buckle::Lobes;
+use rsz_track::look::{ChunkId, Level};
+
 use super::*;
-use crate::content::heights::FAR;
+use crate::stage::book::Use;
+use crate::stage::line::rails::{self, Round};
 
 impl Stage {
     pub(super) fn keep_ground(&mut self, renderer: &mut Renderer, eye: DVec3) {
         let reach = self.reach.ground;
-        let reach = |plot: &Plot| if plot.fine { reach.min(FAR) } else { reach };
-        let away = |plot: &Plot| ground_distance(*plot, eye);
+        let ahead = std::mem::take(&mut self.ahead);
+        let away = |plot: &Plot| ahead.away(eye, reach, |place| ground_distance(*plot, place));
+        let mut gone = Vec::new();
         self.ground.retain(|plot, kept| {
-            let stays = away(plot) < reach(plot) * SLACK;
+            let stays = away(plot) < reach * SLACK;
             if !stays && let Kept::There(ground) = kept {
-                for (.., section) in &ground.parts {
+                for (id, .., section) in &ground.parts {
                     section
                         .iter()
                         .for_each(|section| renderer.scenery.remove(*section));
+                    gone.push(*id);
                 }
             }
             stays || matches!(kept, Kept::Asked)
@@ -24,11 +33,14 @@ impl Stage {
             .ground_squares
             .iter()
             .map(|plot| (*plot, away(plot)))
-            .filter(|(plot, away)| *away < reach(plot) && !self.ground.contains_key(plot))
+            .filter(|(plot, away)| *away < reach && !self.ground.contains_key(plot))
             .collect();
         for (plot, away) in wanted {
             self.ground.insert(plot, Kept::Asked);
             self.ask_ground(plot, away as f32);
+        }
+        for (piece, away) in self.growth.plan(eye, reach, self.reach.grass.unwrap_or(0.0)) {
+            self.ask_growth(piece, away);
         }
         // what is only seen from some distances comes and goes with the camera
         let gpu = renderer.gpu.clone();
@@ -37,6 +49,8 @@ impl Stage {
                 show_ranges(&gpu, renderer, ground, away(plot));
             }
         }
+        self.ahead = ahead;
+        self.drop_models(renderer, gone, None);
     }
 
     pub(super) fn take_ground(&mut self, renderer: &mut Renderer, plot: Plot, parts: Vec<GroundPart>) {
@@ -62,13 +76,19 @@ impl Stage {
     }
 
     pub(super) fn keep_tracks(&mut self, renderer: &mut Renderer, eye: DVec3) {
-        let far = self.reach.tracks * SLACK;
+        let reach = self.reach.tracks;
+        let ahead = std::mem::take(&mut self.ahead);
+        let away = |cell: Cell| ahead.away(eye, reach, |place| cell_distance(cell, place));
+        let mut gone = Vec::new();
         self.tracks.retain(|cell, kept| {
-            let stays = cell_distance(*cell, eye) < far;
+            let stays = away(*cell) < reach * SLACK;
             if !stays && let Kept::There(tracks) = kept {
-                for section in [tracks.bed, tracks.steel_section].into_iter().flatten() {
+                let sections = [tracks.bed, tracks.steel_section, tracks.ballast_section];
+                for section in sections.into_iter().flatten() {
                     renderer.scenery.remove(section);
                 }
+                let models = [tracks.steel, tracks.ballast].into_iter().flatten();
+                gone.extend(models.map(|(id, _)| id).chain(tracks.bed_model));
             }
             stays || matches!(kept, Kept::Asked)
         });
@@ -77,21 +97,164 @@ impl Stage {
             .tracks
             .keys()
             .chain(self.lines.wires.keys())
+            .chain(self.rails.chunks.keys())
             .copied()
             .collect();
         for cell in cells {
-            let away = cell_distance(cell, eye);
-            if away < self.reach.tracks && !self.tracks.contains_key(&cell) {
+            let away = away(cell);
+            if away < reach && !self.tracks.contains_key(&cell) {
                 self.tracks.insert(cell, Kept::Asked);
                 self.ask_tracks(cell, away as f32);
             }
         }
+        self.ahead = ahead;
+        self.drop_models(renderer, gone, None);
+        let round = self.rails.plan(self.reach.rails, eye);
+        for (chunk, level, version, away) in &round.build {
+            self.ask_rails(*chunk, *level, *version, *away);
+        }
+        self.finish_round(renderer, round);
+        let mut gone = Vec::new();
+        for (number, detail, version, away) in self.built.plan(self.reach.built(), eye, &mut gone) {
+            self.ask_built(number, detail, version, away);
+        }
+        for (models, section) in gone {
+            self.drop_models(renderer, models, Some(section));
+        }
         let gpu = renderer.gpu.clone();
         for (cell, kept) in &mut self.tracks {
             if let Kept::There(tracks) = kept {
-                show_steel(&gpu, renderer, tracks, cell_distance(*cell, eye));
+                let whole = self.rails.is_whole(*cell);
+                show_steel(&gpu, renderer, tracks, cell_distance(*cell, eye), whole);
             }
         }
+    }
+
+    fn drop_models(&mut self, renderer: &mut Renderer, models: Vec<ModelId>, section: Option<SectionId>) {
+        if let Some(section) = section {
+            renderer.scenery.remove(section);
+        }
+        for model in models {
+            self.sources.remove(&model);
+            renderer.resources.model_missing(model);
+        }
+    }
+
+    /// A square of what was built along the line was made.
+    pub(super) fn take_built(
+        &mut self,
+        renderer: &mut Renderer,
+        number: usize,
+        detail: Detail,
+        version: u32,
+        mut part: built::Part,
+    ) {
+        if !self.built.wants(number, version) {
+            return;
+        }
+        let resources = &mut renderer.resources;
+        let models = self.built.models(&part, &mut self.book, resources, &self.content);
+        let (mut ids, mut instances) = (Vec::new(), Vec::new());
+        for (kind, model) in models.into_iter().enumerate() {
+            if model.triangles() > 0 {
+                let id = resources.model(&format!("built/{number}/{detail:?}/{kind}"));
+                resources.supply_model(id, model);
+                self.sources.insert(id, Source::Built(number));
+                ids.push(id);
+                instances.push(land::placed(id, part.origin(), kind == 0));
+            }
+        }
+        let gpu = renderer.gpu.clone();
+        let section = renderer.scenery.add(&gpu, instances, &[]);
+        let old = self
+            .built
+            .put(number, detail, ids.clone(), section, part.take_lamps());
+        if let Some((models, section)) = old {
+            let gone = models.into_iter().filter(|model| !ids.contains(model)).collect();
+            self.drop_models(renderer, gone, Some(section));
+        }
+    }
+
+    /// Takes off the card what the rails near the camera don't need any more, and shows or hides the plain forms.
+    fn finish_round(&mut self, renderer: &mut Renderer, round: Round) {
+        for section in round.sections {
+            renderer.scenery.remove(section);
+        }
+        for model in round.models {
+            self.sources.remove(&model);
+            renderer.resources.model_missing(model);
+        }
+        let (gpu, eye) = (renderer.gpu.clone(), self.looked_from.unwrap_or_default());
+        for cell in round.changed {
+            if let Some(Kept::There(tracks)) = self.tracks.get_mut(&cell) {
+                let whole = self.rails.is_whole(cell);
+                show_steel(&gpu, renderer, tracks, cell_distance(cell, eye), whole);
+            }
+        }
+    }
+
+    /// A chunk of the rails near the camera was made.
+    pub(super) fn take_rails(
+        &mut self,
+        renderer: &mut Renderer,
+        chunk: ChunkId,
+        level: Level,
+        version: u32,
+        part: rails::Part,
+    ) {
+        if !self.rails.wants(chunk, version) {
+            return;
+        }
+        let place = |number: usize| format!("rails/{}/{level:?}/{number}", chunk.0);
+        let (mut models, mut instances) = (Vec::new(), Vec::new());
+        // only the rails are high enough for a shadow which is seen
+        for (number, model) in part.models.into_iter().enumerate() {
+            if model.triangles() == 0 {
+                continue;
+            }
+            let id = renderer.resources.model(&place(number));
+            renderer.resources.supply_model(id, model);
+            models.push(id);
+            instances.push(land::placed(id, part.origin, number == 0));
+        }
+        let mut passings = Vec::new();
+        for (number, bed) in part.passing.into_iter().enumerate() {
+            let passes = self.rails.number(chunk, number);
+            let stones = bed.beams && level != Level::Far;
+            let mut material = |name: &Name, passes| {
+                let spec = self.content.track_materials.get(name)?.as_ref()?;
+                let needed = Use::Ballast { stones, passes };
+                Some(self.book.make(&mut renderer.resources, spec, needed))
+            };
+            let own = material(&bed.texture, passes).unwrap_or(self.grey);
+            let neighbours = bed
+                .neighbours
+                .each_ref()
+                .map(|name| material(name.as_ref()?, None));
+            let corners = bed.mesh.vertices.iter().zip(&bed.passing);
+            let corners = corners.map(|(vertex, values)| (part.origin + vertex.position.as_dvec3(), *values));
+            passings.extend(passes.and_then(|number| TrackPassing::of_values(number, corners, neighbours)));
+            let vertices: Vec<_> = (bed.mesh.vertices.iter())
+                .map(|vertex| rsz_render::mesh::MeshVertex {
+                    position: vertex.position,
+                    normal: vertex.normal,
+                    uv: vertex.uv,
+                })
+                .collect();
+            let mut model = PreparedModel::default();
+            model.add_mesh(&vertices, &bed.mesh.indices, own);
+            let id = renderer.resources.model(&place(3 + number));
+            renderer.resources.supply_model(id, model);
+            models.push(id);
+            instances.push(land::placed(id, part.origin, false));
+        }
+        for id in &models {
+            self.sources.insert(*id, Source::Rails(chunk));
+        }
+        let gpu = renderer.gpu.clone();
+        let section = (!instances.is_empty()).then(|| renderer.scenery.add(&gpu, instances, &[]));
+        let round = self.rails.put(chunk, level, models, section, passings);
+        self.finish_round(renderer, round);
     }
 
     pub(super) fn take_tracks(&mut self, renderer: &mut Renderer, cell: Cell, part: TrackPart) {
@@ -103,7 +266,8 @@ impl Stage {
         let bed = renderer.resources.model(&format!("{name}/bed"));
         let steel = renderer.resources.model(&format!("{name}/steel"));
         let mut instances = Vec::new();
-        if part.bed.triangles() > 0 {
+        let has_bed = part.bed.triangles() > 0;
+        if has_bed {
             self.sources.insert(bed, Source::Tracks(cell));
             renderer.resources.supply_model(bed, part.bed);
             instances.push(land::placed(bed, part.origin, false));
@@ -117,23 +281,33 @@ impl Stage {
                 ..Instance::new(0, id, transform)
             }));
         }
+        let ballast = renderer.resources.model(&format!("{name}/ballast"));
+        let has_ballast = part.ballast.triangles() > 0;
+        if has_ballast {
+            self.sources.insert(ballast, Source::Tracks(cell));
+            renderer.resources.supply_model(ballast, part.ballast);
+        }
         let has_steel = part.steel.triangles() > 0;
         if has_steel {
             self.sources.insert(steel, Source::Tracks(cell));
             renderer.resources.supply_model(steel, part.steel);
         }
         let mut tracks = TrackCell {
-            bed: match old {
+            bed: match &old {
                 Some(TrackCell {
                     bed: Some(section), ..
-                }) => Some(section),
+                }) => Some(*section),
                 _ => Some(renderer.scenery.add(&gpu, instances, &part.wires)),
             },
+            bed_model: has_bed.then_some(bed),
+            ballast: has_ballast.then_some((ballast, part.origin)),
+            ballast_section: old.as_ref().and_then(|old| old.ballast_section),
             steel: has_steel.then_some((steel, part.origin)),
             steel_section: old.and_then(|old| old.steel_section),
         };
         let eye = self.looked_from.unwrap_or_default();
-        show_steel(&gpu, renderer, &mut tracks, cell_distance(cell, eye));
+        let whole = self.rails.is_whole(cell);
+        show_steel(&gpu, renderer, &mut tracks, cell_distance(cell, eye), whole);
         self.tracks.insert(cell, Kept::There(tracks));
     }
 
@@ -156,54 +330,57 @@ impl Stage {
         Some((id, skins))
     }
 
-    /// Takes over the state of the switches, and keeps the blades of those nearby.
+    /// Takes over the state of the tracks, and keeps the blades of the switches nearby.
     pub(super) fn follow_tracks(&mut self, scene: &Scene, eye: DVec3) {
         let same = match (&self.track_state, &scene.tracks) {
             (None, None) => true,
             (Some(old), Some(new)) => Arc::ptr_eq(old, new),
             _ => false,
         };
-        let mut moved: HashSet<TrackId> = HashSet::new();
         if !same {
-            let before = self.track_state.take();
-            if let Some(state) = &scene.tracks {
-                Arc::make_mut(&mut self.network).restore(state);
-                moved.extend(state.tracks.keys());
-            } else {
-                self.network = Arc::new(self.content.network.clone());
+            let before = std::mem::replace(&mut self.track_state, scene.tracks.clone());
+            let bent = |state: &Option<Arc<rsz_track::State>>| -> BTreeMap<TrackId, Lobes> {
+                let tracks = state.iter().flat_map(|state| &state.tracks);
+                tracks
+                    .filter_map(|(id, state)| Some((*id, state.buckle?)))
+                    .collect()
+            };
+            let (before, now) = (bent(&before), bent(&self.track_state));
+            if before != now {
+                self.ask_bent(before.into_keys().chain(now.into_keys()).collect());
             }
-            moved.extend(before.iter().flat_map(|state| state.tracks.keys()));
-            self.track_state.clone_from(&scene.tracks);
         }
         let near: Vec<TrackId> = self
+            .content
             .network
             .near(eye, BLADES)
             .into_iter()
             .filter(|id| {
-                let track = self.network.track(*id);
-                track
-                    .is_some_and(|track| track.kind == rsz_scenery::TrackKind::Switch && track.look.is_some())
+                let track = self.content.network.track(*id);
+                track.is_some_and(|track| track.kind == TrackKind::Switch && track.look.is_some())
             })
             .collect();
         self.switches.retain(|id, _| near.contains(id));
         for id in near {
-            let version = match self.switches.get_mut(&id) {
-                Some(_) if !moved.contains(&id) => continue,
-                Some(switch) => {
-                    switch.version += 1;
-                    switch.version
-                }
-                None => {
-                    let new = Switch {
-                        version: 0,
-                        model: None,
-                        place: DVec3::ZERO,
-                    };
-                    self.switches.insert(id, new);
-                    0
-                }
+            let changed = self.track_state.as_ref().and_then(|state| state.tracks.get(&id));
+            let blades = changed.map_or_else(|| self.content.network.blades(id), |state| state.blades);
+            let Some(place) = self.content.network.track(id).map(|track| track.middle) else {
+                continue;
             };
-            self.ask_blades(id, version, 0.0);
+            let switch = self.switches.entry(id).or_insert(Switch {
+                model: None,
+                place,
+                made: None,
+                waits: false,
+            });
+            let before = switch.made.map(|(_, level)| level);
+            let rails = self.reach.rails;
+            let level = rails.map(|reach| reach.level(place.distance(eye) - 15.0, before.flatten()));
+            // while they move there is always one on its way, and the next when it is there
+            if !switch.waits && switch.made != Some((blades, level)) {
+                (switch.waits, switch.made) = (true, Some((blades, level)));
+                self.ask_blades(id, blades, level);
+            }
         }
     }
 
@@ -217,13 +394,31 @@ impl Stage {
                 ..land::placed(model, switch.place, true)
             });
         }
+        for number in 0..self.tables.len() {
+            let table = &mut self.tables[number];
+            let id = table.track;
+            let Some(track) = self.content.network.track(id) else {
+                continue;
+            };
+            if track.middle.distance(eye) > self.reach.tracks {
+                continue;
+            }
+            if let Some(model) = table.model {
+                let state = self.track_state.as_ref().and_then(|state| state.tracks.get(&id));
+                let place = land::turned(track, state.and_then(|state| state.turn));
+                self.instances
+                    .push(Instance::new(ids::TABLE | u64::from(id.0), model, place));
+            } else if !std::mem::replace(&mut table.asked, true) {
+                self.ask_table(id);
+            }
+        }
     }
 }
 
 /// How far a square of the ground is from a place, metres.
 fn ground_distance(plot: Plot, eye: DVec3) -> f64 {
     let side = rsz_scenery::CELL;
-    let corner = (f64::from(plot.square.0) * side, f64::from(plot.square.1) * side);
+    let corner = (f64::from(plot.0) * side, f64::from(plot.1) * side);
     distance_to(corner, side, eye)
 }
 
@@ -250,13 +445,26 @@ fn show_ranges(gpu: &Gpu, renderer: &mut Renderer, ground: &mut GroundSquare, aw
     }
 }
 
-fn show_steel(gpu: &Gpu, renderer: &mut Renderer, tracks: &mut TrackCell, away: f64) {
-    let seen = away
-        < if tracks.steel_section.is_some() {
-            land::STEEL * SLACK
-        } else {
-            land::STEEL
-        };
+/// Shows the plain forms of a square of tracks, unless the finer ones are `whole`.
+fn show_steel(gpu: &Gpu, renderer: &mut Renderer, tracks: &mut TrackCell, away: f64, whole: bool) {
+    match (whole, tracks.ballast, tracks.ballast_section) {
+        (false, Some((id, origin)), None) => {
+            let instances = vec![land::placed(id, origin, false)];
+            tracks.ballast_section = Some(renderer.scenery.add(gpu, instances, &[]));
+        }
+        (true, _, Some(old)) => {
+            renderer.scenery.remove(old);
+            tracks.ballast_section = None;
+        }
+        _ => {}
+    }
+    let seen = !whole
+        && away
+            < if tracks.steel_section.is_some() {
+                land::STEEL * SLACK
+            } else {
+                land::STEEL
+            };
     match (seen, tracks.steel, tracks.steel_section) {
         (true, Some((id, origin)), None) => {
             tracks.steel_section = Some(

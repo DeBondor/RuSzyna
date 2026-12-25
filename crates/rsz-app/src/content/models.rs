@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rsz_core::glam::Vec3;
+use rsz_model::eu07m::{Rigged, RiggedError};
 use rsz_model::{Aabb, Animation, Kind, LoadOptions, Model, Submodel, SubmodelId, Surface};
 use rsz_render::PreparedModel;
 use rsz_render::material::ModelMaterials;
@@ -20,18 +21,20 @@ pub const LIGHTS: usize = 8;
 /// Models kept for whoever asks for their triangles again, by the bytes of these.
 const KEPT_BYTES: usize = 256 << 20;
 
-/// Where the file of a model of the scenery is, without its extension: the binary one goes first, wherever it is.
+/// Where the file of a model of the scenery is, without its extension: that of the format EU07M goes first, then the binary one, wherever
+/// they are.
 pub fn model_file(files: &Vfs, name: &str) -> Option<String> {
     let name = name.replace('\\', "/").to_lowercase();
     let name = name.trim_start_matches('/');
     let stem = name
         .strip_suffix(".t3d")
         .or_else(|| name.strip_suffix(".e3d"))
+        .or_else(|| name.strip_suffix(".ng3d"))
         .unwrap_or(name);
     if stem.is_empty() || stem == "notload" || stem == "none" {
         return None;
     }
-    for extension in ["e3d", "t3d"] {
+    for extension in ["ng3d", "e3d", "t3d"] {
         for path in [stem.to_owned(), format!("models/{stem}")] {
             if files.find(&format!("{path}.{extension}")).is_some() {
                 return Some(path);
@@ -158,15 +161,36 @@ impl ModelInfo {
     }
 }
 
+/// The triangles of a model with the bones, clips and channels which move it, if its file has any: that is so for the format EU07M.
+#[derive(Clone)]
+pub struct SharedModel(Arc<Rigged>);
+
+impl SharedModel {
+    /// With what moves it.
+    pub fn rigged(&self) -> &Rigged {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for SharedModel {
+    type Target = Model;
+
+    fn deref(&self) -> &Model {
+        &self.0.model
+    }
+}
+
 /// A model read, with the files of its materials.
 #[derive(Clone)]
 pub struct LoadedModel {
     /// With its triangles.
-    pub model: Arc<Model>,
+    pub model: SharedModel,
     /// Without them.
     pub info: Arc<ModelInfo>,
     /// What the names of the materials in it stand for.
     pub materials: Vec<(String, Option<Arc<MaterialSpec>>)>,
+    /// Of a tree, which sways: the names of the materials of its leaves. Nothing for all else.
+    pub leaves: Option<HashSet<String>>,
 }
 
 /// How a model is read.
@@ -186,25 +210,34 @@ pub fn load(
     folder: &str,
     purpose: Purpose<'_>,
     diagnostics: &Diagnostics,
-) -> Result<LoadedModel, rsz_model::LoadError> {
+) -> Result<LoadedModel, RiggedError> {
     let options = match purpose {
         Purpose::Scenery => LoadOptions::scenery(),
         Purpose::Vehicle(moves) => LoadOptions::vehicle(moves),
     };
-    let model = Model::load(files, path, &options, diagnostics)?;
+    let model = SharedModel(Arc::new(Rigged::load(files, path, &options, diagnostics)?));
     let mut seen = HashSet::new();
     let names = model.iter().filter_map(|(_, submodel)| match &submodel.surface {
         Surface::Material(name) => Some(name),
         _ => None,
     });
-    let found = names
+    let found: Vec<(String, Option<Arc<MaterialSpec>>)> = names
         .filter(|name| seen.insert((*name).clone()))
         .map(|name| (name.clone(), materials.find(folder, name)))
         .collect();
+    let is_tree = matches!(purpose, Purpose::Scenery) && rsz_render::nature::is_tree(path);
+    let leaves = is_tree.then(|| {
+        let of_leaves = |(name, spec): &(String, Option<Arc<MaterialSpec>>)| {
+            let spec = spec.as_ref().filter(|spec| materials.has_holes(spec));
+            spec.map(|_| name.clone())
+        };
+        found.iter().filter_map(of_leaves).collect()
+    });
     Ok(LoadedModel {
         info: Arc::new(ModelInfo::of(&model)),
-        model: Arc::new(model),
+        model,
         materials: found,
+        leaves,
     })
 }
 
@@ -217,7 +250,11 @@ pub fn prepare(
     let own = loaded.info.alone();
     let stays =
         |id: SubmodelId, submodel: &Submodel| own.contains(&(id.index() as u32)) || alone(&submodel.name);
-    PreparedModel::new(&loaded.model, named, &PrepareOptions { join: Some(&stays) })
+    PreparedModel::rigged(
+        loaded.model.rigged(),
+        named,
+        &PrepareOptions { join: Some(&stays) },
+    )
 }
 
 /// Triangles one can stand on or bump into, in the frame of a model. What has holes, turns to the camera or is hidden is left out.

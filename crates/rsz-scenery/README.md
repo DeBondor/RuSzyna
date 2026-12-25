@@ -83,7 +83,7 @@ for square in squares_near(place, 3_000.0) {
 }
 ```
 
-`Cache::read` takes a `Visitor` as `read_from` does, and `Cache::tidy` removes the oldest caches over a size. `near::squares_ahead` puts the squares
+`StoredScenery::lines` has the lines and `surfaces` the looks of all triangles without reading any. `Cache::read` takes a `Visitor` as `read_from` does, and `Cache::tidy` removes the oldest caches over a size. `near::squares_ahead` puts the squares
 a train comes to in order, along a route the caller has. A cache is good while every file it was made from has its size and its
 time; where only the time is another, the content is compared by its hash. Files which were looked for and not found, and the
 folders of packages, count too. Trainsets changed in a launcher don't make another cache.

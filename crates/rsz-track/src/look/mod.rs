@@ -132,6 +132,17 @@ impl SleeperKind {
             None
         }
     }
+
+    /// What the name of a model of a sleeper says: concrete where it is named, else wood.
+    pub fn of_model(model: &str) -> Self {
+        let name = model.to_ascii_lowercase();
+        let words = ["beton", "concrete", "strun", "ps83", "ps93", "ps94", "inbk"];
+        if words.iter().any(|word| name.contains(word)) {
+            Self::Concrete
+        } else {
+            Self::Timber
+        }
+    }
 }
 
 /// Which rails are cut where they cross others, with frogs, wing rails and check rails.
@@ -247,6 +258,8 @@ pub struct Ballast {
     pub texture: Name,
     /// Its triangles.
     pub mesh: Mesh,
+    /// Beams are laid in it, so that sleepers painted on the texture are there twice.
+    pub beams: bool,
     /// The textures of the tracks it passes into: at the start, at the end, at the end of the branch.
     pub neighbours: [Option<Name>; 3],
     /// For each corner how far it is into the track from those ends, as [`passing_weights`] takes it, best for each pixel. Empty: it
@@ -262,6 +275,9 @@ pub struct Places {
     /// Where, against the origin of the chunk.
     pub at: Vec<Mat4>,
 }
+
+/// The height of the ground of the scenery under a place on the track, where it is known.
+pub type Ground<'g> = &'g dyn Fn(DVec3) -> Option<f64>;
 
 /// A piece of the track, built.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -390,7 +406,16 @@ impl Look {
             });
             let kind = bed.as_ref().and_then(|bed| match options.sleepers {
                 Sleepers::None => None,
-                Sleepers::ByBallast(otherwise) => SleeperKind::guess(&bed.texture).or(otherwise),
+                // a track with models of sleepers has some, whatever its ballast is called
+                Sleepers::ByBallast(otherwise) => (SleeperKind::guess(&bed.texture))
+                    .or_else(|| textures(&bed.texture).sleepers)
+                    .or(otherwise)
+                    .or_else(|| {
+                        track
+                            .sleepers
+                            .as_ref()
+                            .map(|own| SleeperKind::of_model(&own.model))
+                    }),
             });
             let visible = texture(0).is_some();
             let state = |path: usize| {
@@ -448,6 +473,23 @@ impl Look {
                 ends.map(|link| link.and_then(|link| Some((*world.index.get(&link.track)?, link))))
             });
         }
+        // the ballast of a switch often has a texture of its own, which tells nothing: its timbers are as the sleepers beside it
+        let beside: Vec<Option<SleeperKind>> = (world.rails.iter())
+            .map(|rail| {
+                let bare = rail.switch && rail.beams.is_none() && rail.bed.is_some() && rail.visible;
+                let links = rail.links.iter().flatten().flatten();
+                let mut kinds = links.filter_map(|(other, _)| world.rails[*other].beams.map(|own| own.kind));
+                kinds
+                    .next()
+                    .filter(|_| bare && options.sleepers != Sleepers::None)
+            })
+            .collect();
+        for (rail, kind) in world.rails.iter_mut().zip(beside) {
+            if let Some(kind) = kind {
+                let half = 0.5 * rail.gauge + RAIL_REACH + rules::BEAM_OVERHANG;
+                rail.beams = Some(Beams { kind, half });
+            }
+        }
         world.shapes = shapes.iter().map(RailShape::new).collect();
         world.ground = world
             .rails
@@ -483,6 +525,11 @@ impl Look {
 
     /// Builds a chunk. An unknown one is empty.
     pub fn build(&self, chunk: ChunkId, level: Level) -> Chunk {
+        self.build_on(chunk, level, &|_| None)
+    }
+
+    /// The same over a ground: the ballast between the beams lies deeper than sceneries reckon with, and isn't let sink into the ground.
+    pub fn build_on(&self, chunk: ChunkId, level: Level, ground: Ground<'_>) -> Chunk {
         let Some(plan) = self.chunks.get(chunk.0 as usize) else {
             return Chunk::default();
         };
@@ -504,13 +551,12 @@ impl Look {
                     built.switches.push(rail.id);
                 }
             }
-            if let Some(bed) = world.ballast(track, level, stretch, built.origin) {
+            if let Some(bed) = world.ballast(track, level, stretch, built.origin, ground) {
                 let plain = bed.passing.is_empty();
-                match built
-                    .ballast
-                    .iter_mut()
-                    .find(|other| plain && other.passing.is_empty() && other.texture == bed.texture)
-                {
+                match built.ballast.iter_mut().find(|other| {
+                    let same = other.texture == bed.texture && other.beams == bed.beams;
+                    plain && other.passing.is_empty() && same
+                }) {
                     Some(other) => other.mesh.append(&bed.mesh),
                     None => built.ballast.push(bed),
                 }

@@ -16,6 +16,11 @@ const HALF: f32 = 0.5;
 const COMES: f32 = 0.25;
 const GOES: f32 = 0.45;
 
+/// Whether it is dark enough for the lamps along streets.
+pub fn is_dark(around: Around) -> bool {
+    around.luminance < USUAL_DARKNESS
+}
+
 /// The brightness lamps go by.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Around {

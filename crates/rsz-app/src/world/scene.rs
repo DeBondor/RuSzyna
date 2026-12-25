@@ -316,6 +316,8 @@ pub struct WeatherScene {
     pub snow_depth: f32,
     /// The wind, m/s, to the west and to the north.
     pub wind: Vec2,
+    /// The ice around the wires, metres: glaze, hard rime, soft rime, wet snow.
+    pub wire_ice: [f32; 4],
     /// The sky is looked at from the moment itself, so the sun stands where it should. A change by hand is a cut.
     pub cuts: u32,
 }
@@ -342,6 +344,7 @@ impl Default for WeatherScene {
             wetness: 0.0,
             snow_depth: 0.0,
             wind: Vec2::ZERO,
+            wire_ice: [0.0; 4],
             cuts: 0,
         }
     }

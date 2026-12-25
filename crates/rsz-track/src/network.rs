@@ -52,6 +52,9 @@ pub struct Network {
     pub(crate) near: Cells,
     /// The switches whose blades move.
     pub(crate) moving: BTreeSet<u32>,
+    /// The tracks which may look otherwise than the scenery has them, and how often that changed.
+    pub(crate) altered: BTreeSet<u32>,
+    pub(crate) outlook: u64,
     pub(crate) added: Vec<RunOff>,
     pub(crate) time: f64,
     pub(crate) ground: Ground,
@@ -90,6 +93,8 @@ impl Network {
             ends: Cells::default(),
             near: Cells::default(),
             moving: BTreeSet::new(),
+            altered: BTreeSet::new(),
+            outlook: 0,
             added: Vec::new(),
             time: 0.0,
             ground: Ground::default(),
@@ -257,6 +262,7 @@ impl Network {
     /// Makes the paths of a track again, as its state has it turned or buckled.
     pub(crate) fn relay(&mut self, index: usize) {
         let id = index as u32;
+        self.alter(index);
         let (low, high) = bounds(&self.tracks[index]);
         self.near.remove_box(id, low, high);
         let state = &self.live[index];
@@ -293,6 +299,7 @@ impl Network {
     /// Moves the time on: the blades of the switches move, and the heat buckles tracks.
     pub fn update(&mut self, dt: f64, effects: &mut Vec<crate::Effect>) {
         self.time += dt;
+        self.outlook += u64::from(!self.moving.is_empty());
         let live = &mut self.live;
         self.moving
             .retain(|track| live[*track as usize].blades.update(dt));
@@ -409,6 +416,35 @@ impl Network {
         self.share_joints(index);
         effects.push(crate::Effect::Moved { track });
         true
+    }
+
+    /// Remembers that a track looks otherwise now.
+    pub(crate) fn alter(&mut self, index: usize) {
+        self.altered.insert(index as u32);
+        self.outlook += 1;
+    }
+
+    /// Another number whenever the tracks look otherwise: blades moved, a turntable turned, a track buckled or was made straight.
+    pub fn outlook(&self) -> u64 {
+        self.outlook
+    }
+
+    /// The tracks which look otherwise than the scenery has them, for whoever draws them: a [`State`] with nothing in it but these. Much
+    /// quicker than [`Network::save`], for only the tracks something was done to are looked at.
+    ///
+    /// [`State`]: crate::State
+    pub fn seen(&self) -> crate::State {
+        let differs = |index: &u32| {
+            let place = *index as usize;
+            let (now, before) = (self.live.get(place)?, self.base.get(place)?);
+            let same = now.blades == before.blades && now.turn == before.turn && now.buckle == before.buckle;
+            (!same).then(|| (TrackId::from(place), now.clone()))
+        };
+        crate::State {
+            time: self.time,
+            tracks: self.altered.iter().filter_map(differs).collect(),
+            ..crate::State::default()
+        }
     }
 
     /// The blades of a switch.

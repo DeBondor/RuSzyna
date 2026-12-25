@@ -206,6 +206,18 @@ impl Names for Linked<'_> {
     }
 }
 
+/// A scenery which was read already by somebody who needs its parts as well, so that it isn't read twice.
+pub struct Read {
+    /// Its title, its description, its trains.
+    pub header: Header,
+    /// All its entries, in the order of the text.
+    pub entries: Arc<Vec<Entry>>,
+    /// Its triangles. Ground given as heights is added here.
+    pub ground: GroundStore,
+    /// Its lines, for who draws them.
+    pub lines: Vec<Lines>,
+}
+
 struct Collector<'w> {
     entries: Vec<Entry>,
     ground: GroundStore,
@@ -300,7 +312,7 @@ fn submodels(files: &Vfs, places: &Places, entries: &[Entry]) -> HashMap<Arc<str
 impl Content {
     /// Reads a scenery. Faults of the content are in the [`Report`] and left out; only a scenery which can't be opened is an error.
     pub fn load(files: Vfs, wish: &Wish, watch: &Watch) -> Result<Arc<Self>, LoadError> {
-        let mut timer = Timer {
+        let timer = Timer {
             last: Instant::now(),
             parts: Vec::new(),
         };
@@ -329,13 +341,39 @@ impl Content {
             rsz_scenery::Error::Stopped => LoadError::Stopped,
             error => LoadError::Scenery(error),
         })?;
-        let Collector {
+        let read = Read {
+            header,
+            entries: Arc::new(collector.entries),
+            ground: collector.ground,
+            lines: collector.lines,
+        };
+        Self::join(files, wish, watch, read, diagnostics, timer)
+    }
+
+    /// The same of a scenery which is read already.
+    pub fn of(files: Vfs, wish: &Wish, watch: &Watch, read: Read) -> Result<Arc<Self>, LoadError> {
+        let timer = Timer {
+            last: Instant::now(),
+            parts: Vec::new(),
+        };
+        Self::join(files, wish, watch, read, Arc::new(Diagnostics::default()), timer)
+    }
+
+    fn join(
+        files: Vfs,
+        wish: &Wish,
+        watch: &Watch,
+        read: Read,
+        diagnostics: Arc<Diagnostics>,
+        mut timer: Timer,
+    ) -> Result<Arc<Self>, LoadError> {
+        let Read {
+            header,
             entries,
             mut ground,
             lines,
-            ..
-        } = collector;
-        for entry in &entries {
+        } = read;
+        for entry in entries.iter() {
             if let Item::HeightMap(name) = &entry.item {
                 ground.add_heights(Heightmap::open(&files, &files, &files, name, &diagnostics));
             }
@@ -367,7 +405,7 @@ impl Content {
             minutes_later: (hours_later * 60.0).round() as i32,
             ..rsz_events::Options::default()
         };
-        let program = Arc::new(Linker::link(&entries, &options, &|model, submodel| {
+        let program = Arc::new(Linker::link(&entries[..], &options, &|model, submodel| {
             let place = places.models.get(model.index());
             // of a model which can't be read nobody knows: the event does its part all the same
             let known = place.and_then(|place| moved.get(place.path.as_ref()?));
@@ -386,11 +424,12 @@ impl Content {
             seed: wish.seed as u32,
             ..usual
         };
-        let plan = RoadPlan::read(&entries, &diagnostics);
-        let (network, roads) = Network::with_roads(&entries, &plan, &names, track_settings, &diagnostics);
+        let plan = RoadPlan::read(entries.iter(), &diagnostics);
+        let (network, roads) =
+            Network::with_roads(entries.iter(), &plan, &names, track_settings, &diagnostics);
         let points = TrackPoints::new(
             &network,
-            track_points(&entries, &diagnostics),
+            track_points(entries.iter(), &diagnostics),
             &names,
             &diagnostics,
         );
@@ -446,22 +485,23 @@ impl Content {
             report: Report::default(),
         };
         // the rest of the entries isn't needed any more, and takes hundreds of megabytes
-        for entry in entries {
-            match entry.item {
-                Item::Trainset(_) | Item::Vehicle(_) => content.trains.push(entry.item),
+        for entry in entries.iter() {
+            match &entry.item {
+                Item::Trainset(_) | Item::Vehicle(_) => content.trains.push(entry.item.clone()),
                 // all tracks: their places among these are their ids
-                Item::Track(_) => content.stops.push(entry),
-                Item::Model(ref model) if match_model(&model.model, &rules).is_some() => {
-                    content.stops.push(entry);
+                Item::Track(_) => content.stops.push(entry.clone()),
+                Item::Model(model) if match_model(&model.model, &rules).is_some() => {
+                    content.stops.push(entry.clone());
                 }
-                Item::Lua(name) => content.scripts.push(name),
-                Item::Config(words) => content.config.extend(words),
+                Item::Lua(name) => content.scripts.push(name.clone()),
+                Item::Config(words) => content.config.extend(words.iter().cloned()),
                 Item::Camera(camera) => {
-                    content.cameras.insert(camera.index, camera);
+                    content.cameras.insert(camera.index, *camera);
                 }
                 _ => {}
             }
         }
+        drop(entries);
         content.read_vehicles(watch);
         timer.note(Stage::Vehicles);
         go_on(watch)?;

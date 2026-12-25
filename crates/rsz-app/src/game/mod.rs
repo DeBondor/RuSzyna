@@ -371,7 +371,7 @@ impl Game {
         }
         let reach = crate::settings::reach(&self.settings);
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
-            play.stage.set_reach(reach);
+            play.stage.set_reach(&mut self.renderer, reach);
         }
     }
 

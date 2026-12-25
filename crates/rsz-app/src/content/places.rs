@@ -150,8 +150,9 @@ impl Places {
             .into_par_iter()
             .filter_map(|path| {
                 let model =
-                    rsz_model::Model::load(files, &path, &rsz_model::LoadOptions::scenery(), &faults).ok()?;
-                let bounds = model.bounds()?;
+                    rsz_model::eu07m::Rigged::load(files, &path, &rsz_model::LoadOptions::scenery(), &faults)
+                        .ok()?;
+                let bounds = model.model.bounds()?;
                 let radius = bounds.min.abs().max(bounds.max.abs()).length();
                 Some((path, radius))
             })

@@ -89,7 +89,7 @@ fn make(content: &Content, scenery: Arc<rsz_sim::load::Content>) -> Book {
         &events,
         &Options {
             size_of: Some(&size_of),
-            surfaces: Some(&content.platforms),
+            surfaces: Some(content.platforms.surfaces()),
         },
     );
     tracing::info!(

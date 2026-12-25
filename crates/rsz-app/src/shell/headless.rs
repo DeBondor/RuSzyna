@@ -59,6 +59,10 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             set.map_err(|failure| failure.message)?;
         }
     }
+    for set in &args.set {
+        // some are asked for as the scenery is read; those this doesn't know are of a part of the game and are set in it later
+        let _ = setup.settings.set(&set.id, &set.value);
+    }
     let begun = Instant::now();
     let begin = start::begin(&args.game, folders, &setup.settings)?;
     let mut game = Game::new(&gpu, setup, begin)?;
@@ -157,7 +161,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
                 weather.visibility
             );
         }
-        let mut times = Vec::new();
+        let (mut times, mut pictures) = (Vec::new(), Vec::new());
         let from = game.play().map(|play| play.camera.here());
         for number in 0..frames {
             if let Some(from) = from.filter(|_| args.fly != 0.0) {
@@ -166,6 +170,9 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             let start = Instant::now();
             game.frame(&target.target(), FRAME, &[]);
             times.push(start.elapsed().as_secs_f64() * 1000.0);
+            // in a window the world is stepped on a thread of its own
+            let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
+            pictures.push((stage + drawing) * 1000.0);
             if args.fly != 0.0 {
                 // the threads which bring what comes nearer have as long as they have in a window
                 let left = FRAME - start.elapsed().as_secs_f64();
@@ -176,6 +183,11 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         game.picture_into(&target, shows);
         save(&gpu, &target, &file_for(&path, number, count))?;
         tell(&mut game, &mut times);
+        let worst = pictures.iter().copied().fold(0.0, f64::max);
+        let long = pictures.iter().filter(|time| **time > 25.0).count();
+        println!(
+            "  without the steps of the world a picture took {worst:.1} ms at most, {long} more than 25 ms"
+        );
     }
     Ok(())
 }

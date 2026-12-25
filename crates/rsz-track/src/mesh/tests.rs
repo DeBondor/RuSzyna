@@ -22,7 +22,7 @@ fn look(texture: &str, side: &str) -> Option<TrackLook> {
 fn info(texture: &str) -> TextureInfo {
     TextureInfo {
         length: (texture == "ballast").then_some(5.0),
-        ratio: 1.0,
+        ..TextureInfo::default()
     }
 }
 

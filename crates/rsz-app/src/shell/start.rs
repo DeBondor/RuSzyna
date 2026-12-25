@@ -108,6 +108,8 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
     Wish {
         scenery,
         cache: cache.map(|cache| cache.root().to_owned()),
+        kept: cache.cloned(),
+        simulated: true,
         time: args.time.map(|time| (time.hour, time.minute)),
         date: args.date.map(|date| Date {
             year: date.year,
@@ -117,6 +119,8 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
         weather: args.weather.and_then(weather),
         temperature: args.temperature.map(|degrees| degrees as f32),
         seed: args.seed.unwrap_or(0),
+        now: None,
+        script_data: None,
         ground_in_memory: None,
     }
 }

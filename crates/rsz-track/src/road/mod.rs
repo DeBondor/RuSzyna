@@ -16,6 +16,7 @@ mod lay;
 mod places;
 mod point;
 mod read;
+mod shape;
 #[cfg(test)]
 mod tests;
 mod traffic;
@@ -35,6 +36,7 @@ pub use gates::GateState;
 pub use junction::{Arm, JunctionDefinition, RightOfWay, Turns, WayKind};
 pub use lay::RoadPlan;
 pub use point::{RoadPointDefinition, RoadPointKind, Spawn, SpawnVehicle};
+pub use shape::{Cover, RoadMesh, barrier_shape, crosswalk, road_shape, stop_lines};
 pub use traffic::{
     CrossingState, Removal, RoadEffect, RoadVehicle, SpawnState, SpawnedVehicle, Traffic, Vehicles,
 };

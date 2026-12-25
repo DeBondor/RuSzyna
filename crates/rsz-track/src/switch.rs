@@ -92,6 +92,7 @@ impl Network {
         state.blades.throw(path);
         state.velocity = f64::from(self.tracks[index].speeds.path_limit(path));
         self.moving.insert(index as u32);
+        self.alter(index);
     }
 
     /// A vehicle came onto a switch from behind, along a path: the switch is thrown over if it was set to the other one.

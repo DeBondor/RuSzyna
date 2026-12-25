@@ -144,9 +144,14 @@ struct Piece {
 }
 
 impl PlatformSurfaces {
+    /// Whether triangles of this material are looked at: it is called as one of a platform.
+    pub fn takes(material: Option<&str>) -> bool {
+        material.is_some_and(is_platform_name)
+    }
+
     /// Takes what is a platform out of a chunk: triangles which lie flat and whose material is called so.
     pub fn add(&mut self, chunk: &Triangles) {
-        if !chunk.surface.material.as_deref().is_some_and(is_platform_name) {
+        if !Self::takes(chunk.surface.material.as_deref()) {
             return;
         }
         for corners in chunk.vertices.as_chunks::<3>().0 {
