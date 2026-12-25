@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rsz_core::Pose;
 use rsz_core::glam::DVec3;
 
-use crate::world::scene::{PlayerScene, Scene, VehicleScene};
+use crate::world::scene::{PlayerScene, Scene, VehicleScene, VehicleShake};
 
 /// Whatever goes farther than this in a step was put there and didn't go, metres.
 const MOST_BLENDED: f64 = 5.0;
@@ -42,7 +42,16 @@ fn angle(before: f64, after: f64, share: f64) -> f64 {
 
 fn vehicle(before: &VehicleScene, after: &VehicleScene, share: f64) -> VehicleScene {
     let mut now = after.clone();
+    let jump = before.motion.pose.position.distance(after.motion.pose.position) > MOST_BLENDED;
     now.motion.pose = pose(&before.motion.pose, &after.motion.pose, share);
+    if !jump && share < 1.0 {
+        let share = share.max(0.0);
+        now.shake = VehicleShake {
+            offset: before.shake.offset.lerp(after.shake.offset, share),
+            roll: before.shake.roll + (after.shake.roll - before.shake.roll) * share,
+            pitch: before.shake.pitch + (after.shake.pitch - before.shake.pitch) * share,
+        };
+    }
     now
 }
 

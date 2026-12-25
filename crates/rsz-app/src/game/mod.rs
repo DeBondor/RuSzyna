@@ -492,6 +492,7 @@ impl Game {
         let reach = crate::settings::reach(&self.settings);
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
             play.stage.set_reach(&mut self.renderer, reach);
+            play.set_cab_shake(self.settings.general.cab_shake);
         }
     }
 
@@ -759,6 +760,7 @@ impl Game {
                 self.live = LiveWeather::new(place);
                 let reach = crate::settings::reach(&self.settings);
                 let mut play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
+                play.set_cab_shake(self.settings.general.cab_shake);
                 let own = self.setup.settings_dir.as_ref();
                 play.keep_in(own.and_then(|own| own.subfolder("screens").ok()).as_ref());
                 State::Surroundings(loader, Box::new(play))

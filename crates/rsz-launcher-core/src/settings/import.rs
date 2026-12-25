@@ -156,6 +156,19 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     take("realism.couplers_break", couplers.map(Json::from));
     take("realism.crash_damage", switch("crashdamage"));
     take("general.scripts", switch("python.enabled"));
+    // `shakefactor BF RL UD`: mean of the up to three multipliers, 0 to 1
+    let shake = ini.0.get("shakefactor").and_then(|words| {
+        let mut sum = 0.0;
+        let mut count = 0_u32;
+        for word in words.iter().take(3) {
+            if let Some(value) = word.parse::<f64>().ok().filter(|value| value.is_finite()) {
+                sum += value.max(0.0);
+                count += 1;
+            }
+        }
+        (count > 0).then(|| Json::from((sum / f64::from(count)).clamp(0.0, 1.0)))
+    });
+    take("general.cab_shake", shake);
     found
 }
 

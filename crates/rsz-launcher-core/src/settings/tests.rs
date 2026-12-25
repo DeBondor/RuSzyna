@@ -290,6 +290,41 @@ fn the_ini_of_the_original() {
 }
 
 #[test]
+fn cab_shake_setting_and_ini_import() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.general.cab_shake, 1.0);
+    assert!(
+        search(&settings, "shaking")
+            .iter()
+            .any(|s| s.id == "general.cab_shake")
+    );
+    assert!(
+        search(&settings, "bujanie")
+            .iter()
+            .any(|s| s.id == "general.cab_shake")
+    );
+    settings.set("general.cab_shake", &json!(0.0)).unwrap();
+    assert_eq!(settings.general.cab_shake, 0.0);
+    assert_eq!(
+        Settings::read(&settings.to_toml()).unwrap(),
+        (settings.clone(), vec![])
+    );
+
+    let folder = tempfile::tempdir().unwrap();
+    for (line, expected) in [
+        ("shakefactor 0 0 0\n", 0.0),
+        ("shakefactor 0.5 0.5 0.5\n", 0.5),
+        ("shakefactor 1.5 2.0 3.0\n", 1.0),
+        ("shakefactor 0.25\n", 0.25),
+    ] {
+        fs::write(folder.path().join("eu07.ini"), line).unwrap();
+        let (mut imported, mut input) = (Settings::default(), InputConfig::default());
+        import(folder.path(), &mut imported, &mut input).unwrap();
+        assert!((imported.general.cab_shake - expected).abs() < 1e-9, "{line}");
+    }
+}
+
+#[test]
 fn keys_are_changed_and_kept() {
     let (_folder, dir) = folder();
     let (mut config, _) = load(&dir).unwrap();

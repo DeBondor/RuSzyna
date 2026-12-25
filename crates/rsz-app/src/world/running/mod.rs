@@ -40,7 +40,7 @@ use crate::session::Party;
 use crate::session::saving::{SaveWish, Saver};
 use crate::text::{plain, say, say_with};
 use crate::world::looks;
-use crate::world::scene::{CabScene, DrivingScene, Looked, ModelChange, Scene, VehicleScene};
+use crate::world::scene::{CabScene, DrivingScene, Looked, ModelChange, Scene, VehicleScene, VehicleShake};
 use crate::world::weather::weather_scene;
 use crate::world::{Act, Me, News, Pace, Thing, World};
 use company::Company;
@@ -747,6 +747,7 @@ impl World for RunningWorld {
             let motion = self.simulation.vehicles().motion(seen.id())?;
             let before = seen.before;
             let pose: Pose = blend(&before, &seen.pose, share);
+            let shake = seen.shake(share);
             Some(VehicleScene {
                 id: seen.id(),
                 name: kept.name.clone(),
@@ -756,6 +757,11 @@ impl World for RunningWorld {
                     velocity: motion.velocity,
                     angular_velocity: motion.angular_velocity,
                     acceleration: motion.acceleration,
+                },
+                shake: VehicleShake {
+                    offset: shake.offset,
+                    roll: shake.roll,
+                    pitch: shake.pitch,
                 },
                 parts: Arc::clone(&kept.shape.parts),
                 doors: Arc::clone(&kept.shape.doors),

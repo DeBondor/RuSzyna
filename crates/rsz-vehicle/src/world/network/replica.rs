@@ -424,6 +424,35 @@ impl VehicleWorld {
             return;
         };
         let (moved, doors) = (std::mem::take(&mut replica.moved), replica.doors);
+        let shape = self
+            .vehicle(id)
+            .map(|vehicle| vehicle.track_shape(around.network));
+        self.fleet.with_own_turn(id, |turn| {
+            let gauge = turn.definition().gauge();
+            let state = turn.state_mut();
+            let velocity = state.body.velocity;
+            if let Some(shape) = shape {
+                let tilt = rsz_core::GRAVITY * shape.superelevation / gauge;
+                state.body.lateral = if shape.radius.abs() > 0.01 {
+                    velocity * velocity / shape.radius + tilt
+                } else {
+                    tilt
+                };
+            }
+            // match the physics decay of vertical joint jolts before the joints of this frame add theirs
+            for _ in 0..2 {
+                state.body.vertical = if state.body.vertical.abs() < 0.01 {
+                    0.0
+                } else {
+                    state.body.vertical * 0.5
+                };
+            }
+            let revolutions = state.traction.revolutions;
+            if revolutions != 0.0 {
+                state.traction.crank_angle =
+                    (state.traction.crank_angle + revolutions * total).rem_euclid(std::f64::consts::TAU);
+            }
+        });
         self.read_points(id, around);
         self.clatter(id, moved, around.network);
         self.turn_wheels(id, total);

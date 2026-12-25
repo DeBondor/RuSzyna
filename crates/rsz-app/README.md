@@ -100,6 +100,13 @@ the weather and the forms people walk in from the game. One of its frames is two
 half way. The runner walks the player, and the simulation is only shown where they are. Who sits down on the seat of a driver takes the
 cab, who gets up leaves it. `Scene::driving` is the panel of the driver, with the advice of `rsz_cab::Cab::advise`.
 
+## The shaking of a vehicle
+
+`rsz-sim` moves the head of whoever rides in a vehicle (`VehicleView::shake`): by the curves, the joints, the uneven track, the bogies, the
+engine. `camera::shake` puts it on the eyes and on the view from behind them inside a vehicle, as `driver_mode::update` does. As there,
+only the eye moves, the vehicle and its cab stay, and what the mouse points at is worked out from the shaken eye. Views from outside stay
+still; in the original they shake as well. The setting `general.cab_shake` goes from 0, which is off, to 1. Head tracking comes on top.
+
 ## The line
 
 - **Tracks in 3D** (`rsz_track::look`). A square of 400 m of tracks near the camera is taken apart into chunks, each in the detail of its

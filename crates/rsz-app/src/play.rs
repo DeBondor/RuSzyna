@@ -297,6 +297,11 @@ impl Play {
         }
     }
 
+    /// How strongly the cab and interior camera shakes, 0 to 1.
+    pub fn set_cab_shake(&mut self, strength: f64) {
+        self.camera.set_cab_shake(strength);
+    }
+
     /// The pace the player wants.
     pub fn pace(&self) -> Pace {
         self.pace

@@ -52,7 +52,7 @@ pub use people::{Player, walker_of};
 pub use rules::{Difficulty, Rules};
 pub use save::{RestoreError, SaveError, Saved};
 pub use sim::{FRAME, STEPS, Simulation};
-pub use view::WorldView;
+pub use view::{ShakePose, WorldView};
 
 /// The example of the README has to compile.
 #[cfg(doctest)]

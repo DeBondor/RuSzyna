@@ -13,7 +13,7 @@ roads, weather, animals and people. It joins the crates which know one thing eac
   their person can reach it, and a `Refusal` has its text in Polish and English.
 - **`Happening`** is what happened, told once: for sounds, effects, messages and the log.
 - **`WorldView`** (`Simulation::view`) is how everything stands, borrowed: places in `f64` now and a frame before, moved parts, lamps,
-  lights, people, models moved by events, blades of switches, and the ground by squares.
+  lights, cab shake, people, models moved by events, blades of switches, and the ground by squares.
 - **`Saved`** is the whole state, every lever, needle and timer of a desk and the chances still to be drawn among it. A simulation restored
   from it goes on to the bit as the one which was saved. Taking it changes nothing, so it can be done at any time.
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
@@ -67,7 +67,7 @@ A frame is two steps of the physics of 0.01 s, as in the C++ (`docs/vehicle-arch
 5. the vehicles: `VehicleWorld::begin`, for each `prepare` and its driver's turn, `finish` with the physics on several threads,
 6. switches, buckled tracks and the events they and the vehicles set off,
 7. cabs with players in them, launchers of events, scripts,
-8. people, on what the vehicles and the ground are now; the ground near them comes and goes,
+8. people, on what the vehicles and the ground are now (and the cab shake of every vehicle somebody rides in); the ground near them comes and goes,
 9. animals, what the drivers told, the black box.
 
 The cells of the weather and the time are written five times less often, the temperature of the rails is found once a second. Trains far

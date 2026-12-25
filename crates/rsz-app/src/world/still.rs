@@ -508,6 +508,7 @@ impl World for StillWorld {
                 name: kept.standing.name.clone(),
                 kind: Arc::clone(&kept.standing.kind),
                 motion: VehicleMotion::at(kept.standing.pose),
+                shake: crate::world::scene::VehicleShake::default(),
                 parts: Arc::clone(&kept.parts),
                 doors: Arc::clone(&kept.openness),
                 coupled: kept.standing.coupled,

@@ -31,6 +31,17 @@ pub struct WorldView<'s> {
     simulation: &'s Simulation,
 }
 
+/// How much the head of somebody inside a vehicle is shaken from its rest place at a moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ShakePose {
+    /// Offset in the frame of the vehicle \[m\] (`x` left, `y` up, `z` front), before camera scaling.
+    pub offset: DVec3,
+    /// Roll angle \[rad\], as in `TDynamicObject::shake_angles`.
+    pub roll: f64,
+    /// Pitch angle \[rad\], as in `TDynamicObject::shake_angles`.
+    pub pitch: f64,
+}
+
 /// A vehicle, to be drawn.
 #[derive(Clone, Copy)]
 pub struct VehicleView<'s> {
@@ -239,5 +250,16 @@ impl<'s> VehicleView<'s> {
     pub fn coupled(&self, end: End) -> Option<(VehicleId, End)> {
         let joint = self.world.joined(self.id(), end, Couplings::COUPLER)?;
         Some((joint.vehicle, joint.end))
+    }
+
+    /// How much the head of somebody inside the vehicle is shaken at `share` of the way from the frame before to this one.
+    pub fn shake(&self, share: f64) -> ShakePose {
+        let motion = self.vehicle.state.shake.between(share);
+        let [roll, pitch] = motion.angles(&self.vehicle.stock.mmd.internal.shaking);
+        ShakePose {
+            offset: motion.offset,
+            roll,
+            pitch,
+        }
     }
 }

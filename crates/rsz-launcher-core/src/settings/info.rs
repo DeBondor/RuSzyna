@@ -76,6 +76,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("general.recordings_size", Kind::Whole(64, 65_536, 256)),
     simple("general.autosave_minutes", Kind::Whole(0, 60, 1)),
     advanced("general.autosaves_kept", Kind::Whole(1, 50, 1)),
+    simple("general.cab_shake", Kind::Number(0.0, 1.0, 0.05)),
     simple("graphics.quality", LEVELS),
     simple(
         "graphics.window",
