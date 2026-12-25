@@ -133,6 +133,39 @@ fn a_guest_drives_a_train_and_the_host_sees_it_go() {
 }
 
 #[test]
+fn a_guest_sees_the_panel_follows_the_rules_and_mends_only_as_a_moderator() {
+    let home = tempfile::tempdir().expect("a folder");
+    let file = home.path().join("link");
+    let host = play(
+        home.path(),
+        "Host",
+        &[&HOST[..], &["testowo_jazda.scn", "--vehicle", "TEK4-007"]].concat(),
+        &format!(
+            "cab TEK4-007 10\nwrite {}\npeople 1 90\nrules easy\nhear easy 30\n\
+             tend TEK4-007 break\npanel TEK4-007 broken 10\nsay broken\nhear refused 40\npanel TEK4-007 broken 5\n\
+             say ask\ngrant 30\npanel TEK4-007 whole 40\nsay done\nwait 1",
+            file.display()
+        ),
+    );
+    let link = link(&file);
+    let guest = play(
+        home.path(),
+        "Guest",
+        &["--join", &link],
+        "people 1 30\nfollows easy 30\nsay easy\nhear broken 30\npanel TEK4-007 broken 20\n\
+         tend TEK4-007 repair\nrules full\nwait 1\nlog TEK4-007\nfollows easy 1\nsay refused\nhear ask 30\n\
+         become moderator 30\ntend TEK4-007 repair\npanel TEK4-007 whole 20\nhear done 40\nleave",
+    );
+    let guest = done(guest);
+    done(host);
+    let heard = |key: &str| guest.said.iter().filter(|(known, _)| known == key).count();
+    assert_eq!(heard("difficulty.changed_by_host"), 1);
+    // the repair and the rules
+    assert_eq!(heard("sim.refused.not_allowed"), 2, "{:?}", guest.said);
+    assert_eq!(heard("inspect.log_elsewhere"), 1);
+}
+
+#[test]
 fn a_link_which_is_none_is_refused() {
     let home = tempfile::tempdir().expect("a folder");
     let nobody = "ruszyna://join/ABCD";

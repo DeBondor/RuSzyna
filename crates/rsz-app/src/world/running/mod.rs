@@ -8,6 +8,7 @@
 mod company;
 mod drive;
 pub mod facts;
+mod instructor;
 mod kinds;
 mod making;
 pub mod noises;
@@ -119,6 +120,8 @@ pub struct RunningWorld {
     displays: crate::displays::watch::Watcher,
     noises: noises::Noises,
     reporter: Reporter,
+    /// The player's folder, for the logs of the physics.
+    data: Option<UserDir>,
 }
 
 fn address(kind: &Arc<VehicleKind>) -> usize {
@@ -171,6 +174,7 @@ impl RunningWorld {
             displays: Default::default(),
             noises: noises::Noises::new(Arc::clone(ears), content.files.clone(), content.seed),
             reporter: Reporter::new(content, rules),
+            data: None,
         };
         world.look_over(true);
         world
@@ -540,6 +544,7 @@ impl RunningWorld {
             self.look();
         }
         self.reporter.follow(&mut self.simulation, self.me);
+        self.follow_instructor();
     }
 
     /// Writes the drive down. Why it can't be is told, if the player asked for it.
@@ -692,6 +697,8 @@ impl World for RunningWorld {
                 }
                 self.reporter.hurry(&mut self.simulation, self.me);
             }
+            Act::LogPhysics { vehicle, on } => self.log_physics(vehicle, on),
+            Act::Rules(chosen) => self.change_rules(&chosen),
             Act::Report(language) => {
                 let written = match &self.drive {
                     Some(drive) => drive.export_report(&mut self.simulation, language),

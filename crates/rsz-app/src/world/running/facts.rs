@@ -9,6 +9,7 @@ pub mod rules;
 pub mod service;
 pub mod steps;
 pub mod trains;
+pub mod vehicle;
 
 use std::sync::Arc;
 
@@ -27,6 +28,7 @@ use rules::RulesFacts;
 use service::{ServiceFacts, Visits};
 use steps::StepFact;
 use trains::TrainFacts;
+use vehicle::{PanelOf, VehicleFacts};
 
 /// The numbers beside the picture are worked out this many frames apart: ten times a second.
 const NUMBERS: u64 = 5;
@@ -54,6 +56,8 @@ pub struct Wanted {
     pub hands: bool,
     /// The drive up to now.
     pub log: bool,
+    /// The panel of a vehicle.
+    pub panel: Option<PanelOf>,
 }
 
 /// The facts, each only while it is wanted.
@@ -73,6 +77,8 @@ pub struct Facts {
     pub hands: Option<Arc<HandFacts>>,
     /// The drive.
     pub log: Option<Arc<DriveLog>>,
+    /// The vehicle whose panel is open.
+    pub vehicle: Option<Arc<VehicleFacts>>,
     /// By which rules the world runs.
     pub rules: Option<Arc<RulesFacts>>,
 }
@@ -127,6 +133,15 @@ impl Reporter {
     /// The facts as they are now.
     pub fn facts(&self) -> Facts {
         self.facts.clone()
+    }
+
+    /// The rules the world runs by from now on. Whether they are others than before.
+    pub fn rule(&mut self, chosen: &rsz_launcher_core::settings::Rules) -> bool {
+        let Some(known) = self.facts.rules.as_mut().filter(|known| known.chosen != *chosen) else {
+            return false;
+        };
+        Arc::make_mut(known).chosen = chosen.clone();
+        true
     }
 
     /// After a frame of the simulation.
@@ -187,6 +202,24 @@ impl Reporter {
             facts.trains = None;
         } else if due(LISTS) {
             put(&mut facts.trains, Some(trains::trains(simulation, me)));
+        }
+        match wanted.panel {
+            None => {
+                facts.vehicle = None;
+                simulation.look_at(None);
+            }
+            Some(_) if !due(TABLES) => {}
+            Some(of) => {
+                // the one found first stays, wherever its player goes
+                let known = facts.vehicle.as_ref().map(|known| known.vehicle);
+                let known = known.filter(|_| of == PanelOf::Nearest);
+                let vehicle = known.or_else(|| vehicle::meant(simulation, of, me));
+                simulation.look_at(vehicle);
+                put(
+                    &mut facts.vehicle,
+                    vehicle.and_then(|vehicle| vehicle::vehicle(simulation, vehicle, me)),
+                );
+            }
         }
         if !wanted.map {
             facts.map = None;

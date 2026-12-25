@@ -14,7 +14,7 @@ use crate::devices::{screen, tooltip};
 use crate::play::Play;
 use crate::screens::{
     Ask, Menu, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps, trains,
-    weather,
+    vehicle, weather,
 };
 use crate::session::screens as session;
 use crate::ui::canvas::Rect;
@@ -281,6 +281,7 @@ impl Game {
                 };
                 trains::show(&mut self.ui, &shown)
             }
+            Menu::Vehicle => vehicle::show(&mut self.ui, scene.facts.vehicle.as_deref()),
             Menu::Hands => hands::show(&mut self.ui, scene.facts.hands.as_deref()),
         }
     }

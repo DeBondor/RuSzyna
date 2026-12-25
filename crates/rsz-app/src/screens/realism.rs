@@ -27,9 +27,9 @@ fn note(settings: &Settings, in_force: Option<&RulesFacts>) -> Option<&'static s
     if in_force.locked {
         Some("difficulty.locked")
     } else if in_force.chosen != settings.realism {
-        Some("difficulty.next_drive")
+        Some("difficulty.other_drive")
     } else {
-        None
+        Some("difficulty.at_once")
     }
 }
 
@@ -70,8 +70,22 @@ pub fn show(ui: &mut Ui, settings: &Settings, in_force: Option<&RulesFacts>) -> 
     room.cut_top(ui.px(8.0));
     if let Some(key) = note(settings, in_force) {
         let text = ui.tr(key);
-        ui.paragraph(&mut room, &text, TEXT, palette::CAUTION);
+        let code = if key == "difficulty.at_once" {
+            palette::FAINT
+        } else {
+            palette::CAUTION
+        };
+        ui.paragraph(&mut room, &text, TEXT, code);
         room.cut_top(ui.px(8.0));
+        if key == "difficulty.other_drive" {
+            let mut row = room.cut_top(ui.px(ROW));
+            room.cut_top(ui.px(8.0));
+            let text = ui.tr("difficulty.use_now");
+            let place = row.cut_left(ui.px(200.0));
+            if ui.button(Id::of("difficulty.use_now"), place, &text, Look::Main) {
+                asked = Some(Ask::UseRules);
+            }
+        }
     }
     let all = sections(&shown);
     let own = all.iter().find(|section| section.id == "realism");
@@ -148,12 +162,12 @@ mod tests {
     }
 
     #[test]
-    fn it_says_when_a_choice_is_for_the_next_drive() {
+    fn it_says_what_a_choice_does_to_this_drive() {
         let mut settings = Settings::default();
         let rules = RulesFacts::default();
-        assert_eq!(note(&settings, Some(&rules)), None);
+        assert_eq!(note(&settings, Some(&rules)), Some("difficulty.at_once"));
         settings.realism.wire_power = false;
-        assert_eq!(note(&settings, Some(&rules)), Some("difficulty.next_drive"));
+        assert_eq!(note(&settings, Some(&rules)), Some("difficulty.other_drive"));
         assert_eq!(note(&settings, None), None);
         let locked = RulesFacts {
             locked: true,

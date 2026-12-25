@@ -497,6 +497,7 @@ impl Game {
 
     fn set(&mut self, change: impl FnOnce(&mut Settings) -> rsz_launcher_core::text::Result<()>) {
         let before = self.setup.settings.graphics.clone();
+        let rules = self.setup.settings.realism.clone();
         if let Err(failure) = change(&mut self.setup.settings) {
             tracing::warn!("{failure}");
             return;
@@ -518,6 +519,9 @@ impl Game {
             tracing::warn!("the settings can't be saved: {failure}");
         }
         self.take_settings();
+        if rules != self.setup.settings.realism {
+            self.use_rules();
+        }
     }
 
     /// Something happened.

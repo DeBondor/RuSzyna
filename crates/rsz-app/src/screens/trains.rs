@@ -58,6 +58,9 @@ fn row(ui: &mut Ui, room: &mut Rect, train: &TrainFact, eyes: DVec3) -> Option<A
         ui.button(Id::of((key, train.vehicle)), place, &words, look)
     };
     let away = train.position.distance(eyes);
+    if button(ui, &mut inner, "inspect.open", Look::Plain) {
+        asked = Some(Ask::Inspect(train.vehicle));
+    }
     match train.driver {
         DrivenBy::Me => {
             if button(ui, &mut inner, "trains.leave_to_computer", Look::Plain) {
@@ -236,5 +239,7 @@ mod tests {
         train.driver = DrivenBy::Person;
         train.position.x = 0.0;
         assert_eq!(press(&train, "trains.take"), None);
+        // but everybody may look
+        assert_eq!(press(&train, "inspect.open"), Some(Ask::Inspect(VehicleId(4))));
     }
 }

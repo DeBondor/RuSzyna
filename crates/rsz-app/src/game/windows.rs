@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The panels and the windows of a drive: their keys, what they ask of the world, and what becomes of the drive at its end.
 
+use rsz_core::VehicleId;
 use rsz_core::glam::Vec2;
 use rsz_input::{Command, InputEvent, Key, Phase, PlayerAction};
 use rsz_launcher_core::text::Message;
@@ -14,6 +15,7 @@ use crate::screens::{Ask, Menu, drive, map, steps};
 use crate::settings::wishes::Wishes;
 use crate::text::plain;
 use crate::world::running::facts::Wanted;
+use crate::world::running::facts::vehicle::PanelOf;
 use crate::world::{Act, Scene};
 
 /// What the panels and the windows remember.
@@ -26,6 +28,8 @@ pub(super) struct Windows {
     pub drive: drive::State,
     /// What became of the report asked for in the menu which is open.
     pub report: Option<Message>,
+    /// The vehicle whose panel was asked for in the list. None: the nearest one.
+    pub vehicle: Option<VehicleId>,
     /// The cursor was hidden before the first window opened.
     pub hides_cursor: bool,
     wanted: Wanted,
@@ -42,7 +46,7 @@ impl Windows {
 }
 
 /// What has to be known of the world for what is shown.
-fn wanted(panels: &Panels, hints: bool, scene: &Scene, menus: &[Menu]) -> Wanted {
+fn wanted(panels: &Panels, hints: bool, scene: &Scene, menus: &[Menu], vehicle: Option<VehicleId>) -> Wanted {
     let drives = scene.drives;
     Wanted {
         aid: drives && panels.aid != Amount::Off,
@@ -51,6 +55,9 @@ fn wanted(panels: &Panels, hints: bool, scene: &Scene, menus: &[Menu]) -> Wanted
         map: menus.contains(&Menu::Map),
         trains: menus.contains(&Menu::Trains),
         hands: menus.contains(&Menu::Hands),
+        panel: menus
+            .contains(&Menu::Vehicle)
+            .then(|| vehicle.map_or(PanelOf::Nearest, PanelOf::Vehicle)),
         log: menus.contains(&Menu::Drive) || menus.contains(&Menu::Quit),
     }
 }
@@ -96,7 +103,10 @@ impl Game {
             Some(top) if *top == menu => self.close_menu(),
             Some(top) if top.is_window() => {
                 self.close_menu();
-                self.open(menu);
+                // it may have been the one below
+                if self.menus.last() != Some(&menu) {
+                    self.open(menu);
+                }
             }
             None => self.open(menu),
             Some(_) => {}
@@ -135,7 +145,13 @@ impl Game {
     pub(super) fn follow_windows(&mut self, play: &mut Play, seconds: f64) {
         let scene = std::sync::Arc::clone(play.scene());
         let hints = self.settings.interface.hints;
-        let wanted = wanted(&self.windows.panels, hints, &scene, &self.menus);
+        let wanted = wanted(
+            &self.windows.panels,
+            hints,
+            &scene,
+            &self.menus,
+            self.windows.vehicle,
+        );
         if wanted != self.windows.wanted {
             self.windows.wanted = wanted;
             play.act(Act::Watch(wanted));
@@ -186,12 +202,32 @@ impl Game {
                 self.close_menu();
             }
             Ask::LookAt(vehicle) => play.look_at(vehicle),
+            Ask::Inspect(vehicle) => {
+                self.windows.vehicle = Some(vehicle);
+                if self.menus.last() != Some(&Menu::Vehicle) {
+                    // on top of the list, which is there again afterwards
+                    self.open(Menu::Vehicle);
+                }
+            }
+            Ask::LogPhysics { vehicle, on } => play.act(Act::LogPhysics { vehicle, on }),
+            Ask::UseRules => self.use_rules(),
             Ask::Realism(set) => self.set(|settings| {
                 rsz_launcher_core::settings::set_realism(settings, set);
                 Ok(())
             }),
             Ask::Report => play.act(Act::Report(language)),
             _ => {}
+        }
+    }
+
+    /// The drive which runs goes by the rules of the settings from now on. In the session of somebody else theirs hold.
+    pub(super) fn use_rules(&mut self) {
+        let State::Playing(play) = &mut self.state else {
+            return;
+        };
+        let rules = play.scene().facts.rules.clone();
+        if rules.is_some_and(|rules| !rules.locked) {
+            play.act(Act::Rules(Box::new(self.setup.settings.realism.clone())));
         }
     }
 
@@ -283,10 +319,10 @@ mod tests {
     fn only_what_is_shown_is_worked_out() {
         let mut scene = Scene::default();
         let panels = Panels::default();
-        let on_foot = wanted(&panels, true, &scene, &[]);
+        let on_foot = wanted(&panels, true, &scene, &[], None);
         assert!(!on_foot.aid && !on_foot.steps && !on_foot.map && on_foot.service);
         scene.drives = true;
-        let driving = wanted(&panels, true, &scene, &[Menu::Map]);
+        let driving = wanted(&panels, true, &scene, &[Menu::Map], None);
         assert!(driving.aid && driving.steps && driving.map && !driving.trains && !driving.log);
         let mut nothing = Panels {
             aid: Amount::Off,
@@ -294,7 +330,7 @@ mod tests {
             ..Panels::default()
         };
         nothing.task = false;
-        assert_eq!(wanted(&nothing, false, &scene, &[]), Wanted::default());
-        assert!(wanted(&nothing, false, &scene, &[Menu::Quit]).log);
+        assert_eq!(wanted(&nothing, false, &scene, &[], None), Wanted::default());
+        assert!(wanted(&nothing, false, &scene, &[Menu::Quit], None).log);
     }
 }

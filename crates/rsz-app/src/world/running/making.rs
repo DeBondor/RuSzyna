@@ -192,6 +192,7 @@ impl WorldMaker for RunningMaker {
         let ears = Arc::new(noises::Ears::default());
         let mut world = RunningWorld::new(content, party, kinds, saver, &ears, in_force);
         world.driven = driven;
+        world.data = self.folders.as_ref().map(|folders| folders.data.clone());
         world.prepare_forms(self.cache.as_ref());
         took("somebody is in it and can walk in the vehicles");
         world.drive = Some(Drive::start(
