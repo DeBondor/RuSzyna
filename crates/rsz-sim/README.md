@@ -100,6 +100,9 @@ So it is there at the same step on every machine.
 - A train changes hands as a `Parcel`: the state of its vehicles and its drivers. It goes on from where the new machine has seen it, so it
   doesn't leap under those who ride in it, and the others wear the small difference off.
 - Others may sit down beside a driver who lets them: `ClientSession::open_train(true)`, or the same of the host.
+- Trains of two machines which run into each other tell of it (`Report::strikes`), the host decides it once for both (`net/contact.rs`).
+- Somebody who had an accident says so and is put back by the host. Who comes in may begin in a cab nobody drives.
+- `net::settle` makes a drive of one player of a saved session: the trains the others moved go on from what their machines told last.
 - Couplings join trains of two machines: the one who couples gets the other's vehicles if nobody drives them.
 - Who joins gets a `Saved` and is told all that has changed since. Who is lost leaves a train which is braked.
 - What a player asks of something another machine moves goes to the host, is checked there once more, and is done by the machine
@@ -128,8 +131,6 @@ in the reports (0, 0, 10, 55, 524) are of the content: names of events, cells an
 
 ## Missing
 
-- **Trains of two machines which run into each other** (`report_contact` and `decide_contact` of `rsz-net`): each machine works the hit out for its
-  own train, from where it sees the other one, so the two can come to different ends.
 - **Signalling by meaning** (PARITY L03) and **loading the logic by regions** (L15).
 - **Live weather**: `Action::Weather` takes it, nobody fetches it yet. That is for `rsz-app`.
 - `CabRequest::MoveAlong`, a debug key which moves a train along, isn't done. `Action::Move` puts it on another track.

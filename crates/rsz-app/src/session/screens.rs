@@ -568,12 +568,12 @@ pub fn chat(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<Ask>
     }
     let send = row.cut_right(ui.px(110.0));
     row.cut_right(ui.px(8.0));
-    let field = Id::of("session.chat");
+    let field = Id::of("session.chat.line");
     if !ui.has_focus() {
         ui.focus(field);
     }
     // before the field, which keeps every key to itself
-    let done = ui.take_key(NavKey::Enter);
+    let done = ui.take_enter(field) || ui.take_key(NavKey::Enter);
     let leaves = ui.take_key(NavKey::Escape);
     let hint = ui.tr("session.chat.hint");
     ui.text_field(field, row, &hint, &mut state.line, LONGEST);
@@ -745,7 +745,7 @@ pub fn ended(ui: &mut Ui, state: &mut State, reason: &Message, covers: bool) -> 
         if !ui.has_focus() {
             ui.focus(field);
         }
-        again |= ui.take_key(NavKey::Enter);
+        again |= ui.take_enter(field) || ui.take_key(NavKey::Enter);
         let hint = ui.tr("session.their_password");
         ui.text_field(field, row, &hint, &mut state.password, 60);
     }
@@ -1076,6 +1076,34 @@ mod tests {
         ui.begin(size, done, 0.016);
         assert_eq!(chat(&mut ui, &mut state, &scene), Some(Ask::Back));
         ui.end();
+    }
+
+    #[test]
+    fn a_password_goes_with_enter() {
+        let (mut ui, mut state) = (ui(), State::default());
+        let reason = Message {
+            key: "net.refused.password".into(),
+            ..Message::plain("no")
+        };
+        let size = Vec2::new(1280.0, 720.0);
+        ui.begin(size, UiInput::default(), 0.016);
+        ended(&mut ui, &mut state, &reason, false);
+        ui.end();
+        let typed = UiInput {
+            typed: "semafor".into(),
+            ..UiInput::default()
+        };
+        ui.begin(size, typed, 0.016);
+        assert_eq!(ended(&mut ui, &mut state, &reason, false), None);
+        ui.end();
+        let done = UiInput {
+            keys: vec![NavKey::Enter],
+            ..UiInput::default()
+        };
+        ui.begin(size, done, 0.016);
+        let asked = ended(&mut ui, &mut state, &reason, false);
+        ui.end();
+        assert_eq!(asked, Some(Ask::JoinAgain(Some("semafor".into()))));
     }
 
     #[test]

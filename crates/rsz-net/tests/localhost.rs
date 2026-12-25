@@ -139,9 +139,11 @@ fn play_with_forty_trains(radius: f64, most: f64) {
                 .filter(|event| **event == ClientEvent::World(world.clone().into()))
                 .count();
         }
-        clients
-            .iter()
-            .all(|client| client.lock().stage() == ClientStage::Playing)
+        // a world which came after its events were read is counted the next time
+        worlds >= PLAYERS
+            && clients
+                .iter()
+                .all(|client| client.lock().stage() == ClientStage::Playing)
     });
     assert_eq!(worlds, PLAYERS);
     println!("all in after {:.2} s", started.elapsed().as_secs_f64());

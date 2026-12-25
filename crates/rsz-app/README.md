@@ -143,7 +143,7 @@ to 1.5 s for each kind on other threads, and keeps it in the cache.
 - Timetable window with the card of the SKSRJ, task and texts of a scenario, map, list of stations: they show what only the simulation
   has.
 - Playing together was tried on one computer only: neither the internet (codes, hole punching, relays) nor a real local network. A session can't
-  be searched for in the game, only made findable. Trains go through each other nowhere: `HostConfig::collisions: false` needs a word to the physics.
+  be searched for in the game, only made findable. Nobody has heard a voice yet: it was tried with a made-up microphone and without a loudspeaker.
 - Captions come from files spoken through the sound of the world; the game itself says nothing yet.
 - Not drawn: overhead lines by types (`rsz_track::catenary`) and the new shapes of rails and switches (`rsz_track::look`), which were being
   written beside this; the new roads (their lanes are tracks), the wind in the wires. Ground given as heights has under each triangle the
