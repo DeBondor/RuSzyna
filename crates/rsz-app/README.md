@@ -131,15 +131,18 @@ Most of the time of the processor is the renderer's; the stage takes 0.6 ms at m
 (`--fly 60 --headless-frames 600`) the longest frame took 9.5 ms. The first game with a vehicle works out where one can walk in it, up
 to 1.5 s for each kind on other threads, and keeps it in the cache.
 
-The same on 24 December 2026 with 15 other programs building beside it, 60 frames where the player begins. "Drawing" is what the picture takes of the
-processor, without the steps of the world, which a window has on another thread.
+The same on 25 December 2026, the old and the new program one after another while others were building beside them, 60 frames where the player
+begins. "Drawing" is what a picture takes of the processor without the steps of the world, which a window has on another thread. The files
+were read before, and "second" has the scenery in our cache.
 
-| scenery | loading before: first, second | now: first, second | drawing before, now | card before, now |
+| scenery | loading before | now: first, second | drawing before, now | card before, now |
 | --- | --- | --- | --- | --- |
-| td | 18.1 s, 4.7 s | 17.2 s, 1.1 s | 5.0 ms, 2.9 ms | 2.5 ms, 1.7 ms |
-| baltyk_skm1 | 12.4 s, 5.3 s | 9.6 s, 3.5 s | 4.0 ms, 4.3 ms | 3.5 ms, 2.2 ms |
-| l053_noc | 20.9 s, 13.3 s | 16.5 s, 7.1 s | 5.7 ms, 7.5 ms | 6.6 ms, 4.4 ms |
-| Galicja_poludnie | 132.6 s, 104.1 s | 100.5 s, 7.2 s | 7.0 ms, 6.9 ms | 4.0 ms, 2.4 ms |
+| td | 3.9 s | 1.8 s, 1.5 s | 4.9 ms, 2.5 ms | 2.4 ms, 2.3 ms |
+| baltyk_skm1 | 4.3 to 5.1 s | 4.5 s, 2.7 s | 3.8 ms, 4.0 ms | 3.2 ms, 2.6 ms |
+| l053_noc | 13.0 s | 9.3 s, 6.4 s | 6.6 ms, 5.9 ms | 6.1 ms, 5.7 ms |
+| Galicja_poludnie | 104 s | 72 to 100 s, 5.1 to 7.2 s | 7.0 ms, 7.0 ms | 4.0 ms, 2.4 ms |
+
+Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 ms in Galicja_poludnie, 26.2 and 23.1 ms with the steps of the world.
 
 ## Missing
 

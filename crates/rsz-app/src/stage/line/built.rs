@@ -22,6 +22,8 @@ use crate::stage::line::wires::of_solid;
 const SIDE: f64 = 120.0;
 /// So much farther away a square keeps the detail it has.
 const SLACK: f64 = 1.15;
+/// How much stronger than their numbers the lights of models shine, as `rsz_render` has it.
+const POINT_STRENGTH: f32 = 10.0;
 
 /// Something which was built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -366,8 +368,8 @@ fn people_cross(content: &Content, point: usize) -> Option<(DVec3, DVec3, f64, f
 
 /// A lamp of a pole.
 fn lamp(light: &Light, turn: DQuat, foot: DVec3) -> Lamp {
-    // the light of a street lamp: a tenth of that of the sun on the ground some metres under it
-    let strength = (light.power / 100.0).clamp(0.0, 10.0) as f32 * 6.0;
+    // as strong as a light point of a model with this power
+    let strength = (light.power / 100.0).clamp(0.0, 10.0) as f32 * POINT_STRENGTH;
     let colour = Vec3::from(light.colour.map(|part| (part / 255.0).clamp(0.0, 1.0) as f32));
     Lamp {
         position: foot + turn * light.at,
