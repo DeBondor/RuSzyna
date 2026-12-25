@@ -19,6 +19,13 @@ use crate::content::materials::{MaterialSpec, Materials};
 
 /// How many lights a model of the scenery can have.
 pub const LIGHTS: usize = 8;
+/// The names of the parts a model has for winter, spring, summer and autumn.
+pub const SEASONS: [&str; 4] = [
+    "winter_variant",
+    "spring_variant",
+    "summer_variant",
+    "autumn_variant",
+];
 /// Models kept for whoever asks for their triangles again, by the bytes of these.
 const KEPT_BYTES: usize = 256 << 20;
 
@@ -122,13 +129,7 @@ impl ModelInfo {
         Self {
             lights,
             light_count: count.map_or(0, |last| last + 1),
-            seasons: [
-                "winter_variant",
-                "spring_variant",
-                "summer_variant",
-                "autumn_variant",
-            ]
-            .map(find),
+            seasons: SEASONS.map(find),
             displays,
             has_clock,
             bounds: model.bounds(),

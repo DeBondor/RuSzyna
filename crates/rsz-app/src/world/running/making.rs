@@ -298,7 +298,7 @@ fn door_of(content: &Content, simulation: &Simulation, kinds: &Kinds, start: &St
 }
 
 /// Reads the scenery for the simulation, which keeps other things of it than the picture does.
-fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim::load::Content>, Message> {
+pub(super) fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim::load::Content>, Message> {
     let wish = content.simulated_wish.clone();
     // it was begun when the texts were read, unless somebody else asked for it before
     let loading = content.take_simulated().unwrap_or_else(|| {

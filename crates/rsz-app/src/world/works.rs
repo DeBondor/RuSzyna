@@ -88,8 +88,10 @@ impl Default for ExhaustScene {
 }
 
 /// What of the load is seen.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LoadScene {
+    /// What it is, by the name in the definition. Nothing: the vehicle is empty.
+    pub kind: Option<Name>,
     /// 0 empty, 1 full: so much of the people or the pieces in its model shows.
     pub share: f32,
     /// How far its model is over its place in the file, metres.
@@ -99,6 +101,7 @@ pub struct LoadScene {
 impl Default for LoadScene {
     fn default() -> Self {
         Self {
+            kind: None,
             share: 1.0,
             offset: 0.0,
         }

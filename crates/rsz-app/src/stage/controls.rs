@@ -7,12 +7,24 @@ use std::collections::HashSet;
 use rsz_core::glam::{Mat4, Vec3};
 use rsz_model::{Model, SubmodelId};
 use rsz_scenery::Name;
+use rsz_vehicle::destination::Sign;
 use rsz_vehicle_def::cab::Motion;
 
+use crate::content::models::SEASONS;
 use crate::content::vehicle::VehicleKind;
 
 /// A control smaller than this is hard to hit, so the ray may pass by it at this distance, metres.
 const NEARLY: f32 = 0.012;
+
+/// What the names of the rooms of the simple interior begin with, before their numbers.
+const SECTIONS: [&str; 6] = [
+    "cab",
+    "corridor",
+    "korytarz",
+    "compartment",
+    "przedzial",
+    "external_load",
+];
 
 struct Part {
     /// The submodel the triangles are of.
@@ -60,6 +72,30 @@ pub fn turning_below(kind: &VehicleKind, model: &Model) -> HashSet<u32> {
         }
     }
     found
+}
+
+/// The submodels of a model of a vehicle the game moves, shows, hides or lights: they aren't melted into what is around them.
+/// `is_load`: it is that of a load, of which more or fewer pieces are seen.
+pub fn apart(kind: &VehicleKind, model: &Model, is_load: bool) -> HashSet<u32> {
+    let mut apart = turning_below(kind, model);
+    for (id, submodel) in model.iter() {
+        let name = submodel.name.to_ascii_lowercase();
+        let is_section = is_section(&name);
+        if kind.moves(&name) || name.ends_with("_xon") || is_section || SEASONS.contains(&name.as_str()) {
+            apart.insert(id.index() as u32);
+        }
+        if is_section && is_load {
+            apart.extend(submodel.children().iter().map(|piece| piece.index() as u32));
+        }
+    }
+    apart.extend(Sign::find(model).map(|sign| sign.submodel.index() as u32));
+    apart
+}
+
+/// Whether a name is that of a room of the simple interior, or of the load outside: lit, and filled, one by one.
+fn is_section(name: &str) -> bool {
+    let number = SECTIONS.iter().find_map(|section| name.strip_prefix(section));
+    number.is_some_and(|number| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit()))
 }
 
 impl Controls {

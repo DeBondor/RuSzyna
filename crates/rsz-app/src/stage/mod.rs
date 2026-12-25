@@ -641,7 +641,7 @@ impl Stage {
                 self.jobs.give(rank, move || {
                     let files = &content.files;
                     let moves = |name: &str| kind.moves(name);
-                    let known = content.shelf.get(&path).map(Ok);
+                    let known = content.shelf.get(&kind.name_of(&path)).map(Ok);
                     let loaded = known.unwrap_or_else(|| {
                         let purpose = Purpose::Vehicle(&moves);
                         load(
@@ -655,7 +655,7 @@ impl Stage {
                     });
                     Some(match loaded {
                         Ok(loaded) => {
-                            content.shelf.put(&path, &loaded);
+                            content.shelf.put(&kind.name_of(&path), &loaded);
                             let known = Known::of_vehicle(&loaded.model, &kind);
                             let is_cab = is_cab(&kind, &path);
                             let source = if is_body {
@@ -866,14 +866,15 @@ impl Stage {
                 let content = Arc::clone(&self.content);
                 // it was seen a moment ago: before anything new
                 self.jobs.give(-1.0, move || {
-                    let below = match &source {
-                        Source::Vehicle(kind, _) => controls::turning_below(kind, &loaded.model),
+                    let apart = match &source {
+                        Source::Vehicle(kind, path) | Source::Body(kind, path) => {
+                            controls::apart(kind, &loaded.model, kind.is_load(path))
+                        }
                         _ => HashSet::new(),
                     };
                     let alone = |id: u32, name: &str| match &source {
                         Source::Scenery(path, _) => content.places.is_moved(path, name),
-                        Source::Vehicle(kind, _) => kind.moves(name) || below.contains(&id),
-                        _ => false,
+                        _ => apart.contains(&id),
                     };
                     Some(Answer::Ready(id, prepare(&loaded, &named, &alone)))
                 });

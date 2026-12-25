@@ -2,6 +2,8 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/mmd.cpp in which models a vehicle has
 //! The vehicles: which files each has, and the form people walk in.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use rsz_core::Rng;
@@ -34,12 +36,16 @@ pub struct VehicleKind {
     pub load: Option<Load>,
     /// How it drives, looks and sounds.
     pub def: VehicleDef,
-    /// Its models: the paths without their extensions, those which are there.
+    /// Its models: the paths without their extensions, those which are there. Those of its loads are in `loads`.
     pub models: Vec<(VehicleModel, String)>,
+    /// The model of each load it can carry, by the name of that; an empty name is the vehicle without any.
+    pub(crate) loads: BTreeMap<String, String>,
+    /// A number for the names of all that moves in it. Two kinds may have one file for a model, and move other parts of it.
+    pub(crate) marks: u64,
 }
 
 /// The parts of vehicles which move or are lit, by what their names begin with. They stay apart from what is around them.
-const MOVING: [&str; 26] = [
+const MOVING: [&str; 27] = [
     "wheel",
     "axle",
     "door",
@@ -48,6 +54,7 @@ const MOVING: [&str; 26] = [
     "mirror",
     "wiper",
     "bogie",
+    "boogie",
     "wozek",
     "light",
     "headlamp",
@@ -127,10 +134,13 @@ impl VehicleKind {
             skin: vehicle.skin.as_ref().map(ToString::to_string),
             load: vehicle.load.clone().filter(|load| load.count > 0),
             models: Vec::new(),
+            loads: BTreeMap::new(),
             folder,
+            marks: marks_of(&def),
             def,
         };
         kind.models = kind.find_models(files, &mut random);
+        kind.loads = kind.find_loads(files, &mut random);
         Ok(kind)
     }
 
@@ -160,13 +170,6 @@ impl VehicleKind {
                 wanted.push((VehicleModel::Cab(number), names));
             }
         }
-        if let Some(load) = &self.load {
-            let names = mmd.models.load_models(&self.type_name, &load.kind);
-            let names = names
-                .iter()
-                .filter_map(|choice| choice.pick(random).map(str::to_owned));
-            wanted.push((VehicleModel::Load, names.collect()));
-        }
         for (number, choice) in mmd.models.attachments.iter().enumerate().take(256) {
             let name = choice.pick(random).map(str::to_owned);
             wanted.push((VehicleModel::Attachment(number as u8), name.into_iter().collect()));
@@ -183,6 +186,43 @@ impl VehicleKind {
             }
         }
         found
+    }
+
+    /// Passengers get in and coal is tipped out while the game runs, so the models of all loads are found at once.
+    fn find_loads(&self, files: &Vfs, random: &mut Rng) -> BTreeMap<String, String> {
+        let accepted = self.def.fiz.load.accepted.iter().map(|load| load.name.as_str());
+        let given = self.load.iter().map(|load| &*load.kind);
+        let mut found = BTreeMap::new();
+        for load in accepted.chain(given).chain([""]) {
+            let load = load.to_lowercase();
+            if found.contains_key(&load) {
+                continue;
+            }
+            let names = self.def.mmd.models.load_models(&self.type_name, &load);
+            let path = names
+                .iter()
+                .find_map(|choice| file(files, &self.folder, choice.pick(random)?));
+            if let Some(path) = path {
+                found.insert(load, path);
+            }
+        }
+        found
+    }
+
+    /// The model of what the vehicle carries now, by its name; an empty vehicle may have one as well.
+    pub fn model_of_load(&self, load: Option<&str>) -> Option<&str> {
+        let load = load.unwrap_or_default().to_lowercase();
+        self.loads.get(&load).map(String::as_str)
+    }
+
+    /// What a model of it is kept under: its path, and what this kind moves in it.
+    pub fn name_of(&self, path: &str) -> String {
+        format!("{path}|{:x}", self.marks)
+    }
+
+    /// Whether a model is that of a load.
+    pub fn is_load(&self, path: &str) -> bool {
+        self.loads.values().any(|own| own == path) && !self.models.iter().any(|(_, own)| own == path)
     }
 
     /// Metres over the buffers.
@@ -262,6 +302,10 @@ impl VehicleKind {
             .chain(wipers)
             .flatten()
             .any(|start| !start.is_empty() && name.starts_with(&start.to_ascii_lowercase()))
+            || models
+                .slotted_levers
+                .iter()
+                .any(|lever| lever.name.eq_ignore_ascii_case(&name))
     }
 
     /// Whether it is a control, a needle or a lamp of a cab. The files of many cabs don't mark them as moving.
@@ -360,7 +404,8 @@ impl VehicleKind {
         path: &str,
         diagnostics: &Diagnostics,
     ) -> Result<LoadedModel, rsz_model::eu07m::RiggedError> {
-        if let Some(known) = shelf.get(path) {
+        let name = self.name_of(path);
+        if let Some(known) = shelf.get(&name) {
             return Ok(known);
         }
         let moves = |name: &str| self.moves(name);
@@ -372,9 +417,39 @@ impl VehicleKind {
             Purpose::Vehicle(&moves),
             diagnostics,
         )?;
-        shelf.put(path, &loaded);
+        shelf.put(&name, &loaded);
         Ok(loaded)
     }
+}
+
+/// A number for the names of the parts a definition moves.
+fn marks_of(def: &VehicleDef) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    let models = &def.mmd.models;
+    // whatever the figures are, these name submodels
+    format!(
+        "{:?}",
+        (
+            (
+                &models.wheels,
+                &models.pendulums,
+                &models.doors,
+                &models.door_steps
+            ),
+            (&models.mirrors, &models.brake_mode, &models.load_mode),
+            (&models.pantographs, &models.wipers, &models.slotted_levers),
+        )
+    )
+    .hash(&mut hasher);
+    let cabs = &def.mmd.cabs;
+    for cab in [&cabs.front, &cabs.middle, &cabs.rear].into_iter().flatten() {
+        let controls = cab.controls.iter().map(|control| &control.gauge);
+        let controls = controls.map(|gauge| (gauge.submodel.as_str(), format!("{:?}", gauge.motion)));
+        let lamps = cab.lamps.iter().map(|lamp| lamp.button.submodel.as_str());
+        let all: BTreeSet<_> = controls.chain(lamps.map(|lamp| (lamp, String::new()))).collect();
+        (all, cab.has_clock).hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 fn place_of(door: &DoorPlace) -> (f64, Side) {

@@ -71,7 +71,7 @@ pub fn start(content: &Content, vehicles: &[Stand<'_>], vehicle: Option<&str>, o
 }
 
 /// What there is to say of a kind of vehicles.
-pub fn vehicle(kind: &VehicleKind) -> Vec<Message> {
+pub fn vehicle(kind: &VehicleKind, load: Option<(&str, f32)>) -> Vec<Message> {
     let body = &kind.def.fiz.body;
     let mut facts = vec![say_with("look.type", &[("type", &kind.type_name.to_uppercase())])];
     let measures = [
@@ -86,9 +86,9 @@ pub fn vehicle(kind: &VehicleKind) -> Vec<Message> {
             &[("speed", &format!("{:.0}", body.max_speed))],
         ));
     }
-    if let Some(load) = &kind.load {
-        let count = load.count.to_string();
-        facts.push(say_with("look.load", &[("load", &load.kind), ("count", &count)]));
+    if let Some((load, count)) = load {
+        let count = format!("{count:.0}");
+        facts.push(say_with("look.load", &[("load", load), ("count", &count)]));
     }
     facts
 }

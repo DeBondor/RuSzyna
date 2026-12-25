@@ -282,6 +282,8 @@ impl VehicleWorld {
         parameters.apply(&mut self.fleet, id, air);
         if let Some(body) = self.fleet.vehicle_mut(id) {
             body.state.body.offset_across = across;
+            // only the model knows how many there are
+            body.state.cab.wipers.fit(placing.stock.parts.wipers);
         }
 
         let wheels = &definition.fiz.wheels;

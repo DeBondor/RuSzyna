@@ -180,7 +180,7 @@ pub enum VehicleModel {
 pub struct PartState {
     /// In which model.
     pub model: VehicleModel,
-    /// The submodel, by its name in any case. All of that name follow.
+    /// The submodel, by its name in any case. The first of that name follows.
     pub submodel: Name,
     /// How it moves.
     pub motion: Motion,

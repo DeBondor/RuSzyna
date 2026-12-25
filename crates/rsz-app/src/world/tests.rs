@@ -209,6 +209,8 @@ fn a_moving_frame_is_drawn_between_its_places() {
         skin: None,
         load: None,
         def: rsz_vehicle_def::VehicleDef::default(),
+        loads: Default::default(),
+        marks: 0,
         models: Vec::new(),
     });
     let at = |time: f64, x: f64| {

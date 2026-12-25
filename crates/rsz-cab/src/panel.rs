@@ -27,6 +27,8 @@ pub struct Panel {
     single_lamps: BTreeMap<LampKind, usize>,
     /// The control each submodel belongs to, by its name in small letters.
     by_submodel: BTreeMap<String, usize>,
+    /// The gauges in the order they move their submodels.
+    order: Vec<usize>,
 }
 
 fn is_single(shows: Shows) -> Option<Control> {
@@ -52,6 +54,7 @@ impl Panel {
             singles: BTreeMap::new(),
             single_lamps: BTreeMap::new(),
             by_submodel: BTreeMap::new(),
+            order: Vec::new(),
         };
         if let Some(cab) = cab {
             for (at, definition) in cab.controls.iter().enumerate() {
@@ -79,6 +82,13 @@ impl Panel {
             });
         }
         panel.map_submodels();
+        // several controls may have one submodel, which stands as the last of them says: those there can be many of go first in the
+        // original, and the others in the order they are listed in
+        panel.order = (0..panel.gauges.len()).collect();
+        panel.order.sort_by_key(|at| match panel.gauges[*at].shows {
+            Subject::Control(control) if control.is_single() => Some(control),
+            _ => None,
+        });
         panel
     }
 
@@ -255,7 +265,8 @@ impl Panel {
 
     /// How every submodel of the panel stands.
     pub fn poses(&self) -> impl Iterator<Item = Pose<'_>> {
-        let gauges = self.gauges.iter().flat_map(Gauge::poses);
+        let gauges = self.order.iter().filter_map(|at| self.gauges.get(*at));
+        let gauges = gauges.flat_map(Gauge::poses);
         gauges.chain(self.lamps.iter().flat_map(Lamp::poses))
     }
 }
@@ -285,6 +296,24 @@ mod tests {
             ..CabDef::default()
         };
         Panel::new(Some(&cab), &CabParts::of_names(names.iter().copied()))
+    }
+
+    #[test]
+    fn of_the_controls_of_one_submodel_the_same_one_as_in_the_original_moves_it() {
+        let controls = vec![
+            control(Control::RightLightSwitch, "lever", false),
+            control(Control::LeftLightSwitch, "lever", false),
+            control(Control::CabLightSwitch, "lever", false),
+        ];
+        let mut panel = panel(controls, &["lever"]);
+        for (at, value) in [0.1, 0.2, 0.3].into_iter().enumerate() {
+            panel.gauges_mut()[at].put(value);
+        }
+        let last = panel.poses().last().map(|pose| pose.movement);
+        assert!(
+            matches!(last, Some(crate::gauge::Movement::Turn(turns)) if turns < 0.15),
+            "{last:?}"
+        );
     }
 
     #[test]

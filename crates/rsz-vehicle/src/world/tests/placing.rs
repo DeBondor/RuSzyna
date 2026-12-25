@@ -35,6 +35,17 @@ fn a_vehicle_stands_where_it_is_put() {
 }
 
 #[test]
+fn a_vehicle_has_the_wipers_of_its_model() {
+    let mut scene = Scene::line(500.0);
+    let id = scene.put_with("wagon", "line", 100.0, |placing| {
+        let mut stock = (*placing.stock).clone();
+        stock.parts.wipers = 3;
+        placing.stock = Arc::new(stock);
+    });
+    assert_eq!(scene.state(id).cab.wipers.arms.len(), 3);
+}
+
+#[test]
 fn a_turned_vehicle_looks_back() {
     let mut scene = Scene::line(500.0);
     let id = scene.put_with("wagon", "line", 100.0, |placing| placing.turned = true);
