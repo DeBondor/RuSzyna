@@ -132,7 +132,7 @@ fn a_guest_drives_a_train_and_the_host_sees_it_go() {
 }
 
 #[test]
-fn a_wrong_password_and_a_closed_door_are_told() {
+fn a_link_which_is_none_is_refused() {
     let home = tempfile::tempdir().expect("a folder");
     let nobody = "ruszyna://join/ABCD";
     let failure = begin(home.path(), "Guest", &["--join", nobody]).err();
