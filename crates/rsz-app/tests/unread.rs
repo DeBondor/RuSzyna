@@ -13,8 +13,10 @@ use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{Quality, Settings};
 use rsz_render::capture::Offscreen;
 use rsz_render::{Gpu, GpuOptions};
+use rsz_texture::Image;
 
 struct Seat {
+    gpu: Gpu,
     game: Game,
     target: Offscreen,
 }
@@ -58,7 +60,8 @@ impl Seat {
         let game = Game::new(&gpu, setup, begin).expect("a game");
         let mut seat = Self {
             game,
-            target: Offscreen::new(&gpu, 320, 180),
+            target: Offscreen::new(&gpu, 640, 360),
+            gpu,
         };
         let start = std::time::Instant::now();
         while seat.game.progress() == Some(Progress::Loading) {
@@ -93,6 +96,22 @@ impl Seat {
         self.frames(2);
     }
 
+    /// What is seen, without the interface. `RSZ_APP_PICTURES` names a folder which gets it.
+    fn picture(&mut self, name: &str) -> Image {
+        self.frames(1);
+        self.game.picture_into(&self.target, false);
+        let image = self.target.read(&self.gpu).expect("the picture");
+        if let Some(folder) = std::env::var_os("RSZ_APP_PICTURES") {
+            let png = image.to_png().expect("a png");
+            std::fs::write(
+                std::path::Path::new(&folder).join(format!("unread-{name}.png")),
+                png,
+            )
+            .expect("a file");
+        }
+        image
+    }
+
     /// The camera in the frame of the vehicle one sits in.
     fn eye(&mut self) -> DVec3 {
         let play = self.game.play().expect("it goes on");
@@ -113,6 +132,18 @@ impl Seat {
     }
 }
 
+/// The share of the pixels of two pictures which differ clearly.
+fn change(one: &Image, other: &Image) -> f64 {
+    let pairs = one
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(other.rgba.as_chunks::<4>().0);
+    let differ = pairs.filter(|(one, other)| (0..3).any(|part| one[part].abs_diff(other[part]) > 24));
+    differ.count() as f64 / f64::from(one.width * one.height)
+}
+
 #[test]
 fn the_keys_of_the_camera_move_the_head_at_the_controls() {
     for (layout, up, down) in [
@@ -124,8 +155,16 @@ fn the_keys_of_the_camera_move_the_head_at_the_controls() {
         };
         assert_eq!(seat.view(), View::Eyes);
         let start = seat.eye();
+        let calm = seat.picture("calm");
+        let low = seat.picture("low");
         seat.hold(&[up], 12);
         let high = seat.eye();
+        let seen = seat.picture("high");
+        let (calm, seen) = (change(&calm, &low), change(&low, &seen));
+        assert!(
+            seen > 0.1 && seen > 5.0 * calm,
+            "{layout:?}: {calm} at rest, {seen} moved"
+        );
         assert!(high.y - start.y > 0.1, "{layout:?}: {start} to {high}");
         seat.frames(30);
         assert!(seat.eye().distance(high) < 0.01, "it stays there");
@@ -151,6 +190,7 @@ fn outside_the_same_keys_move_the_camera_up_and_the_wheel_magnifies() {
         return;
     };
     let zoom = |seat: &mut Seat| seat.game.play().expect("it goes on").camera.zoom();
+    let far = seat.picture("far");
     seat.game.event(Event::Key(Key::LeftCtrl, true));
     for _ in 0..3 {
         seat.game.event(Event::Wheel(1.0));
@@ -159,6 +199,8 @@ fn outside_the_same_keys_move_the_camera_up_and_the_wheel_magnifies() {
     seat.frames(30);
     let near = zoom(&mut seat);
     assert!(near > 1.5, "{near}");
+    let seen = change(&far, &seat.picture("near"));
+    assert!(seen > 0.1, "{seen}");
     for _ in 0..3 {
         seat.game.event(Event::Wheel(-1.0));
         seat.frames(1);

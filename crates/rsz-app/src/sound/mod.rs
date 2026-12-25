@@ -293,7 +293,7 @@ impl Sound {
                 (false, true) => 0.0,
                 (false, false) => 0.8,
             },
-            // never louder than the rain outside, that of an installation either: the original has it only in cabs with a recording
+            // never louder than the rain outside, that of an installation either. The original has it in cabs only, not among the passengers
             rain * if enclosed && !has_roof { ROOF } else { 0.0 },
         ];
         let share = (seconds as f32 / FOLLOW).clamp(0.0, 1.0);

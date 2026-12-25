@@ -351,6 +351,28 @@ mod tests {
     }
 
     #[test]
+    fn every_wish_changes_the_picture() {
+        let settings = Settings::default();
+        for (name, kind, ..) in ALL {
+            let values: Vec<Json> = match kind {
+                Kind::Switch => vec![true.into(), false.into()],
+                Kind::Number(least, most, _) | Kind::Whole(least, most, _) => vec![least.into(), most.into()],
+                Kind::Choice(choices) => choices.iter().map(|choice| (*choice).into()).collect(),
+            };
+            let made = values.iter().map(|value| {
+                let mut wishes = Wishes::default();
+                assert!(wishes.set(&format!("{SECTION}.{name}"), value), "{name}: {value}");
+                format!(
+                    "{:?}",
+                    wishes.over(&settings, super::super::of_renderer(&settings))
+                )
+            });
+            let made: std::collections::HashSet<String> = made.collect();
+            assert!(made.len() > 1, "nobody reads {name}");
+        }
+    }
+
+    #[test]
     fn they_come_back_from_the_disk() {
         let folder = tempfile::tempdir().expect("a folder");
         let dir = UserDir::open(folder.path(), &[]).expect("a folder of the player");
