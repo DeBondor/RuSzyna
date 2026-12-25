@@ -946,6 +946,8 @@ impl HostBridge {
     ) {
         match message {
             ToHost::Act(action) => {
+                // a role given since the last frame is known to who has it already
+                self.follow_players(simulation, session);
                 // what goes by the seats of the session isn't asked for this way
                 let is_seat = matches!(action, Action::TakeCab { .. } | Action::LeaveCab(_));
                 let done = if is_seat {

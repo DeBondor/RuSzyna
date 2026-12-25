@@ -264,6 +264,7 @@ impl ClientBridge {
             return Err(Refusal::NoPlayer);
         }
         let me = session.player();
+        follow_rights(simulation, session);
         if let Action::Cab { command, phase, .. } = action
             && let Some(meant) = simulation.meant_on_foot(me, *command, *phase)
         {
@@ -372,6 +373,7 @@ impl ClientBridge {
         session: &mut ClientSession,
         action: &Action,
     ) -> Result<(), Refusal> {
+        follow_rights(simulation, session);
         // the host looks as well, but nobody would hear of it here
         simulation.may(session.player(), action)?;
         let change = match action {
@@ -821,6 +823,15 @@ fn leave(
     });
     give_up(simulation, &own, told);
     Ok(())
+}
+
+/// The own player has the rights the session gives them now: a role may have come since the last frame.
+fn follow_rights(simulation: &mut Simulation, session: &ClientSession) {
+    let me = session.player();
+    let known = session.players().iter().find(|player| player.id == me);
+    if let (Some(known), Some(player)) = (known, simulation.player_mut(me)) {
+        player.rights = rights_of(known.permissions);
+    }
 }
 
 /// The people are those of the session.
