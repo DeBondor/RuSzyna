@@ -60,8 +60,12 @@ pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
     let (mut moved, mut faults) = (0, Vec::new());
     let mut known = BTreeSet::new();
     let mut controls: Vec<_> = cab.controls.iter().collect();
-    // it is locked once the controllers stand elsewhere than at 0
-    controls.sort_by_key(|control| control.shows != Shows::Control(Control::DirKey));
+    // the reverser is locked once the controllers stand elsewhere than at 0, and without the battery and the radio others do nothing
+    controls.sort_by_key(|control| match control.shows {
+        Shows::Control(Control::DirKey) => 0,
+        Shows::Control(Control::BatterySwitch | Control::RadioSwitch) => 2,
+        _ => 1,
+    });
     for control in controls {
         let Shows::Control(shows) = control.shows else {
             continue;

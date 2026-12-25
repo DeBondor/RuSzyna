@@ -203,7 +203,7 @@ impl Fog {
 mod tests {
     use super::*;
     use crate::camera::Camera;
-    use crate::frame::{Frame, Lamp, Shelter, Weather};
+    use crate::frame::{Frame, Lamp, LampShape, Shelter, Weather};
     use bytemuck::Zeroable;
     use glam::{DQuat, DVec3};
 
@@ -251,14 +251,19 @@ mod tests {
 
     #[test]
     fn headlights_are_marked_without_beams() {
-        let lamp = |beam: bool| {
+        let lamp = |beam: f32| {
             let lamp = Lamp {
+                shape: LampShape::Cone {
+                    direction: Vec3::Z,
+                    inner: 0.1,
+                    outer: 0.2,
+                },
                 beam,
                 ..Lamp::default()
             };
             LampData::of(&lamp, &Camera::default()).expect("a sound lamp")
         };
-        let lamps = [lamp(true), lamp(false)];
+        let lamps = [lamp(1.0), lamp(0.0)];
         let data = FrameData::zeroed();
         assert_eq!(indoors(&data, &lamps, true)[0].x, 0);
         assert_eq!(indoors(&data, &lamps, false)[0].x, 1);
