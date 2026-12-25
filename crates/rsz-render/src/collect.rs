@@ -487,6 +487,7 @@ impl Collector {
         } else {
             (opaque, blended)
         };
+        let opaque = opaque || blended && look.cut_out && screen.is_none();
         if !opaque && !blended {
             return;
         }

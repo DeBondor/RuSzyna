@@ -325,7 +325,7 @@ impl Stage {
             .or_insert_with(|| Source::Scenery(path, Arc::clone(&folder)));
         let specs = skin.map(|skin| self.content.materials.skins(&folder, skin));
         let skins = specs.map_or([None; 4], |specs| {
-            self.book.skins(&mut renderer.resources, &specs)
+            self.book.skins(&mut renderer.resources, &specs, [false; 4])
         });
         Some((id, skins))
     }

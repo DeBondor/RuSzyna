@@ -136,7 +136,7 @@ impl Trains {
             .as_deref()
             .map(|skin| view.content.materials.skins(&kind.folder, skin));
         let skins = specs.map_or([None; 4], |specs| {
-            view.book.skins(&mut renderer.resources, &specs)
+            view.book.skins(&mut renderer.resources, &specs, [false; 4])
         });
         let models: Vec<_> = kind
             .models

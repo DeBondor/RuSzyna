@@ -21,6 +21,8 @@ pub enum Use {
     Plain,
     /// A part without the holes its texture has elsewhere.
     Whole,
+    /// Cut out of its texture: a wire fence, a painted figure.
+    CutOut,
     /// The glass of a cab, on which rain, snow and dirt lie.
     Glass,
     /// Among the opaque things whatever its textures say, as the original draws tracks and roads.
@@ -125,6 +127,7 @@ impl Book {
         match needed {
             Use::Plain => {}
             Use::Whole => desc.features = desc.features | Features::WHOLE,
+            Use::CutOut => desc.features = desc.features | Features::CUT_OUT,
             Use::Glass => desc = desc.with_weather(),
             Use::Tree { leaves } => {
                 // the same height for all, so that a skin fits to any tree
@@ -133,6 +136,9 @@ impl Book {
                     ..Sway::default()
                 };
                 desc = desc.swaying(&sway);
+                if leaves {
+                    desc.features = desc.features | Features::CUT_OUT;
+                }
             }
             Use::Opaque | Use::Ballast { .. } => desc.opacity = Some(opaque_from(desc.opacity)),
         }
@@ -163,8 +169,10 @@ impl Book {
         resources: &mut Resources,
         surface: &GroundSurface,
         spec: Option<&Arc<MaterialSpec>>,
+        is_cut_out: bool,
     ) -> MaterialId {
         match spec {
+            Some(spec) if is_cut_out => self.make(resources, spec, Use::CutOut),
             Some(spec) => self.material(resources, spec),
             // one whose file isn't there is grey, not the white its colour would make it
             None if surface.material.is_some() => self.colour(resources, [0.45; 3]),
@@ -183,6 +191,7 @@ impl Book {
                     },
                     None if is_wet(name) => Use::Glass,
                     None if is_whole(name) => Use::Whole,
+                    None if loaded.cut_out.contains(name) => Use::CutOut,
                     None => Use::Plain,
                 };
                 named.insert(name.clone(), self.make(resources, spec, needed));
@@ -212,10 +221,12 @@ impl Book {
         &mut self,
         resources: &mut Resources,
         specs: &[Option<Arc<MaterialSpec>>; 4],
+        cut_out: [bool; 4],
     ) -> [Option<MaterialId>; 4] {
-        specs
-            .each_ref()
-            .map(|spec| spec.as_ref().map(|spec| self.material(resources, spec)))
+        [0, 1, 2, 3].map(|place| {
+            let needed = if cut_out[place] { Use::CutOut } else { Use::Plain };
+            Some(self.make(resources, specs[place].as_ref()?, needed))
+        })
     }
 }
 

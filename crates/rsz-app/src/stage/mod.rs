@@ -145,8 +145,8 @@ enum Source {
     Built(usize),
 }
 
-/// The materials of a skin; of one on a tree whether each is of leaves.
-type FoundSkin = (SkinKey, [Option<Arc<MaterialSpec>>; 4], Option<[bool; 4]>);
+/// The materials of a skin, and whether each is cut out of its texture, as leaves are.
+type FoundSkin = (SkinKey, [Option<Arc<MaterialSpec>>; 4], [bool; 4]);
 
 /// What comes back from the other threads.
 enum Answer {
@@ -289,7 +289,8 @@ impl Stage {
             .surfaces
             .iter()
             .zip(&content.ground_materials)
-            .map(|(surface, spec)| book.ground(resources, surface, spec.as_ref()))
+            .zip(&content.ground_cut_out)
+            .map(|((surface, spec), cut_out)| book.ground(resources, surface, spec.as_ref(), *cut_out))
             .collect();
         let ground_materials: Vec<MaterialId> = ground_materials;
         let growth = Growth::new(&content, &ground_materials);
@@ -700,11 +701,9 @@ impl Stage {
             self.jobs.give(-2.0, move || {
                 let found = some.into_iter().map(|key| {
                     let specs = content.materials.skins(&key.0, &key.1);
-                    let sways = key.2.then(|| {
-                        let leaves = |spec: &Arc<MaterialSpec>| content.materials.has_holes(spec);
-                        specs.each_ref().map(|spec| spec.as_ref().is_some_and(leaves))
-                    });
-                    (key, specs, sways)
+                    let is_cut_out = |spec: &Arc<MaterialSpec>| content.materials.has_holes(spec);
+                    let cut_out = specs.each_ref().map(|spec| spec.as_ref().is_some_and(is_cut_out));
+                    (key, specs, cut_out)
                 });
                 Some(Answer::Skins(found.collect()))
             });
@@ -934,10 +933,11 @@ impl Stage {
                 }
             }
             Answer::Skins(skins) => {
-                for (key, specs, sways) in skins {
-                    let made = match sways {
-                        Some(leaves) => self.book.on_tree(resources, &specs, leaves),
-                        None => self.book.skins(resources, &specs),
+                for (key, specs, cut_out) in skins {
+                    let made = if key.2 {
+                        self.book.on_tree(resources, &specs, cut_out)
+                    } else {
+                        self.book.skins(resources, &specs, cut_out)
                     };
                     self.objects.set_skin(key, made);
                 }

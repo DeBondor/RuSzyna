@@ -196,6 +196,8 @@ pub struct LoadedModel {
     pub materials: Vec<(String, Option<Arc<MaterialSpec>>)>,
     /// Of a tree, which sways: the names of the materials of its leaves. Nothing for all else.
     pub leaves: Option<HashSet<String>>,
+    /// The names of the materials cut out of their textures: leaves, wire fences. Only of the scenery.
+    pub cut_out: HashSet<String>,
 }
 
 /// How a model is read.
@@ -230,19 +232,19 @@ pub fn load(
         .filter(|name| seen.insert((*name).clone()))
         .map(|name| (name.clone(), materials.find(folder, name)))
         .collect();
-    let is_tree = matches!(purpose, Purpose::Scenery) && rsz_render::nature::is_tree(path);
-    let leaves = is_tree.then(|| {
-        let of_leaves = |(name, spec): &(String, Option<Arc<MaterialSpec>>)| {
-            let spec = spec.as_ref().filter(|spec| materials.has_holes(spec));
-            spec.map(|_| name.clone())
-        };
-        found.iter().filter_map(of_leaves).collect()
-    });
+    let is_scenery = matches!(purpose, Purpose::Scenery);
+    let cut_out: HashSet<String> = found
+        .iter()
+        .filter(|(_, spec)| is_scenery && spec.as_ref().is_some_and(|spec| materials.has_holes(spec)))
+        .map(|(name, _)| name.clone())
+        .collect();
+    let leaves = (is_scenery && rsz_render::nature::is_tree(path)).then(|| cut_out.clone());
     Ok(LoadedModel {
         info: Arc::new(ModelInfo::of(&model)),
         model,
         materials: found,
         leaves,
+        cut_out,
     })
 }
 

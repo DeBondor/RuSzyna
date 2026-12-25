@@ -94,6 +94,9 @@ impl Features {
     /// The part of the texture which is seen has no holes, though there are some elsewhere in it: a roof whose texture has a window in
     /// another corner. So it is drawn as something solid, and keeps snow, rain and the light of the sky off what is below it.
     pub const WHOLE: Self = Self(1 << 18);
+    /// Cut out of its texture: leaves, a wire fence. What one can't see through goes among the solid things too, so that nothing behind it
+    /// is drawn over it; the translucent things alone go by how far their middles are. Not for glass.
+    pub const CUT_OUT: Self = Self(1 << 19);
 
     /// Whether all of `other` are here.
     pub fn has(self, other: Self) -> bool {

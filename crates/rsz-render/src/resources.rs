@@ -57,6 +57,8 @@ pub(crate) struct MaterialLook {
     pub ready: bool,
     /// It is drawn with the translucent things.
     pub translucent: bool,
+    /// It is drawn with the solid things as well.
+    pub cut_out: bool,
     /// There are holes in it.
     pub holes: bool,
     pub two_sided: bool,
@@ -738,6 +740,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
         return MaterialLook {
             ready: true,
             translucent: false,
+            cut_out: false,
             holes: false,
             two_sided,
             moves,
@@ -751,6 +754,8 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
         // before its texture is there a thing isn't drawn at all: a grey one would be worse than none
         ready: texture.is_none_or(|texture| texture.view().is_some() || texture.failed()),
         translucent: opacity == 0.0 || wiped || water,
+        // with an opacity of nothing in its file all of it would be solid
+        cut_out: desc.opacity.is_none() && has_alpha && desc.features.has(Features::CUT_OUT),
         holes: desc.opacity.is_none_or(|given| given > 0.0)
             && !desc.features.has(Features::WHOLE)
             && texture.is_none_or(|texture| texture.holes),

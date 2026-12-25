@@ -154,6 +154,8 @@ pub struct Content {
     pub platforms: Platforms,
     /// The materials of the surfaces of the ground, by their numbers.
     pub ground_materials: Vec<Option<Arc<MaterialSpec>>>,
+    /// Whether each is cut out of its texture. The trees and the fences of old sceneries are triangles of the ground.
+    pub ground_cut_out: Vec<bool>,
     /// Lines written into the scenery.
     pub lines: Vec<Lines>,
     /// The materials of the tracks, by the names the scenery has.
@@ -271,10 +273,14 @@ impl Content {
             snow_textures: false,
         };
         let materials = Materials::new(files.clone(), conditions, Arc::clone(&diagnostics));
-        let ground_materials = ground
+        let ground_materials: Vec<Option<Arc<MaterialSpec>>> = ground
             .surfaces
             .par_iter()
             .map(|surface| materials.find("textures/", surface.material.as_deref()?))
+            .collect();
+        let ground_cut_out = ground_materials
+            .par_iter()
+            .map(|spec| spec.as_ref().is_some_and(|spec| materials.has_holes(spec)))
             .collect();
         let (track_materials, track_textures) = of_tracks(&files, &network, &materials);
         let profiles = profiles(&files, &network);
@@ -300,6 +306,7 @@ impl Content {
             ground,
             platforms,
             ground_materials,
+            ground_cut_out,
             lines,
             track_materials,
             track_textures,

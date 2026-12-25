@@ -367,27 +367,30 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
     let holds = level * (1.0 - there.rails) * (1.0 - smoothstep(0.02, 0.07, there.slope));
     let brim = mix(-0.032, mix(-0.012, 0.003, there.road), sqrt(standing)) - (1.0 - holds) * 0.2;
     let deep = brim - bump;
-    let pool = smoothstep(0.0, 0.0035, deep) * smoothstep(0.0, 0.03, standing);
+    let pool = smoothstep(0.0, 0.005, deep) * smoothstep(0.0, 0.03, standing);
     // high spots dry first and hollows last; the ground at the edge of a pool stays wet
     let height = mix(0.5, clamp(bump / 0.05 + 0.5 + (small.g - 0.5) * 0.3, 0.0, 1.0), smoothstep(0.4, 0.8, s.flat_normal.y));
-    var damp = smoothstep(height * 0.75, height * 0.75 + 0.25, film);
-    damp = max(damp, smoothstep(-0.007, 0.0, deep) * smoothstep(0.0, 0.03, standing));
+    let damp = smoothstep(height * 0.75, height * 0.75 + 0.25, film);
+    // it is dark, but no film stands on it: shining as well, it would be a white line around every pool
+    let soaked = smoothstep(-0.007, 0.0, deep) * smoothstep(0.0, 0.03, standing) * dry * mix(0.35, 1.0, up);
 
     let wet = damp * dry * mix(0.35, 1.0, up);
     let puddle = pool * dry;
     let glazed = ice * dry * mix(0.5, 1.0, up);
     let covered = max(wet, glazed);
-    if (max(covered, puddle) <= 0.001) {
+    if (max(max(covered, puddle), soaked) <= 0.001) {
         return given;
     }
     // water soaks into what isn't metal and darkens it; a glaze lightens it a little
     let porous = 1.0 - clamp(s.metal, 0.0, 1.0);
-    s.albedo *= mix(1.0, 0.62, wet * porous * 0.8);
+    s.albedo *= mix(1.0, 0.62, max(wet, soaked) * porous * 0.8);
     s.albedo = mix(s.albedo, s.albedo * 0.85 + vec3f(0.06, 0.07, 0.08), glazed * 0.5);
     // on soil, grass and ballast it does not close to a film
     let closed = mix(0.55, 1.0, max(there.road, 1.0 - up));
     s.roughness = mix(s.roughness, min(s.roughness, 0.25), wet * 0.85 * closed);
     s.roughness = mix(s.roughness, min(s.roughness, 0.12), glazed * 0.95);
+    // a film lies smoother than the grains under it
+    s.normal = normalize(mix(s.normal, s.flat_normal, wet * closed * 0.25));
     s.specularity = mix(s.specularity, max(s.specularity, 0.5), covered);
     s.reflectivity = mix(s.reflectivity, max(s.reflectivity, 0.25), max(wet * closed, glazed) * 0.8);
     s.highlight = max(s.highlight, covered);
