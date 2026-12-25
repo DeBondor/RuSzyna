@@ -174,7 +174,7 @@ fn furniture(name: &str) -> Part {
         paint(cell::PANEL),
     );
     let bottle = v(0.47, back + 0.08, 1.75);
-    p.bar(
+    p.knob(
         bottle,
         bottle + v(0.0, 0.0, 0.45),
         (0.07, 0.07),
@@ -186,7 +186,7 @@ fn furniture(name: &str) -> Part {
 
 fn chair(p: &mut Part, (x, y): (f64, f64)) {
     let (cloth, steel) = (paint(cell::SEAT), paint(cell::DARK_GREY));
-    p.bar(v(x, y, FLOOR), v(x, y, FLOOR + 0.42), (0.16, 0.05), 8, steel);
+    p.knob(v(x, y, FLOOR), v(x, y, FLOOR + 0.42), (0.16, 0.05), 8, steel);
     p.block(
         v(x - 0.24, y - 0.22, FLOOR + 0.42),
         v(x + 0.24, y + 0.24, FLOOR + 0.50),
@@ -301,7 +301,7 @@ pub fn interior() -> Model {
             paint(cell::DARK_GREY),
         );
     }
-    p.bar(
+    p.knob(
         v(-0.34, -4.6, 2.35),
         v(-0.34, 4.6, 2.35),
         (0.018, 0.018),
@@ -331,6 +331,8 @@ struct Kit {
     parts: Vec<Part>,
     fixed: Part,
     devices: Vec<Device>,
+    /// The faces of the instruments, which the light of the desk lights.
+    faces: Vec<([V3; 4], Paint)>,
 }
 
 impl Kit {
@@ -349,7 +351,7 @@ impl Kit {
         let c = on_panel(x, 0.165);
         let side = v(radius, 0.0, 0.0);
         let u = up * radius;
-        self.fixed.bar(
+        self.fixed.knob(
             c + into * 0.01,
             c - into * 0.014,
             (radius * 1.06, radius * 1.02),
@@ -359,7 +361,7 @@ impl Kit {
         // the face lies on the closed end of the ring
         let lift = into * -0.016;
         let front = [c - side - u, c + side - u, c + side + u, c - side + u].map(|p| p + lift);
-        self.fixed.quad(front, dials::face(face));
+        self.faces.push((front, dials::face(face)));
         let full = FACES.iter().find(|f| f.key == face).map_or(1.0, |f| f.full);
         let c = c - into * 0.02;
         let mut needle = Part::moving(name, TEXTURE, Pivot::facing(c, into, up));
@@ -375,7 +377,7 @@ impl Kit {
             ],
             paint(cell::RED),
         );
-        needle.bar(
+        needle.knob(
             c + into * 0.002,
             c - into * 0.006,
             (0.008, 0.008),
@@ -388,7 +390,7 @@ impl Kit {
 
     /// A push button on the desk.
     fn button(&mut self, word: &'static str, label: &str, at: V3, colour: u8) {
-        self.fixed.bar(
+        self.fixed.knob(
             at,
             at + v(0.0, 0.0, 0.008),
             (0.021, 0.021),
@@ -397,19 +399,19 @@ impl Kit {
         );
         self.label(label, at);
         let mut p = Part::moving(&format!("przycisk_{label}"), TEXTURE, Pivot::at(at));
-        p.bar(at, at + v(0.0, 0.0, 0.02), (0.015, 0.014), 10, paint(colour));
+        p.knob(at, at + v(0.0, 0.0, 0.02), (0.015, 0.014), 10, paint(colour));
         self.add(word, Moves::Goes(-0.009), p);
     }
 
     /// A switch which is tipped away from the driver to switch on.
     fn switch(&mut self, word: &'static str, label: &str, at: V3) {
         self.fixed
-            .bar(at, at + v(0.0, 0.0, 0.01), (0.016, 0.014), 8, paint(cell::STEEL));
+            .knob(at, at + v(0.0, 0.0, 0.01), (0.016, 0.014), 8, paint(cell::STEEL));
         self.label(label, at);
         let pivot = Pivot::facing(at, v(-1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
         let mut p = Part::moving(&format!("przelacznik_{label}"), TEXTURE, pivot);
         let tip = v(0.0, -sin(rad(22.0)), cos(rad(22.0))) * 0.045;
-        p.bar(at, at + tip, (0.005, 0.008), 8, paint(cell::LIGHT_GREY));
+        p.knob(at, at + tip, (0.005, 0.008), 8, paint(cell::LIGHT_GREY));
         self.add(word, Moves::Turns(44.0 / 360.0), p);
     }
 
@@ -427,7 +429,7 @@ impl Kit {
         for (state, colour) in [("on", colour), ("off", cell::LAMP_OFF)] {
             let mut p = own(&format!("lampka_{name}_{state}"));
             p.shines = state == "on";
-            p.bar(
+            p.knob(
                 c + into * 0.005,
                 c - into * 0.01,
                 (0.014, 0.012),
@@ -439,6 +441,23 @@ impl Kit {
         self.devices.push(Device {
             word,
             name: format!("lampka_{name}"),
+            moves: Moves::Lamp,
+        });
+    }
+
+    /// The faces of the instruments: they are printed, and shine once the light of the desk is on.
+    fn light_faces(&mut self) {
+        for state in ["on", "off"] {
+            let mut p = own(&format!("tarcze_{state}"));
+            p.shines = state == "on";
+            for (corners, paint) in &self.faces {
+                p.disc(*corners, 24, *paint);
+            }
+            self.parts.push(p);
+        }
+        self.devices.push(Device {
+            word: "i-instrumentlight:",
+            name: "tarcze".to_owned(),
             moves: Moves::Lamp,
         });
     }
@@ -457,6 +476,7 @@ fn devices() -> Kit {
     let mut kit = Kit {
         parts: Vec::new(),
         fixed: own("pulpit"),
+        faces: vec![(clock_face(), dials::face("clock"))],
         devices: Vec::new(),
     };
     // the game gives pressures in tenths of a megapascal, a tenth of what is written on the scales
@@ -473,20 +493,20 @@ fn devices() -> Kit {
     // the main controller is a wheel on a column, the others are levers
     let c = at(0.30, 6.62);
     kit.handle("mainctrl:", "nastawnik_glowny", c, 1.0 / 32.0, |p| {
-        p.bar(c, c + v(0.0, 0.0, 0.09), (0.03, 0.025), 10, black);
+        p.knob(c, c + v(0.0, 0.0, 0.09), (0.03, 0.025), 10, black);
         for i in 0..10 {
             let rim = |k: i32| {
                 let a = rad(36.0 * f64::from(k));
                 c + v(sin(a) * 0.12, cos(a) * 0.12, 0.10)
             };
-            p.bar(rim(i), rim(i + 1), (0.012, 0.012), 6, black);
+            p.knob(rim(i), rim(i + 1), (0.012, 0.012), 6, black);
         }
         for i in 0..3 {
             let a = rad(120.0 * f64::from(i));
             let end = c + v(sin(a) * 0.12, cos(a) * 0.12, 0.10);
-            p.bar(c + v(0.0, 0.0, 0.085), end, (0.01, 0.01), 5, paint(cell::STEEL));
+            p.knob(c + v(0.0, 0.0, 0.085), end, (0.01, 0.01), 5, paint(cell::STEEL));
         }
-        p.bar(
+        p.knob(
             c + v(0.0, 0.12, 0.10),
             c + v(0.0, 0.12, 0.15),
             (0.015, 0.017),
@@ -496,10 +516,10 @@ fn devices() -> Kit {
     });
     let lever = |c: V3, long: f64, knob: u8| {
         move |p: &mut Part| {
-            p.bar(c, c + v(0.0, 0.0, 0.05), (0.022, 0.018), 8, paint(cell::STEEL));
+            p.knob(c, c + v(0.0, 0.0, 0.05), (0.022, 0.018), 8, paint(cell::STEEL));
             let end = c + v(0.0, -long, 0.07);
-            p.bar(c + v(0.0, 0.0, 0.045), end, (0.009, 0.009), 6, paint(cell::STEEL));
-            p.bar(end, end + v(0.0, 0.0, 0.045), (0.014, 0.017), 8, paint(knob));
+            p.knob(c + v(0.0, 0.0, 0.045), end, (0.009, 0.009), 6, paint(cell::STEEL));
+            p.knob(end, end + v(0.0, 0.0, 0.045), (0.014, 0.017), 8, paint(knob));
         }
     };
     let c = at(0.10, 6.60);
@@ -536,8 +556,8 @@ fn devices() -> Kit {
         kit.button(word, label, at(0.42 + 0.115 * i as f64, 6.80), colour);
     }
     for (i, (word, label, colour)) in [
-        ("main_on_bt:", "main_on", cell::GREEN),
-        ("main_off_bt:", "main_off", cell::RED),
+        ("main_on_bt:", "breaker_close", cell::GREEN),
+        ("main_off_bt:", "breaker_open", cell::RED),
         ("stlinoff_bt:", "contactors", cell::ORANGE),
         ("fuse_bt:", "fuse", cell::BLACK),
     ]
@@ -592,7 +612,23 @@ fn devices() -> Kit {
     {
         kit.lamp(word, name, 0.02 + 0.105 * i as f64, colour);
     }
+    kit.light_faces();
     kit
+}
+
+/// Half of the width of the clock.
+const CLOCK: f64 = 0.085;
+
+/// The middle of the clock on the panel.
+fn clock_middle() -> V3 {
+    on_panel(-0.76, 0.165)
+}
+
+/// The corners of its face, which lies on the closed end of its ring.
+fn clock_face() -> [V3; 4] {
+    let (up, into) = panel_axes();
+    let (c, side, u) = (clock_middle(), v(CLOCK, 0.0, 0.0), up * CLOCK);
+    [c - side - u, c + side - u, c + side + u, c - side + u].map(|p| p - into * 0.016)
 }
 
 /// The screen left of the gauges, in a frame which stands out of the panel.
@@ -631,19 +667,15 @@ pub fn cab(number: usize) -> Model {
     parts.push(kit.fixed);
     // the clock on the panel
     let (up, into) = panel_axes();
-    let c = on_panel(-0.76, 0.165);
-    let r = 0.085;
-    let (side, u) = (v(r, 0.0, 0.0), up * r);
+    let (c, r) = (clock_middle(), CLOCK);
     let mut face = own("zegar");
-    face.bar(
+    face.knob(
         c + into * 0.01,
         c - into * 0.014,
         (r * 1.06, r * 1.02),
         20,
         paint(cell::DARK_GREY),
     );
-    let front = [c - side - u, c + side - u, c + side + u, c - side + u].map(|p| p - into * 0.016);
-    face.quad(front, dials::face("clock"));
     parts.push(face);
     for (name, long, thick, lift) in [
         ("ClockHhand", 0.55, 0.006, 0.018),
@@ -706,6 +738,13 @@ mod tests {
                     Moves::Lamp => vec![format!("{}_on", d.name), format!("{}_off", d.name)],
                     _ => vec![d.name.clone()],
                 };
+                // the game hides what ends with these until a lamp is lit, a button for good
+                let is_lamp = matches!(d.moves, Moves::Lamp);
+                assert!(
+                    is_lamp || !["_on", "_off"].iter().any(|end| d.name.ends_with(end)),
+                    "{}",
+                    d.name
+                );
                 for name in names {
                     let found: Vec<_> = model.parts.iter().filter(|p| p.name == name).collect();
                     assert_eq!(found.len(), 1, "{name}");

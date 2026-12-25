@@ -71,8 +71,8 @@ cab1definition:
   sand_bt: przycisk_sand mov -0.009 0 0
   releaser_bt: przycisk_releaser mov -0.009 0 0
   antislip_bt: przycisk_antislip mov -0.009 0 0
-  main_on_bt: przycisk_main_on mov -0.009 0 0
-  main_off_bt: przycisk_main_off mov -0.009 0 0
+  main_on_bt: przycisk_breaker_close mov -0.009 0 0
+  main_off_bt: przycisk_breaker_open mov -0.009 0 0
   stlinoff_bt: przycisk_contactors mov -0.009 0 0
   fuse_bt: przycisk_fuse mov -0.009 0 0
   battery_sw: przelacznik_battery rot 0.1222222 0 0
@@ -102,6 +102,7 @@ cab1definition:
   i-security_cabsignal: lampka_samoczynne
   i-door_left: lampka_drzwi_l
   i-door_right: lampka_drzwi_p
+  i-instrumentlight: tarcze
   clock: analog
   luascreen: { ekran.lua target: ekran }
 
@@ -129,8 +130,8 @@ cab2definition:
   sand_bt: przycisk_sand mov -0.009 0 0
   releaser_bt: przycisk_releaser mov -0.009 0 0
   antislip_bt: przycisk_antislip mov -0.009 0 0
-  main_on_bt: przycisk_main_on mov -0.009 0 0
-  main_off_bt: przycisk_main_off mov -0.009 0 0
+  main_on_bt: przycisk_breaker_close mov -0.009 0 0
+  main_off_bt: przycisk_breaker_open mov -0.009 0 0
   stlinoff_bt: przycisk_contactors mov -0.009 0 0
   fuse_bt: przycisk_fuse mov -0.009 0 0
   battery_sw: przelacznik_battery rot 0.1222222 0 0
@@ -160,5 +161,6 @@ cab2definition:
   i-security_cabsignal: lampka_samoczynne
   i-door_left: lampka_drzwi_l
   i-door_right: lampka_drzwi_p
+  i-instrumentlight: tarcze
   clock: analog
   luascreen: { ekran.lua target: ekran }

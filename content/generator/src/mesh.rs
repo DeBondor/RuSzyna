@@ -192,6 +192,23 @@ impl Part {
         self.push([p[0], p[2], p[3]], [uv[0], uv[2], uv[3]], smooth);
     }
 
+    /// The round middle of a quad, up to its sides, with that of its picture.
+    pub fn disc(&mut self, p: [V3; 4], sides: usize, paint: Paint) {
+        let uv = spread(&p, paint);
+        let rim = |i: usize| {
+            let t = TAU * (i % sides) as f64 / sides as f64;
+            let (x, y) = ((1.0 + cos(t)) * 0.5, (1.0 + sin(t)) * 0.5);
+            let at = p[0] + (p[1] - p[0]) * x + (p[3] - p[0]) * y;
+            let on =
+                |axis: usize| uv[0][axis] + (uv[1][axis] - uv[0][axis]) * x + (uv[3][axis] - uv[0][axis]) * y;
+            (at, [on(0), on(1)])
+        };
+        for i in 1..sides - 1 {
+            let (a, b, c) = (rim(0), rim(i), rim(i + 1));
+            self.push([a.0, b.0, c.0], [a.1, b.1, c.1], 0);
+        }
+    }
+
     /// The same quad seen from both sides.
     pub fn sheet(&mut self, p: [V3; 4], paint: Paint) {
         self.quad(p, paint);
@@ -259,15 +276,21 @@ impl Part {
         }
     }
 
-    /// A round bar or cone from `a` to `b`, with flat ends where it has a radius.
+    /// A round bar or cone from `a` to `b`, with flat ends where it has a radius. A thin one is seen from afar: nobody counts its sides, nor sees
+    /// its ends.
     pub fn bar(&mut self, a: V3, b: V3, radius: (f64, f64), sides: usize, paint: Paint) {
+        let is_thin = radius.0.max(radius.1) < 0.045;
+        let sides = if is_thin { sides.min(4) } else { sides };
+        self.rod(a, b, radius, sides, !is_thin, paint);
+    }
+
+    /// The same for what one sits before, a knob or a button: round and closed however thin it is.
+    pub fn knob(&mut self, a: V3, b: V3, radius: (f64, f64), sides: usize, paint: Paint) {
+        self.rod(a, b, radius, sides.min(8), true, paint);
+    }
+
+    fn rod(&mut self, a: V3, b: V3, radius: (f64, f64), sides: usize, has_ends: bool, paint: Paint) {
         let axis = (b - a).unit();
-        // nobody counts the sides of a wire either
-        let sides = if radius.0.max(radius.1) < 0.045 {
-            sides.min(4)
-        } else {
-            sides
-        };
         let aside = if axis.z.abs() < 0.9 {
             v(0.0, 0.0, 1.0)
         } else {
@@ -292,8 +315,7 @@ impl Part {
             );
         }
         for (c, r, back) in [(a, radius.0, true), (b, radius.1, false)] {
-            // nobody sees the ends of a wire
-            if r < 0.045 {
+            if !has_ends || r < 1e-6 {
                 continue;
             }
             for i in 1..sides - 1 {

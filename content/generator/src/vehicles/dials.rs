@@ -81,8 +81,8 @@ pub const FACES: [Face; 8] = [
 /// The labels: a key, what it says in Polish and in English.
 pub const LABELS: [(&str, &str, &str); 24] = [
     ("security", "CZUWAK", "VIGILANCE"),
-    ("main_on", "WYŁ. SZYBKI ZAŁ.", "BREAKER ON"),
-    ("main_off", "WYŁ. SZYBKI WYŁ.", "BREAKER OFF"),
+    ("breaker_close", "WYŁ. SZYBKI ZAŁ.", "BREAKER ON"),
+    ("breaker_open", "WYŁ. SZYBKI WYŁ.", "BREAKER OFF"),
     ("contactors", "STYCZNIKI WYŁ.", "MOTORS OFF"),
     ("fuse", "NADMIAROWY", "OVERLOAD RESET"),
     ("releaser", "LUZOWANIE", "RELEASE"),
