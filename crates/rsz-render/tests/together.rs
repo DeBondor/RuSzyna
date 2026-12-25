@@ -68,7 +68,10 @@ fn settings(quality: Quality, anti_aliasing: AntiAliasing) -> Settings {
 
 impl Station {
     fn new(size: (u32, u32), settings: Settings) -> Option<Self> {
-        let mut stage = Stage::new(size, settings)?;
+        Self::on(Stage::new(size, settings)?)
+    }
+
+    fn on(mut stage: Stage) -> Option<Self> {
         let ways = yard(&mut stage).ways;
         let place = |x: f64, y: f64, z: f64| HERE + DVec3::new(x, y, z);
 
@@ -535,7 +538,11 @@ fn a_shaded_place_is_as_dark_as_its_reasons_and_not_darker() {
 
 #[test]
 fn it_goes_on_through_other_sizes_and_settings() {
-    let Some(mut station) = Station::new((480, 270), settings(Quality::High, AntiAliasing::Temporal)) else {
+    // a card of its own: the other tests of this program run at the same time, and what they hold would be counted too
+    let Some(mut station) = own_gpu()
+        .map(|gpu| Stage::on(&gpu, (480, 270), settings(Quality::High, AntiAliasing::Temporal)))
+        .and_then(Station::on)
+    else {
         return;
     };
     let gpu = station.stage.renderer.gpu.clone();

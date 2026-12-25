@@ -15,7 +15,12 @@ use rsz_render::*;
 /// The card, or nothing with a message when there is none: a machine without one can't check the pictures.
 pub fn gpu() -> Option<Gpu> {
     static GPU: OnceLock<Option<Gpu>> = OnceLock::new();
-    let gpu = GPU.get_or_init(|| match Gpu::headless(&GpuOptions::default()) {
+    GPU.get_or_init(own_gpu).clone()
+}
+
+/// The card as nobody else in this program has it, for a test which measures what is held on it.
+pub fn own_gpu() -> Option<Gpu> {
+    match Gpu::headless(&GpuOptions::default()) {
         Ok(gpu) => {
             println!("drawing on {}", gpu.name());
             Some(gpu)
@@ -24,8 +29,7 @@ pub fn gpu() -> Option<Gpu> {
             println!("SKIPPED, there is no graphics card to draw on: {error}");
             None
         }
-    });
-    gpu.clone()
+    }
 }
 
 /// A renderer with a target.
@@ -126,13 +130,16 @@ pub fn floor(half: f32) -> (Vec<MeshVertex>, Vec<u32>) {
 
 impl Stage {
     pub fn new(size: (u32, u32), settings: Settings) -> Option<Self> {
-        let gpu = gpu()?;
-        let target = Offscreen::new(&gpu, size.0, size.1);
-        Some(Self {
-            renderer: Renderer::new(&gpu, settings),
-            target,
+        Some(Self::on(&gpu()?, size, settings))
+    }
+
+    /// On a card of the caller's choice.
+    pub fn on(gpu: &Gpu, size: (u32, u32), settings: Settings) -> Self {
+        Self {
+            renderer: Renderer::new(gpu, settings),
+            target: Offscreen::new(gpu, size.0, size.1),
             time: 50.0,
-        })
+        }
     }
 
     pub fn colour(&mut self, rgba: [u8; 4]) -> MaterialId {
