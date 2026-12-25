@@ -80,6 +80,8 @@ fn level(heard: &[f32]) -> Level {
 fn weather(wind: f32, rain: f32) -> Scene {
     let mut scene = Scene::default();
     (scene.weather.wind, scene.weather.rain) = (Vec2::new(wind, 0.0), rain);
+    // which recording of the rain is played goes by the clouds
+    scene.weather.overcast = if rain > 0.0 { 1.0 + rain } else { 0.0 };
     scene
 }
 
@@ -152,6 +154,10 @@ fn the_own_sounds_are_heard_with_their_cause_and_not_without_it() {
     }
     let outside = of("the strongest rain, outside").rms;
     assert!(of("drizzle").rms < 0.5 * outside);
+    assert!(
+        of("the strongest rain, inside").rms < 0.75 * outside,
+        "a roof keeps the rain out"
+    );
     assert!(of("wind of 18 m/s, inside").rms < 0.3 * of("wind of 18 m/s, outside").rms);
 }
 

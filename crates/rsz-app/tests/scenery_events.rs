@@ -81,8 +81,8 @@ impl Game {
         Ok(entries.0)
     }
 
-    /// A model as the stage has it, given the submodels events move.
-    fn model(&self, name: &str, moved: &HashSet<String>) -> Option<(LoadedModel, PreparedModel)> {
+    /// A model as the stage has it, given the submodels events move. Without `free` only what its file says can move.
+    fn model(&self, name: &str, moved: &HashSet<String>, free: bool) -> Option<(LoadedModel, PreparedModel)> {
         let path = model_file(&self.files, name)?;
         let mut loaded = load(
             &self.files,
@@ -93,7 +93,9 @@ impl Game {
             &self.diagnostics,
         )
         .ok()?;
-        loaded.let_move(moved);
+        if free {
+            loaded.let_move(moved);
+        }
         let named = ModelMaterials::default();
         let prepared = prepare(&loaded, &named, &|_, name| moved.contains(&name.to_lowercase()));
         Some((loaded, prepared))
@@ -315,7 +317,7 @@ fn what_events_do_to_the_models_of_testowo_is_seen() {
         .expect("the scenery");
     let mut seen = 0;
     for (name, asked) in wishes(&entries).models {
-        let (loaded, prepared) = game.model(&name, &moved(&asked)).expect("the model");
+        let (loaded, prepared) = game.model(&name, &moved(&asked), true).expect("the model");
         for asked in asked {
             assert_eq!(
                 outcome(&loaded, &prepared, &asked),
@@ -327,6 +329,47 @@ fn what_events_do_to_the_models_of_testowo_is_seen() {
     }
     println!("{seen} things events do to models");
     assert!(seen > 5, "only {seen}");
+}
+
+#[test]
+fn a_part_whose_file_says_nothing_moves_for_an_event() {
+    let submodel = |parent: &str, name: &str, high: f32| {
+        format!(
+            "Parent: {parent} Type: Mesh Name: {name} Anim: false Ambient: 255 255 255 Diffuse: 255 255 255 Specular: 0 0 0 SelfIllum: false
+             Wire: false WireSize: 1.0 Opacity: 100.0 Map: none MaxDistance: -1 MinDistance: 0
+             Transform: 1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1
+             NumVerts: 3 1  0 0 {high} 0 0  1 0 {high} 1 0  0 1 {high} 0 1\n"
+        )
+    };
+    let overlay = tempfile::tempdir().expect("a folder");
+    let write = |path: &str, text: String| {
+        let path = overlay.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("its folder")).expect("a folder");
+        std::fs::write(path, text).expect("a file");
+    };
+    write(
+        "models/bar.t3d",
+        [submodel("none", "post", 0.0), submodel("post", "bar", 1.0)].concat(),
+    );
+    let scenery = "node -1 0 gate model 0 0 0 0 bar.t3d none endmodel
+        event lift animation 0 gate rotate BAR 0 0 80 20 endevent
+        FirstInit\n";
+    write("scenery/gate.scn", scenery.into());
+    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo");
+    let files = mount(&game, Some(overlay.path()), None, false).expect("the files");
+    let wish = rsz_app::content::Wish {
+        scenery: "gate.scn".into(),
+        ..Default::default()
+    };
+    let content = rsz_app::content::Content::load(files, &wish, &Default::default()).expect("the scenery");
+    let place = &content.places.models[0];
+    let path = place.path.as_deref().expect("the model");
+    // as the stage takes it
+    let loaded = rsz_app::content::footing::scenery_model(&content, path, &place.folder).expect("it");
+    let prepared = prepare(&loaded, &ModelMaterials::default(), &|_, name| {
+        content.places.is_moved(path, name)
+    });
+    assert_eq!(moves(&loaded, &prepared, "bar"), Outcome::Seen);
 }
 
 /// Of the kinds of models asked for, with the sceneries which ask.
@@ -400,7 +443,7 @@ fn what_events_do_to_the_models_of_every_scenery_is_seen() {
                 break;
             };
             let names = moved(asked);
-            let Some((loaded, prepared)) = game.model(name, &names) else {
+            let Some((loaded, prepared)) = game.model(name, &names, true) else {
                 let gone = Outcome::Nothing("no file of the model");
                 let _ = findings[number].set(
                     asked
@@ -410,13 +453,13 @@ fn what_events_do_to_the_models_of_every_scenery_is_seen() {
                 );
                 continue;
             };
-            let bare = game.model(name, &HashSet::new());
+            let bare = game.model(name, &names, false);
             let each = asked.iter().map(|asked| {
-                let marked = matches!(
+                let stuck = matches!(
                     (&bare, asked),
                     (Some((loaded, prepared)), Asked::Move(name)) if moves(loaded, prepared, name) != Outcome::Seen
                 );
-                (asked.clone(), outcome(&loaded, &prepared, asked), !marked)
+                (asked.clone(), outcome(&loaded, &prepared, asked), !stuck)
             });
             let _ = findings[number].set(each.collect());
         }
