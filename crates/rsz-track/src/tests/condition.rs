@@ -244,6 +244,41 @@ fn snow_and_wheels_on_a_track() {
 }
 
 #[test]
+fn who_draws_the_tracks_learns_what_was_cleared() {
+    let mut network = junction().build();
+    let ahead = network.find("ahead").unwrap();
+    let snow = Snowfall {
+        brought: 0.2,
+        depth: 0.4,
+        drift: 0.0,
+    };
+    assert!(network.swept().is_empty());
+    let before = network.sweeps();
+    network.clear_snow(ahead, 0, 10.0, &snow);
+    network.clear_snow(ahead, 0, 30.0, &snow);
+    assert_ne!(network.sweeps(), before);
+    let swept = network.swept();
+    assert_eq!(swept.len(), 1);
+    assert_eq!(swept[&ahead].stretch, Some([10.0, 30.0, 0.2]));
+    let later = Snowfall {
+        brought: 0.25,
+        ..snow
+    };
+    for distance in [0.0, 9.5, 20.0, 31.5, 60.0] {
+        assert_eq!(
+            swept[&ahead].depth(distance, 1.0, &later),
+            network.snow_at(ahead, distance, 1.0, &later)
+        );
+    }
+    // who joins, or goes on from a saved drive, has the same
+    let mut other = junction().build();
+    let changed = other.sweeps();
+    other.restore(&network.save());
+    assert_eq!(other.swept(), swept);
+    assert_ne!(other.sweeps(), changed);
+}
+
+#[test]
 fn a_derailer_and_a_road() {
     let mut layout = Layout::default();
     layout.plain("derailer", at(0.0, 0.0), at(0.0, 10.0)).damage = 5;

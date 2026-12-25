@@ -39,6 +39,7 @@ mod step;
 mod stock;
 pub mod strikes;
 mod surroundings;
+mod sweeping;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]

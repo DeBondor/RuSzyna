@@ -161,6 +161,7 @@ pub(super) struct GroundMap {
     view: Option<usize>,
     at_once: bool,
     version: u64,
+    way_snow: u64,
     since: f32,
     /// [`Look::still`] when the scenery was last looked at.
     held: u64,
@@ -263,6 +264,7 @@ impl GroundMap {
         let gpu = work.scene.gpu();
         if let Some(view) = self.view.take() {
             self.key = Key::of(snow);
+            self.way_snow = input.way_snow_version;
             made.look_down(work, view);
             made.lay_ways(work, self.next, input);
             made.write(gpu, &self.key, 0);
@@ -274,12 +276,21 @@ impl GroundMap {
         } else if self.step == Step::Rest {
             let Some(place) = self.place else { return };
             let now = Key::of(snow);
-            if !self.key.differs(&now) {
+            let cleared = self.way_snow != input.way_snow_version;
+            if !cleared && !self.key.differs(&now) {
                 return;
             }
             self.key = now;
             self.next = place;
             self.step = Step::Drift(0);
+            if cleared {
+                // the pictures from above are still those of this place
+                self.way_snow = input.way_snow_version;
+                made.lay_ways(work, place, input);
+                made.write(gpu, &self.key, 0);
+                made.run(work, 0, made.side);
+                return;
+            }
         }
         let rows = made.side.div_ceil(STRIPS * 8) * 8;
         if self.at_once {

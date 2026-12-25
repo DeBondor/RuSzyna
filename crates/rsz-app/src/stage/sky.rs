@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The weather and the time as the renderer takes them.
 
-use rsz_render::frame::{Fog, GroundFog, Shelter, Weather};
+use rsz_core::glam::DVec3;
+use rsz_render::frame::{Fog, GroundFog, Gusts, Shelter, Weather};
 use rsz_render::sky::{Moment, Place, Sky};
 
 use crate::world::scene::WeatherScene;
@@ -44,14 +45,18 @@ pub fn fog(weather: &WeatherScene) -> Fog {
     }
 }
 
-/// What falls and lies.
-pub fn weather<'a>(weather: &WeatherScene, dry: &'a [Shelter]) -> Weather<'a> {
+/// What falls and lies, for who looks from `eye`.
+pub fn weather<'a>(weather: &WeatherScene, eye: DVec3, dry: &'a [Shelter]) -> Weather<'a> {
     Weather {
         rain: weather.rain,
         snow: weather.snow,
         wetness: weather.wetness.max(weather.rain * 0.8),
         snow_cover: snow_cover(weather.snow_depth),
         wind: weather.wind,
+        gusts: Some(Gusts {
+            carried: weather.air.gusts.as_vec2(),
+            here: weather.wind_at(eye),
+        }),
         dry,
     }
 }

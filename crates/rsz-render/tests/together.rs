@@ -272,6 +272,7 @@ impl Station {
                 wetness: if wet { 1.0 } else { 0.0 },
                 snow_cover: if day == Day::Snow { 1.0 } else { 0.0 },
                 wind: Vec2::new(3.0, 1.0),
+                gusts: None,
                 dry: if day == Day::Cab { &dry } else { &[] },
             };
             let moment = |sky: Sky, overcast| Sky { overcast, ..sky };

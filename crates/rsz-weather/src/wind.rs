@@ -161,19 +161,14 @@ impl Wind {
 
     /// How much of a gust blows at a place of the world (its x and z \[m\]), 0 a lull to 1 a gust.
     pub fn gust(&self, place: DVec2) -> f32 {
-        // taken into the period first: a scenery may lie hundreds of kilometres from the origin
-        gust(
-            (place - self.carried)
-                .rem_euclid(DVec2::splat(GUST_PERIOD))
-                .as_vec2(),
-        )
+        gust_at(self.carried, place)
     }
 
     /// The wind at a place of the world (its x and z \[m\]) with the gusts which run over the land \[m/s\]: 0.8 to 1.5 times
     /// [`Wind::vector`]. For what stands in it (trees, smoke, flags); the vehicles feel the wind without the field, as the
     /// original has it.
     pub fn at(&self, place: DVec2) -> Vec2 {
-        self.vector * (LULL + GUST * self.gust(place))
+        over_land(self.vector, self.carried, place)
     }
 
     pub(crate) fn is_sound(&self) -> bool {
@@ -186,6 +181,16 @@ impl Wind {
             && (0.0..=GUST_PERIOD).contains(&self.carried.x)
             && (0.0..=GUST_PERIOD).contains(&self.carried.y)
     }
+}
+
+/// [`Wind::at`] for who has only what [`crate::View`] tells of the wind: its vector and how far it has carried the gusts.
+pub fn over_land(vector: Vec2, carried: DVec2, place: DVec2) -> Vec2 {
+    vector * (LULL + GUST * gust_at(carried, place))
+}
+
+fn gust_at(carried: DVec2, place: DVec2) -> f32 {
+    // taken into the period first: a scenery may lie hundreds of kilometres from the origin
+    gust((place - carried).rem_euclid(DVec2::splat(GUST_PERIOD)).as_vec2())
 }
 
 /// How far the wind has carried the gusts after some more seconds.

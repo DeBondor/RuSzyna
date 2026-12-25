@@ -55,6 +55,9 @@ pub struct Network {
     /// The tracks which may look otherwise than the scenery has them, and how often that changed.
     pub(crate) altered: BTreeSet<u32>,
     pub(crate) outlook: u64,
+    /// The tracks trains have cleared of snow, and how often they did.
+    pub(crate) swept: BTreeSet<u32>,
+    pub(crate) sweeps: u64,
     pub(crate) added: Vec<RunOff>,
     pub(crate) time: f64,
     pub(crate) ground: Ground,
@@ -95,6 +98,8 @@ impl Network {
             moving: BTreeSet::new(),
             altered: BTreeSet::new(),
             outlook: 0,
+            swept: BTreeSet::new(),
+            sweeps: 0,
             added: Vec::new(),
             time: 0.0,
             ground: Ground::default(),

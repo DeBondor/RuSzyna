@@ -297,6 +297,8 @@ pub struct GroundInput<'a> {
     /// Another number whenever `ways`, the snow on them, or the [`Scenery`](crate::Scenery) has changed. Without it the change is seen
     /// some seconds later.
     pub version: u64,
+    /// Another number when only [`Way::snow`] changed, or the ways were cut into other pieces: then the scenery needn't be looked at anew.
+    pub way_snow_version: u64,
     /// New marks in the snow since the last frame.
     pub marks: &'a [Mark],
 }

@@ -12,6 +12,7 @@ use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
 use super::ParticleSettings;
 use crate::camera::Frustum;
 use crate::effects::{Look, Setup, Work};
+use crate::frame::Weather;
 use crate::gpu::Gpu;
 use crate::layouts::{OWN, uniform_entry};
 use crate::pipelines::{Kind, Mix, make, module};
@@ -240,7 +241,7 @@ impl Falling {
         } else {
             FALL[1]
         };
-        let wind = sound(weather.wind) * WIND_SHARE as f32;
+        let wind = sound(here(weather)) * WIND_SHARE as f32;
         // flakes in a storm fly nearly level: the picture leans by 45 degrees at most
         let slant = (wind / fall as f32).clamp_length_max(1.0);
         let camera = look.camera.position;
@@ -271,7 +272,7 @@ impl Falling {
         let weather = &look.frame.weather;
         let seconds = f64::from(look.elapsed);
         let camera = look.camera.position;
-        let wind = sound(weather.wind).as_dvec2() * WIND_SHARE;
+        let wind = sound(here(weather)).as_dvec2() * WIND_SHARE;
         let wind = DVec3::new(wind.x, 0.0, wind.y);
         if seconds > 0.0 {
             for (index, size) in BOXES.into_iter().enumerate() {
@@ -373,6 +374,11 @@ impl Falling {
             pass.draw(0..4, 0..drops(look.settings, strength));
         }
     }
+}
+
+/// The wind at the camera: what falls there goes faster in the gust which bends the grass around.
+fn here(weather: &Weather<'_>) -> Vec2 {
+    weather.gusts.map_or(weather.wind, |gusts| gusts.here)
 }
 
 /// A wind one can reckon with.

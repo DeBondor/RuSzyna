@@ -14,6 +14,7 @@ use rsz_vehicle_def::fiz::Couplings;
 
 use super::kinematic::Pace;
 use super::report::Sign;
+use super::sweeping::sweep;
 use super::trains::beyond;
 use super::{Report, Surroundings, VehicleWorld, WorldVehicle};
 use crate::joints::{self, Phase, Rails};
@@ -319,6 +320,11 @@ impl VehicleWorld {
             // not to go so off the track, but should it: on the ground
             self.move_off_track(id, distance, time, around.network, around.terrain);
         } else {
+            let snow = around.weather.snowfall;
+            if distance != 0.0 && self.settings.clears(&snow) {
+                let ways = self.ways_of_axles(id, distance, around.network);
+                sweep(around.network, &ways, &snow);
+            }
             let mut effects = std::mem::take(&mut self.report.effects);
             self.move_axles(id, distance, around.network, &mut effects);
             self.watch_fork_entries(id, distance, around.network, &mut effects);

@@ -3,29 +3,22 @@
 //! feet and tyres in it.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, VehicleId, WalkerId};
-use rsz_render::ground::{GroundInput, Lakes, Mark, MarkKind, Snow, SurfaceWater, Way, WayKind};
-use rsz_scenery::Way as TrackWay;
-use rsz_track::Network;
+use rsz_render::ground::{GroundInput, Lakes, Mark, MarkKind, Snow, SurfaceWater, Way};
+use rsz_track::Snowfall;
 use rsz_vehicle_def::fiz::Category;
 use rsz_weather::Season;
 
 use super::Round;
-use crate::content::Content;
+use super::ways::{self, Stretch};
 use crate::world::scene::{Scene, VehicleScene, WeatherScene};
 
-/// Tracks and roads are given this far around the camera, metres, and gathered anew when it has gone so far.
-const REACH: f64 = 380.0;
+/// The tracks and roads are gathered anew when the camera has gone so far, metres.
 const MOVED: f64 = 60.0;
-/// A bent track is given in pieces of this length, metres.
-const PIECE: f64 = 8.0;
-/// Half of the width of a track of 1435 mm which is kept clear, metres.
-const TRACK: f32 = 1.3;
-/// The most pieces.
-const MOST: usize = 40_000;
+/// The snow on the tracks is looked at once in so many seconds.
+const SNOW_EVERY: f32 = 1.0;
 /// Marks are made this near, metres.
 const MARKS: f64 = 60.0;
 /// The length of a step and of a sole, metres; how far a foot is beside the middle, and half of its width.
@@ -35,6 +28,12 @@ const ASIDE: f64 = 0.09;
 const HALF_SOLE: f32 = 0.05;
 /// Half of the width of a tyre, metres.
 const HALF_TYRE: f32 = 0.11;
+/// The flange of a wheel on a track of 1435 mm: its middle from that of the track, and half of the rut it cuts, metres.
+const FLANGE: f64 = 0.685;
+const HALF_FLANGE: f32 = 0.035;
+/// A mark of a tyre and one of a wheel on a rail is at least this long, metres.
+const TYRE_STEP: f64 = 0.1;
+const RAIL_STEP: f64 = 1.5;
 /// Who gets farther than this in a picture was put there, metres.
 const JUMP: f64 = 4.0;
 /// Puddles dry up in so many seconds after a rain, in the mean.
@@ -62,7 +61,13 @@ enum Who {
 /// What lies on the ground, from picture to picture.
 #[derive(Debug, Default)]
 pub struct Ground {
-    ways: Arc<Vec<Way>>,
+    /// The tracks and roads around, and the same as the renderer takes them, with the snow on them.
+    stretches: Vec<Stretch>,
+    ways: Vec<Way>,
+    /// The stretches are new.
+    fresh: bool,
+    since: f32,
+    snow_version: u64,
     /// The place the ways were gathered for, or are being gathered.
     around: Option<DVec3>,
     version: u64,
@@ -80,62 +85,12 @@ fn is_on_road(vehicle: &VehicleScene) -> bool {
     )
 }
 
-/// Gathers the tracks and roads around a place, on any thread.
-pub fn ways_around(content: &Content, place: DVec3) -> Vec<Way> {
-    ways_of(&content.network, place)
-}
-
-fn ways_of(network: &Network, place: DVec3) -> Vec<Way> {
-    let mut ways = Vec::new();
-    for id in network.near(place, REACH) {
-        let Some(track) = network.track(id).filter(|track| track.look.is_some()) else {
-            continue;
-        };
-        let (kind, half_width) = match track.way {
-            TrackWay::Rail => (WayKind::Rails, TRACK.max(track.width * 0.5 + 0.55)),
-            TrackWay::Road => (WayKind::Road, track.width * 0.5),
-            TrackWay::Water => continue,
-        };
-        if !(half_width > 0.1 && half_width < 60.0) {
-            continue;
-        }
-        for path in &track.paths {
-            let length = path.length();
-            let pieces = if path.tightest_radius() == 0.0 {
-                // straight in the plan, but it may go up and down
-                (length / 50.0).ceil()
-            } else {
-                (length / PIECE).ceil()
-            };
-            let pieces = pieces.clamp(1.0, 400.0) as u32;
-            let point = |number: u32| path.point_at(length * f64::from(number) / f64::from(pieces));
-            for number in 0..pieces {
-                let (from, to) = (point(number), point(number + 1));
-                let near = |end: DVec3| (end.x - place.x).abs().max((end.z - place.z).abs()) < REACH;
-                if !(from.is_finite() && to.is_finite() && (near(from) || near(to))) {
-                    continue;
-                }
-                ways.push(Way {
-                    from,
-                    to,
-                    half_width,
-                    kind,
-                    snow: None,
-                });
-            }
-            if ways.len() > MOST {
-                return ways;
-            }
-        }
-    }
-    ways
-}
-
 impl Ground {
-    /// Goes on to a scene. True: the ways around the camera have to be gathered, see [`ways_around`].
+    /// Goes on to a scene. True: the ways around the camera have to be gathered, see [`ways::around`].
     pub(super) fn update(&mut self, round: &Round<'_>) -> bool {
         let weather = &round.scene.weather;
         self.fill_puddles(weather, round.dt);
+        self.lay_snow(round.scene, round.dt);
         self.marks.clear();
         if weather.air.snow.depth > 0.0 {
             self.follow(round.scene, round.eye);
@@ -154,9 +109,33 @@ impl Ground {
     }
 
     /// The ways which were asked for.
-    pub fn set_ways(&mut self, ways: Vec<Way>) {
-        self.ways = Arc::new(ways);
-        self.version += 1;
+    pub fn set_ways(&mut self, stretches: Vec<Stretch>) {
+        self.stretches = stretches;
+        self.fresh = true;
+    }
+
+    /// Follows the snow on the tracks.
+    fn lay_snow(&mut self, scene: &Scene, dt: f32) {
+        self.since += dt;
+        if !self.fresh && self.since < SNOW_EVERY {
+            return;
+        }
+        self.since = 0.0;
+        let snow = &scene.weather.air.snow;
+        let snowfall = Snowfall {
+            brought: snow.brought,
+            depth: snow.depth.into(),
+            drift: snow.drift.into(),
+        };
+        let ways = ways::with_snow(&self.stretches, scene.swept.as_deref(), &snowfall);
+        if std::mem::take(&mut self.fresh) {
+            self.version += 1;
+        } else if ways::differ(&self.ways, &ways) {
+            self.snow_version += 1;
+        } else {
+            return;
+        }
+        self.ways = ways;
     }
 
     fn fill_puddles(&mut self, weather: &WeatherScene, dt: f32) {
@@ -190,7 +169,11 @@ impl Ground {
         }
         for vehicle in &scene.vehicles {
             let pose = vehicle.motion.pose;
-            if !is_on_road(vehicle) || pose.position.distance(eye) > MARKS {
+            if pose.position.distance(eye) > MARKS {
+                continue;
+            }
+            if !is_on_road(vehicle) {
+                self.cut_ruts(vehicle);
                 continue;
             }
             let (across, along) = (
@@ -207,10 +190,28 @@ impl Ground {
                 self.roll(
                     Who::Wheel(vehicle.id, number),
                     pose.to_parent(DVec3::new(x, 0.0, z)),
+                    MarkKind::Tyre,
                 );
             }
         }
         self.tracks.retain(|_, track| track.seen);
+    }
+
+    /// The flanges of a train cut two ruts beside the rails. The wheels at its ends do, for all the others go in the same ones.
+    fn cut_ruts(&mut self, vehicle: &VehicleScene) {
+        if vehicle.works.in_tunnel {
+            return;
+        }
+        let along = vehicle.kind.axle_distance() * 0.5;
+        for (end, (coupled, z)) in (0..).zip(vehicle.coupled.iter().zip([along, -along])) {
+            if coupled.is_some() {
+                continue;
+            }
+            for (side, x) in (0..).zip([FLANGE, -FLANGE]) {
+                let place = vehicle.motion.pose.to_parent(DVec3::new(x, 0.0, z));
+                self.roll(Who::Wheel(vehicle.id, end * 2 + side), place, MarkKind::Wheel);
+            }
+        }
     }
 
     /// Somebody goes on foot: a mark for each step.
@@ -249,8 +250,12 @@ impl Ground {
         (track.place, track.left) = (feet, !track.left);
     }
 
-    /// A tyre rolls: a stroke from where it was.
-    fn roll(&mut self, who: Who, place: DVec3) {
+    /// A wheel rolls: a stroke from where it was.
+    fn roll(&mut self, who: Who, place: DVec3, kind: MarkKind) {
+        let (step, half_width) = match kind {
+            MarkKind::Wheel => (RAIL_STEP, HALF_FLANGE),
+            _ => (TYRE_STEP, HALF_TYRE),
+        };
         let track = self.tracks.entry(who).or_insert(Track {
             place,
             left: true,
@@ -258,15 +263,15 @@ impl Ground {
         });
         track.seen = true;
         let gone = place.distance(track.place);
-        if gone < 0.1 {
+        if gone < step {
             return;
         }
         if gone < JUMP {
             self.marks.push(Mark {
                 from: track.place,
                 to: place,
-                half_width: HALF_TYRE,
-                kind: MarkKind::Tyre,
+                half_width,
+                kind,
             });
         }
         track.place = place;
@@ -307,6 +312,7 @@ impl Ground {
             lakes,
             ways: &self.ways,
             version: self.version,
+            way_snow_version: self.snow_version,
             marks: &self.marks,
         }
     }
@@ -348,7 +354,7 @@ mod tests {
         let mut ground = Ground::default();
         let who = Who::Wheel(VehicleId(1), 0);
         for number in 0..5 {
-            ground.roll(who, DVec3::new(f64::from(number) * 0.5, 0.0, 0.0));
+            ground.roll(who, DVec3::new(f64::from(number) * 0.5, 0.0, 0.0), MarkKind::Tyre);
         }
         assert_eq!(ground.marks.len(), 4);
         assert!(ground.marks.windows(2).all(|two| two[0].to == two[1].from));

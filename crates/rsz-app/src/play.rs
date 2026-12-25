@@ -781,7 +781,7 @@ impl Play {
             (half, self.shift) = through(half, distance, self.head.offset);
         }
         self.half = half;
-        let weather = sky::weather(&scene.weather, self.stage.shelters());
+        let weather = sky::weather(&scene.weather, self.shot.position, self.stage.shelters());
         let effects = self.stage.effects();
         let emitters = effects.emitters();
         let picture = Picture {

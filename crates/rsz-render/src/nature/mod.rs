@@ -298,8 +298,10 @@ impl Effect for Nature {
         let look = work.scene.look;
         let (gpu, input, settings) = (look.gpu, &look.frame.nature, &look.settings.nature);
         let camera = look.camera.position;
+        let weather = &look.frame.weather;
+        let carried = weather.gusts.map(|gusts| gusts.carried);
         self.wind
-            .step(look.frame.weather.wind, look.elapsed, look.world_cut);
+            .step(weather.wind, carried, look.elapsed, look.world_cut);
         self.cache.update(gpu, input.tiles, camera, look.number, look.cut);
 
         let season = input

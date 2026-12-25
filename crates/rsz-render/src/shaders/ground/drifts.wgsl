@@ -186,16 +186,27 @@ fn opening(texel: vec2i) -> f32 {
     return clamp(open / 12.0, 0.0, 1.0);
 }
 
+// something is over the place and keeps the snow off. A ceiling at or under the surface, the lower side of a platform, roofs nothing
+fn is_roofed(here: vec4f) -> bool {
+    return here.y < HIGHEST && here.y > here.x && here.y - here.x < 25.0;
+}
+
 // the snow on a way: under what it is kept at, and what came since on top of that. y: 1 while the way keeps it, 0 once it is buried
-fn on_way(here: vec4f, depth: f32) -> vec2f {
+fn on_way(texel: vec2i, here: vec4f, depth: f32) -> vec2f {
     let kind = round(here.w / 100.0);
     let came = here.w - kind * 100.0;
     let kept = here.z - here.x;
     if (came < 0.0) {
         return vec2f(clamp(kept, 0.0, max(depth, 0.0)), 1.0);
     }
+    // under a roof lies only what blows in at its edge (the original lets as much fall there as in the open)
+    var share = 1.0;
+    if (is_roofed(here)) {
+        share = opening(texel) * 0.5;
+    }
     // it lies from the sleepers up, which are lower than what is kept
-    return vec2f(max(clamp(kept, 0.0, max(depth, 0.0)), kept - RAIL_KEPT + came), select(0.0, 1.0, came <= RAIL_BURIED));
+    let fallen = (kept - RAIL_KEPT + came) * share;
+    return vec2f(max(clamp(kept, 0.0, max(depth, 0.0)), fallen), select(0.0, 1.0, came * share <= RAIL_BURIED));
 }
 
 fn is_way(here: vec4f) -> bool {
@@ -265,13 +276,13 @@ fn drift(@builtin(global_invocation_id) id: vec3u) {
         depth = min(depth, max(base * 1.2, base + highest * 0.9 + fill));
         exposure = clamp(lee * 2.0 - exposed, -1.0, 1.0) * worked;
     }
-    // under a roof lies only what blows in at its edge. A ceiling at or under the surface, the lower side of a platform, roofs nothing
-    if (here.y < HIGHEST && here.y > height && here.y - height < 25.0) {
+    // under a roof lies only what blows in at its edge
+    if (is_roofed(here)) {
         depth *= opening(texel) * 0.5;
     }
     var way = 0.0;
     if (is_way(here) && base > 0.0) {
-        let kept = on_way(here, depth);
+        let kept = on_way(texel, here, depth);
         depth = kept.x;
         way = kept.y;
     }
@@ -323,7 +334,7 @@ fn settle(@builtin(global_invocation_id) id: vec3u) {
     }
     var kept_under = NO_CEILING;
     if (is_way(here)) {
-        let kept = on_way(here, depth);
+        let kept = on_way(texel, here, depth);
         depth = select(0.0, kept.x, rules.snow.x > 0.0);
         if (kept.y > 0.5) {
             kept_under = here.z;

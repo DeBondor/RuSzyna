@@ -659,6 +659,129 @@ fn a_fast_train_lifts_the_snow() {
     fixture.picture("snow behind a train");
 }
 
+/// A blizzard lets snow gather on a track, a train clears it, and an hour later it is gone from sight again. `RSZ_SCENERY` and
+/// `RSZ_VEHICLE` name others of the installation.
+#[test]
+#[ignore = "takes some minutes"]
+fn a_buried_track_before_and_after_a_train() {
+    let _turn = turn();
+    let scenery = std::env::var("RSZ_SCENERY").ok();
+    let begun = Begun {
+        installation: scenery.is_some(),
+        vehicle: Some(std::env::var("RSZ_VEHICLE").unwrap_or_else(|_| "TEK4-007".into())),
+        wish: Wish {
+            scenery: scenery.clone().unwrap_or_else(|| "testowo_jazda.scn".into()),
+            date: Some(rsz_weather::Date {
+                year: 2026,
+                month: 1,
+                day: 10,
+            }),
+            ..weather(rsz_weather::Kind::Blizzard)
+        },
+        size: (1280, 720),
+        ..Begun::default()
+    };
+    let Some(mut fixture) = begun.load() else { return };
+    let pass = |fixture: &mut Fixture, seconds: u32| {
+        for _ in 0..seconds * 5 {
+            fixture.play().pass(0.2);
+        }
+    };
+    let snow = rsz_weather::Command::Snow {
+        depth: 0.3,
+        drift: 0.6,
+        fresh: 1.0,
+        tracks: 1.0,
+    };
+    fixture.play().act(Act::Weather(snow));
+    for phase in [rsz_input::Phase::Press, rsz_input::Phase::Release] {
+        let enable = rsz_input::InputEvent::new(rsz_input::Command::AiDriverEnable, phase);
+        fixture.play().act(Act::Input(enable));
+    }
+    // the first train which goes somewhere
+    let begin = Arc::clone(fixture.play().scene());
+    let mut found = None;
+    for _ in 0..200 {
+        pass(&mut fixture, 3);
+        let scene = Arc::clone(fixture.play().scene());
+        found = scene.vehicles.iter().find_map(|vehicle| {
+            let gone = vehicle.motion.pose.position - begin.vehicle(vehicle.id)?.motion.pose.position;
+            let leads =
+                vehicle.coupled.iter().any(Option::is_none) && vehicle.motion.velocity.dot(gone) > 0.0;
+            (gone.length() > 15.0 && leads).then_some((vehicle.id, gone.normalize()))
+        });
+        if found.is_some() {
+            break;
+        }
+    }
+    let (id, way) = found.expect("a train goes");
+    let network = &Arc::clone(fixture.play().stage.content()).network;
+    let ahead = fixture
+        .play()
+        .scene()
+        .vehicle(id)
+        .expect("it")
+        .motion
+        .pose
+        .position
+        + way * 130.0;
+    let spot = network.nearest(ahead, 12.0, |_| true).expect("its track");
+    let track = network.track(spot.track).expect("this one");
+    let place = track.paths[usize::from(spot.path)].point_at(spot.distance);
+    println!(
+        "{} goes to {place:.0}",
+        fixture.play().scene().vehicle(id).expect("it").name
+    );
+    let aside = way.cross(DVec3::Y).normalize();
+    let mut seen = Vec::new();
+    let mut look = |fixture: &mut Fixture, name: &str| {
+        fixture.look(
+            place + aside * 2.6 + DVec3::Y * 2.0 - way * 5.0,
+            place + way * 2.0,
+        );
+        fixture.frames(120);
+        fixture.picture(&format!("track {name}"));
+        // from above: how much of the row is as dark as a rail
+        fixture.look(place + DVec3::Y * 2.6 - way * 0.4, place);
+        fixture.frames(120);
+        let picture = fixture.picture(&format!("track {name} from above"));
+        // between the slopes the snow has beside the track
+        let row: Vec<f32> = (13..51)
+            .map(|column| {
+                let from = column as f32 / 64.0;
+                brightness(mean(&picture, from..from + 1.0 / 64.0, 0.45..0.55))
+            })
+            .collect();
+        let bright = row.iter().copied().fold(0.0, f32::max);
+        let dark = row.iter().filter(|value| **value < bright * 0.88).count();
+        println!("{name}: {dark} dark of {row:.0?}");
+        seen.push(dark);
+    };
+    look(&mut fixture, "before");
+    let distance = |fixture: &mut Fixture| {
+        let scene = fixture.play().scene();
+        let vehicle = scene.vehicle(id).expect("it");
+        (vehicle.motion.pose.position - place).dot(way)
+    };
+    for _ in 0..300 {
+        pass(&mut fixture, 1);
+        if distance(&mut fixture) > 0.0 {
+            break;
+        }
+    }
+    assert!(distance(&mut fixture) > 0.0, "it never came");
+    fixture.look(place + aside * 6.0 + DVec3::Y * 2.5 - way * 22.0, place);
+    fixture.frames(60);
+    fixture.picture("track under the train");
+    pass(&mut fixture, 25);
+    look(&mut fixture, "after");
+    pass(&mut fixture, 3600);
+    look(&mut fixture, "an hour later");
+    if scenery.is_none() {
+        assert!(seen[0] == 0 && seen[1] >= 2 && seen[2] < seen[1], "{seen:?}");
+    }
+}
+
 #[test]
 fn butterflies_fly_over_the_grass() {
     let _turn = turn();

@@ -13,7 +13,7 @@ shaders, and there is no picture in it. The parts:
 | `relief.rs`, `ground.wgsl` | draws the ground |
 | `sowing.rs`, `meadow.rs`, `sow.wgsl`, `blade.wgsl` | which plants to look at, sowing and drawing them |
 | `press.rs`, `press.wgsl` | grass bent by trains, wheels and feet |
-| `wind.rs`, `gust.wgsl`, `surface.wgsl` | gusts, swaying trees |
+| `wind.rs`, `gust.wgsl`, `surface.wgsl` | gusts, swaying trees; with `Weather::gusts` the field is that of the simulation, and what falls goes faster in a gust too |
 | `tracks.rs`, `surface.wgsl` | a track passing into its neighbours |
 
 ## Ground of heights

@@ -8,6 +8,7 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
 - `Network` joins the tracks of a scenery by the places of their ends: plain tracks, switches, crossings, turntables, roads and
   water. It finds tracks by name and by place, throws switches with their blades, counts axles on insulated sections and
   vehicles on tracks, and keeps speed limits, damage, friction, unevenness, buckles in the heat and snow.
+  `Network::swept` tells how far trains cleared the tracks of it, for who draws them.
 - `Segment` is the curve of a path: length, position by distance, cant, slope, heading.
 - `Follower` is an axle. `advance` takes it along the tracks both ways, over switches (running through one set the other way
   too), crossings and turntables, and past the end of the rails. `probe` does the same for looking ahead and changes nothing.

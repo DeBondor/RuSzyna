@@ -17,6 +17,8 @@ the caller carries it out. The only file it reads and writes is that of the odom
   names of the submodels, and which couplers, hoses, lamps and boards are shown. A renderer and the people who get in use the same.
 - `load`, `destination`, `lights`, `odometer`, `smoke`, `snow_wake`, `joints`, `shake`, `driver_figure` and `universal_drag` are
   the small models beside it.
+- Trains push the snow off the tracks at every difficulty (`Network::clear_snow`), also those shown for another machine and those which go
+  without their forces, which leave it lying in the original. It holds a vehicle back only with `Settings::snow`.
 - The antennas of the train protection go along under every vehicle which has one: they give its protection what the points beside
   the line say (`rsz_track::wayside`), set off the events of those points, and ask the radio block centre of an ETCS every 2 s.
 - Vehicles on the lanes of the newer roads keep to the middle of them; `road_users` shows them to `rsz_track::road::Roads`, and those

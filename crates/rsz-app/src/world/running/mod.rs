@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
-use rsz_core::{InstanceId, PlayerId, Pose, VehicleId};
+use rsz_core::{InstanceId, PlayerId, Pose, TrackId, VehicleId};
 use rsz_input::{Command, Phase};
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
@@ -30,6 +30,7 @@ use rsz_sim::load::kind::{Kind, KindKey};
 use rsz_sim::objects::ObjectState;
 use rsz_sim::pace::blend;
 use rsz_sim::{Action, FRAME, Happening, Leaving, Refusal, Simulation};
+use rsz_track::Cleared;
 use rsz_vfs::UserDir;
 use rsz_walk::vehicle::OpeningKind;
 use rsz_walk::{VehicleMotion, VehicleWalk};
@@ -65,6 +66,8 @@ const SELDOM: [u64; 2] = [5, 25];
 const LONGEST_WAY: u32 = 50;
 /// The assistant is asked this many frames apart.
 const ADVISED: u64 = 10;
+/// What the trains left of the snow is told anew once in so many seconds, as the original looks at it.
+const SWEPT_EVERY: f64 = 1.0;
 
 /// What is kept of a vehicle.
 struct Kept {
@@ -105,6 +108,10 @@ pub struct RunningWorld {
     /// How the tracks look, and the number of the simulation for that.
     tracks: Option<Arc<rsz_track::State>>,
     outlook: u64,
+    /// What the trains left of the snow, the number of the simulation for that, and when it was asked.
+    swept: Option<Arc<BTreeMap<TrackId, Cleared>>>,
+    sweeps: u64,
+    swept_at: f64,
     models: Arc<BTreeMap<InstanceId, ModelChange>>,
     /// Buttons pressed by hand, to be let go after the next frame.
     pressed: Vec<Command>,
@@ -161,6 +168,9 @@ impl RunningWorld {
             objects: Arc::default(),
             tracks: None,
             outlook: 0,
+            swept: None,
+            sweeps: 0,
+            swept_at: f64::NEG_INFINITY,
             models: Arc::default(),
             pressed: Vec::new(),
             cab: None,
@@ -786,6 +796,11 @@ impl World for RunningWorld {
             self.tracks = Some(Arc::new(network.seen()));
         }
         scene.tracks = self.tracks.clone();
+        if network.sweeps() != self.sweeps && (network.time() - self.swept_at).abs() >= SWEPT_EVERY {
+            (self.sweeps, self.swept_at) = (network.sweeps(), network.time());
+            self.swept = Some(Arc::new(network.swept()));
+        }
+        scene.swept = self.swept.clone();
         let now = self.simulation.time() - (1.0 - share) * FRAME;
         self.simulation.wildlife().show(now, &mut scene.animals);
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);

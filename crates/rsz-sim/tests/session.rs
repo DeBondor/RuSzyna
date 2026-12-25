@@ -200,6 +200,58 @@ fn who_joins_has_the_same_world() {
 }
 
 #[test]
+fn everybody_has_the_same_snow_on_the_tracks() {
+    let mut play = Play::new(&[]);
+    let deep = Action::Weather(Box::new(rsz_weather::Command::Snow {
+        depth: 0.4,
+        drift: 0.0,
+        fresh: 1.0,
+        tracks: 1.0,
+    }));
+    play.simulation.act(PlayerId(0), &deep).expect("the host may");
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    push(&mut play.simulation, engine, 15.0);
+    play.run(4.0);
+    let before = play.simulation.network().swept();
+    assert!(
+        !before.is_empty(),
+        "nobody is held back by it here, and still it is cleared"
+    );
+    // who joins later has what was cleared before
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    push(&mut play.simulation, engine, 15.0);
+    play.run(12.0);
+    let of = |simulation: &Simulation| {
+        let snow = simulation.sky().world().snow();
+        let snow = rsz_track::Snowfall {
+            brought: snow.brought,
+            depth: snow.depth.into(),
+            drift: snow.drift.into(),
+        };
+        let network = simulation.network();
+        let lying = |(id, track): (usize, &rsz_track::Track)| {
+            let length = track.path(0).length();
+            [0.1, 0.5, 0.9].map(|share| network.snow_at(id.into(), length * share, 1.0, &snow))
+        };
+        network.tracks().iter().enumerate().map(lying).collect::<Vec<_>>()
+    };
+    let (host, client) = (of(&play.simulation), of(play.of(index)));
+    assert!(play.simulation.network().swept().len() > before.len());
+    let differing = |(one, other): (&[f64; 3], &[f64; 3])| {
+        one.iter()
+            .zip(other)
+            .filter(|(one, other)| (*one - *other).abs() > 0.01)
+            .count()
+    };
+    let differ: usize = host.iter().zip(&client).map(differing).sum();
+    // the train is shown to a guest a moment later
+    assert!(differ <= 2, "{differ} places of {}", host.len() * 3);
+    let cleared = |tracks: &[[f64; 3]]| tracks.iter().flatten().filter(|snow| **snow < 0.01).count();
+    assert!(cleared(&client) > 3 && cleared(&client) < client.len() * 3 / 2);
+}
+
+#[test]
 fn a_train_changes_hands_without_a_jump() {
     let mut play = Play::new(&[]);
     let index = play.join(LineQuality::BAD);
