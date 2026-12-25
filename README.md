@@ -16,13 +16,13 @@ have, which it only reads and never changes. It is an unofficial project, not af
 
 | | |
 | --- | --- |
-| **Works in the window** | Loading Testowo, our own test line, and sceneries of an installation. Walking over platforms and stairs and through coaches. Weather, time of day, cameras, settings and keys. The launcher. |
-| **Written and tested, not joined yet** | Vehicle physics, brakes, couplers and accidents. The cab with its controls. Computer drivers who keep to signals and timetables. Working couplers, points and doors on foot. Sessions of several players. |
-| **Missing** | The dedicated server, the sound of trains in the game, ray tracing, VR. |
+| **Works in the game** | Driving with the cab, brakes, couplers and accidents. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, animals, walking. Playing together with a code, chat and voices. Saving a drive and going back to it. The launcher and the dedicated server. |
+| **Written, never tried for real** | Playing over the internet (tried with four games on one computer), DLSS, driving desks and head trackers, Linux. |
+| **Missing** | Ray-traced reflections, frame generation, far terrain, Discord status, macOS. VR has only its beginnings. |
 
 ## Coverage
 
-![143 of 217 features of MaSzyna are written, 28 of them work in the window. 48 are written in part and 26 are open.](docs/charts/coverage.svg)
+![184 of 217 features of MaSzyna are written, 177 of them work in the game. 20 are written in part and 13 are open.](docs/charts/coverage.svg)
 
 Counted from [docs/PARITY.md](docs/PARITY.md), which lists every feature of MaSzyna's development version. "Written" means that the
 code is there with tests, not that you can play it. 11 more features are left out on purpose.

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 496" role="img" aria-labelledby="t d">
 <title id="t">Coverage of the features of MaSzyna</title>
-<desc id="d">Of 217 features: 28 work in the window, 115 written, not joined yet, 48 written in part, 26 open.</desc>
+<desc id="d">Of 217 features: 177 work in the window, 7 written, not joined yet, 20 written in part, 13 open.</desc>
 <style>
 :root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--track:#e4e8ec;--s1:#0a3069;--s2:#0969da;--s3:#80ccff}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--track:#2a313c;--s1:#cae8ff;--s2:#4493f8;--s3:#1f4f99}}
@@ -8,73 +8,73 @@ text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-varia
 .m{fill:var(--muted);font-size:13px}.h{font-size:16px;font-weight:600}.e{text-anchor:end}
 </style>
 <rect width="880" height="496" fill="var(--bg)"/>
-<text x="0" y="20" class="h">143 of 217 features are written, 28 of them work in the window</text>
-<rect x="0" y="36" width="112.8" height="14" rx="2" fill="var(--s1)"/><rect x="114.774" y="36" width="463.2" height="14" rx="2" fill="var(--s2)"/><rect x="579.954" y="36" width="193.3" height="14" rx="2" fill="var(--s3)"/><rect x="775.281" y="36" width="104.7" height="14" rx="2" fill="var(--track)"/>
+<text x="0" y="20" class="h">184 of 217 features are written, 177 of them work in the window</text>
+<rect x="0" y="36" width="712.9" height="14" rx="2" fill="var(--s1)"/><rect x="714.894" y="36" width="28.2" height="14" rx="2" fill="var(--s2)"/><rect x="745.088" y="36" width="80.6" height="14" rx="2" fill="var(--s3)"/><rect x="827.641" y="36" width="52.4" height="14" rx="2" fill="var(--track)"/>
 <rect x="0" y="67" width="10.0" height="10" rx="2" fill="var(--s1)"/>
-<text x="16" y="77" class="m">28 work in the window</text>
-<rect x="187" y="67" width="10.0" height="10" rx="2" fill="var(--s2)"/>
-<text x="203" y="77" class="m">115 written, not joined yet</text>
-<rect x="416" y="67" width="10.0" height="10" rx="2" fill="var(--s3)"/>
-<text x="432" y="77" class="m">48 written in part</text>
-<rect x="582" y="67" width="10.0" height="10" rx="2" fill="var(--track)"/>
-<text x="598" y="77" class="m">26 open</text>
+<text x="16" y="77" class="m">177 work in the window</text>
+<rect x="194" y="67" width="10.0" height="10" rx="2" fill="var(--s2)"/>
+<text x="210" y="77" class="m">7 written, not joined yet</text>
+<rect x="409" y="67" width="10.0" height="10" rx="2" fill="var(--s3)"/>
+<text x="425" y="77" class="m">20 written in part</text>
+<rect x="575" y="67" width="10.0" height="10" rx="2" fill="var(--track)"/>
+<text x="591" y="77" class="m">13 open</text>
 <text x="330" y="104" class="m">of all features in the area</text>
 <text x="790" y="104" class="m e">written</text>
 <text x="880" y="104" class="m e">of</text>
 <text x="0" y="128">Drawing: the core</text>
-<rect x="330" y="118" width="164.6" height="10" rx="2" fill="var(--s1)"/><rect x="496.571" y="118" width="109.7" height="10" rx="2" fill="var(--s2)"/><rect x="608.286" y="118" width="54.9" height="10" rx="2" fill="var(--s3)"/><rect x="665.143" y="118" width="54.9" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="128" class="e">15</text>
+<rect x="330" y="118" width="330.9" height="10" rx="2" fill="var(--s1)"/><rect x="662.857" y="118" width="36.8" height="10" rx="2" fill="var(--s2)"/><rect x="701.619" y="118" width="18.4" height="10" rx="2" fill="var(--s3)"/>
+<text x="790" y="128" class="e">20</text>
 <text x="880" y="128" class="m e">21</text>
 <text x="0" y="155">Drawing: clean picture and upscaling</text>
-<rect x="330" y="145" width="38.4" height="10" rx="2" fill="var(--s1)"/><rect x="370.4" y="145" width="192.0" height="10" rx="2" fill="var(--s2)"/><rect x="564.4" y="145" width="38.4" height="10" rx="2" fill="var(--s3)"/><rect x="604.8" y="145" width="115.2" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="155" class="e">6</text>
+<rect x="330" y="145" width="270.2" height="10" rx="2" fill="var(--s1)"/><rect x="602.2" y="145" width="38.6" height="10" rx="2" fill="var(--s3)"/><rect x="642.8" y="145" width="77.2" height="10" rx="2" fill="var(--track)"/>
+<text x="790" y="155" class="e">7</text>
 <text x="880" y="155" class="m e">10</text>
 <text x="0" y="182">Drawing: light, sky, weather and nature</text>
-<rect x="330" y="172" width="15.4" height="10" rx="2" fill="var(--s1)"/><rect x="347.36" y="172" width="245.8" height="10" rx="2" fill="var(--s2)"/><rect x="595.12" y="172" width="92.2" height="10" rx="2" fill="var(--s3)"/><rect x="689.28" y="172" width="30.7" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="182" class="e">17</text>
+<rect x="330" y="172" width="324.2" height="10" rx="2" fill="var(--s1)"/><rect x="656.24" y="172" width="30.9" height="10" rx="2" fill="var(--s3)"/><rect x="689.12" y="172" width="30.9" height="10" rx="2" fill="var(--track)"/>
+<text x="790" y="182" class="e">21</text>
 <text x="880" y="182" class="m e">25</text>
 <text x="0" y="209">Tracks, roads and overhead line</text>
-<rect x="330" y="199" width="22.7" height="10" rx="2" fill="var(--s1)"/><rect x="354.706" y="199" width="295.2" height="10" rx="2" fill="var(--s2)"/><rect x="651.882" y="199" width="68.1" height="10" rx="2" fill="var(--s3)"/>
-<text x="790" y="209" class="e">14</text>
+<rect x="330" y="199" width="317.9" height="10" rx="2" fill="var(--s1)"/><rect x="649.882" y="199" width="22.7" height="10" rx="2" fill="var(--s2)"/><rect x="674.588" y="199" width="45.4" height="10" rx="2" fill="var(--s3)"/>
+<text x="790" y="209" class="e">15</text>
 <text x="880" y="209" class="m e">17</text>
 <text x="0" y="236">Vehicle physics</text>
-<rect x="330" y="226" width="335.1" height="10" rx="2" fill="var(--s2)"/><rect x="667.091" y="226" width="52.9" height="10" rx="2" fill="var(--s3)"/>
-<text x="790" y="236" class="e">19</text>
+<rect x="330" y="226" width="370.4" height="10" rx="2" fill="var(--s1)"/><rect x="702.364" y="226" width="17.6" height="10" rx="2" fill="var(--s3)"/>
+<text x="790" y="236" class="e">21</text>
 <text x="880" y="236" class="m e">22</text>
 <text x="0" y="263">Vehicles in the world, coupling and accidents</text>
-<rect x="330" y="253" width="358.2" height="10" rx="2" fill="var(--s2)"/><rect x="690.154" y="253" width="29.8" height="10" rx="2" fill="var(--s3)"/>
-<text x="790" y="263" class="e">12</text>
+<rect x="330" y="253" width="296.9" height="10" rx="2" fill="var(--s1)"/><rect x="628.923" y="253" width="29.7" height="10" rx="2" fill="var(--s2)"/><rect x="660.615" y="253" width="59.4" height="10" rx="2" fill="var(--s3)"/>
+<text x="790" y="263" class="e">11</text>
 <text x="880" y="263" class="m e">13</text>
 <text x="0" y="290">Cab</text>
-<rect x="330" y="280" width="211.6" height="10" rx="2" fill="var(--s2)"/><rect x="543.636" y="280" width="176.4" height="10" rx="2" fill="var(--s3)"/>
-<text x="790" y="290" class="e">6</text>
+<rect x="330" y="280" width="280.7" height="10" rx="2" fill="var(--s1)"/><rect x="612.727" y="280" width="35.1" height="10" rx="2" fill="var(--s2)"/><rect x="649.818" y="280" width="70.2" height="10" rx="2" fill="var(--s3)"/>
+<text x="790" y="290" class="e">9</text>
 <text x="880" y="290" class="m e">11</text>
 <text x="0" y="317">Computer driver and crew</text>
-<rect x="330" y="307" width="323.3" height="10" rx="2" fill="var(--s2)"/><rect x="655.333" y="307" width="64.7" height="10" rx="2" fill="var(--s3)"/>
-<text x="790" y="317" class="e">10</text>
+<rect x="330" y="307" width="390.0" height="10" rx="2" fill="var(--s1)"/>
+<text x="790" y="317" class="e">12</text>
 <text x="880" y="317" class="m e">12</text>
 <text x="0" y="344">Scenery and its logic</text>
-<rect x="330" y="334" width="18.3" height="10" rx="2" fill="var(--s1)"/><rect x="350.286" y="334" width="237.7" height="10" rx="2" fill="var(--s2)"/><rect x="590" y="334" width="73.1" height="10" rx="2" fill="var(--s3)"/><rect x="665.143" y="334" width="54.9" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="344" class="e">14</text>
+<rect x="330" y="334" width="274.3" height="10" rx="2" fill="var(--s1)"/><rect x="606.286" y="334" width="18.3" height="10" rx="2" fill="var(--s2)"/><rect x="626.571" y="334" width="36.6" height="10" rx="2" fill="var(--s3)"/><rect x="665.143" y="334" width="54.9" height="10" rx="2" fill="var(--track)"/>
+<text x="790" y="344" class="e">16</text>
 <text x="880" y="344" class="m e">21</text>
 <text x="0" y="371">Simulation, performance and records</text>
-<rect x="330" y="361" width="193.0" height="10" rx="2" fill="var(--s2)"/><rect x="525" y="361" width="154.4" height="10" rx="2" fill="var(--s3)"/><rect x="681.4" y="361" width="38.6" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="371" class="e">5</text>
+<rect x="330" y="361" width="349.2" height="10" rx="2" fill="var(--s1)"/><rect x="681.2" y="361" width="38.8" height="10" rx="2" fill="var(--s3)"/>
+<text x="790" y="371" class="e">9</text>
 <text x="880" y="371" class="m e">10</text>
 <text x="0" y="398">Sound</text>
-<rect x="330" y="388" width="166.3" height="10" rx="2" fill="var(--s2)"/><rect x="498.286" y="388" width="221.7" height="10" rx="2" fill="var(--s3)"/>
-<text x="790" y="398" class="e">3</text>
+<rect x="330" y="388" width="390.0" height="10" rx="2" fill="var(--s1)"/>
+<text x="790" y="398" class="e">7</text>
 <text x="880" y="398" class="m e">7</text>
 <text x="0" y="425">Interface and cameras</text>
-<rect x="330" y="415" width="118.8" height="10" rx="2" fill="var(--s1)"/><rect x="450.769" y="415" width="148.5" height="10" rx="2" fill="var(--s3)"/><rect x="601.231" y="415" width="118.8" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="425" class="e">8</text>
+<rect x="330" y="415" width="252.4" height="10" rx="2" fill="var(--s1)"/><rect x="584.385" y="415" width="74.2" height="10" rx="2" fill="var(--s3)"/><rect x="660.615" y="415" width="59.4" height="10" rx="2" fill="var(--track)"/>
+<text x="790" y="425" class="e">17</text>
 <text x="880" y="425" class="m e">26</text>
 <text x="0" y="452">Keys, mouse and desks</text>
-<rect x="330" y="442" width="69.8" height="10" rx="2" fill="var(--s1)"/><rect x="401.818" y="442" width="174.5" height="10" rx="2" fill="var(--s2)"/><rect x="578.364" y="442" width="34.9" height="10" rx="2" fill="var(--s3)"/><rect x="615.273" y="442" width="104.7" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="452" class="e">7</text>
+<rect x="330" y="442" width="352.7" height="10" rx="2" fill="var(--s1)"/><rect x="684.727" y="442" width="35.3" height="10" rx="2" fill="var(--s2)"/>
+<text x="790" y="452" class="e">11</text>
 <text x="880" y="452" class="m e">11</text>
 <text x="0" y="479">Launcher, start and support</text>
-<rect x="330" y="469" width="174.5" height="10" rx="2" fill="var(--s1)"/><rect x="506.545" y="469" width="69.8" height="10" rx="2" fill="var(--s2)"/><rect x="578.364" y="469" width="34.9" height="10" rx="2" fill="var(--s3)"/><rect x="615.273" y="469" width="104.7" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="479" class="e">7</text>
+<rect x="330" y="469" width="280.7" height="10" rx="2" fill="var(--s1)"/><rect x="612.727" y="469" width="35.1" height="10" rx="2" fill="var(--s3)"/><rect x="649.818" y="469" width="70.2" height="10" rx="2" fill="var(--track)"/>
+<text x="790" y="479" class="e">8</text>
 <text x="880" y="479" class="m e">11</text>
 </svg>
