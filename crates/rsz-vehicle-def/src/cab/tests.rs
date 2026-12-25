@@ -536,3 +536,26 @@ proptest! {
         read_cabs(&format!("cab1definition: {}", words.join(" ")));
     }
 }
+
+#[test]
+fn the_eyes_of_the_driver_stay_in_the_room() {
+    let mut cab = CabDef {
+        room: [[-1.67, 1.5, 5.45], [1.67, 1.5, 6.4]],
+        sitting: Some([-0.83, 3.0, 4.78]),
+        ..CabDef::default()
+    };
+    // as the ET41 has it: 67 cm behind the back wall
+    assert_eq!(cab.eyes(), Some([-0.83, 3.0, 5.45]));
+    cab.sitting = Some([2.0, 9.0, 6.0]);
+    assert_eq!(cab.eyes(), Some([1.67, 3.3, 6.0]));
+    cab.sitting = None;
+    assert_eq!(cab.eyes(), None);
+    cab.standing = Some([0.0, 3.0, 6.0]);
+    assert_eq!(cab.eyes(), Some([0.0, 3.0, 6.0]));
+    // reversed: the second corner counts
+    cab.room = [[1.0, 1.5, 11.0], [-1.0, 1.5, 10.0]];
+    assert_eq!(cab.eyes(), Some([-1.0, 3.0, 10.0]));
+    // no room is given
+    cab.room = [[0.0; 3]; 2];
+    assert_eq!(cab.eyes(), Some([0.0, 3.0, 6.0]));
+}

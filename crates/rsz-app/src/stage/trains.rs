@@ -38,7 +38,7 @@ const SHELTERS: f64 = 60.0;
 /// The seasons of [`ModelInfo::seasons`].
 const SEASONS: [Season; 4] = [Season::Winter, Season::Spring, Season::Summer, Season::Autumn];
 /// The version of the kept forms: another one makes them anew.
-const FORMS: u32 = 1;
+const FORMS: u32 = 2;
 
 struct Look {
     model: ModelId,

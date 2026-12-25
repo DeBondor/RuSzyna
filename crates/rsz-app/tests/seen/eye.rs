@@ -445,3 +445,15 @@ pub fn tone(image: &Image, area: Area) -> f64 {
     }
     blue / f64::max(red, 1.0)
 }
+
+/// How far the pixels of an area are from its mean brightness, 0 to 255: with nothing but a wall before the eyes it is hardly more than 0.
+pub fn spread(image: &Image, area: Area) -> f64 {
+    let mean = brightness(image, area);
+    let (mut sum, mut count) = (0.0, 0.0);
+    for texel in texels(image, area) {
+        let bright = texel[..3].iter().map(|part| f64::from(*part)).sum::<f64>() / 3.0;
+        sum += (bright - mean).powi(2);
+        count += 1.0;
+    }
+    f64::sqrt(sum / f64::max(count, 1.0))
+}

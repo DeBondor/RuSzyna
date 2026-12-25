@@ -244,6 +244,21 @@ impl Cabs {
 }
 
 impl CabDef {
+    /// Where the eyes of the driver are, who sits, or stands if there is no seat. They stay in the room as in the original
+    /// (`TTrain::clamp_inside`), which some files need: their seat is behind the back wall. Where the corners are reversed the second one counts.
+    pub fn eyes(&self) -> Option<[f32; 3]> {
+        let place = self.sitting.or(self.standing)?;
+        let [low, high] = self.room;
+        if low == high {
+            return Some(place);
+        }
+        // the heights of the room are those of the floor, the eyes are over it
+        let (low, high) = ([low[0], low[1] + 0.5, low[2]], [high[0], high[1] + 1.8, high[2]]);
+        Some(std::array::from_fn(|axis| {
+            place[axis].max(low[axis]).min(high[axis])
+        }))
+    }
+
     /// The definitions of the control which count: the last one and its duplicates after it, or all of them where there can be
     /// more than one.
     pub fn control(&self, control: Control) -> Vec<&Gauge> {

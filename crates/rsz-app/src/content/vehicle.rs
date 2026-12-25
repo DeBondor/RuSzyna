@@ -336,7 +336,7 @@ impl VehicleKind {
                 min: point(def.room[0]),
                 max: point(def.room[1]),
             });
-            if let Some(eyes) = def.sitting.or(def.standing) {
+            if let Some(eyes) = def.eyes() {
                 hints.drivers.push(DriverHint {
                     cab,
                     eyes: point(eyes),

@@ -321,7 +321,7 @@ impl Kind {
                 min: point(definition.room[0]),
                 max: point(definition.room[1]),
             });
-            if let Some(eyes) = definition.sitting.or(definition.standing) {
+            if let Some(eyes) = definition.eyes() {
                 hints.drivers.push(DriverHint {
                     cab,
                     eyes: point(eyes),

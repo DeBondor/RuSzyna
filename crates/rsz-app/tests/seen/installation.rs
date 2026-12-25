@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rsz_app::camera::View;
 use rsz_app::content::Wish;
 use rsz_app::content::files::mount;
 use rsz_app::content::vehicle::VehicleKind;
@@ -19,7 +20,7 @@ use rsz_text::Diagnostics;
 use rsz_vfs::Vfs;
 
 use crate::cab::take_each;
-use crate::eye::{Eye, Opening, turn};
+use crate::eye::{Eye, Opening, spread, turn};
 use crate::parts::follow;
 
 /// So many vehicles stand in a scenery at once.
@@ -152,6 +153,7 @@ fn every_cab_of_an_installation_is_seen_to_move() {
     println!("{} cabs", stock.len());
     let (mut seen, mut unseen, mut absent, mut moved, mut stuck) = (0, 0, 0, 0, 0);
     let mut report = String::new();
+    let mut blind: Vec<String> = Vec::new();
     for some in stock.chunks(TOGETHER) {
         let overlay = tempfile::tempdir().expect("a folder");
         yard(overlay.path(), some);
@@ -186,6 +188,15 @@ fn every_cab_of_an_installation_is_seen_to_move() {
             ] {
                 eye.command(command, 1.0);
             }
+            // from the seat one has to see the cab and out of it
+            eye.play().camera.set_view(View::Eyes);
+            eye.settle();
+            let whole = eye.whole();
+            let varied = spread(&eye.picture(&format!("seat-{definition}")), whole);
+            if varied < 6.0 {
+                let _ = writeln!(report, "    blind: {folder}/{definition}, {varied:.1}");
+                blind.push(format!("{folder}/{definition}"));
+            }
             let found = follow(&mut eye, id, &|part| matches!(part.model, VehicleModel::Cab(_)));
             let (well, faults) = take_each(&mut eye, &name);
             let _ = writeln!(
@@ -216,6 +227,7 @@ fn every_cab_of_an_installation_is_seen_to_move() {
     println!(
         "{report}\ntogether: {seen} parts seen, {unseen} unseen, {absent} not in the models; the mouse moved {moved}, {stuck} not"
     );
+    assert!(blind.is_empty(), "nothing is seen from the seat of {blind:?}");
     assert!(
         seen > unseen * 3,
         "{unseen} parts are never seen to move, {seen} are"
