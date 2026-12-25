@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The cab: the mouse takes a lever, and the lever moves in the picture.
+
+use std::collections::BTreeSet;
+
+use rsz_app::game::Event;
+use rsz_core::glam::{DVec3, Vec2};
+use rsz_input::{Command, Key};
+use rsz_vehicle_def::cab::{Control, Shows};
+
+use crate::eye::{Area, Eye, Opening, changed, turn};
+
+/// Stands a little before something in the cab, on the side of the driver's eyes, and looks at it. Its place in the picture.
+pub fn stand_before(eye: &mut Eye, places: &[DVec3; 8]) -> Option<Area> {
+    let middle = places.iter().sum::<DVec3>() / 8.0;
+    let size = places[0].distance(places[7]);
+    let eyes = eye.eyes();
+    let back = (eyes - middle).normalize_or(DVec3::Y);
+    eye.look(middle + back * (0.2 + size * 1.3), middle);
+    eye.area(places)
+}
+
+/// Looks at a control from the seat of the driver, with the zoom. Its place in the picture.
+fn from_the_seat(eye: &mut Eye, vehicle: &str, submodel: &str) -> Option<Area> {
+    let places = corners(eye, vehicle, submodel)?;
+    let middle = places.iter().sum::<DVec3>() / 8.0;
+    if !eye.face(middle) {
+        return None;
+    }
+    eye.area(&places)
+}
+
+fn corners(eye: &mut Eye, vehicle: &str, submodel: &str) -> Option<[DVec3; 8]> {
+    let vehicle = eye.vehicle(vehicle);
+    eye.play().stage.control_box(&vehicle, submodel)
+}
+
+/// Puts the pointer on a control, wherever it isn't behind something.
+fn point_at(eye: &mut Eye, label: &str, [low, high]: Area) -> bool {
+    let shares = [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92];
+    for y in shares {
+        for x in shares {
+            let at = low + (high - low) * Vec2::new(x, y);
+            eye.game.event(Event::Pointer(at));
+            eye.frames(1);
+            if eye.play().control().as_deref() == Some(label) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// The mouse takes every control of the front cab of a vehicle which has a command, and moves it. What isn't seen to move, with the reason.
+pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
+    let kind = eye.vehicle(vehicle).kind;
+    let Some(cab) = &kind.def.mmd.cabs.front else {
+        return (0, Vec::new());
+    };
+    let (mut moved, mut faults) = (0, Vec::new());
+    let mut known = BTreeSet::new();
+    let mut controls: Vec<_> = cab.controls.iter().collect();
+    // it is locked once the controllers stand elsewhere than at 0
+    controls.sort_by_key(|control| control.shows != Shows::Control(Control::DirKey));
+    for control in controls {
+        let Shows::Control(shows) = control.shows else {
+            continue;
+        };
+        let label = shows.key().trim_end_matches(':').to_owned();
+        let label = label.as_str();
+        let is_wanted = std::env::var("RSZ_CONTROL").map_or(true, |only| label.contains(&only));
+        if !is_wanted || rsz_input::cab_control(label).is_none() || !known.insert(label.to_owned()) {
+            continue;
+        }
+        let submodel = control.gauge.submodel.to_lowercase();
+        let Some(area) = from_the_seat(eye, vehicle, &submodel) else {
+            faults.push(format!("{label}: it isn't in the picture"));
+            continue;
+        };
+        if !point_at(eye, label, area) {
+            faults.push(format!("{label}: the mouse doesn't find it"));
+            continue;
+        }
+        let first = eye.picture(&format!("{label}-0"));
+        eye.pass(0.5);
+        let before = eye.picture(&format!("{label}-1"));
+        let noise = changed(&first, &before, area);
+        let mut seen = 0;
+        // of a small switch far away only some pixels can change
+        let size = area[1] - area[0];
+        let least = ((size.x * size.y * 0.03) as usize).clamp(12, 40);
+        // a switch which is on already goes off by the other button
+        for button in [Key::MouseLeft, Key::MouseRight] {
+            eye.key(button, true);
+            for way in [-60.0, 60.0] {
+                eye.game.event(Event::Mouse(0.0, way));
+                eye.frames(12);
+                let held = eye.picture(&format!("{label}-2"));
+                seen = seen.max(changed(&before, &held, area));
+            }
+            eye.key(button, false);
+            eye.pass(0.4);
+            if seen >= least + noise * 3 {
+                break;
+            }
+        }
+        println!(
+            "{label:20} {seen:6} pixels of {:6.0}, {noise} by themselves",
+            size.x * size.y
+        );
+        if seen < least + noise * 3 {
+            faults.push(format!(
+                "{label}: only {seen} pixels changed, {noise} by themselves"
+            ));
+        } else {
+            moved += 1;
+        }
+    }
+    (moved, faults)
+}
+
+#[test]
+fn every_control_moves_in_the_picture_when_the_mouse_takes_it() {
+    let _turn = turn();
+    let Some(mut eye) = Eye::open(Opening::default()) else {
+        return;
+    };
+    for command in [Command::BatteryEnable, Command::CabActivationEnable] {
+        eye.command(command, 1.0);
+    }
+    eye.zoom(true);
+    let (moved, faults) = take_each(&mut eye, "TEK4-007");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    assert!(moved > 25, "only {moved} controls");
+}
