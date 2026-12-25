@@ -141,6 +141,33 @@ Rules of the line, for whoever changes it or puts another world there (`shell::s
    click finds the control, `rsz-input` makes the commands of it, by a press, a hold or a drag, and they come as `Act::Input`.
 6. `WorldSound::update` gets the `Audio` of the game for every picture.
 
+## Playing together, saving, going on
+
+`session` has it. The running world holds a `Party`: the simulation with whoever shares it. It steps and acts alike whether the player is
+alone, leads (`lead`, over `rsz_sim::net::HostBridge`) or visits (`visit`, over `ClientBridge`).
+
+```
+ruszyna-game --scenery td.scn --host --reach local --players 4 --ask    # others come in; the password is in RUSZYNA_PASSWORD
+ruszyna-game --join ruszyna://... --player Ann                          # on foot, near the host
+ruszyna-game --join ABCD-EFGH-JKLM --vehicle EU07-004 --role shunter    # in a cab nobody drives, asking for a role
+ruszyna-game --continue 2026-12-24-21-04                                # on with a saved drive, alone or with --host
+```
+
+- **Coming in**: the host says what is played, the files are compared (`sessions::{offer, answer}` of rsz-launcher-core), the scenery is loaded,
+  the state of the world comes. Without `--vehicle` a guest stands at the camera of the scenery nearest to the host, or beside the train.
+- **Keys**: Shift+F2 the window of the session, Enter to write, V to speak (held), Ctrl+Shift+F9 saves. The pause menu has the session and the saved drives.
+- **Time** belongs to the host. A menu doesn't stop it. While it stands still people walk, always by the clock on the wall.
+- **Accidents**: whoever is struck goes back to where they came in; in a session the host puts them there, once in two seconds at most.
+- **Rules**: `session::rules` makes those of the simulation from the settings of the player. The host's go to everybody.
+- **A lost line** is made again by itself for a minute and the player gets their train and desk back. After that a window says why, with "Join again".
+- **Voices**: `session::voice`. The microphone is opened on a thread of its own while the key is held and only after a question was answered with yes.
+- **A saved drive** is the state of the simulation, what the scenery was read by, where the player was, and the trains the machines of others
+  moved. It is a copy between two frames; packing and writing go on beside the game. The game saves by itself every few minutes of play
+  (`general.autosave_minutes`). In a session only the host can. Going on alone, the trains the others drove go to the computer.
+
+`tests/session.rs` plays real games against each other over 127.0.0.1. `--trial FILE` does the same with separate programs, without a card: the lines
+it takes are at the top of `src/session/trial.rs`.
+
 ## Displays
 
 [`displays`](src/displays/mod.rs) has the pictures scripts draw: the screens of cabs, the signs with the destination, the boards of stations.
@@ -289,13 +316,13 @@ Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 
   vehicle whose load changes its kind keeps the old model. The snow on a track is always cleared; how much came since the last train is
   known to the simulation alone, which keeps it only at the hardest difficulty. Models of the scenery come and go at the ends of their
   ranges at once, those of vehicles fade.
-- Saving a drive.
 - The rules of a drive which runs can't be changed: `rsz_sim::Simulation` has no way to. A choice holds from the next drive on, and the window says so.
 - The map shows the overhead wire with the power it had at the start, since `rsz_sim::Simulation` doesn't lend its wires. Orders for the lamps of a signal one by one
   (a tool of an instructor) aren't offered, and the route ahead as a strip (`rsz_map::Map::strip`) isn't shown.
 - A stored drive has the type of the vehicle as its series, where the launcher knows the class of the skin.
-- Playing together: `--host` and `--join` are refused with a word to the player.
-- **Of the sounds:** other players aren't heard, the loose cantilevers of the original don't creak.
+- Playing together was tried on one computer only: neither the internet (codes, hole punching, relays) nor a real local network. A session can't
+  be searched for in the game, only made findable. Nobody has heard a voice yet: it was tried with a made-up microphone and without a loudspeaker.
+- **Of the sounds:** the loose cantilevers of the original don't creak.
   Nobody has listened to any of it: it was checked by numbers. There is no window to lean out of, so a window of a cab is open only where
   the vehicle has one as a control (`universalN: okno...`).
 - Of the line: the clamps on the wires of a line by types stand still while the wires sway; dust on poles and wires; the crossed pictures of

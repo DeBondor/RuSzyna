@@ -19,6 +19,9 @@ use crate::devices::programs::Board;
 use crate::devices::window_view::through;
 use crate::displays::{Displays, Round};
 use crate::loader::Loaded;
+use crate::session::screens::Label;
+use crate::session::steps::Steps;
+use crate::session::voice::Voices;
 use crate::sound::Sound;
 use crate::stage::lights::Around;
 use crate::stage::pick::{Picked, into_box};
@@ -41,6 +44,9 @@ const HAND: f64 = 3.0;
 const LONGEST_SURROUNDINGS: f64 = 40.0;
 /// The shade in a vehicle: how much of the sky there is for what is outside doesn't change.
 const OPEN: Shade = Shade { sun: 1.0, sky: 1.0 };
+
+/// The names of others are read from so far \[m\].
+const LABELS: f64 = 35.0;
 
 /// Who steps the world.
 enum Driver {
@@ -106,6 +112,8 @@ pub struct Play {
     /// Seconds all of the game but the renderer worked on this picture.
     worked: f64,
     walked: Vec<rsz_walk::WalkEvent>,
+    voices: Voices,
+    steps: Steps,
     /// The screens and signs.
     displays: Displays,
     cache: Option<UserDir>,
@@ -169,6 +177,8 @@ impl Play {
             costs: (0.0, 0.0),
             worked: 0.0,
             walked: Vec::new(),
+            voices: Voices::default(),
+            steps: Steps::default(),
         }
     }
 
@@ -716,7 +726,20 @@ impl Play {
         for event in std::mem::take(&mut self.walked) {
             sound.of_walk(&event, floor);
         }
-        let dt = if self.scene.pace.paused { 0.0 } else { seconds };
+        if let Some(inbox) = &self.scene.voices {
+            self.voices.update(inbox, &mut sound.audio, &self.scene);
+            let stage = &self.stage;
+            self.steps
+                .update(&mut sound.audio, &self.scene, self.shot.position, |feet| {
+                    stage.floor(feet)
+                });
+        }
+        let shared = self.scene.session.is_some();
+        let dt = if self.scene.pace.paused && !shared {
+            0.0
+        } else {
+            seconds
+        };
         sound.update(
             &self.scene,
             &self.shot,
@@ -809,6 +832,48 @@ impl Play {
         let done =
             waiting <= 4 && !busy && self.stage.is_ready_to_walk() && !waits_for_seat && self.waited > 0.3;
         (share, done || self.waited > LONGEST_SURROUNDINGS)
+    }
+
+    /// The names of the others over their heads, on a picture of a size seen at an angle from its foot to its top.
+    pub fn labels(&self, size: Vec2, field_of_view: f32) -> Vec<Label> {
+        let half = f64::from((field_of_view * 0.5).tan() / self.camera.zoom());
+        let own = self.scene.player.map(|player| player.frame);
+        let session = self.scene.session.as_deref();
+        let label = |person: &crate::world::scene::PersonScene| {
+            let name = person.name.as_deref()?;
+            // through the wall of another vehicle nobody is seen
+            let outside = matches!(self.shot.view, View::Eyes | View::Behind);
+            if outside && person.state.frame != Frame::World && Some(person.state.frame) != own {
+                return None;
+            }
+            let head = person.state.position + DVec3::Y * (person.state.height + 0.22);
+            let at = self.scene.pose(person.state.frame)?.to_parent(head) - self.shot.position;
+            let seen = self.shot.rotation.inverse() * at;
+            let away = -seen.z;
+            if !(0.4..LABELS).contains(&away) {
+                return None;
+            }
+            let (x, y) = (seen.x / (away * half), seen.y / (away * half));
+            let tall = f64::from(size.y) * 0.5;
+            let place = Vec2::new(
+                (f64::from(size.x) * 0.5 + x * tall) as f32,
+                (tall - y * tall) as f32,
+            );
+            if place.x < 0.0 || place.x > size.x || place.y < 0.0 || place.y > size.y {
+                return None;
+            }
+            let speaks = session.is_some_and(|session| {
+                let mut players = session.players.iter();
+                players.any(|player| player.speaks && rsz_sim::walker_of(player.id) == person.id)
+            });
+            Some(Label {
+                at: place,
+                name: name.to_owned(),
+                speaks,
+                opacity: ((LABELS - away) / (LABELS * 0.3)).clamp(0.0, 1.0) as f32,
+            })
+        };
+        self.scene.people.iter().filter_map(label).collect()
     }
 
     /// How dark it is before the eyes of the player, 0 to 1.

@@ -4,17 +4,20 @@
 
 use std::sync::Arc;
 
-use rsz_core::{InstanceId, PlayerId, VehicleId};
+use rsz_core::glam::DVec3;
+use rsz_core::{Frame, InstanceId, PlayerId, VehicleId};
 use rsz_events::Effect;
 use rsz_net::channel::ChannelId;
 use rsz_net::client::{ClientEvent, ClientSession, ClientStage};
 use rsz_net::fleet::Coupling;
 use rsz_net::message::{CouplingChange, LeaveMode, OrderRefusal, RadioSignal, TakeResult, WorldChange};
+use rsz_net::roles::Role;
 use rsz_net::weather::WeatherNews;
 use rsz_vehicle_def::fiz::Couplings;
 
+use super::contact::{carry_out, tell_strikes};
 use super::host::{rights_of, vehicle_of};
-use super::line::{Told, follow_change, give_up, pack, set_coupling, show, show_people, take};
+use super::line::{Told, follow_change, give_up, pack, set_coupling, show, show_people, take, tell_person};
 use super::parcel::{
     ASKING, Cells, Effects, OfVehicles, PARTS, Parcel, Terms, ToHost, ToPlayer, VERSION, read, write,
 };
@@ -49,11 +52,19 @@ pub struct ClientBridge {
     content: Arc<Content>,
     terms: Terms,
     simulation: Option<Simulation>,
+    /// The world is on its way: the first one, or another after the connection was lost. The simulation at hand stands still.
+    waits: bool,
+    /// What came of the wish to begin in a cab.
+    began: Option<bool>,
+    /// The host has put the player's person somewhere.
+    placed: Option<(Frame, DVec3, f64)>,
     /// News of the weather which came before the world.
     weather: Vec<WeatherNews>,
     told: Told,
     /// The cab the player has asked for.
     wanted: Option<(VehicleId, u8)>,
+    /// ... because they sat there before the train went to another machine for a while.
+    again: bool,
     /// Couplings of the own train with others which wait till all of it is here, and since when.
     couplings: Vec<(CouplingChange, f64)>,
     happenings: Vec<Happening>,
@@ -68,9 +79,13 @@ impl ClientBridge {
             content,
             terms,
             simulation: None,
+            waits: true,
+            began: None,
+            placed: None,
             weather: Vec::new(),
             told: Told::default(),
             wanted: None,
+            again: false,
             couplings: Vec::new(),
             happenings: Vec::new(),
             others: Vec::new(),
@@ -88,13 +103,30 @@ impl ClientBridge {
         self.simulation.as_mut()
     }
 
-    /// How far it is.
+    /// Takes the simulation out, for a game which keeps it by itself: from then on it calls [`ClientBridge::step_with`] and
+    /// [`ClientBridge::act_with`].
+    pub fn take_simulation(&mut self) -> Option<Simulation> {
+        self.simulation.take()
+    }
+
+    /// How far it is. A game which came back waits once more: until the world is there, it has the one it had.
     pub fn stage(&self) -> Stage {
-        if self.simulation.is_some() {
-            Stage::Playing
-        } else {
+        if self.waits {
             Stage::Waiting
+        } else {
+            Stage::Playing
         }
+    }
+
+    /// What everybody plays by.
+    pub fn terms(&self) -> &Terms {
+        &self.terms
+    }
+
+    /// Where the host has put the player's person since this was asked last: the frame, the feet and where they look. The simulation has
+    /// them there already; this is for a game which walks them itself.
+    pub fn take_placed(&mut self) -> Option<(Frame, DVec3, f64)> {
+        self.placed.take()
     }
 
     /// Why the world couldn't be made of what came, if so.
@@ -116,39 +148,71 @@ impl ClientBridge {
     /// many frames were done.
     pub fn step(&mut self, session: &mut ClientSession) -> u32 {
         while let Some(event) = session.next_event() {
-            self.take_event(session, event);
-        }
-        if session.stage() != ClientStage::Playing {
-            return 0;
+            let mut simulation = self.simulation.take();
+            self.take_event(session, simulation.as_mut(), event);
+            if simulation.is_some() {
+                self.simulation = simulation;
+            }
         }
         let Some(mut simulation) = self.simulation.take() else {
             return 0;
         };
-        self.join_what_waits(&mut simulation, session);
-        super::follow_seats(&mut simulation, session.seats(), session.fleet(), |id| {
+        let wanted = self.terms.frame_at(session.world_time());
+        let done = self.go_on(&mut simulation, session, wanted);
+        self.simulation = Some(simulation);
+        done
+    }
+
+    /// The same for a simulation the game keeps itself. It says up to which frame it is to go, for a game with a beat of its own;
+    /// [`Terms::frame_at`] has the one it should be at.
+    pub fn step_with(
+        &mut self,
+        simulation: &mut Simulation,
+        session: &mut ClientSession,
+        wanted: impl FnOnce(u64, u64) -> u64,
+    ) -> u32 {
+        while let Some(event) = session.next_event() {
+            self.take_event(session, Some(&mut *simulation), event);
+        }
+        let due = self.terms.frame_at(session.world_time());
+        let wanted = wanted(simulation.frames(), due);
+        self.go_on(simulation, session, wanted)
+    }
+
+    fn go_on(&mut self, simulation: &mut Simulation, session: &mut ClientSession, wanted: u64) -> u32 {
+        if session.stage() != ClientStage::Playing || self.waits {
+            return 0;
+        }
+        self.join_what_waits(simulation, session);
+        self.look_on_again(simulation, session);
+        super::follow_seats(simulation, session.seats(), session.fleet(), |id| {
             session.is_own(id)
         });
-        let wanted = self.terms.frame_at(session.world_time());
         if wanted.saturating_sub(simulation.frames()) > LEAP {
             // the machine slept, or the time went on without it
             simulation.leap_to(wanted - 1);
         }
         let mut done = 0;
         while simulation.frames() < wanted && done < MOST_FRAMES {
-            show(&mut simulation, session);
-            show_people(&mut simulation, session);
+            show(simulation, session);
+            show_people(simulation, session);
             simulation.step();
-            self.tell(&mut simulation, session);
+            self.tell(simulation, session);
             self.happenings.append(&mut simulation.rail.out);
             done += 1;
         }
-        self.simulation = Some(simulation);
+        if done == 0 {
+            // people walk while the world stands, too
+            show_people(simulation, session);
+            tell_person(simulation, session);
+        }
         done
     }
 
     fn tell(&mut self, simulation: &mut Simulation, session: &mut ClientSession) {
         let time = self.terms.world_time(simulation.frames());
         self.told.tell(simulation, session, time);
+        tell_strikes(simulation, time, |contact| session.report_contact(contact));
         self.told.rerailed.clear();
         let given = |happening: &Happening| matches!(happening, Happening::RadioStop { .. });
         if simulation.rail.out.iter().any(given) {
@@ -178,8 +242,28 @@ impl ClientBridge {
 
     /// The player does something: to their own train at once, to anything else by asking the machine which leads.
     pub fn act(&mut self, session: &mut ClientSession, action: &Action) -> Result<(), Refusal> {
+        let mut simulation = self.simulation.take().ok_or(Refusal::NoPlayer)?;
+        let done = self.act_with(&mut simulation, session, action);
+        self.simulation = Some(simulation);
+        done
+    }
+
+    /// The same for a simulation the game keeps itself.
+    pub fn act_with(
+        &mut self,
+        simulation: &mut Simulation,
+        session: &mut ClientSession,
+        action: &Action,
+    ) -> Result<(), Refusal> {
+        if self.waits {
+            return Err(Refusal::NoPlayer);
+        }
         let me = session.player();
-        let simulation = self.simulation.as_mut().ok_or(Refusal::NoPlayer)?;
+        if let Action::Cab { command, phase, .. } = action
+            && let Some(meant) = simulation.meant_on_foot(me, *command, *phase)
+        {
+            return self.act_with(simulation, session, &meant);
+        }
         simulation.may(me, action)?;
         simulation.can_reach(me, action)?;
         let done = match action {
@@ -188,12 +272,16 @@ impl ClientBridge {
                     simulation.act(me, action)
                 } else if session.take_train(*vehicle) {
                     self.wanted = Some((*vehicle, *cab));
+                    self.again = false;
                     Ok(())
                 } else {
                     Err(Refusal::Impossible)
                 }
             }
-            Action::LeaveCab(leaving) => leave(simulation, session, &self.terms, *leaving, &mut self.told),
+            Action::LeaveCab(leaving) => {
+                (self.wanted, self.again) = (None, false);
+                leave(simulation, session, &self.terms, *leaving, &mut self.told)
+            }
             Action::Cab {
                 command,
                 phase,
@@ -208,6 +296,11 @@ impl ClientBridge {
                         Err(Refusal::Elsewhere)
                     }
                 }
+                _ => simulation.act(me, action),
+            },
+            // the lever of a desk goes by the seat, too; beside somebody else it does nothing
+            Action::Power(_) => match simulation.desks().of_player(me) {
+                Some(vehicle) if !session.is_own(vehicle) => Err(Refusal::Elsewhere),
                 _ => simulation.act(me, action),
             },
             Action::Couple { vehicle, end } if session.is_own(*vehicle) => {
@@ -258,9 +351,75 @@ impl ClientBridge {
         done
     }
 
+    /// The player orders something without being there: from a map, or a list. Only the right counts then.
+    pub fn order(&mut self, session: &mut ClientSession, action: &Action) -> Result<(), Refusal> {
+        let mut simulation = self.simulation.take().ok_or(Refusal::NoPlayer)?;
+        let done = self.order_with(&mut simulation, session, action);
+        self.simulation = Some(simulation);
+        done
+    }
+
+    /// The same for a simulation the game keeps itself. The host does it. What isn't a matter of the scenery is as with
+    /// [`ClientBridge::act_with`].
+    pub fn order_with(
+        &mut self,
+        simulation: &mut Simulation,
+        session: &mut ClientSession,
+        action: &Action,
+    ) -> Result<(), Refusal> {
+        // the host looks as well, but nobody would hear of it here
+        simulation.may(session.player(), action)?;
+        let change = match action {
+            Action::Switch { track, path } => WorldChange::Switch {
+                track: *track,
+                position: *path,
+            },
+            Action::Event(event) => WorldChange::Event {
+                event: *event,
+                activator: None,
+                delay: 0.0,
+                choice: 0,
+            },
+            Action::RadioStop(_) => WorldChange::StopAll,
+            Action::Remove(vehicle) => WorldChange::Removed { vehicle: *vehicle },
+            _ => return self.act_with(simulation, session, action),
+        };
+        if self.waits || !session.change(change) {
+            return Err(Refusal::Impossible);
+        }
+        Ok(())
+    }
+
+    /// The player's person had an accident. The host puts them back to where they came in: [`ClientBridge::take_placed`] tells when.
+    pub fn hurt(&mut self, session: &mut ClientSession) {
+        session.tell(ASKING, write(&ToHost::Hurt));
+    }
+
+    /// Asks to begin at the desk of a vehicle, by its name, right after coming in. [`ClientBridge::began`] tells what came of it: then the
+    /// person sits there, and still has to take the cab.
+    pub fn begin_in(&mut self, session: &mut ClientSession, vehicle: &str) {
+        self.began = None;
+        session.tell(ASKING, write(&ToHost::Begin(vehicle.to_owned())));
+    }
+
+    /// Whether the player sits in the cab they wanted to begin in. Nothing: no word came yet.
+    pub fn began(&self) -> Option<bool> {
+        self.began
+    }
+
+    /// Asks the host for another role.
+    pub fn ask_role(&mut self, session: &mut ClientSession, role: Role) {
+        session.tell(ASKING, write(&ToHost::Role(role)));
+    }
+
     // --- from the session --------------------------------------------------------------------------------------------
 
-    fn take_event(&mut self, session: &mut ClientSession, event: ClientEvent) {
+    fn take_event(
+        &mut self,
+        session: &mut ClientSession,
+        simulation: Option<&mut Simulation>,
+        event: ClientEvent,
+    ) {
         match event {
             ClientEvent::World(state) => {
                 self.failed = None;
@@ -268,20 +427,27 @@ impl ClientBridge {
                 let begun =
                     Saved::from_bytes(bytes).and_then(|saved| Simulation::restore(&self.content, &saved));
                 match begun {
-                    Ok(simulation) => self.begin(session, simulation),
+                    Ok(new) => {
+                        let new = self.begin(session, new);
+                        match simulation {
+                            Some(old) => *old = new,
+                            None => self.simulation = Some(new),
+                        }
+                    }
                     Err(error) => {
                         tracing::error!("the world of the session can't be made: {error}");
                         self.failed = Some(error);
                     }
                 }
             }
-            ClientEvent::Weather(news) => match &mut self.simulation {
+            ClientEvent::Weather(news) => match simulation.filter(|_| !self.waits) {
                 Some(simulation) => simulation.sky.take(&news),
                 None => self.weather.push(news),
             },
             ClientEvent::ConnectionLost => {
                 // the machine which leads has the train meanwhile
-                if let Some(simulation) = &mut self.simulation {
+                if let Some(simulation) = simulation {
+                    self.remember_seat(simulation, session);
                     let own: Vec<VehicleId> = simulation
                         .vehicles()
                         .own_vehicles()
@@ -291,24 +457,54 @@ impl ClientBridge {
                 }
                 self.others.push(event);
             }
-            ClientEvent::Returned { .. } => {
-                // everything comes anew
-                self.simulation = None;
+            ClientEvent::Returned { kept, .. } => {
+                // everything comes anew; until then what was there is still to be seen
+                self.waits = true;
+                if !kept {
+                    self.wanted = None;
+                    self.again = false;
+                }
                 self.weather.clear();
                 self.others.push(event);
             }
-            _ => match self.simulation.take() {
-                Some(mut simulation) => {
-                    self.take_playing(session, &mut simulation, event);
+            _ => match simulation.filter(|_| !self.waits) {
+                Some(simulation) => {
+                    self.take_playing(session, simulation, event);
                     self.happenings.append(&mut simulation.rail.out);
-                    self.simulation = Some(simulation);
                 }
                 None => self.others.push(event),
             },
         }
     }
 
-    fn begin(&mut self, session: &ClientSession, mut simulation: Simulation) {
+    /// The player stays on their seat while the train is with another machine, and has the desk again when it is back.
+    fn remember_seat(&mut self, simulation: &Simulation, session: &ClientSession) {
+        let vehicle = simulation.desks().of_player(session.player());
+        let desk = vehicle.and_then(|id| Some((id, simulation.desks().get(id)?.place)));
+        if desk.is_some() {
+            self.wanted = desk;
+            self.again = true;
+        }
+    }
+
+    /// The train the player sat in goes on under another driver: they look on.
+    fn look_on_again(&mut self, simulation: &mut Simulation, session: &ClientSession) {
+        let Some((vehicle, cab)) = self.wanted.filter(|_| self.again) else {
+            return;
+        };
+        let me = session.player();
+        let seated = session.seats().iter().find(|seat| seat.player == me);
+        match seated {
+            Some(seat) if !seat.absent && session.simulator(vehicle) != me => {
+                (self.wanted, self.again) = (None, false);
+                simulation.look_on(me, vehicle, cab);
+            }
+            Some(_) => {}
+            None => (self.wanted, self.again) = (None, false),
+        }
+    }
+
+    fn begin(&mut self, session: &ClientSession, mut simulation: Simulation) -> Simulation {
         let me = session.player();
         simulation.play_along(me);
         for news in std::mem::take(&mut self.weather) {
@@ -319,15 +515,12 @@ impl ClientBridge {
             .begin_at(u64::from(crate::STEPS) * self.terms.begun);
         self.told = Told::default();
         self.couplings.clear();
-        self.simulation = Some(simulation);
-        self.follow_players(session);
-    }
-
-    fn follow_players(&mut self, session: &ClientSession) {
-        let Some(simulation) = &mut self.simulation else {
-            return;
-        };
-        follow_players(simulation, session);
+        self.waits = false;
+        let mut settings = *simulation.vehicles().settings();
+        settings.replicas_collide = session.welcome().is_none_or(|welcome| welcome.collisions);
+        simulation.rail.vehicles.set_settings(settings);
+        follow_players(&mut simulation, session);
+        simulation
     }
 
     fn take_playing(&mut self, session: &mut ClientSession, simulation: &mut Simulation, event: ClientEvent) {
@@ -375,7 +568,13 @@ impl ClientBridge {
                 let vehicles = session.own_vehicles();
                 self.send_away(simulation, session, &vehicles);
             }
-            ClientEvent::TrainLost { vehicles, .. } => self.send_away(simulation, session, &vehicles),
+            ClientEvent::TrainLost { vehicles, .. } => {
+                let vehicle = simulation.desks().of_player(session.player());
+                if vehicle.is_some_and(|vehicle| vehicles.contains(&vehicle)) {
+                    self.remember_seat(simulation, session);
+                }
+                self.send_away(simulation, session, &vehicles);
+            }
             ClientEvent::Changed { change, .. } => self.follow(simulation, &change),
             ClientEvent::OrderRefused { ref change, why } => {
                 if let WorldChange::Coupling(_) = change {
@@ -389,7 +588,18 @@ impl ClientBridge {
                 };
                 self.refuse(session, why);
             }
-            ClientEvent::Operate { by, operation } => super::operate(simulation, by, &operation),
+            ClientEvent::Struck { verdict, own } => {
+                if let Some(struck) = own {
+                    carry_out(simulation, &verdict, struck);
+                }
+            }
+            ClientEvent::Operate { by, operation } => {
+                // whoever has just sat down is of the crew before their first word counts
+                super::follow_seats(simulation, session.seats(), session.fleet(), |id| {
+                    session.is_own(id)
+                });
+                super::operate(simulation, by, &operation);
+            }
             ClientEvent::RadioSignal {
                 signal: RadioSignal::Stop,
                 distance,
@@ -429,6 +639,7 @@ impl ClientBridge {
             self.wanted = Some((vehicle, cab));
             return;
         }
+        self.again = false;
         if let Err(why) = simulation.act_from_afar(me, &Action::TakeCab { vehicle, cab }) {
             self.refuse(session, why);
             let _ = leave(
@@ -545,9 +756,20 @@ impl ClientBridge {
                         tracing::debug!("what somebody asked of this train isn't done: {why:?}");
                     }
                 }
-                Some(ToPlayer::Refused(why)) => self.refuse(session, why),
+                Some(ToPlayer::Refused(why)) => {
+                    if self.began.is_none() {
+                        self.began = Some(false);
+                    }
+                    self.refuse(session, why);
+                }
+                Some(ToPlayer::Seated { vehicle, cab }) => {
+                    if simulation.seat_person(walker_of(session.player()), vehicle, cab) {
+                        self.began = Some(true);
+                    }
+                }
                 Some(ToPlayer::Back { frame, position, yaw }) if position.is_finite() && yaw.is_finite() => {
                     simulation.place_person(walker_of(session.player()), frame, position, yaw);
+                    self.placed = Some((frame, position, yaw));
                 }
                 _ => {}
             },
@@ -582,6 +804,10 @@ fn leave(
         return Err(Refusal::Impossible);
     }
     simulation.desks.drop_desk(vehicle);
+    simulation.rail.out.push(Happening::CabLeft {
+        player: session.player(),
+        vehicle,
+    });
     give_up(simulation, &own, told);
     Ok(())
 }

@@ -16,6 +16,7 @@ use crate::screens::{
     Ask, Menu, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps, trains,
     weather,
 };
+use crate::session::screens as session;
 use crate::ui::canvas::Rect;
 
 impl Game {
@@ -41,6 +42,9 @@ impl Game {
                 &loader.progress(),
                 self.painter.aspect(),
             ),
+            State::Failed(message) if self.ways.visits && self.ways.again.is_some() => {
+                session::ended(&mut self.ui, &mut self.session_state, message, true)
+            }
             State::Failed(message) => {
                 let reason = self.ui.say(message).to_owned();
                 pause::fault(&mut self.ui, &reason)
@@ -72,8 +76,23 @@ impl Game {
         let menu = self.menus.last().copied();
         let size = self.ui.canvas.whole().max;
         let is_window = menu.is_some_and(Menu::is_window);
+        let is_free = is_window || matches!(menu, None | Some(Menu::Weather | Menu::Chat));
+        if is_free && let Some(session) = &scene.session {
+            let fov = (self.settings.graphics.field_of_view as f32).to_radians();
+            let labels = play.labels(size, fov);
+            let writes = menu == Some(Menu::Chat);
+            let talk = self.speech.state();
+            session::over(
+                &mut self.ui,
+                &mut self.session_state,
+                session,
+                &labels,
+                talk,
+                writes,
+            );
+        }
         let mut free = None;
-        if menu.is_none() || menu == Some(Menu::Weather) || is_window {
+        if is_free {
             let view = play.camera.view();
             let key = |action: Action| self.key_of(action);
             let usable = scene
@@ -160,7 +179,11 @@ impl Game {
         match menu {
             Menu::Pause => {
                 let report = self.windows.report.as_ref();
-                pause::show(&mut self.ui, &self.preview.title, report)
+                let more = pause::More {
+                    drives: self.ways.saves.is_some(),
+                    session: scene.session.is_some(),
+                };
+                pause::show(&mut self.ui, &self.preview.title, report, more)
             }
             Menu::Settings => {
                 // the panels and the wishes for the picture are pages as any other, kept where the game needs them
@@ -191,15 +214,45 @@ impl Game {
             Menu::Quit | Menu::Drive => {
                 let log = scene.facts.log.as_ref();
                 let leaving = menu == Menu::Quit;
-                if leaving && log.is_none_or(|log| !drive::is_worth_telling(log)) {
-                    return pause::quit(&mut self.ui);
+                let how = match &scene.session {
+                    Some(session) if session.leads => session::Leaving::Lead,
+                    Some(_) => session::Leaving::Visit,
+                    None => session::Leaving::Drive {
+                        saves: self.ways.saves.is_some(),
+                    },
+                };
+                // in a session there is more to say than how the drive went
+                let alone = scene.session.is_none();
+                if leaving && !(alone && log.is_some_and(|log| drive::is_worth_telling(log))) {
+                    return session::quit(&mut self.ui, how);
                 }
                 let shown = drive::Shown {
                     log,
                     leaving,
+                    saves: how == session::Leaving::Drive { saves: true },
                     saved: self.windows.report.as_ref(),
                 };
                 drive::show(&mut self.ui, &mut self.windows.drive, &shown)
+            }
+            Menu::Session => match &scene.session {
+                Some(scene) => session::session(&mut self.ui, &mut self.session_state, scene),
+                None => Some(Ask::Back),
+            },
+            Menu::Chat => match &scene.session {
+                Some(scene) => session::chat(&mut self.ui, &mut self.session_state, scene),
+                None => Some(Ask::Back),
+            },
+            Menu::Over => {
+                let reason = self
+                    .over
+                    .clone()
+                    .unwrap_or_else(|| crate::text::say("session.left"));
+                session::ended(&mut self.ui, &mut self.session_state, &reason, false)
+            }
+            Menu::Microphone => session::microphone(&mut self.ui),
+            Menu::Drives => {
+                let own = scene.session.as_ref().is_none_or(|session| session.leads);
+                session::drives(&mut self.ui, &mut self.session_state, own)
             }
             Menu::Realism => {
                 let rules = scene.facts.rules.as_deref();

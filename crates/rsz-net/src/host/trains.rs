@@ -378,6 +378,14 @@ impl HostSession {
             .then_some((vehicles, state))
     }
 
+    /// The last state each player's machine sent of the train it has, with the vehicles it is of: for whoever saves the drive of all.
+    pub fn checkpoints(&self) -> impl Iterator<Item = (PlayerId, &[VehicleId], &TrainState)> {
+        self.members.iter().filter_map(|member| {
+            let (vehicles, state) = member.checkpoint.as_ref()?;
+            Some((member.id, vehicles.as_slice(), state))
+        })
+    }
+
     /// Takes the train from a player, or the seat beside the driver.
     pub fn unseat(&mut self, player: PlayerId) {
         self.leave(player, LeaveMode::Braked);

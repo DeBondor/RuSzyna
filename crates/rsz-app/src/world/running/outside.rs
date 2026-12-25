@@ -22,6 +22,7 @@ use serde_json::{Map as Fields, Value as Json, json};
 use crate::content::Content;
 use crate::devices::programs::words::{self, Ask, Fault, Topic, Wrong};
 use crate::devices::programs::{Board, Letter};
+use crate::session::Party;
 use crate::shell::start::BUILD;
 use crate::world::Pace;
 
@@ -62,8 +63,8 @@ pub struct Outside {
 
 /// What the questions are answered with.
 pub struct Within<'w> {
-    /// The simulation.
-    pub simulation: &'w mut Simulation,
+    /// The simulation, with whoever shares it: in a session the others get to know of what a program does.
+    pub simulation: &'w mut Party,
     /// The scenery as it was read.
     pub content: &'w Arc<Content>,
     /// The player whose rights the programs have.
@@ -423,7 +424,7 @@ impl Within<'_> {
 
     /// Something which goes by the right alone, as from the desk of a dispatcher.
     fn order(&mut self, action: &Action) -> Answer {
-        let done = self.simulation.act_from_afar(self.me, action);
+        let done = self.simulation.order(self.me, action);
         done.map(|()| Json::Null).map_err(refused)
     }
 }
@@ -569,7 +570,7 @@ fn signal_now(signal: &Signal, cell: &rsz_events::Contents, program: &rsz_events
 
 /// A topic which is told as a whole.
 fn whole(topic: Topic, within: &Within<'_>) -> Json {
-    let simulation = &*within.simulation;
+    let simulation: &Simulation = within.simulation;
     match topic {
         Topic::Scenery => json!({"file": simulation.content().scenery, "game": BUILD}),
         Topic::Clock => clock(simulation, within.pace),

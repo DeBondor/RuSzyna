@@ -18,7 +18,7 @@ use rsz_vehicle::world::VehicleWorld;
 use rsz_vehicle::world::network::{ShownPlace, changed};
 use rsz_vehicle_def::fiz::Couplings;
 
-use super::parcel::{Parcel, motion_of, place_of, walk_state, walker_motion};
+use super::parcel::{Parcel, fit_seat, motion_of, place_of, walk_state, walker_motion};
 use crate::people::walker_of;
 use crate::sim::Simulation;
 
@@ -180,7 +180,7 @@ impl Told {
 
     /// Tells of what moves here, after a frame.
     pub fn tell(&mut self, simulation: &Simulation, line: &mut dyn Line, time: f64) {
-        self.tell_person(simulation, line);
+        tell_person(simulation, line);
         let frame = simulation.frames();
         if frame.is_multiple_of(PLACES_EVERY) {
             tell_places(simulation, line, time);
@@ -189,13 +189,6 @@ impl Told {
             self.tell_values(simulation, line);
             self.tell_off_track(simulation, line);
             tell_couplings(simulation, line);
-        }
-    }
-
-    fn tell_person(&self, simulation: &Simulation, line: &mut dyn Line) {
-        let id = walker_of(line.me());
-        if let Some(walker) = simulation.folk().walker(id) {
-            line.tell_walker(walker_motion(id, 0.0, &walker.state()));
         }
     }
 
@@ -253,6 +246,14 @@ impl Told {
                 self.off_track.insert(id, (pose, rests));
             }
         }
+    }
+}
+
+/// Tells where the person of the own player is.
+pub(super) fn tell_person(simulation: &Simulation, line: &mut dyn Line) {
+    let id = walker_of(line.me());
+    if let Some(state) = simulation.folk().state(id) {
+        line.tell_walker(walker_motion(id, 0.0, &state));
     }
 }
 
@@ -365,7 +366,8 @@ pub(super) fn show_people(simulation: &mut Simulation, line: &dyn Line) {
             (shown.yaw, shown.pitch),
             (shown.posture, shown.action),
         );
-        if let Some(state) = state {
+        if let Some(mut state) = state {
+            fit_seat(simulation.folk().world(), &mut state);
             simulation.folk.show_unchecked(id, &state);
         }
     }

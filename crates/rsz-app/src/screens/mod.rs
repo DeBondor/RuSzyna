@@ -24,9 +24,11 @@ use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
 use rsz_input::{Command, InputConfig};
 use rsz_launcher_core::settings::Realism;
+use rsz_net::message::ChatScope;
 use rsz_sim::Action;
 use serde_json::Value as Json;
 
+use crate::session::SessionAct;
 use crate::ui::canvas::Rect;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, NavKey, ROW, Ui};
@@ -46,6 +48,16 @@ pub enum Menu {
     Weather,
     /// Whether the player means to leave.
     Quit,
+    /// The session with others.
+    Session,
+    /// A line to write to them.
+    Chat,
+    /// The session is over.
+    Over,
+    /// Whether the microphone may be heard.
+    Microphone,
+    /// The saved drives.
+    Drives,
     /// Desks, head tracking, other programs.
     Devices,
     /// Which keys to begin with, asked at the first start.
@@ -101,6 +113,22 @@ pub enum Ask {
     Live(bool),
     /// The loading is to stop.
     StopLoading,
+    /// Something of the session.
+    Session(SessionAct),
+    /// Something to say to others in writing.
+    Say(ChatScope, String),
+    /// Once more to the session, with this password if there is one.
+    JoinAgain(Option<String>),
+    /// The microphone may be heard while its key is held.
+    Microphone,
+    /// This drive is to be saved under this name.
+    Save(String),
+    /// The same, and then out of the program.
+    SaveAndQuit,
+    /// On with a saved drive.
+    GoOn(String),
+    /// Away with a saved drive.
+    DeleteDrive(String),
     /// Something in the world is to be done.
     Do {
         /// What.
@@ -293,9 +321,14 @@ mod tests {
                     let mut all: Vec<(String, Draw<'_>)> = vec![
                         (
                             "pause".into(),
-                            Box::new(|ui| drop(pause::show(ui, "Testowo", Some(&written)))),
+                            Box::new(|ui| {
+                                let more = pause::More {
+                                    drives: true,
+                                    session: true,
+                                };
+                                drop(pause::show(ui, "Testowo", Some(&written), more));
+                            }),
                         ),
-                        ("quit".into(), Box::new(|ui| drop(pause::quit(ui)))),
                         (
                             "difficulty".into(),
                             Box::new(|ui| {
@@ -333,6 +366,9 @@ mod tests {
                             }),
                         ),
                     ];
+                    for (name, draw) in crate::session::screens::examples() {
+                        all.push((name.into(), draw));
+                    }
                     for leaving in [false, true] {
                         let log = &log;
                         all.push((
@@ -341,6 +377,7 @@ mod tests {
                                 let shown = drive::Shown {
                                     log: Some(log),
                                     leaving,
+                                    saves: true,
                                     saved: None,
                                 };
                                 drive::show(ui, &mut drive::State::default(), &shown);

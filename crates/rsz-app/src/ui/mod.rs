@@ -364,6 +364,11 @@ impl Ui {
         }
     }
 
+    /// Whether Enter was pressed while the keyboard is at this: to be asked before it's drawn, since Enter then presses it.
+    pub fn take_enter(&mut self, id: Id) -> bool {
+        self.focus == Some(id) && std::mem::take(&mut self.pressed_by_key)
+    }
+
     /// Puts the keyboard to something.
     pub fn focus(&mut self, id: Id) {
         self.focus = Some(id);

@@ -177,6 +177,7 @@ impl Shell<'_> {
         }
         let begin = start::begin(&self.args.game, self.folders, &setup.settings)?;
         let mut game = Game::new(&screen.gpu, setup, begin)?;
+        game.set_ways(start::ways(&self.args.game, self.folders));
         if let Some(sound) = game.sound() {
             sound.open();
         }

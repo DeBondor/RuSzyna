@@ -72,6 +72,9 @@ pub struct Args {
     /// Turns the torch on in --headless-frames
     #[arg(long)]
     pub torch: bool,
+    /// Plays without a window and without a card by the lines of a file, to try sessions and saving
+    #[arg(long, value_name = "FILE", hide = true)]
+    pub trial: Option<PathBuf>,
     /// Opens the door for other programs during --headless-frames, if the settings of the player do
     #[arg(long)]
     pub programs: bool,
@@ -236,6 +239,10 @@ pub enum ScreenArg {
     Credits,
     Weather,
     Quit,
+    Session,
+    Chat,
+    Drives,
+    Microphone,
     Devices,
     Layout,
     Map,
@@ -257,6 +264,10 @@ impl ScreenArg {
             ScreenArg::Credits => Menu::Credits,
             ScreenArg::Weather => Menu::Weather,
             ScreenArg::Quit => Menu::Quit,
+            ScreenArg::Session => Menu::Session,
+            ScreenArg::Chat => Menu::Chat,
+            ScreenArg::Drives => Menu::Drives,
+            ScreenArg::Microphone => Menu::Microphone,
             ScreenArg::Devices => Menu::Devices,
             ScreenArg::Layout => Menu::Layout,
             ScreenArg::Map => Menu::Map,

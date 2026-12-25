@@ -8,8 +8,9 @@ use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Contents, Effect};
 use rsz_net::channel::{ChannelId, ChannelRule, Senders};
 use rsz_net::packet::{TrainMotion, WalkerMotion};
+use rsz_net::roles::Role;
 use rsz_vehicle::world::network::{Limits, TrainPlace, TrainState, check};
-use rsz_walk::{Posture, WalkState};
+use rsz_walk::{Posture, WalkState, WalkWorld};
 use rsz_weather::{Choice, Date};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -132,6 +133,12 @@ pub enum ToHost {
     Driver(VehicleId, Box<Driver>),
     /// The driver of the player's train has taken the command of a memory cell.
     Took(MemCellId),
+    /// The player's person had an accident, or fell out of the world, and wants to be put back to where they came in.
+    Hurt,
+    /// The player wants to be something else in the session.
+    Role(Role),
+    /// The player has just come in and wants to begin at the desk of this vehicle, by its name.
+    Begin(String),
 }
 
 /// From the host to a player, on [`ASKING`].
@@ -149,6 +156,13 @@ pub enum ToPlayer {
         position: DVec3,
         /// Where they look.
         yaw: f64,
+    },
+    /// The person of the player sits at the desk of this cab.
+    Seated {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// The number of its cab.
+        cab: u8,
     },
 }
 
@@ -344,6 +358,34 @@ pub fn walk_state(
         },
     };
     state.is_finite().then_some(state)
+}
+
+/// The seat somebody sits on, by its number here. Machines work the forms of vehicles out by themselves, so a seat may have another
+/// number elsewhere; its place is the same.
+pub fn fit_seat(world: &WalkWorld, state: &mut WalkState) {
+    /// Two seats aren't as near to each other as this \[m\].
+    const SAME: f64 = 0.3;
+    let (Frame::Vehicle(vehicle), Posture::Sitting(number)) = (state.frame, state.posture) else {
+        return;
+    };
+    let Some(known) = world.vehicle(vehicle) else {
+        return;
+    };
+    let seats = &known.walk().seats;
+    let away = |number: usize| {
+        let seat = seats.get(number);
+        seat.map_or(f64::MAX, |seat| seat.position.distance(state.position))
+    };
+    if away(usize::from(number)) < 0.05 {
+        return;
+    }
+    let nearest = (0..seats.len()).min_by(|one, other| away(*one).total_cmp(&away(*other)));
+    if let Some(nearest) = nearest.filter(|nearest| away(*nearest) < SAME)
+        && let Some(seat) = seats.get(nearest)
+    {
+        state.posture = Posture::Sitting(nearest as u16);
+        state.position = seat.position;
+    }
 }
 
 #[cfg(test)]

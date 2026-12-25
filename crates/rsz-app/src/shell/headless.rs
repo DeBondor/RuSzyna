@@ -70,6 +70,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     for set in args.set.iter().filter(|set| Wishes::has(&set.id)) {
         game.set_entry(&set.id, &set.value);
     }
+    game.set_ways(start::ways(&args.game, folders));
     if args.programs
         && let Some(folders) = folders
     {
@@ -128,8 +129,14 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     }
     let mut left = args.advance.clamp(0.0, 36_000.0);
     while left > 0.0 {
+        let mut shared = false;
         if let Some(play) = game.play() {
             play.pass(left.min(0.2));
+            shared = play.scene().session.is_some();
+        }
+        if shared {
+            // the others go by the clock on the wall
+            std::thread::sleep(std::time::Duration::from_secs_f64(left.min(0.2)));
         }
         left -= 0.2;
     }

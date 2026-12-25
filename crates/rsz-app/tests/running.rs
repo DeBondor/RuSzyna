@@ -60,6 +60,7 @@ fn runner_with(
     let mut runner = Runner::new(made.world, start);
     let around = match start {
         Start::OnFoot { position, .. } => position,
+        Start::As(state) => state.position,
         Start::Cab(id, _) => runner.scene().vehicle(id).expect("it").motion.pose.position,
     };
     let grid = ModelGrid::new(&content.places.models);

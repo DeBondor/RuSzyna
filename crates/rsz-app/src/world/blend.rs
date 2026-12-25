@@ -25,7 +25,8 @@ pub fn pose(before: &Pose, after: &Pose, share: f64) -> Pose {
     }
 }
 
-fn point(before: DVec3, after: DVec3, share: f64) -> DVec3 {
+/// The same for a point.
+pub fn point(before: DVec3, after: DVec3, share: f64) -> DVec3 {
     if share >= 1.0 || before.distance(after) > MOST_BLENDED {
         after
     } else {

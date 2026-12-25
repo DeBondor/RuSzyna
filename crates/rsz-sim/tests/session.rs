@@ -417,3 +417,416 @@ fn frames_go_by_the_clock_of_the_session() {
     let done = play.simulation.frames() - before;
     assert!((done as f64 * FRAME - 4.0).abs() < 0.1, "{done}");
 }
+
+/// Two engines on one track, a few lengths between them.
+const TWO_ENGINES: [&str; 2] = [
+    "trainset none te_b_t3_3330 40 0
+        node -1 0 OBCY-1 dynamic testowo tek4_mieta tek4 0 nobody 3 0 enddynamic
+        endtrainset",
+    "trainset none te_b_t3_3330 80 0
+        node -1 0 OBCY-2 dynamic testowo tek4_mieta tek4 0 nobody 3 0 enddynamic
+        endtrainset",
+];
+
+/// The way from one vehicle to the other, along the axis of the first: 1 or -1.
+fn way(simulation: &Simulation, from: VehicleId, to: VehicleId) -> f64 {
+    let place = |id| {
+        let vehicle = simulation.vehicles().vehicle(id).expect("it is there");
+        (vehicle.state.frame.position, vehicle.state.frame.front)
+    };
+    let ((here, front), (there, _)) = (place(from), place(to));
+    (there - here).dot(front).signum()
+}
+
+fn mass(simulation: &Simulation, id: VehicleId) -> f64 {
+    let body = simulation.vehicles().fleet().vehicle(id).expect("it is there");
+    body.state.body.mass.total
+}
+
+#[test]
+fn two_trains_of_two_machines_hit_each_other_once_and_alike() {
+    let mut play = Play::new(&TWO_ENGINES);
+    for _ in 0..2 {
+        play.join(LineQuality::BAD);
+    }
+    for index in 0..2 {
+        assert!(play.run_until(40.0, is_playing(index)));
+    }
+    let engines = ["OBCY-1", "OBCY-2"].map(|name| vehicle(&play.simulation, name));
+    for (index, engine) in engines.into_iter().enumerate() {
+        play.take(index, engine, 1);
+    }
+    let ways = [(0, 1), (1, 0)].map(|(one, other)| way(&play.simulation, engines[one], engines[other]));
+    let own_speed = |play: &Play, index: usize| {
+        let body = play.of(index).vehicles().fleet().vehicle(engines[index]);
+        body.expect("it is there").state.body.velocity * ways[index]
+    };
+    let speeds = [9.0, 6.0];
+    for index in 0..2 {
+        let own = play.clients[index].simulation_mut().expect("it plays");
+        push(own, engines[index], speeds[index] * ways[index]);
+    }
+    let masses = engines.map(|engine| mass(&play.simulation, engine));
+    // the momentum of both along the way of the first
+    let momentum = |play: &Play| masses[0] * own_speed(play, 0) - masses[1] * own_speed(play, 1);
+    let speeds_now = |play: &Play| [own_speed(play, 0), own_speed(play, 1)];
+    let mut before = (speeds_now(&play), momentum(&play));
+    let mut met = false;
+    for _ in 0..1500 {
+        play.step();
+        let now = speeds_now(&play);
+        // brakes take 0.05 m/s in a step at most
+        met = now.iter().zip(before.0).any(|(now, before)| before - now > 0.3);
+        if met {
+            break;
+        }
+        before = (now, momentum(&play));
+    }
+    assert!(met, "they never met: {:?}", before.0);
+    // there and back again takes the word of it 0.4 s on this line
+    play.run(0.6);
+    let after = speeds_now(&play);
+    // each was thrown back or slowed, and what one lost the other one lost as well
+    let lost = [before.0[0] - after[0], before.0[1] - after[1]];
+    println!("{:?} m/s before, {after:?} after", before.0);
+    assert!(lost[0] > 1.0 && lost[1] > 1.0, "they lost {lost:?} m/s");
+    let exchanged = masses[0] * lost[0];
+    let left = (momentum(&play) - before.1).abs();
+    // both engines brake by about 1 m/s2 all the while, before they turn round and after it
+    let brakes = 0.6 * (masses[0] + masses[1]);
+    assert!(
+        left < brakes,
+        "{left:.0} N s came of nothing, {exchanged:.0} went over"
+    );
+    assert!(after[0] + after[1] < 0.2, "they still go into each other");
+    // no faster apart than they came together
+    assert!(
+        lost[0] + lost[1] < 2.1 * (before.0[0] + before.0[1]),
+        "they lost {lost:?} m/s"
+    );
+    // and everybody sees them apart
+    play.run(3.0);
+    for index in 0..3 {
+        let simulation = if index < 2 {
+            play.of(index)
+        } else {
+            &play.simulation
+        };
+        let places = engines.map(|id| {
+            simulation
+                .vehicles()
+                .vehicle(id)
+                .expect("it")
+                .state
+                .frame
+                .position
+        });
+        let length = simulation
+            .vehicles()
+            .vehicle(engines[0])
+            .expect("it")
+            .stock
+            .definition
+            .length();
+        let gap = places[0].distance(places[1]) - length;
+        assert!(gap > -0.3, "on machine {index} they are {gap} m into each other");
+    }
+}
+
+#[test]
+fn who_is_hurt_comes_to_where_they_came_in() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let me = walker_of(play.player(index));
+    let own = play.clients[index].simulation_mut().expect("it plays");
+    own.walk(
+        PlayerId(me.0 as u16),
+        WalkInput {
+            forward: 1.0,
+            ..WalkInput::default()
+        },
+    );
+    play.run(6.0);
+    let feet = |simulation: &Simulation| simulation.folk().feet(me).expect("they are there");
+    let there = feet(play.of(index));
+    assert!(there.distance(START.0) > 4.0, "they walked away: {there}");
+    let own = play.clients[index].simulation_mut().expect("it plays");
+    own.walk(PlayerId(me.0 as u16), WalkInput::default());
+    let session = &mut play.net.clients[index].session;
+    play.clients[index].hurt(session);
+    // a second word at once doesn't count
+    play.clients[index].hurt(&mut play.net.clients[index].session);
+    play.run(2.0);
+    assert!(play.clients[index].take_placed().is_some(), "they are told");
+    for simulation in [&play.simulation, play.of(index)] {
+        let feet = feet(simulation);
+        assert!(feet.distance(START.0) < 3.0, "{feet} is far from {}", START.0);
+    }
+}
+
+#[test]
+fn a_session_is_saved_with_the_trains_of_all_and_goes_on_alone() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(index, engine, 1);
+    push(
+        play.clients[index].simulation_mut().expect("it plays"),
+        engine,
+        6.0,
+    );
+    // a checkpoint comes every five seconds
+    play.run(12.0);
+    let place = play.places(engine)[1];
+    let elsewhere = HostBridge::elsewhere(&play.net.host);
+    let saved = play.simulation.save().expect("it can be saved");
+    let bytes = saved.to_bytes().expect("as bytes");
+    let saved = rsz_sim::Saved::from_bytes(&bytes).expect("and back");
+    let mut alone = Simulation::restore(&content(WALK), &saved).expect("it goes on");
+    rsz_sim::net::settle(&mut alone, PlayerId(0), &elsewhere, Leaving::ToComputer);
+    assert_eq!(alone.folk().players().count(), 1);
+    let here = alone.vehicles().vehicle(engine).expect("it is there");
+    assert!(!here.is_replica());
+    let away = here.state.frame.position.distance(place);
+    assert!(away < 6.0, "it goes on {away} m from where it was");
+    assert!(alone.driver(engine).is_some_and(|driver| !driver.person));
+    let there = speed(play.of(index), engine);
+    assert!(
+        (speed(&alone, engine) - there).abs() < 5.0,
+        "it went {there} km/h"
+    );
+    // nobody waits for a machine which moves them
+    assert!(alone.vehicles().vehicles().all(|vehicle| !vehicle.is_replica()));
+    run(&mut alone, 2.0);
+}
+
+#[test]
+fn the_host_takes_a_train_which_is_offered_and_sits_beside_another_driver() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(index, engine, 1);
+    let host = walker_of(PlayerId(0));
+    assert!(play.simulation.seat_person(host, engine, 1));
+    play.run(0.5);
+    let sit = Action::TakeCab {
+        vehicle: engine,
+        cab: 1,
+    };
+    // beside the driver, who lets others in: the horn goes by the machine of the driver
+    assert!(play.net.clients[index].session.open_train(true));
+    play.run(1.0);
+    assert_eq!(
+        play.host.act(&mut play.simulation, &mut play.net.host, &sit),
+        Ok(())
+    );
+    let at_desk = |play: &Play| play.simulation.desks().of_player(PlayerId(0)) == Some(engine);
+    assert!(play.run_until(3.0, at_desk), "the host has no place");
+    let horn = |phase| Action::cab(Command::HornLowActivate, phase);
+    let blows = |simulation: &Simulation| {
+        let body = simulation.vehicles().fleet().vehicle(engine);
+        body.is_some_and(|body| body.state.cab.horns.0 != 0)
+    };
+    for (phase, on) in [(Phase::Press, true), (Phase::Release, false)] {
+        assert_eq!(
+            play.host
+                .act(&mut play.simulation, &mut play.net.host, &horn(phase)),
+            Ok(())
+        );
+        assert!(
+            play.run_until(3.0, |play| blows(play.of(index)) == on),
+            "{phase:?}"
+        );
+    }
+    let leave = Action::LeaveCab(Leaving::Braked);
+    assert_eq!(
+        play.host.act(&mut play.simulation, &mut play.net.host, &leave),
+        Ok(())
+    );
+    play.run(1.0);
+    assert!(!at_desk(&play) && play.net.clients[index].session.is_own(engine));
+
+    // now all of it
+    assert!(play.net.clients[index].session.offer_train(Some(PlayerId(0))));
+    play.run(1.0);
+    assert_eq!(
+        play.host.act(&mut play.simulation, &mut play.net.host, &sit),
+        Ok(())
+    );
+    let has = |play: &Play| {
+        let here = play.simulation.vehicles().vehicle(engine);
+        at_desk(play) && here.is_some_and(|vehicle| !vehicle.is_replica())
+    };
+    assert!(play.run_until(5.0, has), "the host hasn't got the train");
+    assert!(!play.net.clients[index].session.is_own(engine));
+}
+
+#[test]
+fn a_driver_who_was_lost_has_the_desk_again() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(index, engine, 1);
+    play.net.clients[index].cut = true;
+    play.run(20.0);
+    assert!(
+        !play
+            .simulation
+            .vehicles()
+            .vehicle(engine)
+            .expect("it")
+            .is_replica()
+    );
+    play.net.clients[index].cut = false;
+    let has = |play: &Play| {
+        play.net.clients[index].session.is_own(engine)
+            && play.of(index).desks().of_player(play.player(index)) == Some(engine)
+    };
+    assert!(play.run_until(30.0, has), "the desk isn't theirs");
+}
+
+#[test]
+fn who_gets_up_from_the_seat_of_a_driver_is_believed() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(index, engine, 1);
+    play.clients[index].take_placed();
+    let me = play.player(index);
+    let own = play.clients[index].simulation_mut().expect("it plays");
+    own.walk(
+        me,
+        WalkInput {
+            action: Some(rsz_walk::WalkAction::Stand),
+            ..WalkInput::default()
+        },
+    );
+    play.run(3.0);
+    let stands = |simulation: &Simulation| {
+        let walker = simulation.folk().walker(walker_of(me)).expect("they are there");
+        (walker.frame, walker.position, walker.state().posture)
+    };
+    let (here, there) = (stands(play.of(index)), stands(&play.simulation));
+    println!("{here:?} and {there:?}");
+    assert_eq!(play.clients[index].take_placed(), None, "the host put them back");
+    assert_eq!(here.2, rsz_walk::Posture::Ground);
+    assert!(here.1.distance(there.1) < 0.05);
+}
+
+#[test]
+fn a_radio_stop_of_the_host_is_heard_on_every_channel() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(index, engine, 1);
+    for channel in [1, 7, 10] {
+        play.net.clients[index]
+            .session
+            .set_radio(rsz_net::radio::RadioSet {
+                on: true,
+                kind: rsz_net::radio::RadioKind::Cab,
+                channel,
+            });
+        play.run(1.0);
+        play.clients[index].take_happenings();
+        let place = play.places(engine)[0];
+        let stop = Action::RadioStop(place);
+        assert_eq!(
+            play.host.act(&mut play.simulation, &mut play.net.host, &stop),
+            Ok(())
+        );
+        let mut heard = 0;
+        for _ in 0..100 {
+            play.net.step(0.01);
+            play.host.step(&mut play.simulation, &mut play.net.host);
+            // what comes over the line, before the simulation takes it
+            let session = &mut play.net.clients[index].session;
+            while let Some(event) = session.next_event() {
+                heard += usize::from(matches!(event, rsz_net::ClientEvent::RadioSignal { .. }));
+            }
+        }
+        assert_eq!(heard, 1, "on channel {channel}");
+    }
+}
+
+/// A game which walks its player itself shows them to the simulation. Somebody who gets up goes through their desk for a moment, and the
+/// host has to be told that this is no walking.
+#[test]
+fn a_person_walked_by_the_game_is_told_of_as_they_are() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    // their feet have come down to the platform
+    play.run(2.0);
+    play.clients[index].take_placed();
+    let me = play.player(index);
+    let state = rsz_walk::WalkState {
+        posture: rsz_walk::Posture::Moving,
+        ..play
+            .of(index)
+            .folk()
+            .state(walker_of(me))
+            .expect("they are there")
+    };
+    let own = play.clients[index].simulation_mut().expect("it plays");
+    own.show_person(me, &state);
+    assert_eq!(own.folk().state(walker_of(me)), Some(state));
+    assert_ne!(
+        own.folk().walker(walker_of(me)).expect("there").state().posture,
+        state.posture
+    );
+    // who stands still is told of again after two seconds
+    play.run(2.5);
+    assert_eq!(play.clients[index].take_placed(), None, "the host put them back");
+    let told = play
+        .net
+        .host
+        .board()
+        .walker(walker_of(me))
+        .expect("the host was told");
+    assert_eq!(told.posture & 7, 2);
+}
+
+#[test]
+fn a_map_works_a_switch_for_all_and_only_for_who_may() {
+    let mut play = Play::new(&[]);
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let network = play.simulation.network();
+    let number = network
+        .tracks()
+        .iter()
+        .position(|track| track.kind == rsz_scenery::TrackKind::Switch);
+    let track = rsz_core::TrackId(number.expect("a switch") as u32);
+    let set = |simulation: &Simulation| simulation.network().state(track).set & 1;
+    let before = set(&play.simulation);
+    let turn = Action::Switch {
+        track,
+        path: 1 - before,
+    };
+    let order = |play: &mut Play| {
+        let session = &mut play.net.clients[index].session;
+        play.clients[index].order(session, &turn)
+    };
+    let player = play.player(index);
+    play.net.host.set_role(player, Role::Driver);
+    play.run(1.0);
+    // a driver has no say over the switches of the scenery, wherever they stand
+    assert_eq!(order(&mut play), Err(rsz_sim::Refusal::NotAllowed));
+    play.run(1.0);
+    assert_eq!((set(&play.simulation), set(play.of(index))), (before, before));
+    play.net.host.set_role(player, Role::Dispatcher);
+    play.run(1.0);
+    assert_eq!(order(&mut play), Ok(()));
+    let is_turned = |play: &Play| set(&play.simulation) == 1 - before && set(play.of(index)) == 1 - before;
+    assert!(
+        play.run_until(5.0, is_turned),
+        "the switch isn't the same for all"
+    );
+}

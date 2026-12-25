@@ -774,3 +774,57 @@ fn whatever_players_do_the_machines_agree_2() {
 fn whatever_players_do_the_machines_agree_long() {
     messes(100..300);
 }
+
+/// The same game joins twice: the first of the two is let in and still loads. Coming anew it has to ask again, by its name.
+#[test]
+fn who_comes_back_before_the_world_was_there_is_asked_about_again() {
+    let mut play = Play::new(
+        HostConfig {
+            ask: true,
+            ..config()
+        },
+        trains(1, 1),
+        10,
+    );
+    let first = play.net.join(client(1), LineQuality::GOOD);
+    let asked = |play: &mut Play| {
+        for _ in 0..200 {
+            play.net.step(0.01);
+            while let Some(event) = play.net.host.next_event() {
+                if let HostEvent::JoinRequested(request) = event {
+                    return Some(request);
+                }
+            }
+        }
+        None
+    };
+    let request = asked(&mut play).expect("the host is asked");
+    assert!(play.net.host.answer_join(request.request, true));
+    for _ in 0..50 {
+        play.net.step(0.01);
+    }
+    // let in, and the scenery is never said to be ready
+    assert_eq!(play.net.clients[first].session.stage(), ClientStage::Loading);
+    let second = play.net.join(client(1), LineQuality::GOOD);
+    let again = asked(&mut play).expect("the host is asked once more");
+    assert_eq!((&*again.name, again.identity), ("P1", request.identity));
+    assert_eq!(play.net.clients[second].session.stage(), ClientStage::Asking);
+    let others = |play: &Play| {
+        play.net
+            .host
+            .players()
+            .iter()
+            .filter(|player| player.id != HOST)
+            .count()
+    };
+    assert_eq!(others(&play), 0, "nobody is in before the answer");
+    assert!(play.net.host.answer_join(again.request, true));
+    let players = play.net.host.players();
+    let back = players
+        .iter()
+        .find(|player| player.id != HOST)
+        .expect("they are in");
+    assert_eq!(&*back.name, "P1");
+    assert_eq!(play.net.host.identity(back.id), Some(request.identity));
+    assert_eq!(play.net.host.identity(HOST), None);
+}

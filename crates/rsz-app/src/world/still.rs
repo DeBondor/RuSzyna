@@ -470,7 +470,9 @@ impl World for StillWorld {
             | Act::SceneryEvent(_)
             | Act::Watch(_)
             | Act::Do { .. }
-            | Act::EndDrive => {}
+            | Act::EndDrive
+            | Act::Save(_)
+            | Act::Session(_) => {}
         }
     }
 

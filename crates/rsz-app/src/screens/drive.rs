@@ -119,6 +119,8 @@ pub struct Shown<'s> {
     pub log: Option<&'s std::sync::Arc<DriveLog>>,
     /// The player is about to leave the game.
     pub leaving: bool,
+    /// The drive can be saved before.
+    pub saves: bool,
     /// Where a report was saved, or why it wasn't.
     pub saved: Option<&'s Message>,
 }
@@ -152,6 +154,9 @@ pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
     if shown.leaving {
         if button(ui, &mut foot, "quit.leave", Look::Main, 170.0) {
             asked = Some(Ask::Quit);
+        }
+        if shown.saves && button(ui, &mut foot, "quit.save", Look::Plain, 200.0) {
+            asked = Some(Ask::SaveAndQuit);
         }
         if button(ui, &mut foot, "quit.stay", Look::Plain, 150.0) {
             asked = Some(Ask::Back);
@@ -367,6 +372,7 @@ mod tests {
         let shown = Shown {
             log: Some(&log),
             leaving: true,
+            saves: true,
             saved: None,
         };
         assert_eq!(show(&mut ui, &mut state, &shown), None);

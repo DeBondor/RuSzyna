@@ -4,11 +4,13 @@
 use rsz_ai::{Driver, Orders};
 use rsz_cab::CabInput;
 use rsz_core::{End, MemCellId, PlayerId, VehicleId};
+use rsz_input::{Command, Phase};
 use rsz_vehicle::world::Strike;
 use rsz_vehicle::world::placing::Seat;
 
 use super::{STEPS, Simulation, desks};
 use crate::action::{Action, Leaving, Refusal};
+use crate::people::walker_of;
 
 impl Simulation {
     /// From now on another machine leads: it has the events, and all vehicles move there.
@@ -130,6 +132,22 @@ impl Simulation {
     /// Does what somebody else was allowed by the machine which leads.
     pub(crate) fn act_as_asked(&mut self, action: &Action) -> Result<(), Refusal> {
         self.carry_out(PlayerId(0), action)
+    }
+
+    /// What a key for a cab means for a player who has no desk: something done to the vehicle they stand beside.
+    pub(crate) fn meant_on_foot(&self, player: PlayerId, command: Command, phase: Phase) -> Option<Action> {
+        if phase != Phase::Press || self.desks.of_player(player).is_some() {
+            return None;
+        }
+        let (vehicle, end) = self.beside(walker_of(player))?;
+        super::acts::on_foot(command, vehicle, end)
+    }
+
+    /// Whether a vehicle has a cab of a number.
+    pub(crate) fn has_cab(&self, vehicle: VehicleId, cab: u8) -> bool {
+        let known = self.rail.vehicles.vehicle(vehicle);
+        let kind = known.and_then(|vehicle| self.content.depot.of_stock(&vehicle.stock));
+        kind.is_some_and(|kind| desks::has_cab(&kind, cab))
     }
 
     /// A player sits beside a driver whose machine moves the train: the desk here shows what is done there.

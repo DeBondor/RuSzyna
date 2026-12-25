@@ -15,6 +15,7 @@ pub mod loader;
 pub mod pace;
 pub mod play;
 pub mod screens;
+pub mod session;
 pub mod settings;
 pub mod shell;
 pub mod sound;

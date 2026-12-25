@@ -36,7 +36,7 @@ use rsz_scenery::Name;
 use rsz_walk::{VehicleWalk, WalkState};
 
 use crate::content::vehicle::VehicleKind;
-use crate::content::{Content, Watch};
+use crate::content::{Content, LoadFailure, Watch, Wish};
 pub use scene::*;
 
 /// How fast the time goes.
@@ -69,6 +69,8 @@ pub struct Me {
     pub state: WalkState,
     /// The seat of a driver they sit on, as the vehicle and the number of the cab.
     pub driving: Option<(VehicleId, u8)>,
+    /// They aren't where they are to begin yet, for the vehicle can't be walked in so far.
+    pub waits: bool,
 }
 
 /// Something the player looks at or points at.
@@ -105,6 +107,10 @@ pub enum Act {
     Look(Option<Thing>),
     /// The report of the drive up to now is written into the player's folder, in this language.
     Report(rsz_launcher_core::text::Language),
+    /// The drive is to be saved. [`News::Say`] tells what came of it.
+    Save(crate::session::saving::SaveWish),
+    /// Something of the session with others.
+    Session(crate::session::SessionAct),
     /// The windows of the player show these facts from now on: [`Scene::facts`] has them.
     Watch(running::facts::Wanted),
     /// Something done from a window. With `afar` nobody has to be there: the map works switches from anywhere, as far as the player may.
@@ -152,6 +158,15 @@ pub trait World: Send {
     /// some time after the start, and again for every kind which comes later.
     fn know_form(&mut self, kind: &Arc<VehicleKind>, form: &Arc<VehicleWalk>) {
         let _ = (kind, form);
+    }
+
+    /// The player's person had an accident, or fell out of the world. It is put back to where it was before, unless the world says
+    /// [`News::Place`].
+    fn hurt(&mut self) {}
+
+    /// Others are in this world, too: it goes on while the time stands still, and people walk by the clock on the wall.
+    fn is_shared(&self) -> bool {
+        false
     }
 
     /// The door for other programs was opened, or shut: from now on the world answers what they ask.
@@ -216,10 +231,19 @@ pub enum Start {
     },
     /// On the seat of the driver of a cab.
     Cab(VehicleId, u8),
+    /// As they were before: on a seat, in a vehicle, on the ground.
+    As(WalkState),
 }
 
 /// Makes a world of what was read, on the thread of the loading.
 pub trait WorldMaker: Send {
+    /// Asked before anything is read: what to load. A maker which goes to the session of somebody else, or on with a saved drive, knows
+    /// better than the command line.
+    fn prepare(&mut self, wish: Wish, watch: &Watch) -> Result<Wish, LoadFailure> {
+        let _ = watch;
+        Ok(wish)
+    }
+
     /// Makes it. An error is told to the player.
     fn make(self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message>;
 }

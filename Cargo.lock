@@ -4469,6 +4469,7 @@ dependencies = [
  "bytemuck",
  "clap",
  "getrandom 0.4.4",
+ "miniz_oxide 0.9.1",
  "postcard",
  "proptest",
  "rayon",

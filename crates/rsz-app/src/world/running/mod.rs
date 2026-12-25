@@ -5,9 +5,11 @@
 //! The simulation goes in frames of two steps, so every second step of the runner is one of its frames and the one between shows the
 //! trains half way. The player's person is walked by the runner, as anywhere in the game, and only shown to the simulation.
 
+mod company;
 mod drive;
 pub mod facts;
 mod kinds;
+mod making;
 pub mod noises;
 pub mod outside;
 mod panel;
@@ -16,15 +18,12 @@ mod works;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use std::time::Duration;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{InstanceId, PlayerId, Pose, VehicleId};
 use rsz_input::{Command, Phase};
-use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
-use rsz_record::blackbox::Keep;
 use rsz_scenery::Name;
 use rsz_sim::load::kind::{Kind, KindKey};
 use rsz_sim::objects::ObjectState;
@@ -34,18 +33,22 @@ use rsz_vfs::UserDir;
 use rsz_walk::vehicle::OpeningKind;
 use rsz_walk::{VehicleMotion, VehicleWalk};
 
+use crate::content::Content;
 use crate::content::vehicle::VehicleKind;
-use crate::content::{Content, Stage, Watch};
 use crate::devices::programs::Board;
+use crate::session::Party;
+use crate::session::saving::{SaveWish, Saver};
 use crate::text::{plain, say, say_with};
-use crate::world::looks::{self, Stand};
+use crate::world::looks;
 use crate::world::scene::{CabScene, DrivingScene, Looked, ModelChange, Scene, VehicleScene};
 use crate::world::weather::weather_scene;
-use crate::world::{Act, Made, Me, News, Pace, Start, Thing, World, WorldMaker};
+use crate::world::{Act, Me, News, Pace, Thing, World};
+use company::Company;
 use drive::Drive;
 use facts::Reporter;
 use facts::rules::RulesFacts;
 use kinds::Kinds;
+pub use making::RunningMaker;
 use outside::{Outside, Within};
 use shape::Shape;
 
@@ -62,118 +65,6 @@ const LONGEST_WAY: u32 = 50;
 /// The assistant is asked this many frames apart.
 const ADVISED: u64 = 10;
 
-/// Makes a [`RunningWorld`].
-#[derive(Clone, Debug, Default)]
-pub struct RunningMaker {
-    /// The vehicle to begin in, by its name.
-    pub vehicle: Option<String>,
-    /// Begin beside the track although somebody drives a train.
-    pub on_foot: bool,
-    /// The name others see.
-    pub player: Option<String>,
-    /// Where the forms people walk in are kept.
-    pub cache: Option<UserDir>,
-    /// The player's folders, for what stays of the drive: the black box, the log and the odometers. None: nothing stays.
-    pub folders: Option<Folders>,
-    /// How many recordings of the black box stay there.
-    pub keep: Keep,
-    /// The player wants no recordings. There is a driving log all the same.
-    pub without_recording: bool,
-    /// The difficulty the player chose.
-    pub rules: rsz_launcher_core::settings::Rules,
-}
-
-impl WorldMaker for RunningMaker {
-    fn make(self: Box<Self>, content: &Arc<Content>, watch: &Watch) -> Result<Made, Message> {
-        let clock = std::time::Instant::now();
-        let took = |what: &str| tracing::debug!("{what}: {:.2} s", clock.elapsed().as_secs_f64());
-        let simulated = read(content, watch)?;
-        took("the simulation has read the scenery");
-        let simulation = Simulation::new(&simulated, facts::rules::rules(&self.rules));
-        took("it is made");
-        let kinds = Kinds::new(content);
-        let start = {
-            let view = simulation.view();
-            let stands: Vec<_> = view
-                .vehicles()
-                .filter_map(|seen| {
-                    let kind = kinds.known(seen.vehicle())?;
-                    let driven = simulation.driver(seen.id()).is_some();
-                    let cab = simulation.vehicles().fleet().vehicle(seen.id());
-                    let cab = cab.map_or(1, |body| body.state.cab.occupied);
-                    Some((seen.id(), seen.name(), kind, seen.pose, driven, cab))
-                })
-                .collect();
-            let stands: Vec<_> = stands
-                .iter()
-                .map(|(id, name, kind, pose, driven, cab)| Stand {
-                    id: *id,
-                    name,
-                    kind,
-                    pose: *pose,
-                    driver: driven.then_some(if *cab < 0 { 2 } else { 1 }),
-                })
-                .collect();
-            looks::start(content, &stands, self.vehicle.as_deref(), self.on_foot)
-        };
-        let ears = Arc::new(noises::Ears::default());
-        let in_force = RulesFacts {
-            chosen: self.rules.clone(),
-            locked: false,
-        };
-        let mut world = RunningWorld::new(content, simulation, kinds, &ears, in_force);
-        let yaw = world.stand(&start);
-        // the simulation works the forms out for itself as soon as somebody is near, which takes much longer
-        world.prepare_forms(self.cache.as_ref());
-        took("one can walk in the vehicles");
-        world.enter(self.player.as_deref().unwrap_or("Player"), yaw);
-        took("somebody is in it");
-        world.drive = Some(Drive::start(
-            &mut world.simulation,
-            world.me,
-            self.folders.as_ref(),
-            (!self.without_recording).then_some(self.keep),
-            env!("CARGO_PKG_VERSION"),
-        ));
-        watch.at(Stage::World, 1.0);
-        Ok(Made {
-            world: Box::new(world),
-            sound: Some(Box::new(crate::sound::running::RunningSound::new(content, ears))),
-            start,
-        })
-    }
-}
-
-/// Reads the scenery for the simulation, which keeps other things of it than the picture does.
-fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim::load::Content>, Message> {
-    let wish = content.simulated_wish.clone();
-    // it was begun when the texts were read, unless somebody else asked for it before
-    let loading = content.take_simulated().unwrap_or_else(|| {
-        let inner = Arc::new(rsz_sim::load::Watch::new());
-        let (files, own) = (content.files.clone(), Arc::clone(&inner));
-        crate::content::Simulated {
-            watch: inner,
-            thread: std::thread::spawn(move || rsz_sim::load::Content::load(files, &wish, &own)),
-        }
-    });
-    while !loading.thread.is_finished() {
-        if watch.is_stopped() {
-            loading.watch.stop();
-        }
-        watch.at(Stage::World, loading.watch.progress() * 0.8);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    let Ok(read) = loading.thread.join() else {
-        return Err(say("fault.world_stopped"));
-    };
-    let mut read = read.map_err(|error| say_with("fault.scenery", &[("reason", &error.to_string())]))?;
-    if let Some(read) = Arc::get_mut(&mut read) {
-        // what the player asked of the day and the weather is worked out once, for the picture
-        read.weather = content.weather.clone();
-    }
-    Ok(read)
-}
-
 /// What is kept of a vehicle.
 struct Kept {
     name: Name,
@@ -186,16 +77,25 @@ struct Kept {
 /// The running scenery.
 pub struct RunningWorld {
     content: Arc<Content>,
-    simulation: Simulation,
+    simulation: Party,
     kinds: Kinds,
     me: PlayerId,
     place: DVec3,
+    /// How the person of the player was in the last frame.
+    person: Option<rsz_walk::WalkState>,
+    /// The others.
+    company: Company,
+    saver: Saver,
+    /// How far the player has driven \[m\].
+    driven: f64,
     /// The cab the player sat down in last, asked for once.
     seat: Option<(VehicleId, u8)>,
     /// Frames that cab was waited for.
     waited: u32,
     /// The next step is the second one of a frame.
     halfway: bool,
+    /// The last frame was one: in a session the time may stand still.
+    moved: bool,
     kept: BTreeMap<VehicleId, Kept>,
     names: shape::Names,
     /// The forms the player walks in, by the addresses of the kinds.
@@ -228,20 +128,30 @@ fn address(kind: &Arc<VehicleKind>) -> usize {
 impl RunningWorld {
     fn new(
         content: &Arc<Content>,
-        simulation: Simulation,
+        simulation: Party,
         kinds: Kinds,
+        saver: Saver,
         ears: &Arc<noises::Ears>,
         rules: RulesFacts,
     ) -> Self {
-        Self {
+        let me = simulation.me();
+        let place = simulation.folk().feet(rsz_sim::walker_of(me));
+        let desk = simulation.desks().of_player(me);
+        let seat = desk.and_then(|id| Some((id, simulation.desks().get(id)?.place)));
+        let mut world = Self {
             content: Arc::clone(content),
             simulation,
             kinds,
-            me: PlayerId(0),
-            place: DVec3::ZERO,
-            seat: None,
+            me,
+            place: place.unwrap_or(DVec3::ZERO),
+            person: None,
+            company: Company::default(),
+            saver,
+            driven: 0.0,
+            seat,
             waited: 0,
             halfway: false,
+            moved: false,
             kept: BTreeMap::new(),
             names: shape::Names::default(),
             forms: HashMap::new(),
@@ -261,7 +171,9 @@ impl RunningWorld {
             displays: Default::default(),
             noises: noises::Noises::new(Arc::clone(ears), content.files.clone(), content.seed),
             reporter: Reporter::new(content, rules),
-        }
+        };
+        world.look_over(true);
+        world
     }
 
     /// The simulation, for whoever wants to know more than is drawn.
@@ -269,27 +181,9 @@ impl RunningWorld {
         &self.simulation
     }
 
-    /// Looks around where the player begins. Returns the way they look.
-    fn stand(&mut self, start: &Start) -> f64 {
-        let (position, yaw) = match start {
-            Start::OnFoot { position, yaw } => (*position, *yaw),
-            Start::Cab(vehicle, _) => {
-                let view = self.simulation.view();
-                let pose = view.vehicle(*vehicle).map(|seen| seen.pose);
-                (
-                    pose.map_or(DVec3::ZERO, |pose| pose.to_parent(DVec3::new(4.0, 1.0, 0.0))),
-                    0.0,
-                )
-            }
-        };
-        self.place = position;
-        self.look_over(true);
-        yaw
-    }
-
-    fn enter(&mut self, name: &str, yaw: f64) {
-        self.me = self.simulation.enter_alone(name, self.place, yaw);
-        self.look_over(true);
+    /// The simulation with whoever shares it.
+    pub fn party(&self) -> &Party {
+        &self.simulation
     }
 
     /// Works out how one walks in the vehicles around, or reads it where it was kept. The simulation needs it as well, and would do it anew.
@@ -377,6 +271,10 @@ impl RunningWorld {
     /// Whoever sits down at the desk of a cab drives, and whoever gets up leaves it.
     fn follow_seat(&mut self, driving: Option<(VehicleId, u8)>) {
         if driving == self.seat {
+            // who took over a train standing beside its driver has it as long as they are there
+            if driving.is_none() && self.simulation.frames().is_multiple_of(SELDOM[1]) && self.went_away() {
+                let _ = self.simulation.act(self.me, &Action::LeaveCab(Leaving::Braked));
+            }
             return;
         }
         let at = self.simulation.desks().of_player(self.me);
@@ -389,12 +287,8 @@ impl RunningWorld {
                     self.seat = before;
                     return;
                 }
-                Ok(()) => {
-                    self.news.push(News::Say(say("say.cab_taken")));
-                    if let (Some(drive), Some(kept)) = (&mut self.drive, self.kept.get(&vehicle)) {
-                        drive.note_vehicle(&kept.kind);
-                    }
-                }
+                // in a session it takes a moment: `Happening::CabTaken` tells of it
+                Ok(()) => {}
                 Err(Refusal::NothingToDo | Refusal::NoSuchThing) => {
                     self.news.push(News::Say(say("say.no_controls")));
                 }
@@ -416,6 +310,16 @@ impl RunningWorld {
             }
         }
         self.waited = 0;
+    }
+
+    /// Whether the player has a desk which is out of their reach.
+    fn went_away(&self) -> bool {
+        let desk = self.simulation.desks().of_player(self.me);
+        let desk = desk.and_then(|id| Some((id, self.simulation.desks().get(id)?.place)));
+        desk.is_some_and(|(vehicle, cab)| {
+            let take = Action::TakeCab { vehicle, cab };
+            self.simulation.can_reach(self.me, &take) == Err(Refusal::TooFar)
+        })
     }
 
     fn refuse(&mut self, why: Refusal) {
@@ -539,7 +443,13 @@ impl RunningWorld {
                     None => (looks::control(&kept.kind, submodel)?, Vec::new()),
                 }
             }
-            Thing::Person(_) => return None,
+            Thing::Person(id) => {
+                let session = self.simulation.scene()?;
+                let known = |player: &&crate::session::PlayerLine| rsz_sim::walker_of(player.id) == *id;
+                let player = session.players.iter().find(known)?;
+                let role = crate::session::lead::role_name(player.role);
+                (plain(player.name.clone()), vec![role])
+            }
         };
         Some(Looked {
             thing: thing.clone(),
@@ -568,16 +478,23 @@ impl RunningWorld {
 
     /// A frame of the simulation, with what came of it.
     fn frame(&mut self, me: &Me) {
-        self.simulation.show_person(self.me, &me.state);
-        if let Some(pose) = self.simulation.view().frame(me.state.frame) {
-            self.place = pose.0.to_parent(me.state.position);
-            if self.drive.is_some() {
-                let view = drive::view(me, pose.0);
-                self.simulation.records_mut().look_from(view);
+        if !me.waits {
+            self.person = Some(me.state);
+            let mut state = me.state;
+            rsz_sim::net::fit_seat(self.simulation.folk().world(), &mut state);
+            self.simulation.show_person(self.me, &state);
+            if let Some(pose) = self.simulation.view().frame(me.state.frame) {
+                self.place = pose.0.to_parent(me.state.position);
+                if self.drive.is_some() {
+                    let view = drive::view(me, pose.0);
+                    self.simulation.records_mut().look_from(view);
+                }
             }
+            self.follow_seat(me.driving);
         }
-        self.follow_seat(me.driving);
-        self.simulation.step();
+        self.moved = self.simulation.step() > 0;
+        self.me = self.simulation.me();
+        self.company.follow(self.simulation.people());
         for command in std::mem::take(&mut self.pressed) {
             self.attempt(&Action::cab(command, Phase::Release));
         }
@@ -590,6 +507,9 @@ impl RunningWorld {
             self.outside.hear(&self.simulation, &happening);
             self.tell(happening);
         }
+        let news = self.simulation.take_news();
+        self.news.extend(news);
+        self.news.extend(self.saver.take_news());
         self.noises.frame(&mut self.simulation, &around);
         let spoken = self.noises.take_captions(&self.simulation);
         self.news.extend(spoken.into_iter().map(News::Caption));
@@ -605,6 +525,11 @@ impl RunningWorld {
         let vehicle = self.simulation.desks().of_player(self.me);
         let before = self.driving.take();
         if let Some(vehicle) = vehicle {
+            let vehicles = self.simulation.vehicles();
+            if self.moved && vehicles.vehicle(vehicle).is_some_and(|own| !own.is_replica()) {
+                let body = vehicles.fleet().vehicle(vehicle);
+                self.driven += body.map_or(0.0, |body| body.state.body.velocity.abs()) * FRAME;
+            }
             let last = before.and_then(|before| before.advice.clone());
             self.driving = panel::driving(&self.simulation, vehicle, advice.unwrap_or(last)).map(Arc::new);
         }
@@ -617,10 +542,36 @@ impl RunningWorld {
         self.reporter.follow(&mut self.simulation, self.me);
     }
 
+    /// Writes the drive down. Why it can't be is told, if the player asked for it.
+    fn save(&mut self, wish: SaveWish) {
+        let vehicle = match self.person.map(|person| person.frame) {
+            Some(rsz_core::Frame::Vehicle(id)) => Some(id),
+            _ => None,
+        };
+        let kind = vehicle.and_then(|id| Some((id, Arc::clone(&self.kept.get(&id)?.kind))));
+        let me = crate::session::saving::Me {
+            state: self.person,
+            vehicle: kind.as_ref().map(|(id, kind)| (*id, &**kind)),
+            driven: self.driven,
+        };
+        let by_hand = wish.kind == rsz_launcher_core::saves::SaveKind::ByHand;
+        if let Err(message) = self.saver.save(&mut self.simulation, &me, wish)
+            && by_hand
+        {
+            self.news.push(News::Say(message));
+        }
+    }
+
     fn tell(&mut self, happening: Happening) {
         match happening {
             Happening::Message(text) => self.news.push(News::Say(plain(text))),
-            Happening::Refused { why, .. } => self.refuse(why),
+            Happening::Refused { player, why } if player == self.me => self.refuse(why),
+            Happening::CabTaken { player, vehicle } if player == self.me => {
+                self.news.push(News::Say(say("say.cab_taken")));
+                if let (Some(drive), Some(kept)) = (&mut self.drive, self.kept.get(&vehicle)) {
+                    drive.note_vehicle(&kept.kind);
+                }
+            }
             Happening::Script { error, text } => {
                 if error {
                     tracing::warn!("a script: {text}");
@@ -732,7 +683,7 @@ impl World for RunningWorld {
             Act::Watch(wanted) => self.reporter.want(wanted, &mut self.simulation, self.me),
             Act::Do { action, afar } => {
                 let done = if afar {
-                    self.simulation.act_from_afar(self.me, &action)
+                    self.simulation.order(self.me, &action)
                 } else {
                     self.simulation.act(self.me, &action)
                 };
@@ -766,6 +717,8 @@ impl World for RunningWorld {
                 self.asked = thing;
                 self.look();
             }
+            Act::Save(wish) => self.save(wish),
+            Act::Session(act) => self.simulation.command(act),
         }
     }
 
@@ -787,7 +740,7 @@ impl World for RunningWorld {
     fn show(&mut self, scene: &mut Scene) {
         // also while the time stands
         self.with_outside(Outside::serve);
-        let share = if self.halfway { 0.5 } else { 1.0 };
+        let share = if self.halfway && self.moved { 0.5 } else { 1.0 };
         let view = self.simulation.view();
         let vehicles = view.vehicles().filter_map(|seen| {
             let kept = self.kept.get(&seen.id())?;
@@ -831,6 +784,23 @@ impl World for RunningWorld {
         self.displays.follow(&self.simulation, self.me, self.place, scene);
         scene.noises = self.noises.scene();
         scene.facts = self.reporter.facts();
+        scene.voices = self.simulation.voices();
+        scene.session = self.simulation.scene();
+        if let Some(session) = &scene.session {
+            scene.people = self.company.show(share, session);
+        }
+    }
+
+    fn pace(&self, wanted: Pace) -> Pace {
+        self.simulation.pace(wanted)
+    }
+
+    fn is_shared(&self) -> bool {
+        self.simulation.is_shared()
+    }
+
+    fn hurt(&mut self) {
+        self.simulation.hurt();
     }
 
     fn take_news(&mut self) -> Vec<News> {

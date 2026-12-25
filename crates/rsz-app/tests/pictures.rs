@@ -575,8 +575,8 @@ fn the_windows_of_a_drive_by_their_keys_and_the_drive_in_the_log() {
         let event = InputEvent::new(Command::AiDriverEnable, phase);
         fixture.game.play().expect("a game").act(Act::Input(event));
     }
-    // it begins three minutes later than the scenery says, and the timetable goes along: it leaves at 10:08
-    for _ in 0..2000 {
+    // begun three minutes after the time of the scenery, its signals and its timetable are three minutes later, too: it leaves at 10:08
+    for _ in 0..2200 {
         fixture.game.play().expect("a game").pass(0.2);
     }
     fixture.game.event(Event::Close);

@@ -9,11 +9,27 @@ use crate::ui::font::Weight;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
 
+/// What the pause has more of, where there is a place to save drives, and in a session.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct More {
+    /// The saved drives.
+    pub drives: bool,
+    /// The session with others.
+    pub session: bool,
+}
+
 /// The pause. `scenery` is the title of what is played, `report` what became of a report just asked for.
-pub fn show(ui: &mut Ui, scenery: &str, report: Option<&Message>) -> Option<Ask> {
+pub fn show(ui: &mut Ui, scenery: &str, report: Option<&Message>, more: More) -> Option<Ask> {
     ui.dim(0.45);
     let whole = ui.canvas.whole();
-    let rect = whole.middle(ui.px(540.0), ui.px(470.0));
+    let more = [
+        more.drives.then_some(("pause.drives", Ask::Open(Menu::Drives))),
+        more.session
+            .then_some(("pause.session", Ask::Open(Menu::Session))),
+    ];
+    let more: Vec<_> = more.into_iter().flatten().collect();
+    let height = 470.0 + if more.is_empty() { 0.0 } else { ROW + 8.0 };
+    let rect = whole.middle(ui.px(540.0), ui.px(height));
     let mut room = ui.panel(rect);
     let title = ui.tr("pause.title");
     ui.title(&mut room, &title);
@@ -55,6 +71,16 @@ pub fn show(ui: &mut Ui, scenery: &str, report: Option<&Message>) -> Option<Ask>
             ("pause.quit", Ask::Open(Menu::Quit)),
         ],
     ];
+    if !more.is_empty() {
+        room.cut_top(gap);
+        let mut row = room.cut_top(ui.px(ROW));
+        let count = more.len() as f32;
+        let wide = (row.width() - gap * (count - 1.0)) / count;
+        for (key, ask) in more {
+            button(ui, row.cut_left(wide), key, ask, Look::Plain);
+            row.cut_left(gap);
+        }
+    }
     for [left, right] in pairs {
         room.cut_top(gap);
         let mut row = room.cut_top(ui.px(ROW));
@@ -77,32 +103,6 @@ pub fn show(ui: &mut Ui, scenery: &str, report: Option<&Message>) -> Option<Ask>
         asked = Some(Ask::Resume);
     }
     asked
-}
-
-/// Whether the player means it.
-pub fn quit(ui: &mut Ui) -> Option<Ask> {
-    ui.dim(0.55);
-    let rect = ui.canvas.whole().middle(ui.px(460.0), ui.px(210.0));
-    let mut room = ui.panel(rect);
-    let title = ui.tr("quit.title");
-    ui.title(&mut room, &title);
-    let text = ui.tr("quit.text");
-    ui.paragraph(&mut room, &text, TEXT, palette::FAINT);
-    let mut foot = room.cut_bottom(ui.px(ROW));
-    let half = (foot.width() - ui.px(12.0)) * 0.5;
-    let stay = foot.cut_left(half);
-    let leave = foot.cut_right(half);
-    let (stay_text, leave_text) = (ui.tr("quit.stay"), ui.tr("quit.leave"));
-    let stays = ui.button(Id::of("quit.stay"), stay, &stay_text, Look::Plain);
-    let leaves = ui.button(Id::of("quit.leave"), leave, &leave_text, Look::Main);
-    if !ui.has_focus() {
-        ui.focus(Id::of("quit.stay"));
-    }
-    if leaves {
-        Some(Ask::Quit)
-    } else {
-        (stays || ui.take_key(NavKey::Escape)).then_some(Ask::Back)
-    }
 }
 
 /// Something went so wrong that there is nothing to play.

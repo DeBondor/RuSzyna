@@ -114,10 +114,12 @@ impl Loader {
 fn load(
     files: Files,
     wish: &Wish,
-    maker: Box<dyn WorldMaker>,
+    mut maker: Box<dyn WorldMaker>,
     watch: &Watch,
     preview: &Mutex<Option<Preview>>,
 ) -> Result<Loaded, LoadFailure> {
+    // which files are needed is known once somebody else has said what they play
+    let wish = &maker.prepare(wish.clone(), watch)?;
     watch.at(Stage::Files, 0.0);
     let files = files().map_err(LoadFailure::Failed)?;
     watch.at(Stage::Files, 1.0);

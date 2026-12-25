@@ -229,6 +229,11 @@ impl Game {
             Key::F11 => self.wants.toggle_full_screen = true,
             Key::F12 => self.picture = Some(!self.modifiers.shift),
             Key::F8 => self.show_numbers(!self.numbers),
+            Key::F2 if self.modifiers.shift && self.session().is_some() => match self.menus.last() {
+                Some(Menu::Session) => self.close_menu(),
+                None => self.open(Menu::Session),
+                _ => {}
+            },
             Key::F7 => match self.menus.last() {
                 Some(Menu::Weather) => self.close_menu(),
                 None if matches!(self.state, State::Playing(_)) => self.open(Menu::Weather),

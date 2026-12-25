@@ -14,6 +14,8 @@ use rsz_walk::{Avatar, VehicleMotion, WalkState};
 use rsz_weather::{Date, Season};
 
 use crate::content::vehicle::VehicleKind;
+use crate::session::SessionScene;
+use crate::session::voice::VoiceInbox;
 use crate::world::running::facts::Facts;
 use crate::world::running::facts::steps::Mark;
 use crate::world::weather::AirScene;
@@ -52,6 +54,10 @@ pub struct Scene {
     pub driving: Option<Arc<DrivingScene>>,
     /// The player's own person; the runner fills it in.
     pub player: Option<PlayerScene>,
+    /// The session with others. Nothing alone.
+    pub session: Option<Arc<SessionScene>>,
+    /// Where the voices of the others arrive.
+    pub voices: Option<VoiceInbox>,
     /// What the scripts of screens and signs are told.
     pub displays: crate::displays::DisplayScene,
     /// What is heard of the running scenery, once somebody listens.
