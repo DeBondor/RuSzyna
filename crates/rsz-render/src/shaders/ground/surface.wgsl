@@ -387,13 +387,15 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
     s.albedo = mix(s.albedo, s.albedo * 0.85 + vec3f(0.06, 0.07, 0.08), glazed * 0.5);
     // on soil, grass and ballast it does not close to a film
     let closed = mix(0.55, 1.0, max(there.road, 1.0 - up));
-    s.roughness = mix(s.roughness, min(s.roughness, 0.25), wet * 0.85 * closed);
+    // on the steep sides of its grains the film is thin: shining as the flat places do, each of them would be a white dot of sky
+    let flat_place = smoothstep(0.86, 0.985, dot(s.normal, s.flat_normal));
+    s.roughness = mix(s.roughness, min(s.roughness, mix(0.5, 0.25, flat_place)), wet * 0.85 * closed);
     s.roughness = mix(s.roughness, min(s.roughness, 0.12), glazed * 0.95);
     // a film lies smoother than the grains under it
     s.normal = normalize(mix(s.normal, s.flat_normal, wet * closed * 0.25));
     s.specularity = mix(s.specularity, max(s.specularity, 0.5), covered);
-    s.reflectivity = mix(s.reflectivity, max(s.reflectivity, 0.25), max(wet * closed, glazed) * 0.8);
-    s.highlight = max(s.highlight, covered);
+    s.reflectivity = mix(s.reflectivity, max(s.reflectivity, 0.25), max(wet * closed * mix(0.35, 1.0, flat_place), glazed) * 0.8);
+    s.highlight = max(s.highlight, max(wet * mix(0.4, 1.0, flat_place), glazed));
 
     if (puddle > 0.001) {
         let frozen = smoothstep(0.15, 0.6, ice);
@@ -414,13 +416,15 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
             s.albedo = mix(s.albedo, vec3f(0.42, 0.47, 0.50), clamp(white, 0.0, 1.0) * frozen * puddle);
             smoothness = mix(smoothness, 0.14, frozen);
         }
-        s.normal = normalize(mix(s.normal, flat_water, puddle));
-        s.roughness = mix(s.roughness, smoothness, puddle);
+        // at its edge the water fills the hollows between the grains before it lies as a mirror over them
+        let mirror = smoothstep(0.3, 1.0, puddle);
+        s.normal = normalize(mix(s.normal, flat_water, smoothstep(0.0, 0.5, puddle)));
+        s.roughness = mix(s.roughness, smoothness, mirror);
         s.metal *= 1.0 - puddle;
         // of water
         s.specularity = mix(s.specularity, 0.25, puddle);
-        s.reflectivity = mix(s.reflectivity, 1.0, puddle);
-        s.highlight = mix(s.highlight, 1.0, puddle);
+        s.reflectivity = mix(s.reflectivity, 1.0, mirror);
+        s.highlight = mix(s.highlight, 1.0, mirror);
         s.varnish = s.varnish && puddle < 0.5;
     }
     return s;
