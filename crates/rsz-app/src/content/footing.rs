@@ -256,7 +256,10 @@ pub fn scenery_model(content: &Content, path: &str, folder: &str) -> Option<Load
         &content.diagnostics,
     );
     match loaded {
-        Ok(loaded) => {
+        Ok(mut loaded) => {
+            if let Some(names) = content.places.moved.get(path) {
+                loaded.let_move(names);
+            }
             content.shelf.put(path, &loaded);
             Some(loaded)
         }
