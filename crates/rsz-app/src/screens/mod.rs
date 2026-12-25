@@ -160,6 +160,8 @@ pub enum Ask {
     Realism(Realism),
     /// The report of the drive is to be saved.
     Report,
+    /// Forget recorded driver crashes and try left-out effects again.
+    RetryEffects,
 }
 
 /// A board in the middle of the picture, with a title and a button to leave it by. Returns the room between them, and whether it is to
@@ -325,8 +327,20 @@ mod tests {
                                 let more = pause::More {
                                     drives: true,
                                     session: true,
+                                    left_out: &[],
                                 };
                                 drop(pause::show(ui, "Testowo", Some(&written), more));
+                            }),
+                        ),
+                        (
+                            "pause with left_out".into(),
+                            Box::new(|ui| {
+                                let more = pause::More {
+                                    drives: false,
+                                    session: false,
+                                    left_out: &["sky volume", "windscreen"],
+                                };
+                                drop(pause::show(ui, "Testowo", None, more));
                             }),
                         ),
                         (
@@ -390,7 +404,7 @@ mod tests {
                             format!("settings {section}"),
                             Box::new(move |ui| {
                                 let mut state = settings::State::at(section);
-                                settings::show(ui, &mut state, settings, pages);
+                                settings::show(ui, &mut state, settings, pages, &[]);
                             }),
                         ));
                     }

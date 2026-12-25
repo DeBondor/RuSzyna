@@ -63,8 +63,8 @@ wgpu.workspace = true
 winit.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# the language of the keyboard and the lamps of its lock keys, which winit has no way to
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+# the language of the keyboard and the lamps of its lock keys, which winit has no way to; the end of the console
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 proptest.workspace = true

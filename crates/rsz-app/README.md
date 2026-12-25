@@ -86,7 +86,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `ui`, `screens` | our own kit, drawn after the picture: text (Fira Sans, SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, computed at the start, and the running scenery (see [Sounds](#sounds)). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
-| `shell` | window, pacing of the frames, a lost card, the log, `--headless-frames`. |
+| `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, a console closed under the game (`console`), `--headless-frames`. |
 
 `tests/running.rs` sits down in a locomotive and drives it off by nothing but the keys the panel names; with `-- --ignored` it does the same
 in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
@@ -338,5 +338,4 @@ Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.
-- `run::DriverGuard` isn't used.
 - Later: panels for authors, extra monitors, status in Discord, the diagnostic channel, macOS.

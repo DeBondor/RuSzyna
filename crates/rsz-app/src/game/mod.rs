@@ -36,8 +36,9 @@ use crate::screens::{Ask, Menu, drive, hud, keys, settings, weather};
 use crate::session::voice::Speech;
 use crate::session::{Again, SessionAct, SessionScene, Ways, screens as session};
 use crate::settings::wishes::Wishes;
+use crate::shell::guard::CardGuard;
 use crate::sound::{Mixing, Sound};
-use crate::text::{say, say_with};
+use crate::text::{say, say_with, say_with_message};
 use crate::ui::paint::Painter;
 use crate::ui::{Ui, UiInput};
 use crate::world::{Act, News, WorldMaker};
@@ -191,6 +192,10 @@ pub struct Game {
     /// Why the session is over.
     over: Option<Message>,
     size: (u32, u32),
+    /// On-disk guard against graphics driver crashes, for clearing records on player request.
+    guard: Option<Arc<CardGuard>>,
+    /// Effects whose omission has already been announced to the player in this session.
+    left_out_told: Vec<&'static str>,
 }
 
 impl Game {
@@ -257,6 +262,8 @@ impl Game {
             saved_and_over: false,
             over: None,
             size: (0, 0),
+            guard: None,
+            left_out_told: Vec::new(),
         };
         game.input.set_context(Context::Walking);
         game.take_settings();
@@ -266,6 +273,48 @@ impl Game {
     /// How drives are saved and gone on with, and a session found again.
     pub fn set_ways(&mut self, ways: Ways) {
         self.ways = ways;
+    }
+
+    /// Gives the game the driver crash guard so the player can clear crash records with one press.
+    pub fn set_guard(&mut self, guard: Arc<CardGuard>) {
+        self.guard = Some(guard);
+    }
+
+    /// Effects left out because the graphics driver crashed while preparing them.
+    pub fn left_out(&self) -> &[&'static str] {
+        self.renderer.left_out()
+    }
+
+    /// Clears recorded driver crashes and retries every left-out effect immediately.
+    pub fn retry_effects(&mut self) {
+        if let Some(guard) = &self.guard {
+            guard.forget();
+        }
+        self.renderer.retry_effects(self.of_renderer());
+        self.left_out_told.clear();
+        if self.renderer.left_out().is_empty() {
+            self.toasts.say(say("say.effects_retried"));
+        } else {
+            self.tell_left_out();
+        }
+    }
+
+    /// Informs the player about any newly left-out graphics effects.
+    fn tell_left_out(&mut self) {
+        let added: Vec<&'static str> = self
+            .renderer
+            .left_out()
+            .iter()
+            .copied()
+            .filter(|name| !self.left_out_told.contains(name))
+            .collect();
+        if added.is_empty() {
+            return;
+        }
+        self.left_out_told.extend(&added);
+        let names = rsz_launcher_core::run::effects_message(&added);
+        tracing::warn!(effects = %names.en, "graphics effects left out after earlier driver crashes");
+        self.toasts.say(say_with_message("say.left_out", "names", &names));
     }
 
     /// Begins another drive in place of this one, or the same session again.
@@ -447,6 +496,8 @@ impl Game {
             play.restage(&mut self.renderer, reach, self.setup.cache.clone());
         }
         self.toasts.say(say("say.card_lost"));
+        self.left_out_told.clear();
+        self.tell_left_out();
     }
 
     /// The settings of the renderer, by all the player chose.
@@ -709,6 +760,7 @@ impl Game {
                     play.begin(self.setup.threaded);
                     play.let_in(self.devices.board());
                     tracing::info!("one can play");
+                    self.tell_left_out();
                     if self.weather_state.asks_leave {
                         self.menus.push(Menu::Weather);
                     }
@@ -727,6 +779,7 @@ impl Game {
                     play.act(Act::Weather(command));
                 }
                 play.update(&mut self.renderer, seconds, false);
+                self.tell_left_out();
                 self.follow_windows(&mut play, seconds);
                 self.tell(&mut play);
                 self.keep(&mut play, if pauses { 0.0 } else { seconds });
@@ -879,6 +932,7 @@ impl Game {
             }
             Ask::GoOn(id) => self.begin_again(&Again::GoOn(id)),
             Ask::DeleteDrive(id) => self.delete_drive(&id),
+            Ask::RetryEffects => self.retry_effects(),
             other => self.answer_window(other),
         }
     }

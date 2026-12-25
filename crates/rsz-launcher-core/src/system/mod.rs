@@ -89,6 +89,11 @@ impl Hardware {
         }
     }
 
+    /// Only the cards, which are known at once; the rest of the computer takes some tenths of a second.
+    pub fn cards_of_this_computer() -> Vec<Card> {
+        cards::list()
+    }
+
     /// The card a game should run on: one with a memory of its own before the others.
     pub fn best_card(&self) -> Option<&Card> {
         self.cards.iter().max_by_key(|card| {

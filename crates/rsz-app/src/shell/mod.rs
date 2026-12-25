@@ -2,6 +2,8 @@
 //! What is around the game: the command line, the log, the window, and the mode without one.
 
 pub mod args;
+pub mod console;
+pub mod guard;
 pub mod headless;
 pub mod log;
 pub mod start;

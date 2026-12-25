@@ -182,6 +182,7 @@ impl Game {
                 let more = pause::More {
                     drives: self.ways.saves.is_some(),
                     session: scene.session.is_some(),
+                    left_out: self.renderer.left_out(),
                 };
                 pause::show(&mut self.ui, &self.preview.title, report, more)
             }
@@ -190,7 +191,13 @@ impl Game {
                 self.pages.insert(0, Box::new(self.wishes.clone()));
                 self.pages.insert(0, Box::new(self.windows.panels.clone()));
                 let state = &mut self.settings_state;
-                let asked = settings::show(&mut self.ui, state, &self.setup.settings, &self.pages);
+                let asked = settings::show(
+                    &mut self.ui,
+                    state,
+                    &self.setup.settings,
+                    &self.pages,
+                    self.renderer.left_out(),
+                );
                 self.pages.drain(..2);
                 asked
             }
