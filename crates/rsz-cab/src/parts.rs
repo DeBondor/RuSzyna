@@ -22,11 +22,24 @@ struct Place {
     middle: Option<Vec3>,
 }
 
+/// Which model of the vehicle a submodel of a cab is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whence {
+    /// That of the cab.
+    Cab,
+    /// The simple interior.
+    Interior,
+    /// The vehicle seen from outside.
+    Outside,
+}
+
 /// The submodels of the models a cab looks into for its controls and lamps.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CabParts {
     /// The places by the names in small letters, in the frame of the model.
     places: BTreeMap<String, Place>,
+    /// Those of the simple interior which the model of the cab hasn't got.
+    inside: BTreeMap<String, Place>,
     /// Those only a lamp may use: the parts of the vehicle seen from outside.
     outside: BTreeMap<String, Place>,
     /// Every name counts as there.
@@ -45,6 +58,29 @@ impl CabParts {
             gather(model, &mut parts.outside);
         }
         parts
+    }
+
+    /// The models a vehicle has for a cab, in the order they are looked into.
+    pub fn of_vehicle(cab: Option<&Model>, interior: Option<&Model>, outside: Option<&Model>) -> Self {
+        let mut parts = Self::of_models(cab, outside);
+        if let Some(model) = interior {
+            gather(model, &mut parts.inside);
+        }
+        parts
+    }
+
+    /// The model a submodel is in: the first which has it. None if there is none, or nobody looked.
+    pub fn whence(&self, name: &str) -> Option<Whence> {
+        let name = name.to_ascii_lowercase();
+        let models = [
+            (&self.places, Whence::Cab),
+            (&self.inside, Whence::Interior),
+            (&self.outside, Whence::Outside),
+        ];
+        let mut found = models
+            .into_iter()
+            .filter(|(places, _)| places.contains_key(&name));
+        found.next().map(|(_, whence)| whence)
     }
 
     /// Submodels by their names, all in the middle of the cab.
@@ -68,19 +104,19 @@ impl CabParts {
 
     /// Whether a submodel is there for a control.
     pub fn has(&self, name: &str) -> bool {
-        (self.is_everything && !name.ends_with("_on")) || self.places.contains_key(&name.to_ascii_lowercase())
+        (self.is_everything && !name.ends_with("_on"))
+            || matches!(self.whence(name), Some(Whence::Cab | Whence::Interior))
     }
 
     /// Whether it is there for a lamp.
     pub fn has_for_lamp(&self, name: &str) -> bool {
-        self.is_everything
-            || self.places.contains_key(&name.to_ascii_lowercase())
-            || self.outside.contains_key(&name.to_ascii_lowercase())
+        self.is_everything || self.whence(name).is_some()
     }
 
     /// Where a control is \[m\], in the frame of its model.
     pub fn place(&self, name: &str) -> Option<Vec3> {
-        let place = self.places.get(&name.to_ascii_lowercase())?;
+        let name = name.to_ascii_lowercase();
+        let place = self.places.get(&name).or_else(|| self.inside.get(&name))?;
         Some(match place.middle {
             Some(middle) if place.origin.length() < UNPLACED => middle,
             _ => place.origin,
@@ -90,7 +126,8 @@ impl CabParts {
     /// Where a lamp is \[m\]: always by its points, for lamps are seldom placed by their transforms.
     pub fn place_of_lamp(&self, name: &str) -> Option<Vec3> {
         let name = name.to_ascii_lowercase();
-        let place = self.places.get(&name).or_else(|| self.outside.get(&name))?;
+        let mut models = [&self.places, &self.inside, &self.outside].into_iter();
+        let place = models.find_map(|places| places.get(&name))?;
         Some(place.middle.unwrap_or(place.origin))
     }
 }
@@ -135,6 +172,12 @@ mod tests {
         assert_eq!(parts.place_of_lamp("lamp_ON"), Some(Vec3::ZERO));
         assert_eq!(parts.place("lamp_on"), None);
         assert_eq!(parts.place("nothing"), None);
+        let interior = vehicle.clone();
+        let parts = CabParts::of_vehicle(Some(&cab), Some(&interior), Some(&vehicle));
+        assert!(parts.has("Lamp_on"), "a control may be in the simple interior");
+        assert_eq!(parts.whence("LAMP_on"), Some(Whence::Interior));
+        assert_eq!(parts.whence("lever"), Some(Whence::Cab));
+        assert_eq!(parts.whence("nothing"), None);
         assert!(CabParts::everything().has("nothing") && !CabParts::everything().has("nothing_on"));
     }
 }

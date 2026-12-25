@@ -75,6 +75,7 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
         strips: strips(simulation, seen, state),
         sections: sections.collect(),
         load: LoadScene {
+            kind: state.load.kind.as_ref().map(|kind| names.get(&kind.name)),
             share: if state.load.capacity > 0.0 {
                 hundredths((state.load.amount / state.load.capacity).clamp(0.0, 1.0))
             } else {

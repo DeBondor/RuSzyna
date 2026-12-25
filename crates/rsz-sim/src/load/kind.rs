@@ -166,7 +166,13 @@ impl Kind {
             .and_then(|name| model_path(&self.files, &self.key.folder, name))
     }
 
-    fn parts_of(&self, place: CabPlace, cab: &CabDef, outside: Option<&Model>) -> CabParts {
+    fn parts_of(
+        &self,
+        place: CabPlace,
+        cab: &CabDef,
+        interior: Option<&Model>,
+        outside: Option<&Model>,
+    ) -> CabParts {
         let own = self
             .cab_model(place)
             .and_then(|path| load_model(&self.files, &path));
@@ -177,16 +183,22 @@ impl Kind {
         if own.is_none() && outside.is_none() {
             return CabParts::everything();
         }
-        CabParts::of_models(own, outside)
+        CabParts::of_vehicle(own, interior, outside)
     }
 
     /// Its cabs. The first call reads their models, which takes some tenths of a second.
     pub fn cabs(&self) -> &Arc<CabKit> {
         self.cabs.get_or_init(|| {
             let mmd = &self.stock.mmd;
-            let outside = model_path(&self.files, &self.key.folder, &mmd.models.main)
-                .and_then(|path| load_model(&self.files, &path));
-            CabKit::new(mmd, |place, cab| self.parts_of(place, cab, outside.as_ref()))
+            let of = |name: &str| {
+                let path = model_path(&self.files, &self.key.folder, name)?;
+                load_model(&self.files, &path)
+            };
+            let outside = of(&mmd.models.main);
+            let interior = mmd.models.interior.as_deref().and_then(of);
+            CabKit::new(mmd, |place, cab| {
+                self.parts_of(place, cab, interior.as_ref(), outside.as_ref())
+            })
         })
     }
 

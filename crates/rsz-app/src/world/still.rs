@@ -22,7 +22,7 @@ use crate::world::looks::{self, Stand};
 use crate::world::scene::{Looked, PartState, Scene, SceneLamp, VehicleModel, VehicleScene};
 use crate::world::standing::{Standing, place_all};
 use crate::world::weather::{begin_weather, weather_scene};
-use crate::world::works::Works;
+use crate::world::works::{LoadScene, Works};
 use crate::world::{Act, Made, Me, News, Start, Thing, World, WorldMaker};
 
 /// Seconds a door takes to open or to close.
@@ -64,6 +64,7 @@ struct Kept {
     parts: Arc<[PartState]>,
     openness: Arc<[f32]>,
     lamps: Arc<[SceneLamp]>,
+    works: Arc<Works>,
 }
 
 /// The scenery at rest.
@@ -77,7 +78,6 @@ pub struct StillWorld {
     looked: Option<Arc<Looked>>,
     news: Vec<News>,
     dark: Arc<[SceneLamp]>,
-    works: Arc<Works>,
 }
 
 /// Makes a [`StillWorld`].
@@ -127,6 +127,13 @@ impl StillWorld {
                             || Arc::from([]),
                             |end| looks::headlights(&standing.kind, end, 1.0).into(),
                         ),
+                        works: Arc::new(Works {
+                            load: LoadScene {
+                                kind: standing.kind.load.as_ref().map(|load| load.kind.as_ref().into()),
+                                ..LoadScene::default()
+                            },
+                            ..Works::default()
+                        }),
                         standing,
                         platform,
                         doors: None,
@@ -143,7 +150,6 @@ impl StillWorld {
             looked: None,
             news: Vec::new(),
             dark: Arc::from([]),
-            works: Arc::default(),
         }
     }
 
@@ -516,7 +522,7 @@ impl World for StillWorld {
                 } else {
                     Arc::clone(&self.dark)
                 },
-                works: Arc::clone(&self.works),
+                works: Arc::clone(&kept.works),
             })
             .collect();
         scene.weather = weather_scene(&self.weather, self.cuts);

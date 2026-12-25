@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{InstanceId, PlayerId, Pose, VehicleId};
-use rsz_input::{Command, Phase};
+use rsz_input::{Command, Phase, steps_of};
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
 use rsz_scenery::Name;
@@ -354,6 +354,8 @@ impl RunningWorld {
                 let desk = self.simulation.desks().get(*vehicle);
                 let clicked = desk.and_then(|desk| desk.cab.clicked(submodel));
                 if let Some(command) = clicked.and_then(|clicked| clicked.left.or(clicked.right)) {
+                    // the mouse says where a lever is to go, a hand moves it on by a notch
+                    let command = steps_of(command).map_or(command, |[more, _]| more);
                     self.attempt(&Action::cab(command, Phase::Press));
                     self.pressed.push(command);
                 }
@@ -807,3 +809,8 @@ impl World for RunningWorld {
         std::mem::take(&mut self.news)
     }
 }
+
+#[cfg(test)]
+mod clicks_tests;
+#[cfg(test)]
+mod seen_tests;

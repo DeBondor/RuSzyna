@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rsz_cab::{Cab, Movement};
+use rsz_cab::{Cab, Movement, Whence};
 use rsz_core::End;
 use rsz_core::glam::Vec3;
 use rsz_model::Motion;
@@ -135,6 +135,7 @@ fn parts(look: &Look<'_>, names: &mut Names) -> Vec<PartState> {
         let model = cabs()
             .find(|which| *which == own)
             .or_else(|| cabs().find(|which| matches!(which, VehicleModel::Cab(_))));
+        let parts = cab.kit().parts(cab.place());
         for pose in cab.poses() {
             let (motion, below) = movement(&pose.movement);
             let state = PartState {
@@ -144,13 +145,16 @@ fn parts(look: &Look<'_>, names: &mut Names) -> Vec<PartState> {
                 below,
                 ..PartState::default()
             };
-            if let Some(model) = model {
-                all.push(PartState {
-                    model,
-                    ..state.clone()
-                });
-            }
-            all.push(state);
+            let models = match parts.whence(pose.submodel) {
+                Some(Whence::Cab) => [Some(model.unwrap_or_default()), None],
+                Some(Whence::Interior) => [Some(VehicleModel::Interior), None],
+                Some(Whence::Outside) => [Some(VehicleModel::Main), None],
+                None => [model, Some(VehicleModel::Main)],
+            };
+            all.extend(models.into_iter().flatten().map(|model| PartState {
+                model,
+                ..state.clone()
+            }));
         }
     }
     all

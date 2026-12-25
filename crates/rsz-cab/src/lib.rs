@@ -47,7 +47,7 @@ pub use kit::CabKit;
 pub use lamp::Lamp;
 pub use memory::CabMemory;
 pub use panel::Panel;
-pub use parts::CabParts;
+pub use parts::{CabParts, Whence};
 pub use requests::carry_out;
 pub use screens::{CabScreen, ScreenFacts};
 pub use sound::{CabNoise, Loop, SoundCue, SoundSource};
