@@ -271,6 +271,8 @@ impl Gpu {
     /// Makes something the driver has to compile programs for. `None`: it crashed on that before, so it is not made.
     pub(crate) fn guarded<T>(&self, key: impl Fn() -> String, make: impl FnOnce() -> T) -> Option<T> {
         let Some(guard) = &self.guard else {
+            let key = key();
+            tracing::info!(effect = %key, "preparing graphics effect");
             return Some(make());
         };
         let (mut make, mut made) = (Some(make), None);

@@ -65,8 +65,14 @@ pub(super) fn make(
                 anew,
             };
             let known = format!("{name} {shape:?} {}", settings.of_effect(name));
-            if gpu.guard.is_none() || left_out.contains(&name) || (!anew && made.contains(&known)) {
+            if left_out.contains(&name) || (!anew && made.contains(&known)) {
                 effect.set(&setup);
+                continue;
+            }
+            if gpu.guard.is_none() {
+                tracing::info!(effect = name, "preparing graphics effect");
+                effect.set(&setup);
+                made.insert(known);
                 continue;
             }
             let key = || guard::key(name, &format!("{shape:?}"));

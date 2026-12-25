@@ -277,6 +277,9 @@ impl Renderer {
             &mut self.made,
         );
         (self.needs, self.pipelines, self.left_out) = (needs, pipelines, left_out);
+        if self.effects.windscreen.is_crashed() && !self.left_out.contains(&"windscreen") {
+            self.left_out.push("windscreen");
+        }
         let shape = self.pipelines.shape;
         if anew {
             self.resolve = resolve_for(&self.gpu, shape);
@@ -299,6 +302,14 @@ impl Renderer {
     /// [`GpuOptions::guard`]: crate::GpuOptions::guard
     pub fn left_out(&self) -> &[&'static str] {
         &self.left_out
+    }
+
+    /// Tries every effect again, including any the driver crashed on before ([`Renderer::left_out`]).
+    /// The caller has to clear the guard's memory of past crashes first.
+    pub fn retry_effects(&mut self, settings: Settings) {
+        self.made.clear();
+        self.effects.windscreen.retry();
+        self.set_settings(settings);
     }
 
     /// Takes another upscaler in place of the one the settings ask for. `None` goes back to that.
@@ -758,6 +769,9 @@ impl Renderer {
         recorder.finish(target, turn.own_exposure.then_some(exposure), settings.bloom);
         recorder.interface(&mut self.painter, target);
         let mut encoder = recorder.encoder;
+        if self.effects.windscreen.is_crashed() && !self.left_out.contains(&"windscreen") {
+            self.left_out.push("windscreen");
+        }
         if let (true, Some(mark)) = (turn.last, time.take()) {
             self.timers.stop(&mut encoder, mark);
         }

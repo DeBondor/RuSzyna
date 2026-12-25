@@ -228,6 +228,18 @@ pub(crate) struct Windscreen {
     watch: Option<std::sync::Arc<tests::Watch>>,
 }
 
+impl Windscreen {
+    /// Whether the driver crashed on the water programs and they were left out.
+    pub(crate) fn is_crashed(&self) -> bool {
+        self.crashed
+    }
+
+    /// Allows the water programs to be tried again.
+    pub(crate) fn retry(&mut self) {
+        self.crashed = false;
+    }
+}
+
 impl Effect for Windscreen {
     fn name(&self) -> &'static str {
         "windscreen"
