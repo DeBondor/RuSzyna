@@ -19,6 +19,7 @@ use crate::load::Content;
 /// The most cabs which are listened to at a time: one is there where one is, and two trains may stand beside it.
 pub const MOST_HEARD: usize = 3;
 /// Desks are told of at once by no more machines than a session has.
+#[cfg(feature = "net")]
 const MOST_TOLD: usize = 64;
 
 /// The broadcast receiver of a cab, as it is heard.

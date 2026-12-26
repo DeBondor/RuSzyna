@@ -101,7 +101,8 @@ impl Simulation {
         }
     }
 
-    /// Why a train may not be given the signal to go yet: it stands at a stop of its timetable, and its time hasn't come.
+    /// How long a train may not be given the signal to go yet \[s\]: it stands at a stop of its timetable, and its time hasn't come. Also where it
+    /// begins, which the program leaves by the signals alone.
     pub fn seconds_to_signal(&self, vehicle: VehicleId) -> Option<f64> {
         let driver = self.leader_of(vehicle)?;
         let service = &driver.service;
@@ -109,12 +110,9 @@ impl Simulation {
             return None;
         }
         let clock = self.rail.outlook.clock;
-        let (hour, minute) = (f64::from(clock.hour), clock.minutes());
-        if service.run.is_time_to_go(hour, minute) {
-            return None;
-        }
         let departure = service.run.current().and_then(|stop| stop.departure);
-        Some(60.0 * rsz_ai::service::minutes_between(hour, minute, departure))
+        let minutes = rsz_ai::service::minutes_between(f64::from(clock.hour), clock.minutes(), departure);
+        (minutes > 0.0).then_some(60.0 * minutes)
     }
 
     pub(super) fn conduct(

@@ -302,7 +302,9 @@ impl Screens {
 
     /// The screens which want values now, those which matter most first.
     pub fn due(&self, now: Instant) -> Vec<ScreenId> {
-        self.shared.board().due(now)
+        let mut board = self.shared.board();
+        board.try_late_ones(Instant::now());
+        board.due(now)
     }
 
     /// Gives a screen its values and orders the picture. Several screens of one vehicle can share the values.

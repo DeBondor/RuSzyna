@@ -93,6 +93,8 @@ pub struct Hud<'h> {
     pub pointer: bool,
     /// What is looked at.
     pub looked: Option<&'h Looked>,
+    /// A control has its words beside the middle of the picture.
+    pub marks: bool,
     /// The keys which matter now, with the keys of their texts.
     pub hints: Vec<(String, &'static str)>,
     /// Lines of numbers in the corner.
@@ -155,7 +157,9 @@ pub fn show(ui: &mut Ui, hud: &Hud<'_>) -> Free {
             Use::Thing(Usable::Door { open: false }) => "use.open",
             Use::Vehicle => "use.vehicle",
         });
-        let at = Vec2::new(centre.x + ui.px(22.0), centre.y + ui.px(14.0));
+        // below the mark there are the words of a control
+        let down = if hud.marks { -34.0 } else { 14.0 };
+        let at = Vec2::new(centre.x + ui.px(22.0), centre.y + ui.px(down));
         ui.key_hint(at, keys, &text);
     }
     if let Some(looked) = hud.looked {

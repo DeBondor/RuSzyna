@@ -119,6 +119,7 @@ impl Game {
                     .and_then(|usable| Some((usable, key(PlayerAction::Use.into())?))),
                 // a control of the cab has its words beside the pointer
                 looked: play.looked().filter(|_| menu.is_none() && marked.is_none()),
+                marks: marked.is_some(),
                 hints: if self.settings.interface.hints && menu.is_none() {
                     let aboard = scene.player.is_some_and(|player| player.frame != Frame::World);
                     hints(view, scene.drives, aboard, &key)

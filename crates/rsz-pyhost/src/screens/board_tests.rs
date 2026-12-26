@@ -377,16 +377,20 @@ fn a_script_which_was_too_slow_is_tried_again_after_a_while() {
     }
     let is_dark = |board: &Board, id| matches!(board.state(id), Some(ScreenState::Dark(_)));
     assert!(is_dark(&board, hung) && is_dark(&board, crashed));
+    let due = |board: &mut Board, now| {
+        board.try_late_ones(now);
+        board.due(now)
+    };
     let later = begin + TRIED_AGAIN / 2;
-    assert_eq!(board.due(later), []);
+    assert_eq!(due(&mut board, later), []);
     let later = begin + TRIED_AGAIN + Duration::from_secs(1);
-    assert_eq!(board.due(later), [hung], "a crash isn't forgiven");
+    assert_eq!(due(&mut board, later), [hung], "a crash isn't forgiven");
     // once more too late, and it is off for as long again
     round(&mut board, hung, late(Cause::Hang), later);
     assert!(is_dark(&board, hung));
-    assert_eq!(board.due(later + TRIED_AGAIN / 2), []);
+    assert_eq!(due(&mut board, later + TRIED_AGAIN / 2), []);
     let later = later + TRIED_AGAIN + Duration::from_secs(1);
-    assert_eq!(board.due(later), [hung]);
+    assert_eq!(due(&mut board, later), [hung]);
     round(&mut board, hung, drawn(&[]), later);
     assert!(!is_dark(&board, hung));
 }

@@ -4,13 +4,14 @@
 mod common;
 
 use common::{DRIVE, WALK, content, files, run, speed, vehicle, wish};
+use rsz_ai::Told;
 use rsz_core::glam::DVec3;
 use rsz_core::{End, Frame, PlayerId, VehicleId};
 use rsz_input::{Command, Phase};
 use rsz_sim::load::{Content, LoadError, Stage, Watch, Wish};
 use rsz_sim::{
-    Action, Difficulty, FRAME, Happening, Leaving, Refusal, RestoreError, Right, Rights, Rules, Saved,
-    Simulation, walker_of,
+    Action, Conducting, Difficulty, FRAME, Happening, Leaving, Refusal, RestoreError, Right, Rights, Rules,
+    Saved, Simulation, walker_of,
 };
 use rsz_text::Severity;
 use rsz_vehicle_def::fiz::Couplings;
@@ -599,4 +600,41 @@ fn the_computer_drives_the_second_scenario_to_its_end() {
     let trip = ride(WALK, "TEK4-012", 1920.0);
     assert_eq!((trip.dangers, trip.accidents), (0, 0));
     assert!(trip.farthest > 2500.0, "{}", trip.farthest);
+}
+
+#[test]
+fn the_program_waits_for_the_signal_of_a_person_who_is_the_conductor() {
+    let mut simulation = begun(DRIVE);
+    let me = simulation.enter_alone("Conductor", DVec3::new(-4.1, 1.2, 53.0), 0.0);
+    let (engine, coach) = (vehicle(&simulation, ENGINE), vehicle(&simulation, "TWP2-011"));
+    let place = DVec3::new(0.0, 1.3, 0.0);
+    simulation.place_person(walker_of(me), Frame::Vehicle(coach), place, 0.0);
+    let conduct =
+        |simulation: &mut Simulation, what| simulation.act(me, &Action::Conduct { vehicle: coach, what });
+    assert_eq!(conduct(&mut simulation, Conducting::Serve(true)), Ok(()));
+    // it is 10:00, and the train leaves at 10:05
+    run(&mut simulation, 60.0);
+    assert_eq!(
+        conduct(&mut simulation, Conducting::Signal),
+        Err(Refusal::TooEarly)
+    );
+    let left = simulation
+        .seconds_to_signal(engine)
+        .expect("it stands at the platform");
+    assert!((235.0..=241.0).contains(&left), "{left}");
+    run(&mut simulation, 330.0);
+    assert!(speed(&simulation, engine).abs() < 0.1, "nobody let it go");
+    assert_eq!(conduct(&mut simulation, Conducting::Signal), Ok(()));
+    let whistles = simulation.take_happenings().into_iter().filter(|happening| {
+        matches!(happening, Happening::Driver(telling)
+            if matches!(&telling.what, Told::DepartureCall { person: Some(_), .. }))
+    });
+    assert_eq!(whistles.count(), 1);
+    run(&mut simulation, 90.0);
+    assert!(
+        speed(&simulation, engine).abs() > 3.0,
+        "{}",
+        speed(&simulation, engine)
+    );
+    assert_eq!(conduct(&mut simulation, Conducting::Signal), Err(Refusal::Moving));
 }

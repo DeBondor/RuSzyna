@@ -387,8 +387,7 @@ impl Board {
     /// The screens which want values now, those which matter more first. Of those which matter less than the most
     /// which are drawn at once, none does. A screen whose last order is still being worked on isn't among them, so
     /// when there is more to do than there is time, all of them become slower and nothing piles up.
-    pub fn due(&mut self, now: Instant) -> Vec<ScreenId> {
-        self.try_late_ones(now);
+    pub fn due(&self, now: Instant) -> Vec<ScreenId> {
         let mut wanted: Vec<_> = self
             .screens
             .iter()
@@ -409,7 +408,7 @@ impl Board {
     }
 
     /// Whoever took too long some time ago has another try. One more loss, and it is off again for as long.
-    fn try_late_ones(&mut self, now: Instant) {
+    pub fn try_late_ones(&mut self, now: Instant) {
         for screen in self.screens.values_mut() {
             let is_late = matches!(&screen.state, ScreenState::Dark(why) if why.cause == Cause::Hang);
             let last = screen.last_strike;

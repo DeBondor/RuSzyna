@@ -212,6 +212,14 @@ class hanging(abstractscreenrenderer):
 				pass
 		return Image.new("RGB", (1, 1))
 "#;
+const WAITING: &str = r#"
+import time
+
+class waiting(abstractscreenrenderer):
+	def _render(self, state):
+		time.sleep(state["velocity"])
+		return Image.new("RGB", (4, 4), (1, 2, 3))
+"#;
 const CRASHING: &str = r#"
 import faulthandler
 
@@ -230,6 +238,7 @@ fn files() -> Files {
     let mut files = Files::new(&[
         ("scripts/eater.py", EATER),
         ("scripts/hanging.py", HANGING),
+        ("scripts/waiting.py", WAITING),
         ("scripts/crashing.py", &crashing),
         ("scripts/good.py", GOOD),
     ]);
@@ -282,6 +291,33 @@ fn a_script_can_not_have_more_memory_than_it_is_given() {
     game.draw(eater, moving(0.0)).unwrap_err();
     assert!(matches!(game.screens.state(eater), Some(ScreenState::Dark(dark)) if dark.cause == Cause::Crash));
     game.draw(good, moving(0.0)).unwrap();
+}
+
+/// As on a computer busy with other things, where a script gets no processor: it does nothing, and isn't taken for one which hangs at once.
+#[test]
+fn a_script_which_gets_no_processor_has_more_time() {
+    let Some(installation) = installation() else {
+        return;
+    };
+    let limits = quick(Limits::default());
+    let mut game = Game::new(
+        Settings {
+            limits,
+            ..settings(installation)
+        },
+        files(),
+    );
+    let waiting = game.add("scripts/waiting");
+    game.draw(waiting, moving(0.0)).unwrap();
+    let long = limits.draw.as_secs_f64() * 2.5;
+    game.draw(waiting, moving(long)).expect("it has its time");
+    assert_eq!(game.screens.status()[0].losses, 0);
+    // but nobody waits for ever
+    let begin = Instant::now();
+    let result = game.draw(waiting, moving(60.0)).unwrap_err();
+    assert!(matches!(result, ScreenState::Failing(_)), "{result:?}");
+    let took = begin.elapsed();
+    assert!(took >= limits.draw * 5 && took < limits.draw * 12, "{took:?}");
 }
 
 #[test]

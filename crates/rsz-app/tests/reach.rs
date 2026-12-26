@@ -19,14 +19,18 @@ use rsz_text::Diagnostics;
 use rsz_vehicle_def::cab::{CabDef, Control, Shows};
 use rsz_vfs::Vfs;
 
-/// The folder and the definition of each: an EP07, an EN57, both kinds of the SM42 and an Impuls.
-const VEHICLES: [(&str, &str); 5] = [
+/// The folder and the definition of each: an EP07, an EN57, both kinds of the SM42 and some of the Impuls.
+const VEHICLES: [(&str, &str); 7] = [
     ("pkp/ep07_v1", "4e-ep-zez"),
     ("pkp/en57_v1", "6baiii_led"),
     ("pkp/sm42_v1", "6da"),
     ("pkp/6dg_v1", "6dg"),
     ("pkp/impuls_v1", "36wea-a_kd"),
+    ("pkp/impuls_v1", "45we-a_kd"),
+    ("pkp/impuls_v1", "31we-a_pr"),
 ];
+/// Whoever stands up keeps the train this far from the seat, metres by the floor: `CAB` of `rsz-sim/src/people/reach.rs`.
+const CAB: f32 = 3.2;
 /// The mouse names controls within this distance, metres: `ARM` of `stage/pick.rs`.
 const ARM: f32 = 3.0;
 
@@ -106,6 +110,8 @@ struct Counts {
     seat: usize,
     /// Those one has to get up for.
     away: Vec<String>,
+    /// Those farther than one gets with the train still theirs.
+    far: Vec<String>,
     /// Those which can't be reached, with why.
     missed: Vec<String>,
 }
@@ -125,6 +131,7 @@ fn look(files: &Vfs, folder: &str, definition: &str) -> Counts {
         seen: 0,
         seat: 0,
         away: Vec::new(),
+        far: Vec::new(),
         missed: Vec::new(),
     };
     for (number, cab) in [(1, &cabs.front), (2, &cabs.rear)] {
@@ -187,9 +194,22 @@ fn look(files: &Vfs, folder: &str, definition: &str) -> Counts {
             });
             match found {
                 Some(("seat", _)) => counts.seat += 1,
-                Some((from, _)) => counts
-                    .away
-                    .push(format!("cab {number}: {} ({name}), {from}", label(control))),
+                Some((from, _)) => {
+                    // somebody stands there with it an arm away, and still has the train
+                    let seat = cab.sitting.map_or(Vec3::ZERO, Vec3::from);
+                    let away = points.iter().map(|point| {
+                        let away = *point - seat;
+                        away.x.hypot(away.z)
+                    });
+                    let away = away.fold(f32::MAX, f32::min);
+                    counts.away.push(format!(
+                        "cab {number}: {} ({name}), {from}, {away:.1} m from the seat",
+                        label(control)
+                    ));
+                    if away > CAB + 1.0 {
+                        counts.far.push(label(control));
+                    }
+                }
                 None => {
                     let most = before.iter().max_by_key(|(_, count)| **count);
                     let what = most.map_or("nothing is met".to_owned(), |(hit, _)| format!("behind {hit}"));
@@ -231,6 +251,7 @@ fn the_mouse_finds_the_controls_of_real_cabs() {
             println!("    not at all: {missed}");
         }
         assert!(counts.seen > 20, "{definition}");
+        println!("    too far to stand up for: {:?}", counts.far);
         all = (all.0 + counts.seen, all.1 + counts.missed.len());
     }
     assert!(all.1 * 10 <= all.0, "{} of {} can't be reached", all.1, all.0);

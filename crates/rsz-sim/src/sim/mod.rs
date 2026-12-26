@@ -789,6 +789,7 @@ impl Simulation {
     }
 
     /// The same for a place another machine told: at that of a seat the person sits.
+    #[cfg(feature = "net")]
     pub(crate) fn put_person_back(&mut self, id: WalkerId, frame: Frame, position: DVec3, yaw: f64) {
         self.folk.put_back(id, frame, position, yaw);
         self.folk.follow(&self.content, &mut self.rail.vehicles, 0.0);
