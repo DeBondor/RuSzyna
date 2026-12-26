@@ -12,6 +12,7 @@
 //! - Everybody's own machine moves their person; the one who leads checks it. What a person does to a train another machine moves is
 //!   asked for as an [`Action`], checked by the one who leads, and done where the train is.
 
+mod beat;
 mod client;
 mod contact;
 mod heard;
@@ -21,6 +22,7 @@ mod line;
 pub mod parcel;
 mod telling;
 
+pub use beat::beat;
 pub use client::{ClientBridge, Stage};
 pub use heard::DeskNews;
 pub use host::{Elsewhere, HostBridge, rights_of, settle, share};

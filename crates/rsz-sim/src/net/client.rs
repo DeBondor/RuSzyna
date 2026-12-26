@@ -204,7 +204,8 @@ impl ClientBridge {
         }
         let mut done = 0;
         while simulation.frames() < wanted && done < MOST_FRAMES {
-            show(simulation, session);
+            let time = self.terms.world_time(simulation.frames() + 1);
+            show(simulation, session, time);
             show_people(simulation, session);
             simulation.step();
             self.tell(simulation, session);

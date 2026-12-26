@@ -375,3 +375,28 @@ fn a_train_which_hit_something_stops_at_once() {
     buffer.advance(0.52);
     assert!(buffer.shown().unwrap().speed > 15.0);
 }
+
+#[test]
+fn a_moment_right_at_a_report_is_nothing_special() {
+    // shown at the moment of a report exactly, as with frames and reports of one beat, when the report after it comes
+    let mut buffer = TrainBuffer::new(Playout::Past {
+        least: 0.0,
+        most: 0.5,
+    });
+    let (first, second) = (report(0.0, 0.0, 20.0, 0.0), report(0.125, 2.5, 20.0, 0.0));
+    assert_eq!(between(&first, &second, 0.0).speed, 20.0);
+    buffer.add(first, 0.0);
+    // the delay is 0.1 s at first
+    buffer.advance(0.1);
+    assert_eq!(buffer.time, 0.0);
+    buffer.add(second, 0.1);
+    let delay = buffer.delay.delay;
+    buffer.advance(0.12);
+    let shown = buffer.shown().unwrap();
+    assert!((shown.speed - 20.0).abs() < 1.0, "{}", shown.speed);
+    assert!(
+        (shown.travelled - 20.0 * (0.12 - delay)).abs() < 0.02,
+        "{}",
+        shown.travelled
+    );
+}

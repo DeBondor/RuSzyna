@@ -22,6 +22,11 @@ use crate::world::{Surroundings, VehicleWorld};
 const ASTRAY: f64 = 3.0;
 /// ... once it was so for this many frames on end: a switch thrown behind it may only make it look so.
 const PATIENCE: u8 = 30;
+/// Nearer than this \[m\] it is wrong by no more than what the line rounds, to whole millimetres and to others with each report: put
+/// right at once it would tremble ...
+const ROUNDED: f64 = 0.003;
+/// ... so only this share of it is, in each frame.
+const SOFTLY: f64 = 0.1;
 /// It doesn't go farther than this in a frame \[m\]: it is put down there.
 const JUMP: f64 = 500.0;
 /// The farthest anything of a scenery is \[m\].
@@ -267,7 +272,8 @@ impl VehicleWorld {
                 match self.stray(reference, anchor, since, network) {
                     Some(error) if error.abs() < ASTRAY => {
                         if error != 0.0 {
-                            self.move_shown_train(reference, -error, network);
+                            let share = if error.abs() < ROUNDED { SOFTLY } else { 1.0 };
+                            self.move_shown_train(reference, -error * share, network);
                         }
                         astray = 0;
                     }

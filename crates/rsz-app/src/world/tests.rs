@@ -149,7 +149,7 @@ fn the_scene_of_a_moment_lies_between_two() {
         })
     };
     let scenes: VecDeque<_> = [0.0, 0.01, 0.02, 0.03].map(at).into();
-    let time = |since: f64| pick(&scenes, since).time;
+    let time = |since: f64| pick(&scenes, since, BEHIND).time;
     assert!((time(0.0) - (0.03 - BEHIND)).abs() < 1e-9);
     assert!((time(0.005) - (0.035 - BEHIND)).abs() < 1e-9);
     // the thread is late: the last one is held
@@ -163,7 +163,7 @@ fn the_scene_of_a_moment_lies_between_two() {
         ..Scene::default()
     })]
     .into();
-    assert_eq!(pick(&paused, 0.0).time, 5.0);
+    assert_eq!(pick(&paused, 0.0, BEHIND).time, 5.0);
 }
 
 #[test]
@@ -179,6 +179,66 @@ fn the_thread_keeps_the_time_of_the_clock() {
     // the machine may be busy with other work
     assert!((went - passed).abs() < 0.1, "{went} s in {passed} s");
     assert!(thread.is_running());
+}
+
+#[test]
+fn a_world_which_takes_long_over_a_step_is_shown_as_evenly() {
+    // every other step takes 11 ms, as the frames of a simulation in a big scenery may: its scene comes later than the usual delay allows
+    let step = 0.01;
+    let ready =
+        |number: u32| f64::from(number) * step + if number.is_multiple_of(2) { 0.0113 } else { 0.0013 };
+    // the most a picture is off an even movement, in seconds, with pictures at 100 a second
+    let watch = |adapts: bool| {
+        let mut lag = Lag::default();
+        let mut scenes: VecDeque<Arc<Scene>> = VecDeque::new();
+        let (mut done, mut last, mut most) = (0, None::<f64>, 0.0_f64);
+        for picture in 1..1500 {
+            let now = f64::from(picture) * 0.00997;
+            // a late step delays the one after it, too
+            while (0..=done).map(ready).fold(0.0, f64::max) <= now {
+                if adapts && done > 0 {
+                    lag.came((0..=done).map(ready).fold(0.0, f64::max) - f64::from(done - 1) * step);
+                }
+                scenes.push_back(Arc::new(Scene {
+                    time: f64::from(done) * step,
+                    ..Scene::default()
+                }));
+                done += 1;
+            }
+            if done == 0 {
+                continue;
+            }
+            let shown = pick(&scenes, now - f64::from(done - 1) * step, lag.behind).time;
+            if let Some(last) = last
+                && picture > 500
+            {
+                most = most.max((shown - last - 0.00997).abs());
+            }
+            last = Some(shown);
+        }
+        most
+    };
+    let (before, after) = (watch(false), watch(true));
+    // at 50 km/h a millisecond is 14 mm
+    assert!(before > 0.003, "{before}");
+    assert!(after < 0.0001, "{after}");
+}
+
+#[test]
+fn the_pictures_go_by_their_own_time_and_not_by_the_work_before_them() {
+    let mut thread = WorldThread::start(runner()).expect("a thread");
+    let start = Instant::now();
+    let at = |ms: f64| start + Duration::from_secs_f64(ms / 1000.0);
+    thread.picture(at(0.0), 0.0);
+    let first = thread.moment;
+    // asked for 3 ms later in one picture and not in the next
+    thread.picture(at(13.0), 0.01);
+    assert_eq!(thread.moment, first + Duration::from_millis(10));
+    thread.picture(at(20.0), 0.01);
+    assert_eq!(thread.moment, first + Duration::from_millis(20));
+    // after a halt it begins anew
+    thread.picture(at(900.0), 0.01);
+    assert_eq!(thread.moment, at(900.0));
 }
 
 #[test]

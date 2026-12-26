@@ -16,6 +16,18 @@ use crate::world::{Pace, Scene};
 /// A picture is drawn so far behind the simulation, seconds of the clock on the wall: a step, and a little for a thread which
 /// woke up late.
 const BEHIND: f64 = PHYSICS_DT + 0.004;
+/// A big scenery takes longer over a step than that, and then the picture is drawn farther behind, or the trains would stand for a moment
+/// in every other picture and leap in the next. So far at most.
+const MOST_BEHIND: f64 = 0.06;
+/// ... and a little farther than needed.
+const SPARE: f64 = 0.001;
+/// While that changes, what is seen goes slower by this share, or faster by a part of it.
+const SLOWER: f64 = 0.02;
+const FASTER: f64 = 0.002;
+/// Times between two scenes which count: about two seconds of them.
+const COUNTED: usize = 200;
+/// The moments of the pictures go by the time each took. If they are farther from the clock than this, seconds, they begin anew.
+const ASTRAY: f64 = 0.008;
 /// How many scenes are kept.
 const KEPT: usize = 32;
 /// The thread looks for orders at least so often.
@@ -26,14 +38,51 @@ struct Board {
     scenes: VecDeque<Arc<Scene>>,
     /// When the last scene was the present.
     at: Instant,
+    lag: Lag,
     happened: Vec<Happened>,
     /// Seconds the last steps took, on average.
     cost: f64,
     failed: bool,
 }
 
+/// How far behind the simulation the pictures are drawn.
+#[derive(Clone, Debug)]
+struct Lag {
+    /// How old the last scene had become each time another one came.
+    ages: VecDeque<f64>,
+    behind: f64,
+}
+
+impl Default for Lag {
+    fn default() -> Self {
+        Self {
+            ages: VecDeque::with_capacity(COUNTED),
+            behind: BEHIND,
+        }
+    }
+}
+
+impl Lag {
+    /// Another scene came when the last one was so old, seconds.
+    fn came(&mut self, age: f64) {
+        if self.ages.len() == COUNTED {
+            self.ages.pop_front();
+        }
+        self.ages.push_back(age);
+        let mut sorted: Vec<f64> = self.ages.iter().copied().collect();
+        sorted.sort_by(f64::total_cmp);
+        // a hitch now and then is not worth it
+        let most_of_them = sorted.get(sorted.len() * 19 / 20).copied().unwrap_or(BEHIND);
+        let wanted = (most_of_them + SPARE).clamp(BEHIND, MOST_BEHIND);
+        let passed = age.clamp(0.0, 0.1);
+        self.behind += (wanted - self.behind).clamp(-FASTER * passed, SLOWER * passed);
+    }
+}
+
 /// A world on a thread of its own.
 pub struct WorldThread {
+    /// The moment of the last picture.
+    moment: Instant,
     orders: Sender<Order>,
     board: Arc<Mutex<Board>>,
     thread: Option<JoinHandle<()>>,
@@ -51,6 +100,7 @@ impl WorldThread {
         let board = Arc::new(Mutex::new(Board {
             scenes: VecDeque::from([Arc::clone(runner.scene())]),
             at: Instant::now(),
+            lag: Lag::default(),
             happened: Vec::new(),
             cost: 0.0,
             failed: false,
@@ -60,6 +110,7 @@ impl WorldThread {
             .name("rsz-world".into())
             .spawn(move || run(runner, &inbox, &shared))?;
         Ok(Self {
+            moment: Instant::now(),
             orders,
             board,
             thread: Some(thread),
@@ -74,11 +125,23 @@ impl WorldThread {
 
     /// The scene to draw at a moment.
     pub fn scene(&self, now: Instant) -> Arc<Scene> {
-        let (scenes, at) = {
+        let (scenes, at, behind) = {
             let board = lock(&self.board);
-            (board.scenes.clone(), board.at)
+            (board.scenes.clone(), board.at, board.lag.behind)
         };
-        pick(&scenes, now.saturating_duration_since(at).as_secs_f64())
+        // the moment of a picture may be a little before that of the last scene
+        let since =
+            now.saturating_duration_since(at).as_secs_f64() - at.saturating_duration_since(now).as_secs_f64();
+        pick(&scenes, since, behind)
+    }
+
+    /// The scene for the next picture, which comes `seconds` after the last one. A camera which flies goes by the same seconds, so what goes
+    /// beside it stands still in the picture, however long the work took which was done before this is asked.
+    pub fn picture(&mut self, now: Instant, seconds: f64) -> Arc<Scene> {
+        let next = self.moment + Duration::from_secs_f64(seconds.clamp(0.0, 1.0));
+        let off = now.saturating_duration_since(next) + next.saturating_duration_since(now);
+        self.moment = if off.as_secs_f64() < ASTRAY { next } else { now };
+        self.scene(self.moment)
     }
 
     /// What happened since this was asked last.
@@ -108,8 +171,8 @@ impl Drop for WorldThread {
     }
 }
 
-/// The scene for a picture taken `since` seconds after the last one was the present.
-fn pick(scenes: &VecDeque<Arc<Scene>>, since: f64) -> Arc<Scene> {
+/// The scene for a picture taken `since` seconds after the last one was the present, drawn so far behind.
+fn pick(scenes: &VecDeque<Arc<Scene>>, since: f64, behind: f64) -> Arc<Scene> {
     let Some(last) = scenes.back() else {
         return Arc::new(Scene::default());
     };
@@ -117,7 +180,7 @@ fn pick(scenes: &VecDeque<Arc<Scene>>, since: f64) -> Arc<Scene> {
     if speed == 0.0 {
         return Arc::clone(last);
     }
-    let wanted = last.time + (since - BEHIND) * speed;
+    let wanted = last.time + (since - behind) * speed;
     let after = scenes.iter().rposition(|scene| scene.time <= wanted);
     let (before, after) = match after {
         // the first one is newer already: the world has just begun
@@ -179,6 +242,11 @@ fn run(mut runner: Runner, inbox: &Receiver<Order>, board: &Mutex<Board>) {
             if new_pace != pace {
                 // scenes of another pace don't fit the clock
                 board.scenes.clear();
+            }
+            let stands = new_pace.paused || new_pace.speed == 0.0;
+            if new_pace == pace && !stands {
+                let age = board.at.elapsed().as_secs_f64();
+                board.lag.came(age);
             }
             board.scenes.extend(scenes.drain(..));
             let excess = board

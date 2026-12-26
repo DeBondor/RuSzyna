@@ -39,6 +39,7 @@ pub(super) trait Line {
     fn fleet(&self) -> &Fleet;
     fn is_own(&self, vehicle: VehicleId) -> bool;
     fn replicas(&self) -> &Replicas;
+    fn replicas_mut(&mut self) -> &mut Replicas;
     fn board(&self) -> &Board;
     fn tell_train(&mut self, motion: TrainMotion);
     fn tell_levels(&mut self, vehicle: VehicleId, values: &[(u8, i32)]);
@@ -58,6 +59,9 @@ impl Line for HostSession {
     }
     fn replicas(&self) -> &Replicas {
         Self::replicas(self)
+    }
+    fn replicas_mut(&mut self) -> &mut Replicas {
+        Self::replicas_mut(self)
     }
     fn board(&self) -> &Board {
         Self::board(self)
@@ -88,6 +92,9 @@ impl Line for ClientSession {
     }
     fn replicas(&self) -> &Replicas {
         Self::replicas(self)
+    }
+    fn replicas_mut(&mut self) -> &mut Replicas {
+        Self::replicas_mut(self)
     }
     fn board(&self) -> &Board {
         Self::board(self)
@@ -322,8 +329,10 @@ fn tell_couplings(simulation: &Simulation, line: &mut dyn Line) {
     }
 }
 
-/// Shows the trains and the people of the other machines where they are by now, before a frame.
-pub(super) fn show(simulation: &mut Simulation, line: &dyn Line) {
+/// Shows the trains of the other machines where they are at the end of a frame which is about to be done, `time` of the world. Not where
+/// they are by the clock: that is a little sooner or later each time, and they would judder.
+pub(super) fn show(simulation: &mut Simulation, line: &mut dyn Line, time: f64) {
+    line.replicas_mut().show_trains_at(time);
     let fleet = line.fleet();
     for (reference, shown) in line.replicas().trains() {
         if line.is_own(reference) || fleet.train_of(reference) != Some(reference) {
