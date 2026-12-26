@@ -161,7 +161,13 @@ impl Drivers {
         };
         let mut driver = Driver::new(&mut scene, vehicle, person, primary, self.seed);
         if let Some((from, duty)) = duty {
+            let occupied = scene.body(vehicle).map_or(0, |body| body.state.cab.occupied);
+            // back in the same cab it is as they left it, with its screens; in another one it has to be switched on first
+            let is_back = from == vehicle && duty.cab != 0 && duty.cab == occupied;
             driver.go_on_with(duty, from == vehicle);
+            if is_back {
+                scene.command(vehicle, C::CabActivisation { enforce: false });
+            }
         }
         driver.show_crew(&mut scene);
         self.by_vehicle.insert(vehicle, Box::new(driver));
@@ -390,9 +396,11 @@ impl Drivers {
             let Driver {
                 service, assignment, ..
             } = &*driver;
+            let body = around.vehicles.fleet().vehicle(vehicle);
             let duty = Duty {
                 service: service.clone(),
                 assignment: assignment.clone(),
+                cab: body.map_or(0, |body| body.state.cab.active),
             };
             self.duties.insert(vehicle, duty);
         }

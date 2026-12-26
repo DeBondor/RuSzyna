@@ -374,8 +374,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     (
         "say.cab_left",
-        "You left the controls. The train stays as you left it.",
-        "Odchodzisz od pulpitu. Pociąg zostaje tak, jak go zostawiasz.",
+        "You left the controls. The train is braked and waits for a driver.",
+        "Odchodzisz od pulpitu. Pociąg jest zahamowany i czeka na maszynistę.",
     ),
     (
         "say.no_controls",

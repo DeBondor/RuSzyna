@@ -117,6 +117,7 @@ impl HostBridge {
             let mut duty = Duty {
                 service: driver.service.clone(),
                 assignment: driver.assignment.clone(),
+                cab: 0,
             };
             if known.is_some_and(|known| known.timetable == now.timetable) {
                 duty.service.run.timetable = Timetable {

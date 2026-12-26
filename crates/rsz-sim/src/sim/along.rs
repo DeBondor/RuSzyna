@@ -302,9 +302,17 @@ mod tests {
             vehicle: engine,
             cab: 1,
         };
+        let active = |simulation: &Simulation| {
+            let body = simulation.vehicles().fleet().vehicle(engine).expect("there");
+            body.state.cab.active
+        };
+        let on = rsz_physics::VehicleCommand::CabActivisation { enforce: false };
+        simulation.rail.vehicles.command(engine, on).expect("it is there");
+        simulation.step();
+        assert_eq!(active(&simulation), 1);
         simulation.act(me, &get_up).expect("nobody holds them");
         simulation.step();
-        assert_eq!(train(&simulation), None);
+        assert_eq!((train(&simulation), active(&simulation)), (None, 0));
         // a drive saved now has it too
         let content = simulation.content().clone();
         let bytes = simulation.save().expect("saved").to_bytes().expect("written");
@@ -314,6 +322,7 @@ mod tests {
             simulation.act(me, &sit_down).expect("the cab is free");
             simulation.step();
             assert_eq!(train(simulation), Some(begun.clone()));
+            assert_eq!(active(simulation), 1, "its screens are on again");
         }
     }
 

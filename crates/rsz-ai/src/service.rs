@@ -321,6 +321,8 @@ pub struct Duty {
     pub service: Service,
     /// The orders.
     pub assignment: Assignment,
+    /// The cab which was switched on, 1 the front one, -1 the rear one, 0 none. It is switched off while nobody is there.
+    pub cab: i32,
 }
 
 impl Default for Service {
