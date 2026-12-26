@@ -227,6 +227,7 @@ tells through `Ears` where one listens from. Without sound nobody listens, and o
 | `sound::trains` | `vehicle/dynamic/sounds.cpp` rule by rule: `power` the engine and the motors, `brakes` with the converter and the compressors, `body` the wheels, curves, doors, horns and couplers. Sources are made as one comes near, six at a look. |
 | `sound::cab` | what `rsz_cab` says plays, the radio, the broadcast receiver: of the cab of the player, and of up to two others within 40 m, whoever drives there. |
 | `sound::scenery` | the sounds events play, conductors, messages by radio. |
+| `content::loudspeakers` | which sounds of a scenery are announcements of a station though their range is -1, everywhere: they are heard 500 m around it. |
 | `sound::ears` | in which cab one listens, between them, at an open window or door, or outside. |
 | `sound::rain` | `data/sound_overrides.txt` and the rain of the installation in place of our own. |
 | `sound::made_world` | our own vehicles and Testowo have no recordings, so theirs are made in code; a file of the same name in `sounds/` takes their place. |

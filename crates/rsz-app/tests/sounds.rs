@@ -344,6 +344,12 @@ fn with_voices() -> tempfile::TempDir {
          event keyctrl02 sound 0 rsz_siren -1 endevent\n\
          event keyctrl03 sound 0 rsz_siren 0 endevent\n\
          event keyctrl04 sound 0 rsz_call 1 endevent\n\
+         node -1 0 meg_near sound 0 3 60 rsz/zapowiedz endsound\n\
+         node -1 0 meg_far sound 0 3 5060 rsz/zapowiedz2 endsound\n\
+         node -1 0 rsz_staff sound 0 3 5060 rsz/staff endsound\n\
+         event keyctrl05 sound 0 meg_near 1 endevent\n\
+         event keyctrl06 sound 0 meg_far 1 endevent\n\
+         event keyctrl07 sound 0 rsz_staff 1 endevent\n\
          FirstInit",
     );
     write("scenery/testowo_jazda.scn", scenery.as_bytes());
@@ -359,6 +365,9 @@ fn with_voices() -> tempfile::TempDir {
         ("rsz/call", 1.5, "[0][10]Shunter, over.\n[12][15]Silence."),
         ("rsz/siren", 0.5, "[0][5]Alarm"),
         ("rsz/chime", 0.4, ""),
+        ("rsz/zapowiedz", 1.0, "[0][10]The train to Probowice"),
+        ("rsz/zapowiedz2", 1.0, "[0][10]The train at another station"),
+        ("rsz/staff", 1.0, "[0][10]We are ready"),
         ("rsz/next", 0.6, "[0][5]Next stop"),
         ("rsz/to", 0.6, "[0][5]The train goes to"),
         ("rsz/near", 0.6, "[0][5]We come to"),
@@ -594,6 +603,33 @@ fn the_receiver_plays_what_the_list_of_the_player_has() {
     played.press(Command::FmRadioToggle, 0.1);
     played.go(0.2);
     assert_eq!(loudspeaker(&played), Some(false));
+}
+
+#[test]
+fn a_station_is_heard_around_it_and_the_staff_everywhere() {
+    let folder = with_voices();
+    let world = own_world().expect("our own world");
+    let mut played = Played::over(
+        &world,
+        Some(folder.path()),
+        ("testowo_jazda.scn", None),
+        Some(ENGINE),
+    );
+    played.go(1.0);
+    // all three have a range of -1, with which the original hears a sound everywhere
+    let mut heard = |event: u8, file: &str| {
+        played.said.clear();
+        played.runner.order(Order::Act(Act::SceneryEvent(event)));
+        played.go(0.5);
+        (
+            std::mem::take(&mut played.said),
+            played.of_scenery(file) == Some(true),
+        )
+    };
+    let both = |text: &str| (vec![text.to_owned()], true);
+    assert_eq!(heard(5, "rsz/zapowiedz"), both("The train to Probowice"));
+    assert_eq!(heard(6, "rsz/zapowiedz2"), (Vec::new(), false), "it is 5 km away");
+    assert_eq!(heard(7, "rsz/staff"), both("We are ready"));
 }
 
 #[test]
