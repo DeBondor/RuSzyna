@@ -3,7 +3,7 @@
 //! The sounds of our own vehicles and of Testowo, made in code: the files name them, and nobody has recorded them. A recording of the same name
 //! beside the others takes their place. All of them are our own but the crackle of an arc, which is that of the original.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use rsz_audio::Audio;
 use rsz_core::Rng;
@@ -13,6 +13,8 @@ use super::made::{Band, RATE, door, finish, loop_round, noise, seconds};
 
 /// The name of the crackle of an arc.
 pub const CRACKLE: &str = "pantograph_arc";
+/// The name of the stroke of a wiper.
+pub const WIPER: &str = "wiper_stroke";
 /// The folder of our own vehicles.
 const VEHICLES: &str = "dynamic/testowo/";
 
@@ -104,6 +106,29 @@ pub fn provide_scenery(audio: &mut Audio, name: &str) {
 /// Makes the crackle of an arc, which vehicles have without a file for it.
 pub fn provide_crackle(audio: &mut Audio) {
     audio.bank().promised(CRACKLE, 22_050, crackle);
+}
+
+/// Makes the stroke of a wiper, which vehicles have without a file for it.
+pub fn provide_wiper(audio: &mut Audio) {
+    audio.bank().promised(WIPER, RATE, wiper);
+}
+
+/// The rubber rubs over the wet glass for the time of a stroke, softly, and the arm knocks at its end.
+fn wiper() -> Vec<i16> {
+    let mut rng = Rng::named(2, "wiper");
+    let mut rubber = Band::default();
+    let length = seconds(0.95);
+    let sound: Vec<f32> = (0..length)
+        .map(|index| {
+            let share = index as f32 / length as f32;
+            // the fastest in the middle of its way
+            let speed = (share * PI).sin();
+            let (low, band) = rubber.step(noise(&mut rng), 260.0 + 420.0 * speed, 0.7);
+            let knock = (-(share - 0.93).abs() * 60.0).exp() * (TAU * 70.0 * at(index)).sin();
+            (low * 0.5 + band * 0.3) * speed + knock * 0.35
+        })
+        .collect();
+    finish(&sound, 0.10)
 }
 
 fn at(index: usize) -> f32 {

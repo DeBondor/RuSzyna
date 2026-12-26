@@ -286,6 +286,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("hint.view", "View", "Widok"),
     ("hint.free", "Free camera", "Wolna kamera"),
     ("hint.torch", "Torch", "Latarka"),
+    ("hint.wipers", "Wipers", "Wycieraczki"),
     ("hint.vehicle", "Vehicle", "Pojazd"),
     ("hint.fast", "Fast", "Szybko"),
     ("hint.picture", "Picture", "Zdjęcie"),

@@ -41,6 +41,7 @@ pub mod lights;
 pub mod load;
 mod num;
 pub mod odometer;
+pub mod own_wipers;
 pub mod parameters;
 pub mod road;
 pub mod sections;

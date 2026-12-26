@@ -10,6 +10,7 @@ use rsz_core::Rng;
 use rsz_core::glam::DVec3;
 use rsz_scenery::Load;
 use rsz_text::Diagnostics;
+use rsz_vehicle::own_wipers;
 use rsz_vehicle_def::cab::{CabModel, Shows};
 use rsz_vehicle_def::mmd::{DoorPlace, Side as DoorSide};
 use rsz_vehicle_def::{VehicleDef, VehicleSource, read_vehicle};
@@ -128,7 +129,15 @@ impl VehicleKind {
             name,
             skin: vehicle.skin.as_deref().unwrap_or("none"),
         };
-        let def = read_vehicle(files, source, Some(&mut random), diagnostics)?;
+        let mut def = read_vehicle(files, source, Some(&mut random), diagnostics)?;
+        own_wipers::complete(&mut def, |name| {
+            let path = file(files, &folder, name)?;
+            let endings = ["ng3d", "e3d", "t3d"];
+            let model = endings
+                .iter()
+                .find_map(|ending| files.find(&format!("{path}.{ending}")))?;
+            model.read().ok()
+        });
         let mut kind = Self {
             type_name: vehicle.definition.to_string(),
             skin: vehicle.skin.as_ref().map(ToString::to_string),

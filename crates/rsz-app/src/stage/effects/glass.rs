@@ -18,8 +18,10 @@ use rsz_wildlife::glass::{
 };
 
 use super::Round;
+use super::arms::{self, Arms};
 use super::beasts::sky_of;
 use super::known::is_wet;
+use crate::content::vehicle::VehicleKind;
 use crate::world::scene::{VehicleModel, VehicleScene, WeatherScene};
 
 /// The width of a cell of the grid of the insects on the glass, metres.
@@ -87,8 +89,17 @@ impl GlassOfCab {
         Self { panes, sheets }
     }
 
+    /// Finds places for the wipers of our own of a vehicle. Those of both ends may have one model of a cab, and each its own eyes.
+    pub fn arms_of(&self, kind: &VehicleKind) -> Arms {
+        let cabs = &kind.def.mmd.cabs;
+        [(End::Front, &cabs.front), (End::Rear, &cabs.rear)].map(|(end, cab)| {
+            let eyes = cab.as_ref().and_then(|cab| cab.eyes());
+            eyes.map_or_else(Vec::new, |eyes| arms::stand(self, Vec3::from(eyes), end))
+        })
+    }
+
     /// The place in the texture of a place on a pane, and how far the glass is before the plane there. Nothing where there is no glass.
-    fn at(&self, pane: usize, place: Vec2) -> Option<(Vec2, f32)> {
+    pub(super) fn at(&self, pane: usize, place: Vec2) -> Option<(Vec2, f32)> {
         self.sheets.get(pane)?.iter().find_map(|triangle| {
             let [(a, ta, oa), (b, tb, ob), (c, tc, oc)] = *triangle;
             let area = (b - a).perp_dot(c - a);
@@ -212,6 +223,9 @@ fn blot(
     }
 }
 
+/// The wipers of our own of a kind of vehicle on the glass of a model: the model, and the address of the kind.
+pub type ArmsKey = (ModelId, usize);
+
 /// The glass the player looks through or looked through last.
 #[derive(Debug, Default)]
 pub struct Glass {
@@ -221,6 +235,12 @@ pub struct Glass {
     models: [Option<ModelId>; 2],
     insects: GlassInsects,
     blades: Vec<Blade>,
+    /// The wipers of our own, and whose they are. Nothing: they are being worked out.
+    own: Option<(ArmsKey, Option<Arms>)>,
+    /// Whose places are to be found.
+    wish: Option<(ArmsKey, Arc<GlassOfCab>, Arc<VehicleKind>)>,
+    /// The boxes of their arms.
+    boxes: Vec<Mat4>,
     wet: Option<Wet>,
     /// When the marks were made, and of how many insects.
     since: f32,
@@ -244,7 +264,8 @@ struct Wet {
 /// How much warmer than the air the glass of a heated cab is, degrees.
 const HEATED: f32 = 3.0;
 
-/// The glass of a cab in the cold: how much warmer it is than the air, its frost, and the breath on it, 0 to 1.
+/// The glass of a cab in the cold: how much warmer it is than the air, its frost, and the breath on it, 0 to 1. Both only in a cab nobody has
+/// switched on.
 fn cold(temperature: f32, heated: bool, manned: bool) -> (f32, f32, f32) {
     let warmth = if heated { HEATED } else { 0.0 };
     let glass = temperature + warmth;
@@ -253,7 +274,8 @@ fn cold(temperature: f32, heated: bool, manned: bool) -> (f32, f32, f32) {
     } else {
         ((-1.0 - glass) / 7.0).clamp(0.0, 1.0)
     };
-    let breath = if manned {
+    // the warm air of the heating is blown at the glass, or nobody could drive in winter
+    let breath = if manned && !heated {
         ((8.0 - glass) / 20.0).clamp(0.0, 0.4)
     } else {
         0.0
@@ -264,6 +286,7 @@ fn cold(temperature: f32, heated: bool, manned: bool) -> (f32, f32, f32) {
 impl Glass {
     /// Goes on to a scene. True: the marks of the insects are to be made anew.
     pub(super) fn update(&mut self, round: &Round<'_>, sheltered: impl Fn(&VehicleScene) -> f32) -> bool {
+        self.boxes.clear();
         let riding = match round.scene.player.map(|player| player.frame) {
             Some(Frame::Vehicle(id)) => round.scene.vehicle(id),
             _ => None,
@@ -306,6 +329,7 @@ impl Glass {
             .collect();
         self.insects.wipe(round.scene.time, Some(end), &wipers, channels);
         self.find_blades(round, vehicle);
+        self.find_own(vehicle, round.glass);
         self.wet = Some(wet(
             vehicle,
             weather,
@@ -349,6 +373,49 @@ impl Glass {
             let [from, to] = line.ends.map(|end| place.transform_point3(end));
             Some(Blade { from, to })
         }));
+    }
+
+    /// The blades and the arms of the wipers of our own.
+    fn find_own(&mut self, vehicle: &VehicleScene, glass: &HashMap<ModelId, Arc<GlassOfCab>>) {
+        if !rsz_vehicle::own_wipers::has_own(&vehicle.kind.def) {
+            return;
+        }
+        let Some((model, glass)) = self
+            .model(glass)
+            .and_then(|model| Some((model, glass.get(&model)?)))
+        else {
+            return;
+        };
+        let key = (model, Arc::as_ptr(&vehicle.kind) as usize);
+        let Some((_, own)) = self.own.as_ref().filter(|(own, _)| *own == key) else {
+            self.wish = Some((key, Arc::clone(glass), Arc::clone(&vehicle.kind)));
+            self.own = Some((key, None));
+            return;
+        };
+        for (arms, (along, _)) in own.iter().flatten().zip(&vehicle.works.wipers) {
+            for arm in arms {
+                self.blades.extend(arm.blade(glass, *along));
+                self.boxes.extend(arm.boxes(glass, *along));
+            }
+        }
+    }
+
+    /// Whose places are to be found on another thread, by [`GlassOfCab::arms_of`].
+    pub fn take_wish(&mut self) -> Option<(ArmsKey, Arc<GlassOfCab>, Arc<VehicleKind>)> {
+        self.wish.take()
+    }
+
+    /// They are found.
+    pub fn set_arms(&mut self, key: ArmsKey, arms: Arms) {
+        if let Some((_, own)) = self.own.as_mut().filter(|(own, _)| *own == key) {
+            *own = Some(arms);
+        }
+    }
+
+    /// The boxes the wipers of our own are drawn with, in the frame of the cab, and where that is.
+    pub fn boxes(&self) -> Option<(&[Mat4], rsz_core::glam::DMat4)> {
+        let wet = self.wet?;
+        (!self.boxes.is_empty()).then_some((self.boxes.as_slice(), wet.transform))
     }
 
     /// The vehicle whose glass it is.
@@ -441,8 +508,8 @@ mod tests {
     fn frost_grows_in_a_cold_cab_only() {
         let (warmth, frost, breath) = cold(-12.0, false, false);
         assert_eq!((warmth, frost, breath), (0.0, 1.0, 0.0));
-        let (warmth, frost, breath) = cold(-12.0, true, true);
-        assert!(warmth == HEATED && frost == 0.0 && breath > 0.2);
+        assert!(cold(-12.0, false, true).2 > 0.2);
+        assert_eq!(cold(-12.0, true, true), (HEATED, 0.0, 0.0));
         assert_eq!(cold(20.0, true, true), (HEATED, 0.0, 0.0));
     }
 

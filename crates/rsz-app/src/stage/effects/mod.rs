@@ -3,6 +3,7 @@
 //! rooms, and the animals. Each part keeps what it needs from picture to picture and takes the rest from the scene.
 
 pub mod air;
+pub mod arms;
 pub mod beasts;
 pub mod glass;
 pub mod ground;
@@ -64,6 +65,8 @@ pub(super) struct Round<'r> {
     pub trains: &'r Trains,
     pub infos: &'r HashMap<ModelId, Arc<ModelInfo>>,
     pub known: &'r HashMap<ModelId, Arc<Known>>,
+    /// The glass of the cabs which are there.
+    pub glass: &'r HashMap<ModelId, Arc<GlassOfCab>>,
     /// The renderer works out by itself where it is dark.
     pub finds_dark_places: bool,
     /// What the floor under a place is made of, and its height.
@@ -84,6 +87,8 @@ pub(super) struct Wanted {
 pub struct Effects {
     pub(super) ground: Ground,
     pub(super) glass: Glass,
+    /// The box the wipers of our own are made of.
+    arm: Option<ModelId>,
     smoke: Smoke,
     lights: Lights,
     shelters: Shelters,
@@ -101,6 +106,7 @@ impl Effects {
         Self {
             ground: Ground::default(),
             glass: Glass::default(),
+            arm: None,
             smoke: Smoke::default(),
             lights: Lights::default(),
             shelters: Shelters::default(),
@@ -152,6 +158,17 @@ impl Effects {
                 shadows: false,
                 ..Instance::new(super::ids::SWITCH | super::ids::VEHICLE, model, transform)
             });
+        }
+        if let Some((boxes, cab)) = self.glass.boxes() {
+            let model = *self.arm.get_or_insert_with(|| {
+                let resources = &mut renderer.resources;
+                let material = resources.material(arms::material());
+                let model = resources.model(arms::MODEL);
+                resources.supply_model(model, arms::unit_box(material));
+                model
+            });
+            let first = super::ids::SWITCH | super::ids::VEHICLE | 1;
+            instances.extend(arms::instances(boxes, first, model, cab));
         }
         Wanted {
             ways: self.ground.update(round),

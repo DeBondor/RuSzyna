@@ -106,6 +106,16 @@ fn model_path(files: &Vfs, folder: &str, name: &str) -> Option<String> {
     (is_there("ng3d") || is_there("e3d") || is_there("t3d")).then_some(path)
 }
 
+/// The file of a model, for whoever looks for a name in it.
+fn bytes_of(files: &Vfs, folder: &str, name: &str) -> Option<Vec<u8>> {
+    let path = model_path(files, folder, name)?;
+    let endings = ["ng3d", "e3d", "t3d"];
+    let file = endings
+        .iter()
+        .find_map(|ending| files.find(&format!("{path}.{ending}")))?;
+    file.read().ok()
+}
+
 fn load_model(files: &Vfs, path: &str) -> Option<Model> {
     Some(load_rigged(files, path)?.model)
 }
@@ -135,7 +145,8 @@ impl Kind {
             name: &key.type_name,
             skin: &key.skin,
         };
-        let definition = read_vehicle(files, source, Some(&mut random), diagnostics)?;
+        let mut definition = read_vehicle(files, source, Some(&mut random), diagnostics)?;
+        rsz_vehicle::own_wipers::complete(&mut definition, |name| bytes_of(files, &key.folder, name));
         let of = |name: &str| load_rigged(files, &model_path(files, &key.folder, name)?);
         let main = with_models.then(|| of(&definition.mmd.models.main)).flatten();
         let interior = main

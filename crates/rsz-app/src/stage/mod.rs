@@ -51,7 +51,8 @@ use crate::world::scene::{ModelChange, Scene, VehicleModel};
 use book::Book;
 use controls::Controls;
 use effects::Effects;
-use effects::glass::{GlassOfCab, marks_of};
+use effects::arms::Arms;
+use effects::glass::{ArmsKey, GlassOfCab, marks_of};
 use effects::known::{Known, dress_glass, is_wet, mark_whole};
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
@@ -155,6 +156,8 @@ enum Answer {
     Ready(ModelId, PreparedModel),
     /// The glass of a cab, with the picture of the field of its wipers.
     Glass(ModelId, GlassOfCab, Option<Image>),
+    /// The wipers of our own of a kind of vehicle.
+    Arms(ArmsKey, Arms),
     Ways(Vec<effects::ways::Stretch>),
     /// The marks of insects on the glass of a cab.
     Marks(PreparedModel),
@@ -560,6 +563,7 @@ impl Stage {
             trains: &self.trains,
             infos: &self.infos,
             known: &self.known,
+            glass: &self.glass,
             finds_dark_places: effects::finds_dark_places(renderer),
             floor: &floor,
             height: &height,
@@ -577,6 +581,10 @@ impl Stage {
             self.jobs.give(-3.0, move || {
                 Some(Answer::Ways(effects::ways::around(&content, eye)))
             });
+        }
+        if let Some((key, glass, kind)) = self.effects.glass.take_wish() {
+            self.jobs
+                .give(-3.0, move || Some(Answer::Arms(key, glass.arms_of(&kind))));
         }
         if let Some(model) = self.effects.glass.model(&self.glass).filter(|_| wanted.marks)
             && let Some(glass) = self.glass.get(&model)
@@ -894,6 +902,7 @@ impl Stage {
                     self.fields.insert(id, Arc::new(field));
                 }
             }
+            Answer::Arms(key, arms) => self.effects.glass.set_arms(key, arms),
             Answer::Ways(ways) => self.effects.ground.set_ways(ways),
             Answer::Marks(model) => {
                 // two in turn, so that the old ones are seen until the new ones are on the card

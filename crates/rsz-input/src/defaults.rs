@@ -181,6 +181,12 @@ pub const MASZYNA_KEYS: &[(C, Chord)] = &[
     (C::SnapshotSave, ctrl_shift(K::F9)),
 ];
 
+/// Commands MaSzyna has no key for. C clears the glass.
+pub(crate) const MORE_COMMANDS: &[(C, Chord)] = &[
+    (C::WiperSwitchIncrease, ctrl(K::C)),
+    (C::WiperSwitchDecrease, ctrl_shift(K::C)),
+];
+
 /// What RuSzyna adds at the controls. None of these keys has a command in MaSzyna, except that F4 leaves the cab, Shift+F4
 /// changes the view, Tab shows the map and Shift with a digit runs an event of the scenery there as well.
 const DRIVING_KEYS: &[(P, &[Chord])] = &[
@@ -255,6 +261,7 @@ pub fn default_keys(context: Context) -> KeyMap {
             entries.extend(
                 WHEEL_KEYS
                     .iter()
+                    .chain(MORE_COMMANDS)
                     .map(|(command, chord)| ((*command).into(), *chord)),
             );
             DRIVING_KEYS

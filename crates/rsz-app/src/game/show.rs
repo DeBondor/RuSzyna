@@ -19,7 +19,7 @@ use crate::screens::{
 };
 use crate::session::screens as session;
 use crate::ui::canvas::Rect;
-use crate::world::scene::Usable;
+use crate::world::scene::{Scene, Usable};
 
 impl Game {
     /// Puts the interface together. Returns what the player asked for on it.
@@ -121,8 +121,12 @@ impl Game {
                 looked: play.looked().filter(|_| menu.is_none() && marked.is_none()),
                 marks: marked.is_some(),
                 hints: if self.settings.interface.hints && menu.is_none() {
-                    let aboard = scene.player.is_some_and(|player| player.frame != Frame::World);
-                    hints(view, scene.drives, aboard, &key)
+                    let place = Place {
+                        drives: scene.drives,
+                        aboard: scene.player.is_some_and(|player| player.frame != Frame::World),
+                        wet: wants_wipers(&scene),
+                    };
+                    hints(view, place, &key)
                 } else {
                     Vec::new()
                 },
@@ -411,16 +415,41 @@ pub fn scale_for(size: Vec2, chosen: f32) -> f32 {
     (chosen * fit).min(most)
 }
 
+/// Something falls on the glass of the driver, and the wipers he could switch on stand.
+fn wants_wipers(scene: &Scene) -> bool {
+    let riding = match scene.player.map(|player| player.frame) {
+        Some(Frame::Vehicle(id)) => scene.vehicle(id),
+        _ => None,
+    };
+    let falls = scene.weather.rain > 0.0 || scene.weather.snow > 0.0;
+    scene.drives
+        && falls
+        && riding.is_some_and(|vehicle| vehicle.works.wipers_stand && !vehicle.works.in_tunnel)
+}
+
+/// Where the player is, for the keys which matter there.
+#[derive(Clone, Copy)]
+struct Place {
+    /// At the controls.
+    drives: bool,
+    /// In a vehicle.
+    aboard: bool,
+    /// Behind a wet glass, with the wipers off.
+    wet: bool,
+}
+
 fn hints(
     view: View,
-    drives: bool,
-    aboard: bool,
+    Place { drives, aboard, wet }: Place,
     key: &dyn Fn(Action) -> Option<String>,
 ) -> Vec<(String, &'static str)> {
     let mut hints = Vec::new();
     let mut add = |key: Option<String>, text: &'static str| hints.extend(key.map(|key| (key, text)));
     add(key(Command::PauseToggle.into()), "hint.menu");
     add(key(PlayerAction::Map.into()), "map.title");
+    if wet {
+        add(key(Command::WiperSwitchIncrease.into()), "hint.wipers");
+    }
     if drives {
         add(key(PlayerAction::Sit.into()), "use.stand");
         add(key(Command::HornLowActivate.into()), "hint.horn");

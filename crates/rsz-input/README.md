@@ -100,6 +100,11 @@ between the press and the release of a key.
   origin of the world, which throws the seat about. Packets with a NaN aren't sent. A lost connection is tried again.
 - A motion platform taken over from `eu07.ini` stays off until the player confirms its address.
 
+## Keys MaSzyna has none for
+
+Ctrl+C turns the wipers on and faster, Ctrl+Shift+C slower and off, in both layouts. `KeyboardFile` writes them into a file for MaSzyna only when the
+player changed them.
+
 ## The laptop layout
 
 Whatever isn't listed is where it is in MaSzyna: the reverser on D and R, SHP on the space bar, doors on `,` and `.`, lights on Y,

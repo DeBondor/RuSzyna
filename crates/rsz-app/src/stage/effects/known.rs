@@ -2,12 +2,12 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/locallights.cpp (model_bounds, section), model/Model3d.cpp (find_smoke_sources)
 //! What the effects have to know of a model, worked out once while it is read: where it smokes, its rooms, its glass and its blades.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::{Mat4, Vec3};
 use rsz_model::{Aabb, Kind, Model, Submodel, SubmodelId, Surface};
-use rsz_render::windscreen::is_glass;
+use rsz_render::windscreen::{Glass, Panes, is_glass};
 
 use crate::content::materials::{MaterialSpec, Materials};
 use crate::content::models::LoadedModel;
@@ -21,6 +21,8 @@ pub const WHOLE: &str = "\u{1}whole";
 pub const SKIN_GLASS: &str = "glass of skin ";
 /// Lamps which shine down at least this steeply light the ground: the cosine of the angle.
 const DOWN: f32 = 0.7;
+/// The sheets of a window are no farther apart, metres.
+const SHEETS: f32 = 0.1;
 /// The most sources of smoke of a model.
 const MOST_SOURCES: usize = 32;
 
@@ -182,6 +184,38 @@ fn is_made_for_glass(spec: &MaterialSpec) -> bool {
     shader.is_some_and(|shader| shader.to_ascii_lowercase().ends_with("_windscreen"))
 }
 
+/// Those of the submodels which are a part of a window of the cab: the weather is on their other side.
+fn on_panes(model: &Model, glass: &HashSet<SubmodelId>) -> HashSet<SubmodelId> {
+    let panes = Panes::find(model, |id, _| glass.contains(&id).then(Glass::default));
+    let mut found = HashSet::new();
+    for part in model.parts(|submodel| submodel.visible && submodel.drawn_at(0.0)) {
+        if !glass.contains(&part.id) || found.contains(&part.id) {
+            continue;
+        }
+        let vertices = part.geometry.vertices();
+        let is_part = part.geometry.indices().as_chunks::<3>().0.iter().any(|corners| {
+            let corners = corners.map(|corner| vertices.get(corner as usize).map(|vertex| vertex.position));
+            let [Some(a), Some(b), Some(c)] = corners.map(|at| Some(part.transform.transform_point3(at?)))
+            else {
+                return false;
+            };
+            let (middle, normal) = ((a + b + c) / 3.0, (b - a).cross(c - a).normalize_or_zero());
+            panes.list().iter().any(|pane| {
+                let from = middle - pane.centre;
+                // a window has two sheets, some centimetres apart
+                from.dot(pane.out).abs() < pane.bent + SHEETS
+                    && normal.dot(pane.out).abs() > 0.5
+                    && from.dot(pane.right).abs() < pane.half.x + 0.05
+                    && from.dot(pane.up).abs() < pane.half.y + 0.05
+            })
+        });
+        if is_part {
+            found.insert(part.id);
+        }
+    }
+    found
+}
+
 /// Gives the glass of a cab materials of its own on which rain, snow and dirt lie. `skin`: also the glass of a body which wears a
 /// livery, with the materials of that livery.
 pub fn dress_glass(mut loaded: LoadedModel, skin: Option<&[Option<Arc<MaterialSpec>>; 4]>) -> LoadedModel {
@@ -193,7 +227,11 @@ pub fn dress_glass(mut loaded: LoadedModel, skin: Option<&[Option<Arc<MaterialSp
         let spec = specs.get(name)?.as_ref()?;
         (is_made_for_glass(spec) || is_glass(submodel)).then(|| (id, name.clone(), Arc::clone(spec)))
     });
-    let wet: Vec<_> = wet.collect();
+    let mut wet: Vec<_> = wet.collect();
+    let glass: HashSet<SubmodelId> = wet.iter().map(|(id, ..)| *id).collect();
+    let outer = on_panes(&loaded.model, &glass);
+    // the glass of a gauge, a lamp or a knob is in the cab, where it is dry
+    wet.retain(|(id, _, spec)| is_made_for_glass(spec) || outer.contains(id));
     if wet.is_empty() && skin.is_none() {
         return loaded;
     }
@@ -312,6 +350,27 @@ mod tests {
         assert_eq!(lamps.len(), 1, "a light which shines ahead is a signal");
         assert!(lamps[0].0.distance(Vec3::new(1.0, 6.0, 0.0)) < 1e-6 && lamps[0].1.y < -0.99);
         assert_eq!(lamps[0].2, Some(1));
+    }
+
+    #[test]
+    fn a_window_gets_wet_and_the_glass_of_a_gauge_stays_dry() {
+        let mut model = Model::default();
+        let square = |middle: Vec3, half: f32| {
+            let corner = |x: f32, y: f32| middle + Vec3::new(x, y, 0.0) * half;
+            let [a, b, c, d] = [
+                corner(-1.0, -1.0),
+                corner(1.0, -1.0),
+                corner(1.0, 1.0),
+                corner(-1.0, 1.0),
+            ];
+            [a, b, c, a, c, d]
+        };
+        let window = model.add(None, mesh("szyba", &square(Vec3::new(0.0, 2.5, 3.0), 0.5)));
+        let inner = model.add(None, mesh("szyba_wewn", &square(Vec3::new(0.0, 2.5, 2.96), 0.45)));
+        let gauge = model.add(None, mesh("szyba_zeg", &square(Vec3::new(0.2, 1.4, 2.5), 0.05)));
+        model.add(None, mesh("wall", &square(Vec3::new(0.0, 2.0, -3.0), 1.5)));
+        let glass = HashSet::from([window, inner, gauge]);
+        assert_eq!(on_panes(&model, &glass), HashSet::from([window, inner]));
     }
 
     #[test]

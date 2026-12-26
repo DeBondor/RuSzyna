@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Whether every cab of an installation has wipers which go over the glass its driver looks through. Without pictures, so it takes minutes and not
+//! hours; `seen::wipers` looks at pictures of some.
+//!
+//! `cargo test -p rsz-app --test wipers -- --ignored --nocapture`, with `RSZ_MASZYNA_DIR`. `RSZ_ONLY` takes the vehicles whose folder or name has
+//! that in it.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use rsz_app::content::files::mount;
+use rsz_app::content::materials::Materials;
+use rsz_app::content::models::ModelShelf;
+use rsz_app::content::vehicle::VehicleKind;
+use rsz_app::stage::effects::arms;
+use rsz_app::stage::effects::glass::GlassOfCab;
+use rsz_app::stage::effects::known::{Known, dress_glass};
+use rsz_app::world::scene::VehicleModel;
+use rsz_core::End;
+use rsz_core::glam::Vec3;
+use rsz_scenery::{Node, Vehicle};
+use rsz_text::Diagnostics;
+use rsz_vehicle::own_wipers::has_own;
+use rsz_vehicle_def::cab::{Control, Shows};
+use rsz_vfs::Vfs;
+
+/// So many vehicles are read at once.
+const THREADS: usize = 4;
+
+fn vehicle(folder: &str, definition: &str) -> Vehicle {
+    Vehicle {
+        node: Node {
+            name: Some("test".into()),
+            ..Node::default()
+        },
+        folder: folder.into(),
+        skin: None,
+        definition: definition.into(),
+        own_track: None,
+        offset: 0.0,
+        turned: false,
+        driver: "nobody".into(),
+        coupling: 0,
+        parameters: None,
+        load: None,
+        destination: None,
+        at: ("".into(), 0),
+    }
+}
+
+/// The folder and the name of every definition of a vehicle.
+fn all(game: &Path) -> Vec<(String, String)> {
+    let list = |folder: &Path| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        let mut all: Vec<_> = entries.map(|entry| entry.path()).collect();
+        all.sort();
+        all
+    };
+    let name = |path: Option<&std::ffi::OsStr>| path.unwrap_or_default().to_string_lossy().into_owned();
+    let mut found = Vec::new();
+    for owner in list(&game.join("dynamic")) {
+        for folder in list(&owner) {
+            for file in list(&folder) {
+                if file
+                    .extension()
+                    .is_some_and(|ending| ending.eq_ignore_ascii_case("mmd"))
+                {
+                    let place = format!("{}/{}", name(owner.file_name()), name(folder.file_name()));
+                    found.push((place, name(file.file_stem())));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// How it is with the glass of a cab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Case {
+    /// Our own go over what the driver looks through.
+    Own,
+    /// Those of the content have blades or a picture of their field.
+    Content,
+    /// No glass is found before the driver, so nothing lies on it either.
+    NoGlass,
+    /// There is glass, and nothing wipes it.
+    Blind,
+}
+
+type Done = Mutex<HashSet<(String, [u32; 3])>>;
+
+fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case, bool, String)> {
+    let diagnostics = Arc::new(Diagnostics::default());
+    let Ok(kind) = VehicleKind::read(files, &vehicle(folder, definition), &diagnostics) else {
+        return Vec::new();
+    };
+    let materials = Materials::new(
+        files.clone(),
+        rsz_model::Conditions::default(),
+        Arc::clone(&diagnostics),
+    );
+    let shelf = ModelShelf::default();
+    let cabs = &kind.def.mmd.cabs;
+    let mut found = Vec::new();
+    for (number, end, cab) in [(1, End::Front, &cabs.front), (2, End::Rear, &cabs.rear)] {
+        let Some((cab, eyes)) = cab.as_ref().and_then(|cab| Some((cab, cab.eyes()?))) else {
+            continue;
+        };
+        if cab.controls.is_empty() {
+            continue;
+        }
+        let own = kind
+            .models
+            .iter()
+            .filter(|(which, _)| *which == VehicleModel::Cab(number));
+        let any = kind
+            .models
+            .iter()
+            .filter(|(which, _)| matches!(which, VehicleModel::Cab(_)));
+        let Some((_, path)) = own.chain(any).next() else {
+            continue;
+        };
+        let body = kind.models.iter().find(|(which, _)| *which == VehicleModel::Main);
+        if !known
+            .lock()
+            .expect("no panic")
+            .insert((format!("{path} {number}"), eyes.map(f32::to_bits)))
+        {
+            continue;
+        }
+        let glass_of = |path: &str, skin| {
+            let loaded = kind
+                .load_model(files, &materials, &shelf, path, &diagnostics)
+                .ok()?;
+            let loaded = dress_glass(loaded, skin);
+            let field = loaded.materials.iter().any(|(name, spec)| {
+                let spec = spec
+                    .as_ref()
+                    .filter(|_| rsz_app::stage::effects::known::is_wet(name));
+                spec.is_some_and(|spec| spec.material.texture(2, "wipermask").is_some())
+            });
+            let glass = GlassOfCab::find(&loaded.model, |_| None);
+            Some((glass, field, Known::of_vehicle(&loaded.model, &kind).blades.len()))
+        };
+        let no_skin = [None, None, None, None];
+        let of_cab = glass_of(path, None).filter(|(glass, ..)| !glass.panes.is_empty());
+        let has_field = of_cab.as_ref().is_some_and(|(_, field, _)| *field);
+        let of_body = body.and_then(|(_, path)| glass_of(path, Some(&no_skin)));
+        let blades = of_body.as_ref().map_or(0, |(.., blades)| *blades);
+        let Some((glass, ..)) = of_cab.or(of_body) else {
+            continue;
+        };
+        let view = arms::view(&glass, Vec3::from(eyes), end);
+        let arms = &glass.arms_of(&kind)[end.index()];
+        let case = match view {
+            None => Case::NoGlass,
+            Some(view) if has_own(&kind.def) => {
+                if arms.first().is_some_and(|arm| arm.wipes(&glass, view)) {
+                    Case::Own
+                } else {
+                    Case::Blind
+                }
+            }
+            Some(_) if has_field || blades > 0 => Case::Content,
+            Some(_) => Case::Blind,
+        };
+        let has_switch = cab.controls.iter().any(|control| {
+            matches!(
+                control.shows,
+                Shows::Control(Control::WipersSwitch | Control::WiperSwitch(_))
+            )
+        });
+        let wide = view.map_or(0, |_| arms.len());
+        let panes = glass.panes.list().len();
+        found.push((
+            case,
+            has_switch,
+            format!("{folder}/{definition} cab {number}: {wide} arms, {panes} panes, eyes {eyes:?}"),
+        ));
+    }
+    found
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn every_driver_has_wipers_before_his_eyes() {
+    let Some(game) = std::env::var_os("RSZ_MASZYNA_DIR").map(PathBuf::from) else {
+        return;
+    };
+    let only = std::env::var("RSZ_ONLY").unwrap_or_default().to_lowercase();
+    let files = mount(&game, None, None, false).expect("the folder of the game");
+    let mut all = all(&game);
+    all.retain(|(folder, name)| format!("{folder}/{name}").to_lowercase().contains(&only));
+    let (next, known, found) = (AtomicUsize::new(0), Done::default(), Mutex::new(Vec::new()));
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            scope.spawn(|| {
+                while let Some((folder, name)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let own = look(&files, folder, name, &known);
+                    found.lock().expect("no panic").extend(own);
+                }
+            });
+        }
+    });
+    let mut found = found.into_inner().expect("no panic");
+    found.sort();
+    let count = |case: Case| found.iter().filter(|(own, ..)| *own == case).count();
+    for (case, _, name) in found.iter().filter(|(case, ..)| *case != Case::Own) {
+        println!("{case:?}: {name}");
+    }
+    let knobs = found.iter().filter(|(_, has_switch, _)| *has_switch).count();
+    let [own, content, none, blind] = [Case::Own, Case::Content, Case::NoGlass, Case::Blind].map(count);
+    println!(
+        "{} definitions, {} different cabs: {own} with our own wipers, {content} with those of the content",
+        all.len(),
+        found.len()
+    );
+    println!("{none} without glass before the driver, {blind} blind; {knobs} have a switch to click");
+    assert!(
+        blind * 50 <= found.len(),
+        "{blind} of {} drivers can't see out",
+        found.len()
+    );
+}

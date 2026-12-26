@@ -32,6 +32,9 @@ const MOST_MADE: usize = 6;
 const PICTURES: f64 = 60.0;
 /// The doors of a vehicle without a sound for them are heard so far, metres.
 const DOOR_RANGE: f32 = 25.0;
+/// The strokes of a wiper, out and back, and how far one without a sound of its own is heard, metres.
+const WIPER_STROKES: [SoundSlot; 2] = [SoundSlot::WiperFromPark, SoundSlot::WiperToPark];
+const WIPER_RANGE: f32 = 8.0;
 
 fn lerp(from: f64, to: f64, share: f64) -> f64 {
     from + (to - from) * share
@@ -130,6 +133,12 @@ impl Rig {
         if has_arcs {
             waiting.push((voice::reach(250.0), Part::Device(SoundSlot::PantographArc)));
         }
+        // and those of the wipers
+        if stock.parts.wipers > 0 {
+            let is_silent = |slot: &SoundSlot| sounds.get(*slot).is_none_or(|own| own.sound.is_empty());
+            let strokes = WIPER_STROKES.into_iter().filter(is_silent);
+            waiting.extend(strokes.map(|slot| (voice::reach(WIPER_RANGE), Part::Device(slot))));
+        }
         waiting.sort_by(|one, other| one.0.total_cmp(&other.0));
         Self {
             vehicle,
@@ -221,22 +230,36 @@ impl Rig {
             }
             Part::Device(slot) => {
                 let device = sounds.get(slot).filter(|device| !device.sound.is_empty());
-                let crackle;
+                let own;
                 let (sound, places) = match device {
                     Some(device) => (&device.sound, Some(&device.places)),
+                    None if WIPER_STROKES.contains(&slot) => {
+                        made_world::provide_wiper(audio);
+                        own = SoundDef {
+                            placement: Some(At::Internal),
+                            range: Some(WIPER_RANGE),
+                            ..SoundDef::single(made_world::WIPER)
+                        };
+                        (&own, None)
+                    }
                     None => {
                         made_world::provide_crackle(audio);
-                        crackle = SoundDef {
+                        own = SoundDef {
                             placement: Some(At::External),
                             range: Some(250.0),
                             ..SoundDef::single(made_world::CRACKLE)
                         };
-                        (&crackle, None)
+                        (&own, None)
                     }
                 };
                 made_world::provide(audio, &stock.folder, sound);
                 let offsets: Vec<DVec3> = match places {
                     Some(Places::At(places)) => places.iter().map(|own| place(*own)).collect(),
+                    None if WIPER_STROKES.contains(&slot) => {
+                        // below the glass of each end
+                        let end = (stock.definition.length() * 0.5 - 0.8).max(0.0);
+                        vec![DVec3::new(0.0, 2.2, end), DVec3::new(0.0, 2.2, -end)]
+                    }
                     Some(Places::Pantographs(_)) | None => {
                         let all = stock.parts.pantographs.iter();
                         all.map(|own| DVec3::new(0.0, own.place.y, own.place.z)).collect()

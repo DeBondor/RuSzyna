@@ -27,6 +27,8 @@ pub struct Works {
     pub cabs: [f32; 3],
     /// Where the wipers are: 0 parked, 1 at the far end, and whether they are on their way back.
     pub wipers: Vec<(f32, bool)>,
+    /// It has wipers, and their switches are where nothing moves.
+    pub wipers_stand: bool,
     /// Which cab it is driven from: 1 the front one, -1 the rear one, 0 none.
     pub driven_from: i32,
     /// It is in a tunnel by the word of its track.
@@ -58,6 +60,7 @@ impl Default for Works {
             load: LoadScene::default(),
             cabs: [0.0; 3],
             wipers: Vec::new(),
+            wipers_stand: false,
             driven_from: 0,
             in_tunnel: false,
             sign: None,
