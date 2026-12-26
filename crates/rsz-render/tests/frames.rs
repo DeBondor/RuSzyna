@@ -709,6 +709,7 @@ fn many_frames_a_second_look_like_few() {
                 place * DMat4::from_rotation_y(row * 0.6),
             ));
         }
+        let mut draws = 0;
         for number in 0..97_u32 {
             let (way, turn) = (f64::from(number) * 0.12, f64::from(number) * 0.0025);
             let eye = DVec3::new(0.0, 6.0, way);
@@ -717,7 +718,7 @@ fn many_frames_a_second_look_like_few() {
             let train = at(60.0 - f64::from(number) * 0.2, 9.0, 180.0);
             instances.truncate(121);
             instances.push(thing(900, post, train));
-            stage.draw(&Frame {
+            let stats = stage.draw(&Frame {
                 camera: Camera::looking_at(eye, eye + ahead),
                 sky: noon(),
                 instances: &instances,
@@ -725,18 +726,23 @@ fn many_frames_a_second_look_like_few() {
                 cut: number == 0,
                 ..Frame::default()
             });
+            draws += stats.counts.draws;
         }
-        stage.read()
+        (stage.read(), draws)
     };
-    let slow = shoot(&mut stage, 1.0 / 30.0);
+    let (slow, slow_draws) = shoot(&mut stage, 1.0 / 30.0);
     let Some(mut stage) = Stage::new((480, 270), settings) else {
         return;
     };
-    let fast = shoot(&mut stage, 1.0 / 240.0);
+    let (fast, fast_draws) = shoot(&mut stage, 1.0 / 240.0);
     slow.save("slow frames");
     fast.save("fast frames");
     let (changed, most) = (slow.changed(&fast, 6), slow.difference(&fast));
-    println!("{changed} pixels by more than 6, at most by {most}");
+    println!("{changed} pixels by more than 6, at most by {most}; {slow_draws} and {fast_draws} draws");
+    assert!(
+        fast_draws * 4 < slow_draws * 3,
+        "{slow_draws} and {fast_draws} draws"
+    );
     assert!(
         changed < 480 * 270 / 200,
         "{changed} pixels differ, at most by {most}"

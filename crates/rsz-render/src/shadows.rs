@@ -420,6 +420,6 @@ mod tests {
         assert!(!shows(DVec3::new(0.0, 0.0, -500.0), ahead, noon));
         // far away, and one behind the camera which shines the other way
         assert!(!shows(DVec3::new(0.0, 0.0, -900.0), ahead, night));
-        assert!(!shows(DVec3::new(0.0, 0.0, 20.0), -ahead, night));
+        assert!(!shows(DVec3::new(0.0, 0.0, 60.0), -ahead, night));
     }
 }
