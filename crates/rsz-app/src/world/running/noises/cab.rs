@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/cab/sounds.cpp (rsHuntingNoise, update_sounds_radio), vehicle/cab/setup.cpp in where the sounds of a cab are
-//! What is heard of the cab the player works in: [`rsz_cab`] says what plays, here is where from and with which files.
+//! What is heard of the cabs with somebody at their desk near the listener, that of the player before all: [`rsz_cab`] says what plays,
+//! here is where from and with which files.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,7 +11,6 @@ use rsz_core::VehicleId;
 use rsz_core::glam::Vec3;
 use rsz_physics::body::braking::force_at_ratio;
 use rsz_sim::Simulation;
-use rsz_sim::sim::desks::Desk;
 use rsz_vehicle_def::cab::{CabSound, FmRadio, Lamp, Shows};
 use rsz_vehicle_def::mmd::HuntingShaking;
 use rsz_vehicle_def::sound::{Formula, SoundDef};
@@ -53,9 +53,11 @@ pub struct ReceiverNoise {
     pub frequency: f32,
 }
 
-/// What is heard in the cab the player works in.
+/// What is heard in a cab with somebody at its desk.
 #[derive(Clone, Debug)]
 pub struct CabNoise {
+    /// The player works there.
+    pub own: bool,
     /// The vehicle.
     pub vehicle: VehicleId,
     /// The number of the cab: 1 the front one, 2 the rear one, 0 the one between them.
@@ -72,10 +74,10 @@ pub struct CabNoise {
     pub receiver: Option<ReceiverNoise>,
 }
 
-/// The cab which was looked at last.
+/// The cabs which were looked at last.
 #[derive(Default)]
 pub(super) struct Bench {
-    known: Option<(VehicleId, u8, Arc<CabBook>)>,
+    known: Vec<(VehicleId, u8, Arc<CabBook>)>,
 }
 
 fn write_book(cab: &Cab) -> CabBook {
@@ -148,9 +150,9 @@ fn by(formula: &Formula, quantity: f64) -> f64 {
 }
 
 /// The noise of the swaying bogies, which the cab leaves to whoever knows how much they sway.
-fn hunting(simulation: &Simulation, desk: &Desk) -> Option<Loop> {
-    let sound = desk.cab.kit().sounds.get(&CabSound::HuntingNoise)?;
-    let id = desk.cab.vehicle();
+fn hunting(simulation: &Simulation, cab: &Cab) -> Option<Loop> {
+    let sound = cab.kit().sounds.get(&CabSound::HuntingNoise)?;
+    let id = cab.vehicle();
     let vehicle = simulation.vehicles().vehicle(id)?;
     let body = simulation.vehicles().fleet().vehicle(id)?;
     let (definition, state) = (&**body.definition(), &body.state);
@@ -193,47 +195,49 @@ fn hunting(simulation: &Simulation, desk: &Desk) -> Option<Loop> {
 }
 
 impl Bench {
-    /// What is heard at a desk.
-    pub fn look(&mut self, simulation: &Simulation, vehicle: VehicleId) -> Option<CabNoise> {
-        let desk = simulation.desks().get(vehicle)?;
-        let (cab, place) = (&desk.cab, desk.place);
-        let book = match &self.known {
-            Some((known, at, book)) if (*known, *at) == (vehicle, place) => Arc::clone(book),
-            _ => {
+    /// What is heard at the desk of a vehicle.
+    pub fn look(&mut self, simulation: &Simulation, vehicle: VehicleId, own: bool) -> Option<CabNoise> {
+        let heard = simulation.cab_heard(vehicle)?;
+        let (cab, place, sound) = (heard.cab, heard.place, &heard.sound);
+        let known = self.known.iter().find(|(id, ..)| *id == vehicle);
+        let book = match known.filter(|(_, at, _)| *at == place) {
+            Some((.., book)) => Arc::clone(book),
+            None => {
                 let book = Arc::new(write_book(cab));
-                self.known = Some((vehicle, place, Arc::clone(&book)));
+                self.known.retain(|(id, ..)| *id != vehicle);
+                self.known.push((vehicle, place, Arc::clone(&book)));
                 book
             }
         };
-        let mut loops: Vec<_> = cab
-            .noise()
-            .loops()
-            .iter()
-            .map(|(name, own)| (*name, *own))
-            .collect();
-        if loops.iter().all(|(name, _)| *name != CabSound::HuntingNoise) {
-            loops.extend(hunting(simulation, desk).map(|own| (CabSound::HuntingNoise, own)));
+        let mut loops = cab.noise().loops().clone();
+        if !loops.contains_key(&CabSound::HuntingNoise)
+            && let Some(sways) = hunting(simulation, cab)
+        {
+            loops.insert(CabSound::HuntingNoise, sways);
         }
-        let receiver = cab.receiver();
+        if let Some(warning) = sound.etcs_warning {
+            loops.insert(CabSound::EtcsWarning, warning);
+        }
         Some(CabNoise {
+            own,
             vehicle,
             place,
             book,
-            loops,
-            channel: is_radio_on(simulation, vehicle).then(|| cab.radio_channel()),
-            volume: cab.radio_volume(),
-            receiver: receiver.is_present.then(|| ReceiverNoise {
-                kind: receiver.kind,
+            loops: loops.into_iter().collect(),
+            channel: is_radio_on(simulation, vehicle).then_some(sound.channel),
+            volume: sound.volume,
+            receiver: sound.receiver.map(|receiver| ReceiverNoise {
+                kind: receiver.kind(),
                 is_on: receiver.is_on,
                 volume: receiver.volume,
-                frequency: receiver.frequency(),
+                frequency: receiver.frequency,
             }),
         })
     }
 
-    /// Nobody is at a desk any more.
-    pub fn leave(&mut self) {
-        self.known = None;
+    /// Only these are listened to now.
+    pub fn keep(&mut self, vehicles: &[VehicleId]) {
+        self.known.retain(|(id, ..)| vehicles.contains(id));
     }
 }
 
@@ -247,16 +251,15 @@ pub(super) fn is_radio_on(simulation: &Simulation, vehicle: VehicleId) -> bool {
 }
 
 /// A window of the cab is open: one of its movable parts which is called so is out of its frame.
-pub(super) fn has_open_window(desk: &Desk) -> bool {
+pub(super) fn has_open_window(cab: &Cab) -> bool {
     let is_window = |name: &str| {
         let name = name.to_lowercase();
         name.contains("okno") || name.contains("window")
     };
-    let own = desk.cab.definition().into_iter().flat_map(|cab| &cab.controls);
+    let own = cab.definition().into_iter().flat_map(|cab| &cab.controls);
     own.filter(|own| is_window(&own.gauge.submodel))
         .any(|own| match own.shows {
-            Shows::Control(control @ rsz_vehicle_def::cab::Control::Universal(_)) => desk
-                .cab
+            Shows::Control(control @ rsz_vehicle_def::cab::Control::Universal(_)) => cab
                 .panel()
                 .gauge(control)
                 .is_some_and(|gauge| gauge.value().abs() > 0.3),

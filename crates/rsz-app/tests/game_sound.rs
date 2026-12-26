@@ -166,7 +166,7 @@ fn testowo_is_heard_in_the_game() {
     assert!(heard.peak(0) > 1000, "{}", heard.peak(0));
     let scene = std::sync::Arc::clone(heard.game.play().expect("somebody plays").scene());
     let noises = scene.noises.as_ref().expect("somebody listens");
-    assert!(noises.cab.is_some() && !noises.vehicles.is_empty());
+    assert!(noises.cabs.first().is_some_and(|cab| cab.own) && !noises.vehicles.is_empty());
 }
 
 #[test]

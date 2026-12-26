@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What is heard of the running scenery, as plain data in the scene: the state of the vehicles in earshot as far as it is heard, what
-//! happened with a noise, the cab of the player, the sounds the events play, the rails, and the texts of what is spoken.
+//! happened with a noise, the cabs with somebody at their desk, the sounds the events play, the rails, and the texts of what is spoken.
 //!
 //! Nothing is played here: [`crate::sound::running`] does it on the thread of the game, and tells through [`Ears`] where one listens
 //! from. Without anybody who listens only the texts are worked out.
@@ -14,7 +14,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rsz_ai::Told;
-use rsz_brakes::BrakeStatus;
 use rsz_cab::{CabInput, SoundCue};
 use rsz_core::glam::DVec3;
 use rsz_core::{End, Frame, PlayerId, Rng, VehicleId};
@@ -23,6 +22,7 @@ use rsz_input::{Command, Phase};
 use rsz_physics::Event;
 use rsz_physics::event::{CouplerSound, VehicleSound};
 use rsz_physics::types::Side;
+use rsz_sim::sim::cabs_heard::MOST_HEARD;
 use rsz_sim::{Action, Happening, Simulation};
 use rsz_vehicle::animation::mirrors::MirrorMove;
 use rsz_vehicle::destination::{Announcement, Spoken, announce};
@@ -53,6 +53,11 @@ pub const CONDUCTOR_RANGE: f32 = 75.0;
 pub const RADIO_RANGE: f64 = 3500.0;
 /// A door or a window this near to the head lets the noise of the outside in, metres.
 const DRAUGHT: f64 = 2.5;
+/// Nobody hears a cab from farther beside its vehicle than this, metres: the loudest of its sounds reach 15 m, and a sound is gone at
+/// five times its range at most, through two walls long before.
+const CAB_EARSHOT: f64 = 40.0;
+/// Who is as near as this to the middle of a cab is in it, metres.
+const IN_CAB: f64 = 3.0;
 /// The folders of the recordings of a scenery.
 const FOLDERS: [&str; 2] = ["scenery/", "sounds/"];
 
@@ -120,8 +125,8 @@ pub enum Noise {
     Mirror(VehicleId, Side, End, MirrorMove),
     /// Somebody opened or shut a door by hand, there in the vehicle.
     HandDoor(VehicleId, DVec3),
-    /// In the cab the player works in.
-    Cab(SoundCue),
+    /// In the cab of a vehicle.
+    Cab(VehicleId, SoundCue),
     /// A sound of the scenery begins or ends; what goes on is in [`NoiseScene::loops`].
     Scenery(SoundId, Play),
     /// Something is said at the doors of a vehicle.
@@ -150,8 +155,8 @@ pub struct NoiseScene {
     pub vehicles: Vec<(VehicleId, VehicleNoise)>,
     /// What happened in the last seconds.
     pub happened: Arc<[Numbered]>,
-    /// The cab the player works in.
-    pub cab: Option<CabNoise>,
+    /// The cabs with somebody at their desk near the listener. That of the player comes first.
+    pub cabs: Vec<CabNoise>,
     /// The sounds of the scenery which go on.
     pub loops: Arc<[SoundId]>,
     /// The rails beside the listener.
@@ -177,6 +182,8 @@ struct Before {
     wipers: [bool; 2],
     /// Air moves them.
     air: bool,
+    /// It is off the rails.
+    derailed: bool,
 }
 
 /// Gathers the noises.
@@ -190,6 +197,8 @@ pub struct Noises {
     relays: BTreeMap<VehicleId, [(bool, bool); 5]>,
     before: BTreeMap<VehicleId, Before>,
     bench: cab::Bench,
+    /// How many sounds of each cab were heard.
+    cues: BTreeMap<VehicleId, [u64; 2]>,
     loops: Arc<[SoundId]>,
     hand_doors: BTreeMap<(VehicleId, u16), bool>,
     rails: Arc<RailNoise>,
@@ -226,6 +235,7 @@ impl Noises {
             relays: BTreeMap::new(),
             before: BTreeMap::new(),
             bench: cab::Bench::default(),
+            cues: BTreeMap::new(),
             loops: Arc::default(),
             hand_doors: BTreeMap::new(),
             rails: Arc::default(),
@@ -325,6 +335,34 @@ impl Noises {
         }
     }
 
+    /// The vehicle in whose cab the player is: at its desk, or beside whoever is there.
+    fn cab_around(simulation: &Simulation, around: &Around) -> Option<VehicleId> {
+        simulation.desks().of_player(around.me).or_else(|| {
+            let (Frame::Vehicle(id), feet) = around.feet else {
+                return None;
+            };
+            let cab = simulation.cab_heard(id)?.cab;
+            (cab.middle().as_dvec3().distance(feet) < IN_CAB).then_some(id)
+        })
+    }
+
+    /// The cabs which are heard: that of the player, and those with somebody at their desk near the ear, the nearest first.
+    fn cabs_near(simulation: &Simulation, ear: &Ear, own: Option<VehicleId>) -> Vec<VehicleId> {
+        let mut near: Vec<(f64, VehicleId)> = simulation
+            .vehicles()
+            .vehicles()
+            .filter(|vehicle| Some(vehicle.id()) != own && !vehicle.state.waiting)
+            .map(|vehicle| {
+                let away = vehicle.state.frame.position.distance(ear.place);
+                (away - 0.5 * vehicle.stock.definition.length(), vehicle.id())
+            })
+            .filter(|(away, id)| *away < CAB_EARSHOT && simulation.is_cab_manned(*id))
+            .collect();
+        near.sort_by(|one, other| one.0.total_cmp(&other.0));
+        let near = near.into_iter().map(|(_, id)| id);
+        own.into_iter().chain(near).take(MOST_HEARD).collect()
+    }
+
     /// Whether the player hears the radio on a channel, sent from a place and as far as it reaches; under 0 everywhere.
     fn hears_radio(
         simulation: &Simulation,
@@ -333,13 +371,12 @@ impl Noises {
         sender: DVec3,
         reach: f64,
     ) -> bool {
-        let Some(vehicle) = simulation.desks().of_player(around.me) else {
+        let Some(vehicle) = Self::cab_around(simulation, around) else {
             return false;
         };
         let tuned = simulation
-            .desks()
-            .get(vehicle)
-            .is_some_and(|desk| desk.cab.radio_channel() == channel && desk.cab.radio_volume() > 0.0);
+            .cab_heard(vehicle)
+            .is_some_and(|cab| cab.sound.channel == channel && cab.sound.volume > 0.0);
         let place = simulation.vehicles().vehicle(vehicle);
         let away = place.map_or(f64::INFINITY, |own| own.state.frame.position.distance(sender));
         tuned && cab::is_radio_on(simulation, vehicle) && (reach <= 0.0 || away <= reach)
@@ -537,12 +574,22 @@ impl Noises {
         let is_new = !self.before.contains_key(&id);
         let mut before = self.before.get(&id).copied().unwrap_or_default();
         let brakes = &state.air.brakes;
-        let holds = brakes.distributor.base().status.contains(BrakeStatus::HOLD);
+        let holds = simulation.vehicles().heard(id).is_some_and(|heard| heard.holds);
         if holds && !before.holds && !is_new && brakes.cylinder_pressure < 0.25 {
             // the main valve moves for a braking which begins, and the accelerator with it
             self.device(now, id, SoundSlot::BrakeAccelerator, None, 1.0);
         }
         before.holds = holds;
+        let derailed = facts::is_derailed(simulation, id);
+        let is_told = simulation
+            .vehicles()
+            .vehicle(id)
+            .is_some_and(|own| own.is_replica());
+        if derailed && !before.derailed && !is_new && is_told {
+            // of one which moves here its physics tells
+            self.device(now, id, SoundSlot::Derailment, None, 1.0);
+        }
+        before.derailed = derailed;
         let motions = &state.cab.wipers.motions;
         let mut air = false;
         for motion in motions {
@@ -627,7 +674,11 @@ impl Noises {
         let (Frame::Vehicle(id), feet) = around.feet else {
             return false;
         };
-        if simulation.desks().get(id).is_some_and(cab::has_open_window) {
+        let is_in_cab = Self::cab_around(simulation, around) == Some(id);
+        if is_in_cab
+            && let Some(heard) = simulation.cab_heard(id)
+            && cab::has_open_window(heard.cab)
+        {
             return true;
         }
         let kind = simulation.view().kind(id).filter(|kind| kind.has_walk());
@@ -670,14 +721,31 @@ impl Noises {
         }
     }
 
+    /// The sounds which were started in the cabs. Those from before one came near are over.
+    fn hear_cabs(&mut self, simulation: &Simulation, cabs: &[VehicleId], now: f64) {
+        self.cues.retain(|id, _| cabs.contains(id));
+        for id in cabs {
+            let Some(cab) = simulation.cab_heard(*id) else {
+                self.cues.remove(id);
+                continue;
+            };
+            let count = cab.cues();
+            let Some(before) = self.cues.insert(*id, count) else {
+                continue;
+            };
+            for cue in cab.cues_since(before) {
+                match cue.source {
+                    rsz_cab::SoundSource::Vehicle(slot) => self.device(now, *id, slot, None, cue.gain),
+                    _ => self.add(now, Noise::Cab(*id, *cue)),
+                }
+            }
+        }
+    }
+
     /// The end of a frame: what is heard now, for the scene.
     pub(super) fn frame(&mut self, simulation: &mut Simulation, around: &Around) {
         let now = simulation.time();
         let cab_of = simulation.desks().of_player(around.me);
-        let cues = cab_of
-            .and_then(|vehicle| simulation.desks_mut().get_mut(vehicle))
-            .map(|desk| desk.cab.noise_mut().take_cues())
-            .unwrap_or_default();
         let ear = self.ears.get();
         simulation.desks_mut().is_radio_speaking = ear.is_some_and(|ear| ear.radio_speaks);
         let Some(ear) = ear else {
@@ -685,26 +753,22 @@ impl Noises {
             self.relays.clear();
             self.before.clear();
             self.kept.clear();
-            self.bench.leave();
+            self.bench.keep(&[]);
+            self.cues.clear();
+            simulation.listen_to_cabs(&[]);
             self.scene = None;
             return;
         };
         self.tune_receiver(simulation, around.me, &ear);
         self.tell_relays(now);
         self.watch_doors(simulation, &ear, now);
-        for cue in cues {
-            match cue.source {
-                rsz_cab::SoundSource::Vehicle(slot) => {
-                    if let Some(vehicle) = cab_of {
-                        self.device(now, vehicle, slot, None, cue.gain);
-                    }
-                }
-                _ => self.add(now, Noise::Cab(cue)),
-            }
-        }
+        let near_cabs = Self::cabs_near(simulation, &ear, cab_of);
+        simulation.listen_to_cabs(&near_cabs);
+        self.bench.keep(&near_cabs);
+        self.hear_cabs(simulation, &near_cabs, now);
 
         let mut own_train: Vec<VehicleId> = Vec::new();
-        if let Some(own) = cab_of {
+        if let Some(own) = Self::cab_around(simulation, around) {
             let train = simulation.vehicles().train(own, End::Front, Couplings::COUPLER);
             own_train.extend(train.into_iter().map(|(id, _)| id));
         }
@@ -764,15 +828,15 @@ impl Noises {
             Some(last) if is_same => Arc::clone(last),
             _ => self.kept.iter().map(|(_, own)| own.clone()).collect(),
         };
-        let cab = cab_of.and_then(|vehicle| self.bench.look(simulation, vehicle));
-        if cab.is_none() {
-            self.bench.leave();
-        }
+        let cabs = near_cabs
+            .into_iter()
+            .filter_map(|id| self.bench.look(simulation, id, cab_of == Some(id)))
+            .collect();
         self.scene = Some(Arc::new(NoiseScene {
             time: now,
             vehicles,
             happened,
-            cab,
+            cabs,
             loops: Arc::clone(&self.loops),
             rails: Arc::clone(&self.rails),
             open: Self::is_open(simulation, around),
@@ -785,5 +849,7 @@ fn world_place(simulation: &Simulation, (frame, place): (Frame, DVec3)) -> DVec3
     frame.map_or(place, |(pose, _)| pose.to_parent(place))
 }
 
+#[cfg(test)]
+mod heard_tests;
 #[cfg(test)]
 mod tests;

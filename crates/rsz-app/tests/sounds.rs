@@ -394,7 +394,7 @@ fn the_radio_and_the_scenery_speak_to_who_can_hear_them() {
     played.obey(20.0, 1.0);
     let on = |played: &Played| {
         let noises = played.scene().noises.clone().expect("somebody listens");
-        noises.cab.as_ref().expect("the cab").channel
+        noises.cabs.first().expect("the cab").channel
     };
     if on(&played).is_none() {
         played.press(Command::RadioToggle, 0.1);
@@ -575,8 +575,8 @@ fn the_receiver_plays_what_the_list_of_the_player_has() {
     let receiver = |played: &Played| {
         let noises = played.scene().noises.clone().expect("somebody listens");
         noises
-            .cab
-            .as_ref()
+            .cabs
+            .first()
             .expect("the cab")
             .receiver
             .expect("the receiver")
