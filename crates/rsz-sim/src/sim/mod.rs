@@ -5,6 +5,7 @@
 mod acts;
 #[cfg(feature = "net")]
 mod along;
+pub mod cabs_heard;
 pub mod desks;
 pub(crate) mod ladders;
 pub(crate) mod placing;
@@ -84,6 +85,8 @@ pub struct Simulation {
     pub(crate) spawns: Vec<String>,
     pub(crate) folk: Folk,
     pub(crate) desks: Desks,
+    /// The cabs which are only heard here. No part of the state.
+    pub(crate) cabs_heard: cabs_heard::CabsHeard,
     pub(crate) wildlife: Wildlife,
     pub(crate) records: Records,
     /// Where the vehicles were before the last frame, by their ids.
@@ -169,6 +172,7 @@ impl Simulation {
             spawns: Vec::new(),
             folk: Folk::default(),
             desks: Desks::default(),
+            cabs_heard: Default::default(),
             wildlife: Wildlife::new(content.seed, &rules),
             records: Records::default(),
             before: Vec::new(),
@@ -278,6 +282,8 @@ impl Simulation {
 
         self.desks
             .step(&mut self.rail, &mut self.events, &self.sky, FRAME);
+        self.cabs_heard
+            .step(&self.content, &mut self.rail, &self.desks, &self.sky, FRAME);
 
         if self.rail.leads {
             let observers = self.observers();

@@ -136,6 +136,8 @@ pub struct HostBridge {
     others: Vec<HostEvent>,
     /// Who looks at the panels of vehicles.
     pub(super) inspecting: super::inspecting::Inspecting,
+    /// What is heard of the trains, for those near them.
+    pub(super) heard: super::heard::Passing,
 }
 
 /// The rights which go with the permissions of a session.
@@ -212,6 +214,7 @@ impl HostBridge {
             happenings: Vec::new(),
             others: Vec::new(),
             inspecting: Default::default(),
+            heard: Default::default(),
         }
     }
 
@@ -1005,6 +1008,14 @@ impl HostBridge {
             ToHost::Inspected(vehicle, inspection) => {
                 self.pass_inspection(simulation, session, by, vehicle, *inspection);
             }
+            // of their own train only
+            ToHost::Desk(vehicle, news) if session.simulator(vehicle) == by => {
+                self.heard.hear(simulation, by, vehicle, news);
+            }
+            ToHost::Said(telling) if session.simulator(telling.by) == by => {
+                self.happenings.extend(self.heard.hear_driver(by, *telling));
+            }
+            ToHost::Desk(..) | ToHost::Said(_) => {}
             ToHost::Took(cell) => {
                 let is_driver = session.seats().iter().any(|seat| seat.player == by);
                 if is_driver {

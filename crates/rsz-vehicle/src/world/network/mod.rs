@@ -17,13 +17,16 @@
 //! [`VehicleWorld::hand_over`]: super::VehicleWorld::hand_over
 
 mod hand_over;
+mod heard;
 mod limits;
 mod replica;
 mod values;
 
 pub use hand_over::{HandOverError, TrainState};
+pub use heard::{Calls, DoorMoves, Heard, VALVE_SOUNDS};
 pub use limits::{Limits, Unsound, check, check_command};
 pub use replica::{ShownPlace, TrainPlace};
 pub use values::{Level, Switched, changed};
 
+pub(super) use heard::Tally;
 pub(super) use replica::Replica;

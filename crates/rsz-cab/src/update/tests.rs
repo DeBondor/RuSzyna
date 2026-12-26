@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use std::sync::Arc;
+
 use rsz_input::Command as C;
-use rsz_vehicle_def::cab::Lamp;
+use rsz_vehicle::world::network::Calls;
+use rsz_vehicle_def::cab::{CabSound, Lamp};
+use rsz_vehicle_def::sound::SoundDef;
 
 use super::*;
 use crate::bench::{Bench, add};
 use crate::gauge::Movement;
+use crate::{CabSettings, Crew};
 
 fn shown(bench: &Bench, control: Control) -> f64 {
     bench
@@ -187,4 +192,46 @@ fn hostile_times_are_no_harm() {
             .iter()
             .all(|gauge| gauge.value().is_finite())
     );
+}
+
+#[test]
+fn a_cab_which_is_only_listened_to_changes_nothing() {
+    let mut bench = Bench::changed(|_, mmd| {
+        mmd.cab_sounds
+            .insert(CabSound::Buzzer, SoundDef::single("buzzer.wav"));
+    })
+    .powered();
+    let kit = Arc::clone(bench.cab.kit());
+    let vehicle = bench.vehicles[0];
+    let before = bench.rig.fleet.snapshot();
+    let mut heard = Cab::enter(
+        &mut bench.rig.fleet,
+        vehicle,
+        kit,
+        Crew::Listener,
+        CabSettings::default(),
+    )
+    .expect("the vehicle is there");
+    let calls = |vigilance| Surroundings {
+        heard: Some(Heard {
+            calls: Calls {
+                vigilance,
+                ..Calls::default()
+            },
+            ..Heard::default()
+        }),
+        ..Surroundings::default()
+    };
+    for _ in 0..100 {
+        heard.update(&mut bench.rig.fleet, &calls(true), 0.02);
+    }
+    assert!(
+        bench.rig.fleet.snapshot() == before,
+        "the vehicles are as they were"
+    );
+    assert!(heard.take_orders().is_empty() && heard.take_requests().is_empty());
+    // the devices of the vehicle say nothing here: another machine tells of them
+    assert!(heard.noise().loops().contains_key(&CabSound::Buzzer));
+    heard.update(&mut bench.rig.fleet, &calls(false), 0.02);
+    assert!(!heard.noise().loops().contains_key(&CabSound::Buzzer));
 }

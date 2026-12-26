@@ -11,6 +11,7 @@ use rsz_track::{Network, Run, Train};
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
+use super::heard::{DoorMoves, Heard};
 use crate::animation::doors::openness;
 use crate::num::keep;
 use crate::world::frame::Frame;
@@ -109,6 +110,12 @@ pub(in crate::world) struct Replica {
     /// When a vehicle of this machine was in it the last time \[s\].
     #[serde(skip)]
     touched: Option<f64>,
+    /// What is heard of its devices on that machine.
+    #[serde(skip)]
+    pub heard: Heard,
+    /// The counts of its sounds came once.
+    #[serde(skip)]
+    pub is_counted: bool,
 }
 
 impl DoorPlaces {
@@ -136,19 +143,21 @@ fn move_doors(
     definition: &VehicleDefinition,
     state: &mut VehicleState,
     targets: &BySide<DoorPlaces>,
+    moves: &BySide<DoorMoves>,
     time: f64,
 ) {
     let share = (time / DOOR_TIME).min(1.0) as f32;
     let doors = &definition.fiz.doors;
+    for (door, moves) in state.doors.sides.0.iter_mut().zip(&moves.0) {
+        // not by where they are here: they are said to close while they still wait and warn
+        (door.opening, door.closing) = (moves.opening, moves.closing);
+        (door.step_unfolding, door.step_folding) = (moves.unfolding, moves.folding);
+    }
     if doors.range == 0.0 {
         return;
     }
     for (door, target) in state.doors.sides.0.iter_mut().zip(&targets.0) {
         let place = target.door * doors.range;
-        door.opening = place > door.position;
-        door.closing = place < door.position;
-        door.step_unfolding = target.step > door.step_position;
-        door.step_folding = target.step < door.step_position;
         follow(&mut door.position, place, share);
         follow(&mut door.step_position, target.step, share);
         door.door_closed = door.position <= 0.0;
@@ -171,6 +180,7 @@ impl VehicleWorld {
         let doors = body
             .map(|body| DoorPlaces::of(body.definition(), &body.state))
             .unwrap_or_default();
+        let heard = body.map(|body| Heard::of(&body.state)).unwrap_or_default();
         let Some(vehicle) = self.vehicle_mut(id) else {
             return;
         };
@@ -181,6 +191,7 @@ impl VehicleWorld {
         vehicle.state.replica = on.then(|| Replica {
             doors,
             driven,
+            heard,
             ..Replica::default()
         });
         // what a derailed one slid over isn't known to the other machine
@@ -503,6 +514,7 @@ impl VehicleWorld {
             return;
         };
         let (moved, doors) = (std::mem::take(&mut replica.moved), replica.doors);
+        let moves = replica.heard.doors;
         self.stop_shown(id);
         let shape = self
             .vehicle(id)
@@ -512,6 +524,8 @@ impl VehicleWorld {
             let state = turn.state_mut();
             let velocity = state.body.velocity;
             if let Some(shape) = shape {
+                // the squeal of a curve goes by its radius
+                state.body.shape = shape;
                 let tilt = rsz_core::GRAVITY * shape.superelevation / gauge;
                 state.body.lateral = if shape.radius.abs() > 0.01 {
                     velocity * velocity / shape.radius + tilt
@@ -539,7 +553,7 @@ impl VehicleWorld {
         self.run_collectors(id, around, total);
         self.fleet.with_turn(id, |turn| {
             let own = turn.own();
-            move_doors(own.definition, own.state, &doors, total);
+            move_doors(own.definition, own.state, &doors, &moves, total);
             update_wipers(turn, total);
         });
         self.fold_mirrors(id, total);

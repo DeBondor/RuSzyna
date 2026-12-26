@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The running scenery as it is heard: its vehicles, the cab of the player, what stands beside the line, the rails. The world says in
+//! The running scenery as it is heard: its vehicles, the cabs near the player, what stands beside the line, the rails. The world says in
 //! [`NoiseScene`] what there is to hear, and is told where one listens from.
 
 use std::sync::Arc;
 
 use rsz_audio::rail_singing::{RailPoint, RailSinging, Tuning};
-use rsz_audio::{Audio, Space, Station};
+use rsz_audio::{Audio, ListenerPlace, Space, Station};
 use rsz_core::TrackId;
 use rsz_core::glam::DVec3;
 use rsz_vehicle_def::cab::CabSound;
@@ -14,7 +14,7 @@ use super::cab::CabSounds;
 use super::scenery::ScenerySounds;
 use super::trains::{self, Tick, Trains};
 use crate::content::Content;
-use crate::world::running::noises::{Ear, Ears, Noise, NoiseScene, nearest_on};
+use crate::world::running::noises::{CabNoise, Ear, Ears, Noise, NoiseScene, nearest_on};
 use crate::world::scene::Scene;
 use crate::world::{Heard, WorldSound};
 
@@ -76,29 +76,35 @@ impl RunningSound {
         let listener = *audio.listener();
         let dt = (noises.time - self.time).clamp(0.0, LONGEST);
         self.time = noises.time;
-        let cab = noises.cab.as_ref();
-        let shut = cab.is_some_and(|cab| {
-            listener.vehicle == Some(cab.vehicle) && listener.place.enclosed() && !noises.open
-        });
+        // whoever only rides in the vehicle hears the wheels, and not what the cab has instead of them
+        let is_in = |cab: &CabNoise| match (cab.own, cab.place) {
+            (true, _) => listener.place.enclosed(),
+            (_, 1) => listener.place == ListenerPlace::FrontCab,
+            (_, 2) => listener.place == ListenerPlace::RearCab,
+            _ => false,
+        };
+        let shut = |cab: &CabNoise| listener.vehicle == Some(cab.vehicle) && is_in(cab) && !noises.open;
         let outside = !listener.place.enclosed() && !noises.open;
-        let runs = |sound: CabSound| {
-            cab.is_some_and(|cab| cab.book.sounds.contains_key(&rsz_cab::SoundSource::Cab(sound)))
+        let runs = |cab: &CabNoise, sound: CabSound| {
+            let source = rsz_cab::SoundSource::Cab(sound);
+            cab.book.sounds.contains_key(&source)
         };
         let tick = Tick {
             dt,
             ear: listener.position,
             outside,
-            cab_runs: shut && runs(CabSound::RunningNoise),
+            cab_runs: (noises.cabs.iter()).any(|cab| shut(cab) && runs(cab, CabSound::RunningNoise)),
         };
         self.trains.step(audio, scene, noises, &tick);
-        let own = cab.and_then(|cab| {
+        let cabs = noises.cabs.iter().filter_map(|cab| {
             let at = noises
                 .vehicles
                 .binary_search_by_key(&cab.vehicle, |(id, _)| *id)
                 .ok()?;
-            Some((cab, noises.vehicles[at].1.stock.folder.as_str()))
+            let folder = noises.vehicles[at].1.stock.folder.as_str();
+            Some((cab, folder, shut(cab)))
         });
-        self.cab.step(audio, own, (shut, outside));
+        self.cab.step(audio, &cabs.collect::<Vec<_>>(), outside);
         self.happen(audio, noises);
         self.scenery.step(audio, &noises.loops, listener.position);
         if noises.rails.in_tunnel != self.in_tunnel {
@@ -117,7 +123,7 @@ impl RunningSound {
         let last = self.last.unwrap_or(0);
         for own in noises.happened.iter().filter(|own| own.number > last) {
             match &own.noise {
-                Noise::Cab(cue) => self.cab.cue(audio, cue),
+                Noise::Cab(vehicle, cue) => self.cab.cue(audio, *vehicle, cue),
                 Noise::Scenery(sound, order) => {
                     self.scenery.play(audio, &mut self.cab, *sound, *order);
                 }
@@ -157,6 +163,21 @@ impl RunningSound {
     }
 }
 
+#[cfg(test)]
+impl RunningSound {
+    /// The energy of each sound of the vehicles and of the cabs which reached the listener since this was asked last.
+    pub(crate) fn take_energies(&self, audio: &Audio) -> Vec<(rsz_core::VehicleId, String, f64)> {
+        let trains = self.trains.sources(audio).into_iter();
+        let trains = trains.map(|(vehicle, name, source, _)| (vehicle, name.to_owned(), source));
+        let cabs = self.cab.sources(audio).into_iter();
+        let cabs = cabs.map(|(vehicle, name, source, _)| (vehicle, format!("cab {name}"), source));
+        trains
+            .chain(cabs)
+            .map(|(vehicle, name, source)| (vehicle, name, audio.take_energy(source)))
+            .collect()
+    }
+}
+
 impl WorldSound for RunningSound {
     fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64) {
         if !audio.is_enabled() {
@@ -185,7 +206,7 @@ impl WorldSound for RunningSound {
             self.last.get_or_insert(0);
             self.step(audio, scene, noises);
         }
-        self.cab.play(audio, noises.cab.as_ref(), dt);
+        self.cab.play(audio, &noises.cabs, dt);
         self.sing(audio, noises, dt);
     }
 

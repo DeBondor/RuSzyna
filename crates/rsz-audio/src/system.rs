@@ -656,6 +656,13 @@ impl Audio {
         std::mem::take(&mut self.captions)
     }
 
+    /// The energy of what was heard of a source since this was asked last: the squares of its samples, the mean of both sides. It is
+    /// counted from the first question on, for tests and measurements of what reaches the listener through distance and walls.
+    pub fn take_energy(&self, id: SourceId) -> f64 {
+        let own = self.emitters.iter().filter(|emitter| emitter.source == id);
+        own.map(|emitter| emitter.take_energy()).sum()
+    }
+
     /// What the mixer is doing.
     pub fn meters(&self) -> Meters {
         self.port.controls.meters()

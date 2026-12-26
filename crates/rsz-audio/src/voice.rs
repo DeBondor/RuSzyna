@@ -79,6 +79,10 @@ pub(crate) struct VoiceControl {
     /// Which of the inputs is playing.
     pub input: AtomicU32,
     pub finished: AtomicBool,
+    /// Somebody wants to know how loud it is ...
+    pub measured: AtomicBool,
+    /// ... and this is the energy of what was heard of it since they looked last: the squares of its samples, the mean of both sides.
+    pub energy: Shared32,
 }
 
 impl Default for VoiceControl {
@@ -93,6 +97,8 @@ impl Default for VoiceControl {
             stop: AtomicBool::new(false),
             input: AtomicU32::new(0),
             finished: AtomicBool::new(false),
+            measured: AtomicBool::new(false),
+            energy: Shared32::new(0.0),
         }
     }
 }
@@ -547,6 +553,11 @@ impl Voice {
             for (index, sample) in samples.iter().enumerate() {
                 echo[index] += sample * (from[2] + step * (index + 1) as f32);
             }
+        }
+        if self.control.measured.load(Relaxed) {
+            let squares: f32 = samples.iter().map(|sample| sample * sample).sum();
+            let energy = squares * 0.5 * (to[0] * to[0] + to[1] * to[1]);
+            self.control.energy.set(self.control.energy.get() + energy);
         }
         Sound {
             ended: matches!(state, Read::Ended).then(|| samples[BLOCK - 1] * TAIL),

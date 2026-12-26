@@ -75,6 +75,8 @@ pub struct ClientBridge {
     failed: Option<RestoreError>,
     /// When the host was last asked how the vehicle is whose panel is shown \[s\].
     pub(super) looked: f64,
+    /// What was told of the own desk.
+    desks: super::heard::Desks,
 }
 
 impl ClientBridge {
@@ -96,6 +98,7 @@ impl ClientBridge {
             others: Vec::new(),
             failed: None,
             looked: f64::NEG_INFINITY,
+            desks: Default::default(),
         }
     }
 
@@ -224,6 +227,12 @@ impl ClientBridge {
         let given = |happening: &Happening| matches!(happening, Happening::RadioStop { .. });
         if simulation.rail.out.iter().any(given) {
             session.send_radio_signal(RadioSignal::Stop);
+        }
+        for (vehicle, news) in self.desks.news(simulation, |id| session.is_own(id)) {
+            session.tell(ASKING, write(&ToHost::Desk(vehicle, news)));
+        }
+        for telling in super::heard::said(simulation, &simulation.rail.out) {
+            session.tell(ASKING, write(&ToHost::Said(Box::new(telling.clone()))));
         }
         for cell in std::mem::take(&mut simulation.rail.took) {
             session.tell(ASKING, write(&ToHost::Took(cell)));
@@ -775,6 +784,11 @@ impl ClientBridge {
                 }
                 Some(ToPlayer::Inspected(vehicle, inspection)) => {
                     simulation.hear_inspection(vehicle, *inspection);
+                }
+                Some(ToPlayer::Desk(vehicle, news)) => super::heard::take(simulation, vehicle, &news),
+                Some(ToPlayer::Said(telling)) => {
+                    let heard = super::heard::heard_of(simulation, *telling);
+                    self.happenings.extend(heard);
                 }
                 Some(ToPlayer::Refused(why)) => {
                     if self.began.is_none() {

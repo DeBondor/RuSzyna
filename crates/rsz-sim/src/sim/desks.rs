@@ -561,7 +561,7 @@ fn travelled(rail: &Railway, id: VehicleId) -> f64 {
 }
 
 /// What the cab has to know of the world outside.
-fn surroundings(rail: &Railway, sky: &Sky, id: VehicleId) -> Surroundings {
+pub(super) fn surroundings(rail: &Railway, sky: &Sky, id: VehicleId) -> Surroundings {
     let time = sky.time();
     let vehicle = rail.vehicles.vehicle(id);
     let track = vehicle.and_then(|vehicle| rail.network.track(vehicle.track()?));
@@ -583,6 +583,10 @@ fn surroundings(rail: &Railway, sky: &Sky, id: VehicleId) -> Surroundings {
             .map_or(0.0, |(vehicle, body)| {
                 heard_sway(&vehicle.stock.mmd.internal.shaking, &body.state)
             }),
+        // the devices of a vehicle another machine moves stand still here
+        heard: vehicle
+            .filter(|vehicle| vehicle.is_replica())
+            .and_then(|_| rail.vehicles.heard(id)),
         ..Surroundings::default()
     }
 }

@@ -125,6 +125,17 @@ impl Emitter {
         self.parts[self.current]
     }
 
+    /// The energy of what was heard of the voice since this was asked last. It is counted from the first question on.
+    pub fn take_energy(&self) -> f64 {
+        let State::Playing(control) = &self.state else {
+            return 0.0;
+        };
+        control.measured.store(true, Relaxed);
+        let energy = control.energy.get();
+        control.energy.set(0.0);
+        energy.into()
+    }
+
     /// Fades the voice out within some milliseconds.
     pub fn cut(&mut self) {
         if let State::Playing(control) = &self.state {

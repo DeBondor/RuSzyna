@@ -2,8 +2,9 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/cab/sounds.cpp
 //! The sounds which go on: the air of the valves, the brakes, riding, the clockwork of the speedometer, the buzzers.
 
-use rsz_brakes::{HandleKind, HandleSound};
+use rsz_brakes::HandleKind;
 use rsz_physics::body::braking::force_at_ratio;
+use rsz_vehicle::world::network::VALVE_SOUNDS;
 use rsz_vehicle_def::cab::CabSound;
 use rsz_vehicle_def::sound::Formula;
 
@@ -43,11 +44,11 @@ impl Figures {
 impl Work<'_> {
     pub(super) fn update_sounds(&mut self, around: &Surroundings, dt: f64) {
         self.hear_local_brake(dt);
-        self.hear_brake_valve();
+        self.hear_brake_valve(around);
         self.hear_blocks(around);
         self.hear_riding(around);
         self.hear_devices(around);
-        self.hear_buzzers();
+        self.hear_buzzers(around);
         self.hear_etcs();
     }
 
@@ -102,19 +103,13 @@ impl Work<'_> {
     }
 
     /// The driver's valve. Two kinds tell their flows one by one.
-    fn hear_brake_valve(&mut self) {
+    fn hear_brake_valve(&mut self, around: &Surroundings) {
         let kind = self.occupied_kind().brakes.handle;
         let flow = self.occupied().air.brakes.handle_flow;
         if matches!(kind, HandleKind::FV4a | HandleKind::FVel6) {
             let handle = &self.occupied().air.brakes.handle;
-            let flows = [
-                HandleSound::Braking,
-                HandleSound::Releasing,
-                HandleSound::Emergency,
-                HandleSound::Wave,
-                HandleSound::Timed,
-            ]
-            .map(|sound| handle.sound(sound));
+            let own = || VALVE_SOUNDS.map(|sound| handle.sound(sound));
+            let flows = around.heard.map_or_else(own, |heard| heard.valve);
             let helpers = &mut self.cab.helpers;
             helpers.pipe_out = lerp(helpers.pipe_out, flows[0], 0.05);
             helpers.pipe_in = lerp(helpers.pipe_in, flows[1], 0.25);
@@ -292,7 +287,10 @@ impl Work<'_> {
             }
         }
         if self.definition_of(CabSound::RadioStop).is_some() {
-            let calls = is_radio_powered(self) && self.is_radio_stop_on();
+            let calls = is_radio_powered(self)
+                && around
+                    .heard
+                    .map_or_else(|| self.is_radio_stop_on(), |heard| heard.calls.radio_stop);
             self.hold(CabSound::RadioStop, calls.then_some(1.0));
         }
     }
@@ -306,10 +304,13 @@ impl Work<'_> {
             .is_braking()
     }
 
-    fn hear_buzzers(&mut self) {
+    fn hear_buzzers(&mut self, around: &Surroundings) {
         let has_power = self.has_low_voltage();
         let security = &self.occupied().security.protection.security;
-        let (vigilance, cab_signal) = (security.is_beeping(), security.is_cab_signal_beeping());
+        let (vigilance, cab_signal) = around.heard.map_or_else(
+            || (security.is_beeping(), security.is_cab_signal_beeping()),
+            |heard| (heard.calls.vigilance, heard.calls.cab_signal),
+        );
         for (sound, beeps) in [
             (CabSound::Buzzer, vigilance),
             (CabSound::CabSignalBuzzer, cab_signal),

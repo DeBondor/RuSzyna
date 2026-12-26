@@ -11,6 +11,7 @@ use rsz_physics::electrics;
 use rsz_physics::traction::gauges::{show_current, show_engine_rotation};
 use rsz_physics::types::{Scope, Side};
 use rsz_physics::{Fleet, VehicleCommand as V};
+use rsz_vehicle::world::network::Heard;
 use rsz_vehicle_def::cab::Control;
 use rsz_vehicle_def::fiz::{BrakeSystem, CompressorSupply, EngineKind, TrainKind};
 use rsz_vehicle_def::mmd::SoundSlot;
@@ -59,6 +60,8 @@ pub struct Surroundings {
     pub helper: f32,
     /// The first station of the broadcast receiver \[MHz\].
     pub first_station: Option<f32>,
+    /// What is heard of the devices of the vehicle, told by the machine which moves it. None: they work here and tell it themselves.
+    pub heard: Option<Heard>,
 }
 
 impl Default for Surroundings {
@@ -77,6 +80,7 @@ impl Default for Surroundings {
             is_radio_speaking: false,
             helper: 0.0,
             first_station: None,
+            heard: None,
         }
     }
 }

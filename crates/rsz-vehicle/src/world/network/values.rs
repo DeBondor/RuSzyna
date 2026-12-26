@@ -10,6 +10,7 @@ use rsz_core::VehicleId;
 use rsz_physics::types::{BySide, Damage, Faults, Horns, LampSet, LoadExchange, TractionMode};
 use rsz_physics::{VehicleDefinition, VehicleState};
 
+use super::heard::{Calls, DoorMoves, Heard, Tally};
 use crate::world::vehicle::DoorPlaces;
 use crate::world::{VehicleWorld, WorldState};
 
@@ -100,6 +101,24 @@ impl Value for TractionMode {
     }
 }
 
+impl Value for DoorMoves {
+    fn get(&self) -> f64 {
+        f64::from(self.bits())
+    }
+    fn set(&mut self, value: f64) {
+        *self = Self::of_bits(value as i32);
+    }
+}
+
+impl Value for Calls {
+    fn get(&self) -> f64 {
+        f64::from(self.bits())
+    }
+    fn set(&mut self, value: f64) {
+        *self = Self::of_bits(value as i32);
+    }
+}
+
 /// How a number is sent: whole, so many to the unit, and no farther than these.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Scale {
@@ -131,6 +150,8 @@ struct Parts<'a> {
     driven: bool,
     /// Its broken pantographs, as bits.
     broken: i32,
+    heard: Heard,
+    tally: Tally,
 }
 
 /// The same, to write to.
@@ -141,6 +162,8 @@ struct PartsMut<'a> {
     load: i32,
     driven: bool,
     broken: i32,
+    heard: Heard,
+    tally: Tally,
 }
 
 /// A table of numbers: the name, the id, how many to the unit, the least and the most of it, and where it is in [`Parts`].
@@ -321,6 +344,52 @@ numbers! {
         LoadAmount = 58, 100.0, (0.0, 1e7), [body.load.amount];
         /// Its odometer \[km\].
         Odometer = 59, 100.0, (0.0, 2e7), [body.cab.odometer.km];
+        /// The torque of a motor \[N m\].
+        MotorMoment = 60, 0.1, (-1e7, 1e7), [body.traction.motor_moment];
+        /// The share of the force of induction motors, -1 to 1.
+        InductionForce = 61, 200.0, (-10.0, 10.0), [heard.induction[0]];
+        /// The frequency of the inverters.
+        SwitchingFrequency = 62, 1000.0, (-100_000.0, 100_000.0), [heard.induction[1]];
+        /// How hard the clutch of a diesel is pressed.
+        ClutchPressure = 63, 200.0, (-10.0, 10.0), [body.diesel.engine.clutch_pressure];
+        /// Between the plates of that clutch \[rad/s\].
+        ClutchSlip = 64, 10.0, (-10_000.0, 10_000.0), [body.diesel.engine.clutch_slip];
+        /// The fill of the retarder, 0 to 1.
+        RetarderFill = 65, 200.0, (-1.0, 10.0), [body.diesel.retarder.fill];
+        /// The retarder \[1/min\].
+        RetarderRevolutions = 66, 1.0, (-100_000.0, 100_000.0), [body.diesel.retarder.revolutions];
+        /// The fan of the radiator \[1/min\].
+        RadiatorFan = 67, 1.0, (-100_000.0, 100_000.0), [body.diesel.heat.fan];
+        /// The fan of its second circuit \[1/min\].
+        AuxiliaryFan = 68, 1.0, (-100_000.0, 100_000.0), [body.diesel.heat.auxiliary_fan];
+        /// A brake block on its wheel \[N\].
+        BlockForce = 69, 0.1, (-2e6, 2e6), [body.air.brakes.unit_force];
+        /// The flats on the wheels \[mm\].
+        WheelFlat = 70, 10.0, (0.0, 1000.0), [body.body.wheels.flat];
+        /// What the generator set gives \[kW\].
+        GensetOutput = 71, 1.0, (-100_000.0, 100_000.0), [body.electrics.genset.output];
+        /// The pressure the independent valve gives \[bar\].
+        IndependentPressure = 72, 100.0, (-1.0, 20.0), [heard.independent];
+        /// What the independent handle of an electropneumatic brake asks for, 0 to 1.
+        IndependentDemand = 73, 200.0, (-1.0, 10.0), [body.air.brakes.levers.independent_eim];
+        /// The pressure the train brake asks the motors for \[bar\].
+        ElectrodynamicPressure = 74, 100.0, (-1.0, 20.0), [heard.electrodynamic];
+        /// The driver's valve lets the pipe out.
+        ValveBraking = 75, 100.0, (-1000.0, 1000.0), [heard.valve[0]];
+        /// It fills the pipe.
+        ValveReleasing = 76, 100.0, (-1000.0, 1000.0), [heard.valve[1]];
+        /// It lets the pipe out in the emergency brake.
+        ValveEmergency = 77, 100.0, (-1000.0, 1000.0), [heard.valve[2]];
+        /// Its control air.
+        ValveWave = 78, 100.0, (-1000.0, 1000.0), [heard.valve[3]];
+        /// The air of its time reservoir.
+        ValveTimed = 79, 100.0, (-1000.0, 1000.0), [heard.valve[4]];
+        /// How often its relays and what sounds like them were heard: counts, not a level, but a lost one does no harm either.
+        RelayCounts = 80, 1.0, (0.0, 33_554_431.0), [tally.relays];
+        /// The same of its front end.
+        FrontCouplerCounts = 81, 1.0, (0.0, 1_048_575.0), [tally.ends.0[0]];
+        /// Of its rear end.
+        RearCouplerCounts = 82, 1.0, (0.0, 1_048_575.0), [tally.ends.0[1]];
     }
 }
 
@@ -493,6 +562,32 @@ numbers! {
         BrokenPantographs = 81, 1.0, (0.0, 255.0), [broken];
         /// The bogies sway at speed.
         Hunting = 82, 1.0, (0.0, 1.0), [body.body.wheels.hunting];
+        /// How the doors on the left and their steps move, as bits.
+        LeftDoorMoves = 83, 1.0, (0.0, 15.0), [heard.doors.0[0]];
+        /// The same on the right.
+        RightDoorMoves = 84, 1.0, (0.0, 15.0), [heard.doors.0[1]];
+        /// The doors are locked.
+        DoorsLocked = 85, 1.0, (0.0, 1.0), [body.doors.locked];
+        /// What calls the driver, as bits.
+        Calls = 86, 1.0, (0.0, 7.0), [heard.calls];
+        /// The releaser is pulled.
+        Releaser = 87, 1.0, (0.0, 1.0), [heard.releaser];
+        /// The distributor holds the pressure in the cylinders.
+        DistributorHolds = 88, 1.0, (0.0, 1.0), [heard.holds];
+        /// The spring brake is applied.
+        SpringBrakeApplied = 89, 1.0, (0.0, 1.0), [body.air.brakes.spring.activate];
+        /// The compressor runs without pressing.
+        CompressorIdles = 90, 1.0, (0.0, 1.0), [body.air.supply.compressor.governor_locked];
+        /// The fans of the braking resistors run.
+        BrakingFans = 91, 1.0, (0.0, 1.0), [body.air.brakes.electrodynamic.resistor_fans];
+        /// The water of the diesel engine is heated.
+        WaterHeater = 92, 1.0, (0.0, 1.0), [body.diesel.water_heater.active];
+        /// The clutch of the retarder is in.
+        RetarderClutch = 93, 1.0, (0.0, 1.0), [body.diesel.retarder.clutch];
+        /// The starter turns the generator set.
+        GensetCranks = 94, 1.0, (0.0, 1.0), [body.electrics.genset.cranking];
+        /// The fuse of the radio is in.
+        RadioFuse = 95, 1.0, (0.0, 1.0), [body.cab.radio_fuse];
     }
 }
 
@@ -543,6 +638,11 @@ impl VehicleWorld {
             load: load_number(body.definition(), &body.state),
             driven: vehicle.state.is_driven(),
             broken: broken_pantographs(&vehicle.state),
+            heard: match &vehicle.state.replica {
+                Some(replica) => replica.heard,
+                None => Heard::of(&body.state),
+            },
+            tally: vehicle.tally,
         })
     }
 
@@ -574,9 +674,13 @@ impl VehicleWorld {
                 .iter()
                 .filter_map(|(id, sent)| Some((Level::of_id(*id)?, *sent)))
         };
-        self.write_numbers(id, |parts| {
+        let told = self.write_numbers(id, |parts| {
             known().for_each(|(level, sent)| level.set(parts, sent))
-        })
+        });
+        if let Some(told) = told {
+            self.hear_counts(id, told);
+        }
+        told.is_some()
     }
 
     /// The same with what is switched.
@@ -589,15 +693,16 @@ impl VehicleWorld {
         self.write_numbers(id, |parts| {
             known().for_each(|(value, sent)| value.set(parts, sent))
         })
+        .is_some()
     }
 
-    fn write_numbers(&mut self, id: VehicleId, write: impl FnOnce(&mut PartsMut<'_>)) -> bool {
+    /// Gives the counts of its sounds as they were told. None: it isn't shown here.
+    fn write_numbers(&mut self, id: VehicleId, write: impl FnOnce(&mut PartsMut<'_>)) -> Option<Tally> {
         let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
-            return false;
+            return None;
         };
-        let Some(replica) = vehicle.state.replica else {
-            return false;
-        };
+        let replica = vehicle.state.replica?;
+        let tally = vehicle.tally;
         let written = self.fleet.with_turn(id, |turn| {
             let own = turn.own();
             let load = load_number(own.definition, own.state);
@@ -609,8 +714,11 @@ impl VehicleWorld {
                 load,
                 driven: replica.driven,
                 broken,
+                heard: replica.heard,
+                tally,
             };
             write(&mut parts);
+            let (heard, tally) = (parts.heard, parts.tally);
             let (shown, now, now_broken) = ((parts.doors, parts.driven), parts.load, parts.broken);
             let measures = &vehicle.stock.parts.pantographs;
             for (index, (arms, measures)) in vehicle
@@ -634,15 +742,16 @@ impl VehicleWorld {
                     .and_then(|index| own.definition.fiz.load.accepted.get(index));
                 own.state.load.kind = kind.cloned();
             }
-            shown
+            if let Some(motor) = &mut own.state.traction.induction {
+                [motor.force_share, motor.switching_frequency] = heard.induction;
+            }
+            (shown, heard, tally)
         });
-        let Some((doors, driven)) = written else {
-            return false;
-        };
+        let ((doors, driven), heard, tally) = written?;
         if let Some(replica) = &mut vehicle.state.replica {
-            (replica.doors, replica.driven) = (doors, driven);
+            (replica.doors, replica.driven, replica.heard) = (doors, driven, heard);
         }
-        true
+        Some(tally)
     }
 }
 
@@ -681,12 +790,14 @@ mod tests {
         );
         assert_eq!(Level::of_id(250), None);
         // what a message holds
-        assert!(Level::ALL.len() <= 64 && Switched::ALL.len() <= 128);
+        assert!(Level::ALL.len() <= 96 && Switched::ALL.len() <= 128);
         // these are on the way between versions of the program: never to be changed
         assert_eq!((Level::BrakePipe.id(), Level::Odometer.id()), (0, 59));
         assert_eq!((Switched::Battery.id(), Switched::Driven.id()), (0, 80));
         assert_eq!(Switched::BrokenPantographs.id(), 81);
         assert_eq!(Switched::Hunting.id(), 82);
+        assert_eq!((Level::MotorMoment.id(), Level::RearCouplerCounts.id()), (60, 82));
+        assert_eq!((Switched::LeftDoorMoves.id(), Switched::RadioFuse.id()), (83, 95));
     }
 
     #[test]

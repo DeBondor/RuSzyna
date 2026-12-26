@@ -463,28 +463,38 @@ impl Trains {
         }
     }
 
-    /// What goes on or still sounds.
-    pub fn playing(&self, audio: &Audio) -> Vec<Heard> {
+    /// The sources of what goes on or still sounds, with their vehicles and their names.
+    pub(super) fn sources(&self, audio: &Audio) -> Vec<(VehicleId, &'static str, SourceId, [f32; 2])> {
         let mut all = Vec::new();
         for (id, rig) in &self.rigs {
-            let named = |what: &str, level: [f32; 2]| Heard {
-                source: format!("{} {what}", id.0),
-                level,
-            };
-            let of = |what: &str, voice: &Voice| audio.is_playing(voice.id).then(|| named(what, voice.level));
-            for (slot, voices) in SoundSlot::all().zip(&rig.voices) {
-                all.extend(voices.iter().filter_map(|voice| of(slot.key(), voice)));
-            }
-            let wheels = rig.wheels.iter().flatten();
-            all.extend(wheels.filter_map(|voice| of("wheel_clatter:", voice)));
+            let voices = SoundSlot::all().zip(&rig.voices);
+            let devices =
+                voices.flat_map(|(slot, voices)| voices.iter().map(move |voice| (slot.key(), voice)));
+            let wheels = rig.wheels.iter().flatten().map(|voice| ("wheel_clatter:", voice));
+            all.extend(
+                devices
+                    .chain(wheels)
+                    .map(|(name, voice)| (*id, name, voice.id, voice.level)),
+            );
             for (what, sources) in [
                 ("door by hand", &rig.passing[..]),
                 ("announcement", rig.saying.as_slice()),
             ] {
-                let heard = sources.iter().filter(|source| audio.is_playing(**source));
-                all.extend(heard.map(|_| named(what, [1.0; 2])));
+                all.extend(sources.iter().map(|source| (*id, what, *source, [1.0; 2])));
             }
         }
+        all.retain(|(_, _, source, _)| audio.is_playing(*source));
         all
+    }
+
+    /// What goes on or still sounds.
+    pub fn playing(&self, audio: &Audio) -> Vec<Heard> {
+        let sources = self.sources(audio).into_iter();
+        sources
+            .map(|(id, what, _, level)| Heard {
+                source: format!("{} {what}", id.0),
+                level,
+            })
+            .collect()
     }
 }

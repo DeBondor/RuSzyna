@@ -3,7 +3,7 @@
 //! [`WorldSound`].
 
 pub mod cab;
-mod ears;
+pub(crate) mod ears;
 pub mod made;
 pub mod made_world;
 mod rain;
@@ -281,8 +281,8 @@ impl Sound {
         let wind = wind_level(weather.wind.length() * (1.0 + height), enclosed);
         let rain = weather.rain.clamp(0.0, 1.0).sqrt();
         // a cab with a recording of the rain on its roof needs no other
-        let cab = noises.and_then(|noises| noises.cab.as_ref());
-        let has_roof = cab.is_some_and(|cab| {
+        let mut cabs = noises.iter().flat_map(|noises| &noises.cabs);
+        let has_roof = cabs.any(|cab| {
             shot.inside == Some(cab.vehicle) && cab.loops.iter().any(|(sound, _)| *sound == CabSound::Rain)
         });
         let recorded = self.recorded_rain.is_some();

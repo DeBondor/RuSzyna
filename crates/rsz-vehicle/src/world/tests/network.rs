@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 use rsz_core::Pose;
 use rsz_core::glam::DQuat;
-use rsz_physics::VehicleCommand;
+use rsz_physics::event::VehicleSound;
 use rsz_physics::types::{Damage, LampSet, Scope, Side};
+use rsz_physics::{Event, VehicleCommand};
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::super::network::*;
@@ -260,6 +261,7 @@ fn what_goes_on_in_a_vehicle_is_shown() {
     let state = &mut pair.host.world.fleet_mut().vehicle_mut(id).expect("there").state;
     state.air.brake_pipe.pressure = 4.7;
     state.doors.sides[Side::Left].position = 1.0;
+    state.doors.sides[Side::Left].opening = true;
     let (levels, switched) = (pair.host.world.levels(id), pair.host.world.switched(id));
     assert!(pair.guest.world.show_levels(id, &levels));
     assert!(pair.guest.world.show_switched(id, &switched));
@@ -290,7 +292,18 @@ fn what_goes_on_in_a_vehicle_is_shown() {
     );
     pair.guest.run(2.0);
     let door = &pair.guest.state(id).doors.sides[Side::Left];
-    assert!(door.open && !door.opening && !door.closed);
+    assert!(door.open && door.opening && !door.closed);
+    // they are told to close, and wait with their warning
+    let state = &mut pair.host.world.fleet_mut().vehicle_mut(id).expect("there").state;
+    (
+        state.doors.sides[Side::Left].opening,
+        state.doors.sides[Side::Left].closing,
+    ) = (false, true);
+    let switched = pair.host.world.switched(id);
+    assert!(pair.guest.world.show_switched(id, &switched));
+    pair.guest.frame();
+    let door = &pair.guest.state(id).doors.sides[Side::Left];
+    assert!(door.closing && !door.opening && door.open);
     // no other machine changes what is moved here
     assert!(!pair.host.world.show_levels(id, &levels));
     assert!(pair.host.world.levels(VehicleId(99)).is_empty());
@@ -426,4 +439,47 @@ fn a_train_parted_on_both_machines_goes_on_in_two() {
             .world
             .are_connected(pair.train[0], pair.train[1], Couplings::COUPLER)
     );
+}
+
+#[test]
+fn what_is_only_heard_of_a_vehicle_is_told_too() {
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    let id = pair.train[0];
+    let relays = |pair: &mut Pair| {
+        let (levels, switched) = (pair.host.world.levels(id), pair.host.world.switched(id));
+        assert!(pair.guest.world.show_levels(id, &levels) && pair.guest.world.show_switched(id, &switched));
+        let report = pair.guest.frame();
+        let own = report.events.into_iter().filter(|event| event.vehicle == id);
+        own.filter(|event| matches!(event.event, Event::Sound { .. } | Event::CouplerSound { .. }))
+            .map(|event| event.event)
+            .collect::<Vec<_>>()
+    };
+    let relay = |pair: &mut Pair, loud| {
+        let state = &mut pair.host.world.fleet_mut().vehicle_mut(id).expect("there").state;
+        state.outbox.emit(Event::Sound {
+            sound: VehicleSound::Relay,
+            loud,
+        });
+        pair.host.frame();
+    };
+    relay(&mut pair, false);
+    let state = &mut pair.host.world.fleet_mut().vehicle_mut(id).expect("there").state;
+    state.traction.motor_moment = -1230.0;
+    state.air.brakes.unit_force = 4560.0;
+    state.body.wheels.flat = 7.5;
+    state.doors.locked = true;
+    state.air.supply.compressor.governor_locked = true;
+    assert_eq!(relays(&mut pair), [], "what was before isn't heard now");
+    let state = pair.guest.state(id);
+    assert_eq!(state.traction.motor_moment, -1230.0);
+    assert_eq!(state.air.brakes.unit_force, 4560.0);
+    assert_eq!(state.body.wheels.flat, 7.5);
+    assert!(state.doors.locked && state.air.supply.compressor.governor_locked);
+    relay(&mut pair, true);
+    let heard = Event::Sound {
+        sound: VehicleSound::Relay,
+        loud: true,
+    };
+    assert_eq!(relays(&mut pair), [heard]);
+    assert_eq!(relays(&mut pair), [], "once");
 }

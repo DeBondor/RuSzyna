@@ -154,6 +154,7 @@ impl VehicleWorld {
                 // the ground it slides over is gathered anew
                 terrain: None,
                 terrain_gathered: false,
+                tally: Default::default(),
             })));
         }
         let mut fleet = self.fleet.clone();

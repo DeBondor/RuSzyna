@@ -54,7 +54,7 @@ impl From<Shows> for Subject {
 }
 
 /// A sound of a control.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum GaugeSound {
     /// Its value rises.
     Increase,

@@ -9,24 +9,28 @@ use rsz_core::{ByEnd, End, VehicleId};
 use rsz_physics::Fleet;
 use rsz_physics::body::braking::force_at_ratio;
 use rsz_physics::cab::driving::horns_supplied;
-use rsz_physics::couplers::state::PowerLine;
+use rsz_physics::couplers::state::{Coupled, PowerLine};
 use rsz_physics::diesel::rows;
 use rsz_physics::types::{BySide, Damage, Horns, LoadExchange, Side};
 use rsz_physics::{VehicleDefinition, VehicleState};
 use rsz_scenery::{Surroundings, TrackKind};
 use rsz_sim::Simulation;
+use rsz_vehicle::world::network::Heard;
 use rsz_vehicle::world::{Stock, WorldVehicle};
 use rsz_vehicle_def::fiz::Couplings;
 
 /// The blocks press and grind from this force \[N\] and this speed \[km/h\].
 const GRINDING: (f64, f64) = (10.0, 0.05);
 
+/// The voltage of a train is looked for no farther than so many vehicles.
+const MOST_WIRED: usize = 64;
+
 /// What is heard of a vehicle now.
 #[derive(Clone, Debug)]
 pub struct VehicleNoise {
     /// Its kind: the sounds it has, and the definition their rules go by.
     pub stock: Arc<Stock>,
-    /// It is in the train the player drives.
+    /// It is in the train whose cab the player is in.
     pub own_train: bool,
     /// How it runs.
     pub run: Run,
@@ -191,30 +195,61 @@ pub struct Doors {
     pub step: f32,
 }
 
+/// The cables which bring high voltage to a vehicle.
+fn cables(state: &VehicleState) -> Couplings {
+    if state.electrics.heating.allowed {
+        Couplings::HIGH_VOLTAGE.with(Couplings::HEATING)
+    } else {
+        Couplings::HIGH_VOLTAGE
+    }
+}
+
+/// The vehicle an end is joined to by some of these cables, and the end of that one.
+fn wired(
+    definition: &VehicleDefinition,
+    state: &VehicleState,
+    end: End,
+    cables: Couplings,
+) -> Option<Coupled> {
+    let coupler = &state.couplers[end];
+    let own = &definition.fiz.couplers[end];
+    let joined = if coupler.couplings.has(own.power_coupling) {
+        coupler.couplings.with(own.power)
+    } else {
+        coupler.couplings
+    };
+    coupler.coupled.filter(|_| joined.0 & cables.0 != 0)
+}
+
 /// The high voltage the train gives through its cables \[V\], the higher of both ends (`GetTrainsetHighVoltage`).
 fn train_voltage(fleet: &Fleet, definition: &VehicleDefinition, state: &VehicleState) -> f64 {
-    let mut cables = Couplings::HIGH_VOLTAGE;
-    if state.electrics.heating.allowed {
-        cables = cables.with(Couplings::HEATING);
-    }
     let at = |end: End| {
-        let coupler = &state.couplers[end];
-        let own = &definition.fiz.couplers[end];
-        let joined = if coupler.couplings.has(own.power_coupling) {
-            coupler.couplings.with(own.power)
-        } else {
-            coupler.couplings
-        };
-        if joined.0 & cables.0 == 0 {
-            return 0.0;
-        }
-        let next = coupler.coupled.and_then(|next| {
+        let next = wired(definition, state, end, cables(state)).and_then(|next| {
             let state = &fleet.vehicle(next.vehicle)?.state;
             Some(state.couplers[next.end].power.line(PowerLine::High))
         });
         next.filter(|power| power.live).map_or(0.0, |power| power.voltage)
     };
     at(End::Front).max(at(End::Rear))
+}
+
+/// The same for a train another machine moves, whose cables carry nothing here: the highest voltage a vehicle of it gets from the wire.
+fn shown_train_voltage(fleet: &Fleet, definition: &VehicleDefinition, state: &VehicleState) -> f64 {
+    let cables = cables(state);
+    let mut highest = 0.0_f64;
+    for end in End::BOTH {
+        let mut next = wired(definition, state, end, cables);
+        // a train coupled into a ring ends too
+        for _ in 0..MOST_WIRED {
+            let Some(other) = next.and_then(|next| Some((next.end, fleet.vehicle(next.vehicle)?))) else {
+                break;
+            };
+            let (end, vehicle) = other;
+            highest = highest.max(vehicle.state.electrics.pantograph_circuit.supply_voltage);
+            next = wired(vehicle.definition(), &vehicle.state, end.other(), cables);
+        }
+    }
+    highest
 }
 
 fn run_of(simulation: &Simulation, vehicle: &WorldVehicle, state: &VehicleState) -> Run {
@@ -238,7 +273,7 @@ fn run_of(simulation: &Simulation, vehicle: &WorldVehicle, state: &VehicleState)
     }
 }
 
-fn power_of(definition: &VehicleDefinition, state: &VehicleState) -> Power {
+fn power_of(definition: &VehicleDefinition, state: &VehicleState, heard: &Heard) -> Power {
     let (traction, diesel) = (&state.traction, &state.diesel);
     let genset = &state.electrics.genset;
     let blowers = &traction.blowers;
@@ -252,10 +287,7 @@ fn power_of(definition: &VehicleDefinition, state: &VehicleState) -> Power {
         highest: rows::engine_max_rpm(definition, state),
         fill: diesel.engine.fill,
         clutch: [diesel.engine.clutch_pressure, diesel.engine.clutch_slip],
-        induction: traction
-            .induction
-            .as_ref()
-            .map(|motor| [motor.force_share, motor.switching_frequency]),
+        induction: traction.induction.is_some().then_some(heard.induction),
         blowers: ByEnd::new(
             f64::from(blowers[End::Front].revolutions),
             f64::from(blowers[End::Rear].revolutions),
@@ -293,7 +325,7 @@ fn power_of(definition: &VehicleDefinition, state: &VehicleState) -> Power {
     }
 }
 
-fn brakes_of(definition: &VehicleDefinition, state: &VehicleState) -> Brakes {
+fn brakes_of(definition: &VehicleDefinition, state: &VehicleState, heard: &Heard) -> Brakes {
     let (fiz, brakes) = (&definition.fiz, &state.air.brakes);
     let speed = state.body.speed;
     let grinding = if brakes.unit_force > GRINDING.0 && speed > GRINDING.1 {
@@ -315,15 +347,13 @@ fn brakes_of(definition: &VehicleDefinition, state: &VehicleState) -> Brakes {
         force: brakes.unit_force,
         grinding,
         emergency_flow: brakes.emergency_valve.flow,
-        releaser: brakes.distributor.base().releaser(),
+        releaser: heard.releaser,
         spring: brakes.spring.activate,
-        electric: electric.then(|| {
-            [
-                brakes.independent_handle.control_pressure(),
-                brakes.levers.independent_eim,
-                brakes.distributor.electrodynamic_pressure(),
-            ]
-        }),
+        electric: electric.then_some([
+            heard.independent,
+            brakes.levers.independent_eim,
+            heard.electrodynamic,
+        ]),
     }
 }
 
@@ -334,13 +364,18 @@ pub(super) fn of(simulation: &Simulation, id: VehicleId, own_train: bool) -> Opt
     let fleet = world.fleet();
     let body = fleet.vehicle(id)?;
     let (definition, state) = (&**body.definition(), &body.state);
+    let heard = world.heard(id)?;
     let (electrics, supply) = (&state.electrics, &state.air.supply);
     let voltage = electrics.low_voltage.power_24v || electrics.low_voltage.power_110v;
     let has_compressor = definition.fiz.air.compressor.speed > 0.0;
-    let converter = electrics
-        .converter
-        .running
-        .then(|| train_voltage(fleet, definition, state).max(electrics.pantograph_circuit.supply_voltage));
+    let converter = electrics.converter.running.then(|| {
+        let of_train = if vehicle.is_replica() {
+            shown_train_voltage(fleet, definition, state)
+        } else {
+            train_voltage(fleet, definition, state)
+        };
+        of_train.max(electrics.pantograph_circuit.supply_voltage)
+    });
     let mut horns = state.cab.horns;
     if state.body.speed > 0.5 && state.air.brakes.alarm_chain {
         // the emergency brake of a moving vehicle blows them too
@@ -361,7 +396,7 @@ pub(super) fn of(simulation: &Simulation, id: VehicleId, own_train: bool) -> Opt
         stock: Arc::clone(&vehicle.stock),
         own_train,
         run: run_of(simulation, vehicle, state),
-        power: power_of(definition, state),
+        power: power_of(definition, state, &heard),
         devices: Devices {
             converter,
             compressor: (has_compressor && supply.compressor.running)
@@ -373,7 +408,7 @@ pub(super) fn of(simulation: &Simulation, id: VehicleId, own_train: bool) -> Opt
             voltage,
             sand: state.body.sand.dosing,
         },
-        brakes: brakes_of(definition, state),
+        brakes: brakes_of(definition, state, &heard),
         doors: BySide(doors),
         locked: state.doors.locked,
         departure: definition.fiz.doors.has_warning && state.cab.departure_signal && voltage,

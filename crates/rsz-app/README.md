@@ -214,13 +214,13 @@ it takes are at the top of `src/session/trial.rs`.
 
 `world::running::noises` gathers fifty times a second what there is to hear, as plain data in `Scene::noises`: the state of the vehicles
 within 2750 m of the listener as far as it is heard, what happened in the last seconds (each thing with a number, so a picture may miss
-scenes), the cab of the player, the sounds the events keep going, the rails. `sound::running` plays it on the thread of the game and
+scenes), the cabs with somebody at their desk near the listener, the sounds the events keep going, the rails. `sound::running` plays it on the thread of the game and
 tells through `Ears` where one listens from. Without sound nobody listens, and only the texts of what is spoken are worked out.
 
 | module | what |
 | --- | --- |
 | `sound::trains` | `vehicle/dynamic/sounds.cpp` rule by rule: `power` the engine and the motors, `brakes` with the converter and the compressors, `body` the wheels, curves, doors, horns and couplers. Sources are made as one comes near, six at a look. |
-| `sound::cab` | what `rsz_cab` says plays, the radio, the broadcast receiver. |
+| `sound::cab` | what `rsz_cab` says plays, the radio, the broadcast receiver: of the cab of the player, and of up to two others within 40 m, whoever drives there. |
 | `sound::scenery` | the sounds events play, conductors, messages by radio. |
 | `sound::ears` | in which cab one listens, between them, at an open window or door, or outside. |
 | `sound::rain` | `data/sound_overrides.txt` and the rain of the installation in place of our own. |
@@ -239,7 +239,9 @@ MHz). No such list comes with the game, and without one nothing is asked of the 
 drives EP07-424, EN57-636 and SM42-907 of an installation, prints which sounds began with what volume and pitch, and fails if one which
 sounds once never ends. Measured there, beside other work: a look takes 0.12 to 0.25 ms with 13 vehicles within 100 m and 54 within
 earshot (zwierzyniec_sm42), 0.26 ms with 61 and 141 (baltyk_skm1); a frame of the world takes 0.1 and 0.4 ms more on its own thread.
-`tests/game_sound.rs` hears the whole game; `RSZ_APP_SOUNDS` names a folder which gets it as `.wav`, to be listened to.
+`world::running::noises::heard_tests` measures in the mixer how loud each sound is for the driver, an assistant in the cab and passengers
+in the cars behind, on the machine which moves the train and on another one in the session, and wants both alike; with `--ignored` for an
+Impuls 45WE of an installation. `RSZ_HEARD` names a file which gets the tables. `tests/game_sound.rs` hears the whole game; `RSZ_APP_SOUNDS` names a folder which gets it as `.wav`, to be listened to.
 
 ## Devices and other programs
 
