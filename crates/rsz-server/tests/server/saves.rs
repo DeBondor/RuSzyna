@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Saving, going on from a save, and players who come back to it.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use rsz_net::code::Invitation;
 use rsz_server::persistence::{list_autosaves, write_atomic};
 use rsz_server::server::StartOptions;
 use rsz_server::{RunningServer, ServerError};
@@ -68,6 +69,42 @@ fn a_state_is_saved_and_gone_on_from_with_a_player_who_drives() {
     until(60, "and is braked", || {
         seen_in(&order(&server, "train list"), "NEAR-1").unwrap().0 < 0.5
     });
+    server.stop();
+}
+
+/// The system may keep the port for a moment after the last session, or another program has it by then.
+#[test]
+fn a_port_which_is_taken_for_a_while_does_not_stop_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(config(dir.path()));
+    let Invitation::Direct { addresses, .. } = &server.invitation else {
+        panic!("a link with addresses");
+    };
+    let address = addresses[0];
+    order(&server, "save evening");
+    let taker = std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < end {
+            if let Ok(socket) = std::net::UdpSocket::bind(address) {
+                std::thread::sleep(Duration::from_millis(1500));
+                drop(socket);
+                return true;
+            }
+        }
+        false
+    });
+    // on a busy computer the server may be the faster one, and the next time it isn't
+    for _ in 0..50 {
+        if taker.is_finished() {
+            break;
+        }
+        order(&server, "load evening");
+    }
+    assert!(taker.join().unwrap(), "the port was free for a moment");
+    // the link still holds
+    let mut guest = guest(&server, "Guest", None);
+    guest.play(0.5);
+    assert!(guest.is_playing());
     server.stop();
 }
 

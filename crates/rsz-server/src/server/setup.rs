@@ -286,6 +286,11 @@ impl Setup {
         Ok(Live { host, bridge })
     }
 
+    /// Gives up the port of the first session, if it wasn't the owner who chose it. Returns whether there was one to give up.
+    pub fn take_any_port(&mut self, config: &ServerConfig) -> bool {
+        config.session.port.is_none() && self.port.take().is_some()
+    }
+
     fn give_rights(&self, session: &mut HostSession) {
         for event in &self.throwing {
             session.set_event_right(*event, Some(Permission::Switches));

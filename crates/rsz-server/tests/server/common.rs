@@ -160,8 +160,9 @@ impl Guest {
         self.client.lock().stage() == ClientStage::Playing && self.simulation().is_some()
     }
 
+    /// Whether it is over and why has been told. The session alone may end between two steps, before anybody has read the reason.
     pub fn is_out(&self) -> bool {
-        self.client.lock().stage() == ClientStage::Ended
+        self.ended.is_some()
     }
 
     pub fn number(&self) -> u16 {

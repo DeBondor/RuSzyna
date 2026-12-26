@@ -24,6 +24,9 @@ use crate::texts::Said;
 
 /// How often the server looks for something to do: twice in a frame.
 const ROUND: Duration = Duration::from_millis(10);
+/// So long the next session waits for the port of the last one, and so long between two tries.
+const PORT_WAIT: Duration = Duration::from_secs(5);
+const PORT_PAUSE: Duration = Duration::from_millis(100);
 /// How often the list of the players is looked over.
 const ROSTER_EVERY: Duration = Duration::from_millis(250);
 /// Done at once, so many frames are half a second the simulation is behind its time.
@@ -260,7 +263,7 @@ impl ServerLoop {
             // its port has to be free for the next one
             live.host.close();
         }
-        match self.setup.open(&self.config, &mut simulation) {
+        match self.open_again(&mut simulation) {
             Ok(live) => {
                 self.simulation = simulation;
                 self.live = Some(live);
@@ -271,6 +274,23 @@ impl ServerLoop {
             Err(error) => {
                 self.stop = Some(StopReason::Failed);
                 Err(error)
+            }
+        }
+    }
+
+    /// Opens the next session at the port of the last one. The system may give it back a moment later, and that's no reason to stop.
+    fn open_again(&mut self, simulation: &mut Simulation) -> Result<Live, ServerError> {
+        let until = Instant::now() + PORT_WAIT;
+        loop {
+            match self.setup.open(&self.config, simulation) {
+                Err(ServerError::Net(error)) if Instant::now() < until => {
+                    tracing::debug!(%error, "the port isn't free yet");
+                    thread::sleep(PORT_PAUSE);
+                }
+                Err(ServerError::Net(error)) if self.setup.take_any_port(&self.config) => {
+                    tracing::warn!(%error, "somebody else has the port now: the links to the session change");
+                }
+                opened => return opened,
             }
         }
     }
