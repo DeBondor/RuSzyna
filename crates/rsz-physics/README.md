@@ -418,6 +418,9 @@ random; `run.sh <folder>` has the original run them, and `compare --results <fol
 | the definitions the original proposes (ST44, SM41, SP32, ST43, SM31), 40 s each | 200 | 193 | 6 by the dice, 1 with a light pair |
 | every vehicle with some of its figures changed, some with a generator set, a dynamic brake or a list for the compressor | 1475 | 1404 | 32 by the dice, 7 with a light pair, 20 without numbers in the original, 12 see below |
 
+The first row was done again on 26 December 2026 with other dice (seed 2612): 1440 of 1482 are the same to the last bit. Of the 42 others 27
+are furthest apart in the marks of damage, which the dice decide; they weren't sorted further.
+
 They were sorted by what else is apart in them, not each by hand: by the dice means that a coupler broke or the wheels wore out in
 one of the two and not in the other, a light pair is one of a hand trolley or of two cars (see below). The rest: a car without
 power takes its controller from the vehicle `FindPowered` finds, as in the game, where the program takes the first one of the train;

@@ -104,6 +104,8 @@ Measured with 24 threads on a machine busy with other work, one after another, t
 | making the cache on the way: time, peak | 5.1 s, 302 MB | 6.0 s, 312 MB | 21.4 s, 255 MB | 38.5 s, 743 MB |
 | **from the cache** | **0.4 s** | **1.2 s** | **0.9 s** | **3.9 s** |
 | the cache on the disk | 87 MB | 160 MB | 75 MB | 896 MB |
+| 26 December, nothing else running: from the files | 3.4 to 4.1 s | 3.5 to 7.2 s | 9.6 to 12.6 s | 21.5 to 41.1 s |
+| the same: from the cache | 0.3 s | 0.6 s | 0.4 s | 2.3 s |
 | 2 km around the fullest square, opening included | 0.1 s | 0.1 s | 0.1 s | 0.1 s |
 
 What was held twice: files of up to 400 MB as a whole while their last piece was read, and lists of vertices with half of their

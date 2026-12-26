@@ -152,7 +152,8 @@ in the reports (0, 0, 10, 55, 524) are of the content: names of events, cells an
 
 On 25 December 2026 `examples/traffic`, one scenery after the other with little else running, was 45.8 times as fast as the time in
 `zwierzyniec_sm42.scn` (0.44 ms a frame, the longest 9.9 ms) and 11.5 times in `l053_poranek.scn` (1.74 ms, 25.6 ms). The same 5 and 64
-trains went, 6.7 km and 296 km, without an accident.
+trains went, 6.7 km and 296 km, without an accident. On 26 December, with nothing else running, it was 72 times (0.28 ms, the longest 7.6 ms)
+and 16 times (1.25 ms, 34.5 ms), and all that happened in `l053_poranek.scn` was the same as the day before to the last digit.
 
 ## Missing
 

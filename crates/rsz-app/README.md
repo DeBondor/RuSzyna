@@ -326,7 +326,17 @@ were read before, and "second" has the scenery in our cache.
 | l053_noc | 13.0 s | 9.3 s, 6.4 s | 6.6 ms, 5.9 ms | 6.1 ms, 5.7 ms |
 | Galicja_poludnie | 104 s | 72 to 100 s, 5.1 to 7.2 s | 7.0 ms, 7.0 ms | 4.0 ms, 2.4 ms |
 
-Flying 600 m at 60 m/s no picture took longer than 14.5 ms in l053_noc and 17.8 ms in Galicja_poludnie, 26.2 and 23.1 ms with the steps of the world.
+On 26 December 2026, with no other work on the computer, `--headless-frames 120` at 1920x1080 and High, three times each (td six times), the
+scenery in our cache. The processor has the steps of the world with it here.
+
+| scenery | loading | frame: processor, the longest | card | on the card |
+| --- | --- | --- | --- | --- |
+| td | 1.9 to 2.1 s | 4.8 to 7.6 ms, 14.9 ms | 2.4 to 2.5 ms | 187 MB |
+| zwierzyniec_sm42 | 2.1 to 2.2 s | 7.0 to 7.5 ms, 18.8 ms | 3.3 to 3.5 ms | 784 MB |
+| baltyk_skm1 | 1.8 s | 5.5 to 6.9 ms, 14.6 ms | 2.8 to 2.9 ms | 769 MB |
+| l053_poranek | 6.2 s | 9.0 to 9.5 ms, 18.3 ms | 4.9 to 5.7 ms | 1117 MB |
+
+In the measurement before that one, flying 600 m at 60 m/s, no picture took longer than 14.5 ms in l053_noc and 17.8 ms in Galicja_poludnie, 26.2 and 23.1 ms with the steps of the world.
 
 ## Missing
 
