@@ -123,7 +123,7 @@ impl CabLight {
             self.half = cab.half();
             self.ready = false;
         }
-        let interval = u64::from(look.settings.lamp_effects.cab_light_interval);
+        let interval = look.frames_between(look.settings.lamp_effects.cab_light_interval);
         if most < SIDES || (self.ready && look.number < self.drawn + interval) {
             return;
         }

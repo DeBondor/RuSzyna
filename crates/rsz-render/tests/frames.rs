@@ -680,3 +680,65 @@ fn all_levels_of_quality_draw() {
         );
     }
 }
+
+/// Far shadows, reflections, the glow and what is hidden are worked out anew some sixty times a second. With four times as many frames
+/// the picture has to be the same as if everything came in each of them, also while the camera goes and turns.
+#[test]
+fn many_frames_a_second_look_like_few() {
+    let settings = Settings {
+        anti_aliasing: AntiAliasing::Samples(4),
+        bloom: true,
+        picture: rsz_render::picture::PictureSettings::of(Quality::High),
+        ..plain_settings()
+    };
+    let Some(mut stage) = Stage::new((480, 270), settings.clone()) else {
+        return;
+    };
+    let shoot = |stage: &mut Stage, elapsed: f32| {
+        let grey = stage.colour([150, 150, 145, 255]);
+        let ground = stage.model("ground", floor(900.0), grey);
+        let post = stage.plate(Vec2::new(3.0, 9.0), [170, 60, 50, 255]);
+        let mut instances = vec![thing(1, ground, DMat4::IDENTITY)];
+        // rows of posts up to where the last map of the sun ends
+        for index in 0..120_u32 {
+            let (row, column) = (f64::from(index / 8), f64::from(index % 8));
+            let place = at(column * 24.0 - 84.0, 9.0, 20.0 + row * 34.0);
+            instances.push(thing(
+                u64::from(index) + 2,
+                post,
+                place * DMat4::from_rotation_y(row * 0.6),
+            ));
+        }
+        for number in 0..97_u32 {
+            let (way, turn) = (f64::from(number) * 0.12, f64::from(number) * 0.0025);
+            let eye = DVec3::new(0.0, 6.0, way);
+            let ahead = DVec3::new(turn.sin(), -0.06, turn.cos());
+            // a train goes across, some 50 m a second
+            let train = at(60.0 - f64::from(number) * 0.2, 9.0, 180.0);
+            instances.truncate(121);
+            instances.push(thing(900, post, train));
+            stage.draw(&Frame {
+                camera: Camera::looking_at(eye, eye + ahead),
+                sky: noon(),
+                instances: &instances,
+                elapsed,
+                cut: number == 0,
+                ..Frame::default()
+            });
+        }
+        stage.read()
+    };
+    let slow = shoot(&mut stage, 1.0 / 30.0);
+    let Some(mut stage) = Stage::new((480, 270), settings) else {
+        return;
+    };
+    let fast = shoot(&mut stage, 1.0 / 240.0);
+    slow.save("slow frames");
+    fast.save("fast frames");
+    let (changed, most) = (slow.changed(&fast, 6), slow.difference(&fast));
+    println!("{changed} pixels by more than 6, at most by {most}");
+    assert!(
+        changed < 480 * 270 / 200,
+        "{changed} pixels differ, at most by {most}"
+    );
+}

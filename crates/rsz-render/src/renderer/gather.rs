@@ -125,9 +125,11 @@ pub(super) fn maps(
     maps.of_sun = maps.all.len();
     let mut lamps: Vec<LampData> = Vec::new();
     let mut casting: Vec<(f32, usize, usize)> = Vec::new();
+    let frustum = look.view.frustum();
     for (number, lamp) in all_lamps.enumerate() {
         if let Some(data) = LampData::of(lamp, &look.camera) {
-            if lamp.shadows && data.is_cone() && !effects.lamps.shades(look, &data) {
+            let shows = |data: &LampData| shadows::of_lamp_show(data, &frustum, light.luminance);
+            if lamp.shadows && data.is_cone() && shows(&data) && !effects.lamps.shades(look, &data) {
                 casting.push((data.weight(), lamps.len(), number));
             }
             lamps.push(data);
@@ -151,7 +153,7 @@ pub(super) fn maps(
         }
     }
     if !look.cut && !again && !around && maps.own() <= room {
-        shadows::keep_far(&mut maps.all[..maps.of_sun], &last, (now, then), look.pace);
+        shadows::keep_far(&mut maps.all[..maps.of_sun], &last, (now, then), look);
     }
     (shared.sun, shared.lamps) = (maps.sun().to_vec(), maps.lamps().to_vec());
     for effect in effects.each_mut() {

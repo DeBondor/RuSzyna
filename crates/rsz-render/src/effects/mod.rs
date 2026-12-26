@@ -160,6 +160,23 @@ pub(crate) struct Look<'a> {
     pub shape: Shape,
 }
 
+impl Look<'_> {
+    /// Whether something which changes slowly may stay as it was in the last frame: however fast the frames are, it is made anew some sixty
+    /// times a second. `turn`: a number of its own, so that not everything falls on the same frames.
+    pub fn spares(&self, turn: u64) -> bool {
+        // the other pictures of a frame have no time of their own
+        self.elapsed > 0.0 && !self.cut && !(self.number + turn).is_multiple_of(self.frames_between(1))
+    }
+
+    /// Frames until something comes again which does so after `interval` frames of a sixtieth of a second. Of faster ones there are more, for
+    /// nobody sees it any better the more often it comes.
+    pub fn frames_between(&self, interval: u32) -> u64 {
+        const SIXTIETH: f32 = 1.0 / 60.0;
+        let faster = (SIXTIETH / self.pace.max(1e-3)).max(1.0);
+        (interval as f32 * faster).round() as u64
+    }
+}
+
 /// Everything about the frame that no longer changes while its passes are recorded, and what is bound for all of them.
 #[derive(Clone, Debug)]
 pub(crate) struct Scene<'a> {

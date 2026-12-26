@@ -363,13 +363,14 @@ impl LampShadows {
                 place.looked = if whole { number } else { 0 };
             }
         }
+        let interval = look.frames_between(settings.shadow_interval);
         let mut waiting: Vec<usize> = (0..self.places.len())
             .filter(|&index| {
                 let place = &self.places[index];
                 place.chosen == number
                     && !place.moves
                     && place.age.is_finite()
-                    && place.looked + u64::from(settings.shadow_interval) <= number
+                    && place.looked + interval <= number
             })
             .collect();
         waiting.sort_by_key(|&index| self.places[index].looked);

@@ -5,6 +5,8 @@
 use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
 
 use crate::camera::{Camera, Frustum};
+use crate::effects::Look;
+use crate::lights::LampData;
 use crate::settings::Settings;
 
 /// Things so far before a map towards the sun still cast shadows into it, metres.
@@ -39,11 +41,12 @@ impl Casts {
     }
 }
 
-/// The maps of the sun from this one on are drawn in every second frame, for most of what they show is far away.
+/// The maps of the sun from this one on are drawn in every second frame, and of fast frames in fewer still, for most of what they show is far
+/// away.
 const FAR_MAPS: usize = 2;
 /// But only while the frames follow each other as fast as that, seconds: else the shadow of a fast train would tremble.
 const FAST: f32 = 1.0 / 50.0;
-/// How much the way to the sun and the way the camera looks may differ from those of the frame before.
+/// How much the way to the sun and the way the camera looks may change until a map comes again.
 const TURNED: [f32; 2] = [1e-3, 0.03];
 
 /// What a frame drew the maps of the sun for.
@@ -56,12 +59,24 @@ pub(crate) struct Drawn {
     pub ahead: Vec3,
 }
 
-/// Leaves the far maps of the sun as they were in the last frame, one in this frame and the other one in the next. `last` are its maps as they
+/// Leaves the far maps of the sun as they were in the last frame, but for the one whose turn it is. `last` are its maps as they
 /// are read from the place of the camera now.
-pub(crate) fn keep_far(maps: &mut [ShadowMap], last: &[ShadowMap], (now, then): (Drawn, Drawn), pace: f32) {
-    let near = |a: Vec3, b: Vec3, most: f32| a.distance(b) <= most;
+pub(crate) fn keep_far(
+    maps: &mut [ShadowMap],
+    last: &[ShadowMap],
+    (now, then): (Drawn, Drawn),
+    look: &Look<'_>,
+) {
+    let turns = look.frames_between(1).max(2);
+    if look.pace < FAST {
+        keep_some(maps, last, (now, then), turns);
+    }
+}
+
+/// `turns`: frames until a map comes again.
+fn keep_some(maps: &mut [ShadowMap], last: &[ShadowMap], (now, then): (Drawn, Drawn), turns: u64) {
+    let near = |a: Vec3, b: Vec3, most: f32| a.distance(b) <= most / turns as f32;
     let follows = now.number == then.number + 1
-        && pace < FAST
         && maps.len() == last.len()
         && near(now.sun, then.sun, TURNED[0])
         && near(now.ahead, then.ahead, TURNED[1]);
@@ -69,7 +84,8 @@ pub(crate) fn keep_far(maps: &mut [ShadowMap], last: &[ShadowMap], (now, then): 
         return;
     }
     for (index, (map, last)) in maps.iter_mut().zip(last).enumerate().skip(FAR_MAPS) {
-        if (now.number + index as u64).is_multiple_of(2) && map.far == last.far && map.texel == last.texel {
+        let comes = (now.number + index as u64).is_multiple_of(turns);
+        if !comes && map.far == last.far && map.texel == last.texel {
             *map = ShadowMap {
                 casts: Casts::Nothing,
                 ..*last
@@ -190,6 +206,28 @@ fn snapped(camera: DVec3, offset: Vec3, axes: [Vec3; 2], texel: f32) -> Vec3 {
         centre += axis * step as f32;
     }
     centre
+}
+
+/// Things in the light of a lamp farther away than this throw no shadows one sees, metres: in the dark, and by day.
+const LAMP_SHADOWS: [f32; 2] = [250.0, 60.0];
+/// It is day above this brightness ([`SkyLight::luminance`](crate::sky::light::SkyLight::luminance)).
+const DAY: f32 = 0.5;
+
+/// Whether one can see shadows in the light of a lamp which shines in a cone. Each map takes the card as long as one of the sun, and the
+/// headlights of a train far away would have two of them, at noon too.
+pub(crate) fn of_lamp_show(lamp: &LampData, view: &Frustum, luminance: f32) -> bool {
+    let range = lamp.range().min(300.0);
+    // a ball around the cone; around a wide one it is that of the whole lamp
+    let half = range * 0.5;
+    let cos = lamp.cone[0];
+    let (ahead, radius) = if cos * cos > 0.5 {
+        (half, half / (cos * cos))
+    } else {
+        (0.0, range)
+    };
+    let centre = lamp.place() + lamp.direction() * ahead;
+    let farthest = LAMP_SHADOWS[usize::from(luminance > DAY)];
+    centre.length() - radius < farthest && view.sees(centre, radius)
 }
 
 /// The map of a lamp at `place` which shines in a cone.
@@ -335,28 +373,53 @@ mod tests {
         let last = cascades(&camera, 1.6, sun, &settings, false);
         assert_eq!(last.len(), 4);
         let drawn = |number, ahead| Drawn { number, sun, ahead };
-        let kept = |now: Drawn, then: Drawn, pace| {
+        let kept = |now: Drawn, then: Drawn, turns| {
             let mut maps = last.clone();
-            keep_far(&mut maps, &last, (now, then), pace);
+            keep_some(&mut maps, &last, (now, then), turns);
             maps.iter()
                 .map(|map| map.casts == Casts::Nothing)
                 .collect::<Vec<_>>()
         };
         let ahead = Vec3::NEG_Z;
-        let fast = 1.0 / 200.0;
         assert_eq!(
-            kept(drawn(8, ahead), drawn(7, ahead), fast),
-            [false, false, true, false]
-        );
-        assert_eq!(
-            kept(drawn(9, ahead), drawn(8, ahead), fast),
+            kept(drawn(8, ahead), drawn(7, ahead), 2),
             [false, false, false, true]
         );
-        // a slow frame, one after a gap, and one after a turn of five degrees are drawn whole
+        assert_eq!(
+            kept(drawn(9, ahead), drawn(8, ahead), 2),
+            [false, false, true, false]
+        );
+        // of very fast frames most have none of them
+        let of_five = |index: usize| {
+            (10..15)
+                .filter(|&n| !kept(drawn(n, ahead), drawn(n - 1, ahead), 5)[index])
+                .count()
+        };
+        assert_eq!([0, 1, 2, 3].map(of_five), [5, 5, 1, 1]);
+        // one after a gap, and one after a turn of five degrees are drawn whole
         let whole = [false; 4];
-        assert_eq!(kept(drawn(8, ahead), drawn(7, ahead), 1.0 / 30.0), whole);
-        assert_eq!(kept(drawn(8, ahead), drawn(5, ahead), fast), whole);
+        assert_eq!(kept(drawn(8, ahead), drawn(5, ahead), 2), whole);
         let turned = glam::Quat::from_rotation_y(5_f32.to_radians()) * ahead;
-        assert_eq!(kept(drawn(8, turned), drawn(7, ahead), fast), whole);
+        assert_eq!(kept(drawn(8, turned), drawn(7, ahead), 2), whole);
+    }
+
+    #[test]
+    fn only_lamps_whose_shadows_are_seen_get_a_map() {
+        let camera = Camera::default();
+        let view = crate::camera::View::new(&camera, 1.6, Vec2::ZERO).frustum();
+        let shows = |place: DVec3, direction: Vec3, luminance| {
+            let lamp = crate::frame::Lamp::headlight(camera.position + place, direction, Vec3::ONE, 1.0);
+            let lamp = LampData::of(&lamp, &camera).expect("it shines");
+            of_lamp_show(&lamp, &view, luminance)
+        };
+        let (night, noon) = (0.1, 1.2);
+        let ahead = Vec3::NEG_Z;
+        // that of one's own train, by day too, for there are tunnels
+        assert!(shows(DVec3::new(0.0, 0.0, -3.0), ahead, noon));
+        assert!(shows(DVec3::new(0.0, 0.0, -300.0), -ahead, night));
+        assert!(!shows(DVec3::new(0.0, 0.0, -500.0), ahead, noon));
+        // far away, and one behind the camera which shines the other way
+        assert!(!shows(DVec3::new(0.0, 0.0, -900.0), ahead, night));
+        assert!(!shows(DVec3::new(0.0, 0.0, 20.0), -ahead, night));
     }
 }

@@ -161,6 +161,8 @@ pub(crate) struct Kept {
     copied: bool,
     /// It is of this frame already.
     of_this_frame: bool,
+    /// It was made in the last frame, and not before that.
+    of_last_frame: bool,
     maker: Option<PyramidMaker>,
     pyramids: Option<[Levels; 2]>,
     /// Which of the two was made last, and how many hold something.
@@ -252,7 +254,12 @@ impl Kept {
 
     /// A frame begins, and the copy is of the one before.
     pub fn begin(&mut self) {
-        self.of_this_frame = false;
+        self.of_last_frame = std::mem::take(&mut self.of_this_frame);
+    }
+
+    /// Whether the copy was made anew in the last frame.
+    pub fn is_of_last_frame(&self) -> bool {
+        self.of_last_frame
     }
 
     /// Whether the copy is of this frame. Until it is made it is that of the last one.

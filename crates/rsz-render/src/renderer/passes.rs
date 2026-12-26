@@ -246,7 +246,7 @@ impl<'a> Recorder<'_, 'a> {
             };
             let copies = self.copies_before();
             // nobody else reads the movement here, and at the end it comes with the rest where it is needed
-            let moves = self.effects.picture.occluders().measures(self.scene.look.pace);
+            let moves = self.effects.picture.occluders().measures(self.scene.look);
             let layers = self.canvases.many.as_ref().unwrap_or(&self.canvases.one);
             let mut targets: Vec<_> = pictures(layers)
                 .chain(layers.normal.iter().chain(&layers.albedo).map(Some))
@@ -305,7 +305,7 @@ impl<'a> Recorder<'_, 'a> {
             self.transparent(wires);
         }
         self.resolve_end(split);
-        if split && self.needs.copies() && !self.kept.is_of_this_frame() {
+        if split && self.needs.copies() && !self.kept.is_of_this_frame() && !self.spares_copy() {
             let mark = self.timers.start(&mut self.encoder, "copy");
             self.copy();
             self.timers.stop(&mut self.encoder, mark);
@@ -406,7 +406,13 @@ impl<'a> Recorder<'_, 'a> {
     /// Whether the transparent things of this frame show the picture without themselves. Else the copy is made at the end, for the opaque
     /// things of the next frame: that spares the card to put the samples together twice.
     fn copies_before(&self) -> bool {
-        self.copies_whole() || self.needs.copies() && self.effects.windscreen.sees_through()
+        self.copies_whole()
+            || self.needs.copies() && self.effects.windscreen.sees_through() && !self.spares_copy()
+    }
+
+    /// Whether the copy of the last frame is good enough: what is made of it is soft anyway.
+    fn spares_copy(&self) -> bool {
+        !self.copies_whole() && self.kept.copy().is_some() && self.scene.look.spares(1)
     }
 
     /// Keeps the picture as it is.
@@ -512,7 +518,7 @@ impl<'a> Recorder<'_, 'a> {
                 .expose(gpu, &mut self.encoder, &source, look.shown, rules);
             self.timers.stop(&mut self.encoder, mark);
         }
-        if bloom {
+        if bloom && !(look.spares(3) && self.post.has_glow(look.shown)) {
             let mark = self.timers.start(&mut self.encoder, "glow");
             self.post.glow(gpu, &mut self.encoder, &source, look.shown);
             self.timers.stop(&mut self.encoder, mark);

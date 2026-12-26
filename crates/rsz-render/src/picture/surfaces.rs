@@ -49,7 +49,9 @@ pub(super) struct Surroundings {
     /// For the opaque things, which mirror the picture of the last frame, and for the transparent ones, which mirror that of this one.
     buffers: [wgpu::Buffer; 2],
     transparent: bool,
+    /// Of the frame the copy of the picture is of, and of the last one.
     past: Option<Past>,
+    last: Option<Past>,
 }
 
 impl Surroundings {
@@ -58,6 +60,7 @@ impl Surroundings {
             buffers: [0, 1].map(|_| uniform_buffer::<PictureData>(gpu, "picture")),
             transparent: false,
             past: None,
+            last: None,
         }
     }
 
@@ -88,13 +91,19 @@ impl Surroundings {
         let queue = &look.gpu.queue;
         queue.write_buffer(&self.buffers[1], 0, bytemuck::bytes_of(&data));
 
-        let past = self.past.take().filter(|_| {
+        if look.cut {
+            (self.past, self.last) = (None, None);
+        } else if work.kept.is_of_last_frame() {
+            self.past = self.last.take();
+        }
+        let moved = |past: &Past| (look.camera.position - past.camera).as_vec3();
+        let past = self.past.as_ref().filter(|past| {
             // without the picture itself nothing is mirrored
-            !look.cut && look.moved.length() < JUMP && work.kept.copy().is_some()
+            moved(past).length() < JUMP && work.kept.copy().is_some()
         });
-        match &past {
+        match past {
             Some(past) => {
-                data.back = past.clip * Mat4::from_translation(look.moved);
+                data.back = past.clip * Mat4::from_translation(moved(past));
                 let mut count = 0;
                 for thing in &carried {
                     if let Some(last) = past.carried.get(&thing.id) {
@@ -107,7 +116,7 @@ impl Surroundings {
             None => data.reflection[0] = 0.0,
         }
         queue.write_buffer(&self.buffers[0], 0, bytemuck::bytes_of(&data));
-        self.past = Some(Past {
+        self.last = Some(Past {
             camera: look.camera.position,
             clip: look.view.clip,
             carried: carried.iter().map(|thing| (thing.id, thing.transform)).collect(),

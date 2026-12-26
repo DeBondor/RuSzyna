@@ -362,6 +362,11 @@ impl Post {
         }
     }
 
+    /// Whether the glow of a picture of that size is still there.
+    pub fn has_glow(&self, size: (u32, u32)) -> bool {
+        self.blooms.first().is_some_and(|bloom| bloom.size == size)
+    }
+
     /// The picture as it is shown.
     pub fn tone(
         &mut self,
