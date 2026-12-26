@@ -36,7 +36,7 @@ fn has_work(wipers: &Wipers) -> bool {
 }
 
 /// Off, at intervals, slow, fast: the times are those of the wipers of the EP09. `mask`: the wipers of a cab.
-fn usual(mask: u8, given: &Wipers) -> Wipers {
+pub(crate) fn usual(mask: u8, given: &Wipers) -> Wipers {
     let row = |mask, stroke_time, interval, out_back_delay| WiperScheme {
         mask,
         stroke_time,
@@ -74,9 +74,17 @@ pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
     if count == 0 {
         return;
     }
+    if are_missing(def, &read) {
+        // the definition speaks of parts the model hasn't got
+        def.mmd.models.wipers.clear();
+    }
+    let cabs = &def.mmd.cabs;
     let given = def.mmd.models.wipers.len();
     if given == 0 {
-        def.fiz.wipers = usual(1, &Wipers::default());
+        // where the switch has its positions, they stay
+        if !has_work(&def.fiz.wipers) {
+            def.fiz.wipers = usual(1, &Wipers::default());
+        }
     } else if !has_work(&def.fiz.wipers) {
         // the model has them, and nothing says what the switch does
         let ends = if cabs.front.is_some() && cabs.rear.is_some() {
@@ -139,6 +147,31 @@ pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
                 }),
         );
     }
+}
+
+/// The definition names wipers, and the model has none of these names. A text which includes other files may have them there.
+fn are_missing(def: &VehicleDef, read: &impl Fn(&str) -> Option<Vec<u8>>) -> bool {
+    let models = &def.mmd.models;
+    let names = models
+        .wipers
+        .iter()
+        .flat_map(|wiper| [&wiper.arm, &wiper.second_arm, &wiper.blade]);
+    let names: Vec<&String> = names.flatten().collect();
+    if names.is_empty() {
+        return false;
+    }
+    let Some(bytes) = read(&models.main) else {
+        return false;
+    };
+    let has = |word: &str| {
+        let word = word.as_bytes();
+        !word.is_empty()
+            && bytes
+                .windows(word.len())
+                .any(|here| here.eq_ignore_ascii_case(word))
+    };
+    let is_whole = bytes.starts_with(b"E3D") || !has("include");
+    is_whole && !names.into_iter().any(|name| has(name))
 }
 
 fn has_switch(cab: &CabDef) -> bool {
@@ -262,6 +295,14 @@ mod tests {
             (def.fiz.wipers.angle, def.fiz.wipers.schemes[3].mask),
             (75.0, 0b11)
         );
+        // the parts it names aren't in the model
+        let mut absent = told.clone();
+        absent.mmd.models.wipers[0].blade = Some("wiper_1_p3".into());
+        let mut there = absent.clone();
+        complete(&mut absent, |_| Some(b"E3D0 body wheel01".to_vec()));
+        assert!(has_own(&absent));
+        complete(&mut there, |_| Some(b"E3D0 body Wiper_1_p3".to_vec()));
+        assert!(!has_own(&there));
         told.fiz.wipers.schemes = vec![WiperScheme {
             mask: 3,
             stroke_time: 0.8,

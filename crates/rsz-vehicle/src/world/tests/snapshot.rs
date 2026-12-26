@@ -213,3 +213,29 @@ proptest! {
         scene.run(0.2);
     }
 }
+
+#[test]
+fn a_state_from_before_a_vehicle_had_wipers_gives_it_wipers() {
+    let mut scene = Scene::line(500.0);
+    let id = scene.put_with("wagon", "line", 100.0, |placing| {
+        let mut stock = (*placing.stock).clone();
+        stock.parts.wipers = 2;
+        placing.stock = std::sync::Arc::new(stock);
+    });
+    scene
+        .world
+        .fleet
+        .vehicle_mut(id)
+        .expect("there")
+        .state
+        .cab
+        .wipers
+        .arms
+        .clear();
+    let saved = scene.world.snapshot();
+    scene
+        .world
+        .restore(&saved, &scene.network, &mut nothing_new)
+        .expect("it fits");
+    assert_eq!(scene.state(id).cab.wipers.arms.len(), 2);
+}

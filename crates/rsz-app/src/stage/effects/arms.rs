@@ -192,7 +192,10 @@ fn best(glass: &GlassOfCab, number: usize, view: Vec2, beside: Option<&Arm>) -> 
                     })
                     .map(|place| worth(place, view))
                     .sum();
-                let score = wiped - 1.2 * hides(angles[0]);
+                let from_pivot = view - pivot;
+                let is_seen = (near..=far).contains(&from_pivot.length())
+                    && (from..=to).contains(&from_pivot.x.atan2(from_pivot.y));
+                let score = wiped - 1.2 * hides(angles[0]) + if is_seen { 10.0 } else { 0.0 };
                 if found.is_none_or(|(most, _)| score > most) {
                     let reach = [near, far];
                     found = Some((

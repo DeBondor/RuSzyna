@@ -483,3 +483,42 @@ fn what_is_only_heard_of_a_vehicle_is_told_too() {
     assert_eq!(relays(&mut pair), [heard]);
     assert_eq!(relays(&mut pair), [], "once");
 }
+
+#[test]
+fn everybody_sees_the_same_wipers() {
+    use rsz_vehicle_def::fiz::Wipers;
+
+    use crate::own_wipers::{OWN_WIPERS, usual};
+
+    let put = |scene: &mut Scene| {
+        scene.put_with("wagon", "line", 100.0, |placing| {
+            let mut stock =
+                (*super::super::testing::stock_with(|fiz| fiz.wipers = usual(1, &Wipers::default()))).clone();
+            stock.parts.wipers = OWN_WIPERS;
+            placing.stock = std::sync::Arc::new(stock);
+        })
+    };
+    let (mut host, mut guest) = (Scene::line(500.0), Scene::line(500.0));
+    let id = put(&mut host);
+    assert_eq!(put(&mut guest), id);
+    guest.world.set_replica(id, true);
+    let body = host.world.fleet.vehicle_mut(id).expect("there");
+    (body.state.cab.active, body.state.electrics.low_voltage.battery_on) = (-1, true);
+    let command = VehicleCommand::StepWiperSelector { wiper: None, step: 2 };
+    host.world.command(id, command).expect("it can");
+    let mut farthest = 0.0_f64;
+    for _ in 0..120 {
+        host.frame();
+        assert!(guest.world.show_switched(id, &host.world.switched(id)));
+        guest.frame();
+        let [own, seen] = [&host, &guest].map(|scene| scene.state(id).cab.wipers.position(1));
+        assert!((own - seen).abs() < 0.1, "{own} is seen as {seen}");
+        farthest = farthest.max(seen);
+        assert_eq!(
+            guest.state(id).cab.wipers.position(0),
+            0.0,
+            "those of the other cab stand"
+        );
+    }
+    assert!(farthest > 0.95, "{farthest}");
+}

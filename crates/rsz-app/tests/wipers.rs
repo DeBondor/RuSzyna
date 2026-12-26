@@ -63,7 +63,10 @@ fn all(game: &Path) -> Vec<(String, String)> {
     for owner in list(&game.join("dynamic")) {
         for folder in list(&owner) {
             for file in list(&folder) {
-                if file.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("mmd")) {
+                if file
+                    .extension()
+                    .is_some_and(|ending| ending.eq_ignore_ascii_case("mmd"))
+                {
                     let place = format!("{}/{}", name(owner.file_name()), name(folder.file_name()));
                     found.push((place, name(file.file_stem())));
                 }
@@ -93,7 +96,11 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
     let Ok(kind) = VehicleKind::read(files, &vehicle(folder, definition), &diagnostics) else {
         return Vec::new();
     };
-    let materials = Materials::new(files.clone(), rsz_model::Conditions::default(), Arc::clone(&diagnostics));
+    let materials = Materials::new(
+        files.clone(),
+        rsz_model::Conditions::default(),
+        Arc::clone(&diagnostics),
+    );
     let shelf = ModelShelf::default();
     let cabs = &kind.def.mmd.cabs;
     let mut found = Vec::new();
@@ -104,20 +111,34 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
         if cab.controls.is_empty() {
             continue;
         }
-        let own = kind.models.iter().filter(|(which, _)| *which == VehicleModel::Cab(number));
-        let any = kind.models.iter().filter(|(which, _)| matches!(which, VehicleModel::Cab(_)));
+        let own = kind
+            .models
+            .iter()
+            .filter(|(which, _)| *which == VehicleModel::Cab(number));
+        let any = kind
+            .models
+            .iter()
+            .filter(|(which, _)| matches!(which, VehicleModel::Cab(_)));
         let Some((_, path)) = own.chain(any).next() else {
             continue;
         };
         let body = kind.models.iter().find(|(which, _)| *which == VehicleModel::Main);
-        if !known.lock().expect("no panic").insert((format!("{path} {number}"), eyes.map(f32::to_bits))) {
+        if !known
+            .lock()
+            .expect("no panic")
+            .insert((format!("{path} {number}"), eyes.map(f32::to_bits)))
+        {
             continue;
         }
         let glass_of = |path: &str, skin| {
-            let loaded = kind.load_model(files, &materials, &shelf, path, &diagnostics).ok()?;
+            let loaded = kind
+                .load_model(files, &materials, &shelf, path, &diagnostics)
+                .ok()?;
             let loaded = dress_glass(loaded, skin);
             let field = loaded.materials.iter().any(|(name, spec)| {
-                let spec = spec.as_ref().filter(|_| rsz_app::stage::effects::known::is_wet(name));
+                let spec = spec
+                    .as_ref()
+                    .filter(|_| rsz_app::stage::effects::known::is_wet(name));
                 spec.is_some_and(|spec| spec.material.texture(2, "wipermask").is_some())
             });
             let mut glass = GlassOfCab::find(&loaded.model, |_| None);
@@ -147,11 +168,18 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
             Some(_) => Case::Blind,
         };
         let has_switch = cab.controls.iter().any(|control| {
-            matches!(control.shows, Shows::Control(Control::WipersSwitch | Control::WiperSwitch(_)))
+            matches!(
+                control.shows,
+                Shows::Control(Control::WipersSwitch | Control::WiperSwitch(_))
+            )
         });
         let wide = view.map_or(0, |_| arms.len());
         let panes = glass.panes.list().len();
-        found.push((case, has_switch, format!("{folder}/{definition} cab {number}: {wide} arms, {panes} panes, eyes {eyes:?}")));
+        found.push((
+            case,
+            has_switch,
+            format!("{folder}/{definition} cab {number}: {wide} arms, {panes} panes, eyes {eyes:?}"),
+        ));
     }
     found
 }
@@ -185,7 +213,15 @@ fn every_driver_has_wipers_before_his_eyes() {
     }
     let knobs = found.iter().filter(|(_, has_switch, _)| *has_switch).count();
     let [own, content, none, blind] = [Case::Own, Case::Content, Case::NoGlass, Case::Blind].map(count);
-    println!("{} definitions, {} different cabs: {own} with our own wipers, {content} with those of the content", all.len(), found.len());
+    println!(
+        "{} definitions, {} different cabs: {own} with our own wipers, {content} with those of the content",
+        all.len(),
+        found.len()
+    );
     println!("{none} without glass before the driver, {blind} blind; {knobs} have a switch to click");
-    assert!(blind * 50 <= found.len(), "{blind} of {} drivers can't see out", found.len());
+    assert!(
+        blind * 50 <= found.len(),
+        "{blind} of {} drivers can't see out",
+        found.len()
+    );
 }

@@ -225,6 +225,11 @@ impl VehicleWorld {
         self.time = snapshot.time;
         self.report = Default::default();
         for id in self.ids() {
+            // of a state from before the vehicle had its wipers
+            let wipers = self.vehicle(id).map_or(0, |vehicle| vehicle.stock.parts.wipers);
+            if let Some(body) = self.fleet.vehicle_mut(id) {
+                body.state.cab.wipers.fit(wipers);
+            }
             if let Some(input) = self.vehicle(id).map(|vehicle| vehicle.state.input) {
                 self.fleet.set_input(id, input);
             }
