@@ -385,7 +385,13 @@ pub(super) fn pack(simulation: &Simulation, vehicle: VehicleId, at: f64) -> Opti
         .iter()
         .filter_map(|(id, ..)| Some((*id, rail.drivers.get(*id)?.clone())))
         .collect();
-    Some(Parcel { at, train, drivers })
+    let duties = rail.drivers.duties_of(train.vehicles.iter().map(|(id, ..)| *id));
+    Some(Parcel {
+        at,
+        train,
+        drivers,
+        duties,
+    })
 }
 
 fn since(parcel: &Parcel, now: f64) -> f64 {
@@ -465,6 +471,8 @@ pub(super) fn take(
         }
         match rail.vehicles.take_over(&parcel.train, &mut rail.network) {
             Ok(()) => {
+                let all = parcel.train.vehicles.iter().map(|(id, ..)| *id);
+                rail.drivers.take_duties(all, parcel.duties);
                 for (id, driver) in parcel.drivers {
                     simulation.put_driver(id, driver);
                 }

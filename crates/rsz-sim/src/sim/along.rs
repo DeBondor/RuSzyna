@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What only the bridge to a session does with a simulation.
 
+use rsz_ai::service::Duty;
 use rsz_ai::{Driver, Orders};
 use rsz_cab::CabInput;
 use rsz_core::{End, MemCellId, PlayerId, VehicleId};
@@ -52,6 +53,16 @@ impl Simulation {
         }
         if let Some(own) = self.rail.drivers.get_mut(vehicle) {
             *own = driver;
+        }
+    }
+
+    /// Who leads a train another machine moves from a vehicle, and by which timetable: see [`rsz_ai::Drivers::show`].
+    pub(crate) fn show_leader(&mut self, vehicle: VehicleId, leader: Option<(bool, Duty)>) {
+        let known = self.rail.vehicles.vehicle(vehicle);
+        if known.is_some_and(|vehicle| vehicle.is_replica()) {
+            self.rail.with_drivers(&mut self.events, |drivers, around| {
+                drivers.show(around, vehicle, leader);
+            });
         }
     }
 
@@ -270,6 +281,58 @@ mod tests {
         assert!(!is_shown(&again).into_iter().any(|shown| shown));
         assert!(!again.driver(engine).is_some_and(|driver| driver.person));
         again.step();
+    }
+
+    #[test]
+    fn a_train_keeps_its_timetable_while_its_driver_walks_about() {
+        let (mut simulation, engine) = driven();
+        let me = PlayerId(0);
+        let train = |simulation: &Simulation| {
+            let driver = simulation.driver(engine)?;
+            Some((driver.service.run.name().to_owned(), driver.service.run.count()))
+        };
+        for _ in 0..50 {
+            simulation.step();
+        }
+        let begun = train(&simulation).expect("somebody drives");
+        assert_eq!(begun.0, "101");
+        assert!(begun.1 > 1, "{begun:?}");
+        let get_up = Action::LeaveCab(crate::action::Leaving::Braked);
+        let sit_down = Action::TakeCab {
+            vehicle: engine,
+            cab: 1,
+        };
+        simulation.act(me, &get_up).expect("nobody holds them");
+        simulation.step();
+        assert_eq!(train(&simulation), None);
+        // a drive saved now has it too
+        let content = simulation.content().clone();
+        let bytes = simulation.save().expect("saved").to_bytes().expect("written");
+        let saved = crate::save::Saved::from_bytes(&bytes).expect("read");
+        let mut again = Simulation::restore(&content, &saved).expect("and gone on from");
+        for simulation in [&mut simulation, &mut again] {
+            simulation.act(me, &sit_down).expect("the cab is free");
+            simulation.step();
+            assert_eq!(train(simulation), Some(begun.clone()));
+        }
+    }
+
+    #[test]
+    fn a_drive_saved_before_there_were_duties_is_read() {
+        let (simulation, engine) = driven();
+        let bytes = simulation.save().expect("saved").to_bytes().expect("written");
+        assert_eq!(
+            bytes[8..12],
+            4_u32.to_le_bytes(),
+            "another version: is the one before still read?"
+        );
+        // somebody drives, so there is no duty, and the count of them is the last byte
+        let mut older = bytes[..bytes.len() - 1].to_vec();
+        older[8..12].copy_from_slice(&3_u32.to_le_bytes());
+        let saved = crate::save::Saved::from_bytes(&older).expect("read");
+        let content = simulation.content().clone();
+        let again = Simulation::restore(&content, &saved).expect("and gone on from");
+        assert!(again.driver(engine).is_some_and(|driver| driver.person));
     }
 
     #[test]

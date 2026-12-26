@@ -812,6 +812,13 @@ impl Simulation {
         }
     }
 
+    /// The train of a driver is on its way to the stop after the next one at once: for experiments and tests.
+    pub fn next_stop(&mut self, vehicle: VehicleId) {
+        if let Some(driver) = self.rail.drivers.get_mut(vehicle) {
+            driver.service.run.advance();
+        }
+    }
+
     /// Whom the trains near players are to be reckoned with the physical model of the couplers for, beside those of the players.
     pub(crate) fn watch_couplers(&mut self) {
         let manned = self.desks.vehicles().into_iter().collect();

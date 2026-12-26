@@ -3,6 +3,7 @@
 //! to another.
 
 use rsz_ai::Driver;
+use rsz_ai::service::Duty;
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Contents, Effect};
@@ -205,6 +206,9 @@ pub enum OfVehicles {
     Destination(VehicleId, Option<(String, String)>),
     /// The rules of the session are others from now on.
     Rules(Box<Rules>),
+    /// Who leads a train from this vehicle, a person or the computer, and by which timetable and orders: whoever rides along looks at them.
+    /// Nothing: nobody does any more. A timetable everybody has already is told by its name alone.
+    Duty(VehicleId, Option<Box<(bool, Duty)>>),
 }
 
 /// What the events did to the world, on [`ChannelId::EVENTS`].
@@ -221,6 +225,8 @@ pub struct Parcel {
     pub train: TrainState,
     /// Its drivers.
     pub drivers: Vec<(VehicleId, Driver)>,
+    /// What those who drove it before and got up left in its vehicles.
+    pub duties: Vec<(VehicleId, Duty)>,
 }
 
 /// Bytes of a value.
@@ -249,7 +255,8 @@ impl Parcel {
         let parcel: Self = read(bytes)?;
         let is_sound = parcel.at.is_finite()
             && check(&parcel.train, &Limits::STATE).is_ok()
-            && check(&parcel.drivers, &Limits::STATE).is_ok();
+            && check(&parcel.drivers, &Limits::STATE).is_ok()
+            && check(&parcel.duties, &Limits::STATE).is_ok();
         is_sound.then_some(parcel)
     }
 

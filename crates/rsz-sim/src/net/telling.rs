@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What the machine which leads tells of its world after a frame.
 
+use rsz_ai::service::Duty;
+use rsz_ai::{Driver, Orders};
 use rsz_core::MemCellId;
 use rsz_events::Effect;
 use rsz_net::channel::ChannelId;
 use rsz_net::host::HostSession;
 use rsz_net::message::{RadioSignal, WorldChange};
 use rsz_net::radio::RadioKind;
+use rsz_scenery::timetable::Timetable;
 
 use super::host::HostBridge;
 use super::parcel::{MOVEMENTS, OfVehicles, PARTS, write};
@@ -15,10 +18,43 @@ use crate::sim::Simulation;
 
 /// The memory cells are compared with what was told of them once in so many frames.
 const CELLS_EVERY: u64 = 5;
+/// How far the trains are along their timetables is compared with what was told of it once in so many frames.
+const DUTIES_EVERY: u64 = 25;
 /// Cells in a message.
 const MOST_CELLS: usize = 200;
 /// Effects in a message.
 const MOST_EFFECTS: usize = 100;
+
+/// What was told last of who leads a train. The clocks among his duties run on without a word.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToldDuty {
+    person: bool,
+    timetable: Timetable,
+    /// The next stop, and the first one shown.
+    stops: (usize, usize),
+    at_stop: bool,
+    radio_channel: i32,
+    /// The order in force, and the text of his job.
+    order: (usize, Orders, String),
+}
+
+impl ToldDuty {
+    fn of(driver: &Driver) -> Self {
+        let (service, assignment) = (&driver.service, &driver.assignment);
+        Self {
+            person: driver.person,
+            timetable: service.run.timetable.clone(),
+            stops: (service.run.index, service.run.shown_from),
+            at_stop: service.at_stop,
+            radio_channel: service.radio_channel,
+            order: (
+                assignment.list.position(),
+                assignment.list.current(),
+                assignment.text.clone(),
+            ),
+        }
+    }
+}
 
 impl HostBridge {
     pub(super) fn tell(&mut self, simulation: &mut Simulation, session: &mut HostSession, time: f64) {
@@ -51,7 +87,47 @@ impl HostBridge {
         {
             session.keep_weather(state);
         }
+        if frame.is_multiple_of(DUTIES_EVERY) {
+            self.tell_duties(simulation, session);
+        }
         self.tell_happenings(simulation, session);
+    }
+
+    /// How far the trains are along their timetables, for whoever rides in one of them. Of those led by other machines as they told it.
+    fn tell_duties(&mut self, simulation: &Simulation, session: &mut HostSession) {
+        let drivers = &simulation.rail.drivers;
+        self.duties.retain(|vehicle, _| {
+            let is_led = drivers.get(*vehicle).is_some_and(|driver| driver.flags.primary);
+            if !is_led {
+                session.tell(ChannelId::VEHICLES, write(&OfVehicles::Duty(*vehicle, None)));
+            }
+            is_led
+        });
+        for driver in drivers.iter().filter(|driver| driver.flags.primary) {
+            let run = &driver.service.run;
+            let known = self.duties.get(&driver.vehicle);
+            if known.is_none() && !driver.person && run.timetable.stops.is_empty() {
+                // cars, and engines which wait
+                continue;
+            }
+            let now = ToldDuty::of(driver);
+            if known == Some(&now) {
+                continue;
+            }
+            let mut duty = Duty {
+                service: driver.service.clone(),
+                assignment: driver.assignment.clone(),
+            };
+            if known.is_some_and(|known| known.timetable == now.timetable) {
+                duty.service.run.timetable = Timetable {
+                    train: run.name().to_owned(),
+                    ..Timetable::default()
+                };
+            }
+            let message = OfVehicles::Duty(driver.vehicle, Some(Box::new((driver.person, duty))));
+            session.tell(ChannelId::VEHICLES, write(&message));
+            self.duties.insert(driver.vehicle, now);
+        }
     }
 
     fn tell_happenings(&mut self, simulation: &mut Simulation, session: &mut HostSession) {

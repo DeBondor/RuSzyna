@@ -10,7 +10,7 @@ use rsz_core::VehicleId;
 use rsz_events::crew::{Decision, Request};
 use rsz_physics::types::{Horns, Scope};
 use rsz_physics::{VehicleCommand as C, VehicleState};
-use rsz_vehicle::world::placing::Order;
+use rsz_vehicle::world::placing::{Order, Seat};
 use rsz_vehicle_def::fiz::{BrakeSystem, FizDef, HandleKind, LocalBrakeKind};
 
 use crate::crews::Drivers;
@@ -198,6 +198,48 @@ fn a_scenery_puts_drivers_in_and_takes_them_off() {
 }
 
 #[test]
+fn who_sits_down_next_has_the_timetable_of_who_got_up() {
+    use rsz_scenery::timetable::Timetable;
+    let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+    let first = yard.train("t", "line", 200.0, 3, true);
+    let [second, third] = ["t1", "t2"].map(|name| yard.vehicles.find(name).expect("there"));
+    yard.with(first, |driver, _| {
+        driver.service.run = crate::service::Run::new(Timetable {
+            train: "TE101".into(),
+            ..Timetable::default()
+        });
+        driver.service.run.index = 4;
+        driver.service.radio_channel = 3;
+        driver.assignment.text = "to the port".into();
+    });
+    let get_up = |yard: &mut Yard, id| yard.act(|around, drivers| drivers.remove_driver(around, id));
+    let sit = |yard: &mut Yard, id, seat, person| {
+        yard.act(|around, drivers| assert!(drivers.seat(around, id, seat, person)));
+        let driver = yard.driver(id);
+        (
+            driver.service.run.name().to_owned(),
+            driver.service.run.index,
+            driver.service.radio_channel,
+            driver.assignment.text.clone(),
+        )
+    };
+    let whole = ("TE101".to_owned(), 4, 3, "to the port".to_owned());
+    let nothing = ("none".to_owned(), 0, 1, String::new());
+    get_up(&mut yard, first);
+    assert_eq!(yard.drivers.duties().len(), 1);
+    // a rider and the computer have no use for it
+    assert_eq!(sit(&mut yard, second, Seat::Rider, true), nothing);
+    get_up(&mut yard, second);
+    assert_eq!(sit(&mut yard, second, Seat::HeadCab, false), nothing);
+    get_up(&mut yard, second);
+    // the next driver gets it in whichever cab he takes, once
+    assert_eq!(sit(&mut yard, third, Seat::RearCab, true), whole);
+    assert!(yard.drivers.duties().is_empty());
+    get_up(&mut yard, third);
+    assert_eq!(sit(&mut yard, first, Seat::HeadCab, true), whole);
+}
+
+#[test]
 fn a_person_goes_from_cab_to_cab() {
     let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
     let first = yard.train("t", "line", 200.0, 3, true);
@@ -212,18 +254,14 @@ fn a_person_goes_from_cab_to_cab() {
     let crew = |yard: &Yard, id| yard.vehicles.vehicle(id).expect("there").state.crew.is_some();
     assert!(!crew(&yard, first) && crew(&yard, second));
     // the computer in his way leaves
-    yard.act(|around, drivers| {
-        assert!(drivers.seat(around, third, rsz_vehicle::world::placing::Seat::Rider, false))
-    });
+    yard.act(|around, drivers| assert!(drivers.seat(around, third, Seat::Rider, false)));
     assert!(go(&mut yard, second, third));
     assert_eq!(
         (yard.drivers.iter().count(), yard.driver(third).person),
         (1, true)
     );
     // but the computer who comes to a person goes away
-    yard.act(|around, drivers| {
-        drivers.seat(around, first, rsz_vehicle::world::placing::Seat::HeadCab, false)
-    });
+    yard.act(|around, drivers| drivers.seat(around, first, Seat::HeadCab, false));
     assert!(!go(&mut yard, first, third));
     assert!(yard.drivers.get(first).is_none() && yard.driver(third).person);
     assert!(!go(&mut yard, first, second), "nobody sits there");

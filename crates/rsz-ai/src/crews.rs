@@ -21,6 +21,7 @@ use crate::driver::Driver;
 use crate::handover;
 use crate::orders::Orders;
 use crate::scene::{Around, Scene};
+use crate::service::Duty;
 use crate::state::StopReason;
 use crate::told::Telling;
 
@@ -33,6 +34,9 @@ pub struct Drivers {
     /// What they told since somebody asked.
     #[serde(skip)]
     told: Vec<Telling>,
+    /// The duties of trains nobody leads since the person who did got up, by the vehicles they sat in. Saved beside the drivers.
+    #[serde(skip)]
+    duties: BTreeMap<VehicleId, Duty>,
 }
 
 impl Drivers {
@@ -63,6 +67,26 @@ impl Drivers {
     pub fn in_charge(&self, around: &Around<'_>, vehicle: VehicleId) -> Option<&Driver> {
         let own = self.get(vehicle).filter(|driver| driver.flags.primary);
         own.or_else(|| self.get(around.vehicles.vehicle(vehicle)?.state.owner?))
+    }
+
+    /// What persons who got up left to the next driver, by the vehicles they sat in.
+    pub fn duties(&self) -> &BTreeMap<VehicleId, Duty> {
+        &self.duties
+    }
+
+    /// Puts the duties of a saved game back.
+    pub fn set_duties(&mut self, duties: BTreeMap<VehicleId, Duty>) {
+        self.duties = duties;
+    }
+
+    /// The duty waiting in the train a vehicle is in, and the vehicle it was left in.
+    pub fn duty_of_train(&self, around: &Around<'_>, vehicle: VehicleId) -> Option<(VehicleId, &Duty)> {
+        if self.duties.is_empty() {
+            return None;
+        }
+        let train = around.vehicles.train(vehicle, End::Front, Couplings::COUPLER);
+        let mut own = std::iter::once(vehicle).chain(train.into_iter().map(|(id, _)| id));
+        own.find_map(|id| Some((id, self.duties.get(&id)?)))
     }
 
     /// What they told since this was last asked for, in the order they told it.
@@ -104,6 +128,8 @@ impl Drivers {
     pub fn forget_gone(&mut self, around: &Around<'_>) {
         self.by_vehicle
             .retain(|vehicle, _| around.vehicles.vehicle(*vehicle).is_some());
+        self.duties
+            .retain(|vehicle, _| around.vehicles.vehicle(*vehicle).is_some());
     }
 
     /// Gives the vehicle of a scenery its crew, by the word the scenery has for it (`create_controller`). A driver outside of a
@@ -121,12 +147,22 @@ impl Drivers {
         if around.vehicles.vehicle(vehicle).is_none() {
             return false;
         }
+        // the computer gets its orders from the scenery, a person goes on where the last one got up
+        let duty = if person && primary {
+            let left = self.duty_of_train(around, vehicle).map(|(id, _)| id);
+            left.and_then(|id| Some((id, self.duties.remove(&id)?)))
+        } else {
+            None
+        };
         let mut scene = Scene {
             around,
             others: &mut self.by_vehicle,
             told: &mut self.told,
         };
-        let driver = Driver::new(&mut scene, vehicle, person, primary, self.seed);
+        let mut driver = Driver::new(&mut scene, vehicle, person, primary, self.seed);
+        if let Some((from, duty)) = duty {
+            driver.go_on_with(duty, from == vehicle);
+        }
         driver.show_crew(&mut scene);
         self.by_vehicle.insert(vehicle, Box::new(driver));
         true
@@ -299,11 +335,67 @@ impl Drivers {
         self.begin(around, &order);
     }
 
+    /// Another machine told who leads a train it moves from a vehicle, a person or the computer, and by which timetable and orders; or that
+    /// nobody does any more. A timetable which has only its name is the one known already.
+    pub fn show(&mut self, around: &mut Around<'_>, vehicle: VehicleId, leader: Option<(bool, Duty)>) {
+        let Some((person, mut duty)) = leader else {
+            if self.by_vehicle.remove(&vehicle).is_some() {
+                around.vehicles.set_crew(vehicle, None);
+                around.vehicles.leave_train(vehicle);
+            }
+            return;
+        };
+        if self.get(vehicle).is_none() {
+            if !self.sit_down(around, vehicle, person, true) {
+                return;
+            }
+            let body = around.vehicles.fleet().vehicle(vehicle);
+            let looks_back = body.is_some_and(|body| body.state.cab.occupied < 0);
+            let head = if looks_back { End::Rear } else { End::Front };
+            around.vehicles.take_train(vehicle, head);
+        }
+        let Some(driver) = self.by_vehicle.get_mut(&vehicle) else {
+            return;
+        };
+        let (told, known) = (&mut duty.service.run, &mut driver.service.run);
+        if told.timetable.stops.is_empty() && told.name() == known.name() {
+            std::mem::swap(&mut told.timetable, &mut known.timetable);
+        }
+        driver.person = person;
+        driver.flags.primary = true;
+        driver.go_on_with(duty, true);
+    }
+
+    /// Takes the duties waiting in these vehicles along to another machine.
+    pub fn duties_of(&self, vehicles: impl Iterator<Item = VehicleId>) -> Vec<(VehicleId, Duty)> {
+        vehicles
+            .filter_map(|id| Some((id, self.duties.get(&id)?.clone())))
+            .collect()
+    }
+
+    /// The duties waiting in these vehicles are the ones another machine knows of, and no others.
+    pub fn take_duties(&mut self, vehicles: impl Iterator<Item = VehicleId>, duties: Vec<(VehicleId, Duty)>) {
+        for id in vehicles {
+            self.duties.remove(&id);
+        }
+        self.duties.extend(duties);
+    }
+
     /// The computer leaves a vehicle (`remove_driver`). The train it led is stopped and stays braked.
     pub fn remove_driver(&mut self, around: &mut Around<'_>, vehicle: VehicleId) {
         let Some(driver) = self.by_vehicle.remove(&vehicle) else {
             return;
         };
+        if driver.person && driver.flags.primary {
+            let Driver {
+                service, assignment, ..
+            } = &*driver;
+            let duty = Duty {
+                service: service.clone(),
+                assignment: assignment.clone(),
+            };
+            self.duties.insert(vehicle, duty);
+        }
         let controlling = around.vehicles.find_powered(vehicle);
         let mut scene = Scene {
             around,

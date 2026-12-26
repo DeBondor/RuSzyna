@@ -15,7 +15,7 @@ use crate::handover;
 use crate::hints::{Hint, Hints};
 use crate::orders::Orders;
 use crate::scene::Scene;
-use crate::service::Service;
+use crate::service::{Duty, Service};
 use crate::state::{
     Action, Assignment, BEYOND_SIGHT, Braking, Character, DrivingFlags, MOVEMENT, Margins, Obstacle, Power,
     REACTION_TIME, Speeds, StopReason, Timers, TrainFacts, least_speed,
@@ -149,6 +149,20 @@ impl Driver {
         driver.braking.threshold = driver.usual_threshold(scene);
         driver.calm_down(scene);
         driver
+    }
+
+    /// Goes on with the timetable and the orders somebody left who drove the train before, in this vehicle or in another one of it.
+    pub(crate) fn go_on_with(&mut self, duty: Duty, same_vehicle: bool) {
+        let ways = (self.assignment.direction, self.assignment.wanted_direction);
+        self.service = duty.service;
+        self.assignment = duty.assignment;
+        if !same_vehicle {
+            // those go by the ends and the counter of the vehicle
+            (self.assignment.direction, self.assignment.wanted_direction) = ways;
+            self.assignment.direction_before = None;
+            self.service.stop_expires = None;
+        }
+        self.update_delay();
     }
 
     /// The deceleration he begins to brake for before he knows his brake, and in shunting \[m/s2\].

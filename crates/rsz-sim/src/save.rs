@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_ai::Drivers;
+use rsz_ai::service::Duty;
 use rsz_core::{InstanceId, VehicleId};
 use rsz_events::{Events, Standing, State as EventState};
 use rsz_script::ScriptEvents;
@@ -35,7 +36,9 @@ use crate::sim::wildlife::WildlifeState;
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has.
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
+/// The one before, which ended before the duties: they are the last thing in a state, and none of them is a zero.
+const WITHOUT_DUTIES: u32 = 3;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
 
@@ -75,6 +78,8 @@ pub struct Saved {
     pub(crate) ladders: LaddersState,
     /// The clips and the channels of the models of the scenery.
     pub(crate) movements: BTreeMap<InstanceId, Movement>,
+    /// What persons who got up from the desks left to the next driver. The last one, see [`WITHOUT_DUTIES`].
+    pub(crate) duties: BTreeMap<VehicleId, Duty>,
 }
 
 /// Why a state can't be gone on from.
@@ -136,6 +141,7 @@ impl Saved {
         look("power", self.power == other.power);
         look("power of the lines made by types", self.supply == other.supply);
         look("drivers", self.drivers == other.drivers);
+        look("duties", self.duties == other.duties);
         look("traffic", self.traffic == other.traffic);
         look("scripts", self.scripts == other.scripts);
         for (one, other) in self.people.iter().zip(&other.people) {
@@ -170,14 +176,23 @@ impl Saved {
         let rest = bytes.strip_prefix(&MAGIC).ok_or(RestoreError::NotASave)?;
         let (version, rest) = rest.split_first_chunk().ok_or(RestoreError::NotASave)?;
         let found = u32::from_le_bytes(*version);
-        if found != VERSION {
+        if ![VERSION, WITHOUT_DUTIES].contains(&found) {
             return Err(RestoreError::Version { found });
         }
         if rest.len() > MOST_BYTES {
             return Err(RestoreError::Damaged("it is too large".into()));
         }
         let damaged = |error: &dyn std::fmt::Display| RestoreError::Damaged(error.to_string());
+        let mut older = Vec::new();
+        let rest = if found == WITHOUT_DUTIES {
+            older.extend_from_slice(rest);
+            older.push(0);
+            &older
+        } else {
+            rest
+        };
         let saved: Self = postcard::from_bytes(rest).map_err(|error| damaged(&error))?;
+        check(&saved.duties, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.vehicles, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.drivers, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.desks, &Limits::STATE).map_err(|error| damaged(&error))?;
@@ -220,6 +235,7 @@ impl Simulation {
             animals: self.wildlife.save(with_desks),
             ladders: self.ladders.state(),
             movements: self.rail.objects.movements(),
+            duties: self.rail.drivers.duties().clone(),
         })
     }
 
@@ -292,6 +308,7 @@ impl Simulation {
                 Some(kind.stock.clone())
             })?;
         rail.drivers = saved.drivers.clone();
+        rail.drivers.set_duties(saved.duties.clone());
         rail.traffic = saved.traffic.clone();
         if let Some(scripts) = &saved.scripts {
             simulation.scripts = Some(crate::sim::Scripts::restore(content, scripts)?);

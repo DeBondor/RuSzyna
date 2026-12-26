@@ -929,5 +929,11 @@ fn follow_vehicles(simulation: &mut Simulation, session: &ClientSession, news: O
                 }
             }
         }
+        OfVehicles::Duty(id, leader) => {
+            let leader = leader.map(|leader| *leader);
+            if check(&leader, &Limits::STATE).is_ok() {
+                simulation.show_leader(id, leader);
+            }
+        }
     }
 }

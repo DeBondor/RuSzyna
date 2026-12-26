@@ -110,6 +110,8 @@ pub struct HostBridge {
     pub(super) switches: Vec<(TrackId, u8)>,
     pub(super) parts: BTreeMap<rsz_core::InstanceId, bool>,
     pub(super) movements: BTreeMap<rsz_core::InstanceId, crate::movement::Movement>,
+    /// What was told of the timetables of the trains, by the vehicles they are led from.
+    pub(super) duties: BTreeMap<VehicleId, super::telling::ToldDuty>,
     /// Couplings with a train which is only on its way to its new machine.
     couplings: Vec<CouplingChange>,
     /// Trains which wait here for their state, since when \[s\].
@@ -196,6 +198,7 @@ impl HostBridge {
             switches,
             parts: BTreeMap::new(),
             movements: BTreeMap::new(),
+            duties: BTreeMap::new(),
             couplings: Vec::new(),
             waiting: Vec::new(),
             seen: BTreeMap::new(),

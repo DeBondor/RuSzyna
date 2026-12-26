@@ -14,6 +14,7 @@ use rsz_vehicle_def::fiz::DoorControl;
 use serde::{Deserialize, Serialize};
 
 use crate::scene::Clock;
+use crate::state::Assignment;
 
 /// The name in place of a next station past the last one.
 pub const END_OF_ROUTE: &str = "[End of route]";
@@ -311,6 +312,15 @@ pub struct Service {
     pub at_stop: bool,
     /// The stop point of the next station is in sight (`IsScheduledPassengerStopVisible`).
     pub stop_in_sight: bool,
+}
+
+/// What somebody who gets up from the desk leaves to whoever sits down there next: the train still has its timetable and its orders.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Duty {
+    /// The timetable, and how far the train is along it.
+    pub service: Service,
+    /// The orders.
+    pub assignment: Assignment,
 }
 
 impl Default for Service {

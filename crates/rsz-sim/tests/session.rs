@@ -718,6 +718,58 @@ fn the_host_takes_a_train_which_is_offered_and_sits_beside_another_driver() {
 }
 
 #[test]
+fn everybody_sees_the_timetable_of_a_train_whoever_drives_it() {
+    let mut play = Play::new(&[]);
+    let (index, other) = (play.join(LineQuality::BAD), play.join(LineQuality::BAD));
+    assert!(play.run_until(20.0, |play| is_playing(index)(play) && is_playing(other)(play)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    // the train, the next stop and how many there are
+    let seen = |simulation: &Simulation| {
+        let run = &simulation.driver(engine)?.service.run;
+        Some((run.name().to_owned(), run.index, run.count()))
+    };
+    let everywhere = |play: &Play| [seen(&play.simulation), seen(play.of(index)), seen(play.of(other))];
+    let by_host = |play: &mut Play, action: Action| {
+        assert_eq!(
+            play.host.act(&mut play.simulation, &mut play.net.host, &action),
+            Ok(())
+        );
+        play.run(2.0);
+    };
+    let sit = Action::TakeCab {
+        vehicle: engine,
+        cab: 1,
+    };
+    let get_up = Action::LeaveCab(Leaving::Braked);
+    assert!(play.simulation.seat_person(walker_of(PlayerId(0)), engine, 1));
+    by_host(&mut play, sit.clone());
+    let begun = seen(&play.simulation).expect("the host drives");
+    assert!(begun.2 > begun.1, "{begun:?}");
+    assert_eq!(everywhere(&play), [(); 3].map(|()| Some(begun.clone())));
+
+    // the train is at its next stop
+    play.simulation.next_stop(engine);
+    play.run(2.0);
+    let on = Some((begun.0.clone(), begun.1 + 1, begun.2));
+    assert_eq!(everywhere(&play), [(); 3].map(|()| on.clone()));
+
+    // nobody drives, and then a guest
+    by_host(&mut play, get_up.clone());
+    assert_eq!(everywhere(&play), [None, None, None]);
+    play.take(index, engine, 1);
+    play.run(2.0);
+    assert!(play.net.clients[index].session.is_own(engine));
+    assert_eq!(everywhere(&play), [(); 3].map(|()| on.clone()));
+
+    // who gets up, and the host has the train again
+    assert_eq!(play.act(index, &get_up), Ok(()));
+    play.run(3.0);
+    assert_eq!(everywhere(&play), [None, None, None]);
+    by_host(&mut play, sit);
+    assert_eq!(everywhere(&play), [(); 3].map(|()| on.clone()));
+}
+
+#[test]
 fn a_driver_who_was_lost_has_the_desk_again() {
     let mut play = Play::new(&[]);
     let index = play.join(LineQuality::BAD);
