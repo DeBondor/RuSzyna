@@ -22,7 +22,7 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 use crate::devices::Ports;
 use crate::game::{Event, Game, Progress};
-use crate::pace::{FramePacer, frame_time};
+use crate::pace::{Count, FramePacer, frame_time};
 use crate::shell::args::Args;
 use crate::shell::guard::CardGuard;
 use crate::shell::start::{self, Mark};
@@ -110,6 +110,8 @@ struct Shell<'a> {
     game: Option<Game>,
     pads: Option<GilrsPads>,
     pacer: FramePacer,
+    /// The pictures of a window which is only tried.
+    count: Count,
     next: Option<Instant>,
     last: Instant,
     begun: Instant,
@@ -136,6 +138,7 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
         game: None,
         pads: None,
         pacer: FramePacer::default(),
+        count: Count::default(),
         next: None,
         last: now,
         begun: now,
@@ -234,6 +237,17 @@ impl Shell<'_> {
         let now = Instant::now();
         let seconds = (now - self.last).as_secs_f64();
         self.last = now;
+        if self.args.quit_after.is_some()
+            && game.progress() == Some(Progress::Playing)
+            && let Some((count, time)) = self.count.picture(now)
+        {
+            let rate = f64::from(count.pictures) / time.as_secs_f64();
+            let longest = count.longest.as_secs_f64() * 1000.0;
+            tracing::info!(
+                "{rate:.0} pictures a second, the longest {longest:.1} ms, {} over 25 ms",
+                count.slow
+            );
+        }
         let size = window.inner_size();
         self.hidden = size.width == 0 || size.height == 0;
         let texture = if self.hidden {

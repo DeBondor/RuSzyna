@@ -44,6 +44,49 @@ pub fn frame_time(most_a_second: u32) -> Duration {
     }
 }
 
+/// So long the pictures are counted before they are told.
+const COUNTED: Duration = Duration::from_secs(5);
+/// A picture which took longer is a stutter one sees.
+const SLOW: Duration = Duration::from_millis(25);
+
+/// Counts the pictures of a window, to compare two programs or two versions by the same measure.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Count {
+    since: Option<Instant>,
+    last: Option<Instant>,
+    /// How many pictures there were.
+    pub pictures: u32,
+    /// The longest of them.
+    pub longest: Duration,
+    /// How many took more than 25 ms.
+    pub slow: u32,
+}
+
+impl Count {
+    /// A picture begins. Every five seconds what there was since the last time, and the time it took.
+    pub fn picture(&mut self, now: Instant) -> Option<(Count, Duration)> {
+        let (Some(since), Some(last)) = (self.since, self.last) else {
+            (self.since, self.last) = (Some(now), Some(now));
+            return None;
+        };
+        let took = now - last;
+        self.last = Some(now);
+        self.pictures += 1;
+        self.longest = self.longest.max(took);
+        self.slow += u32::from(took > SLOW);
+        if now - since < COUNTED {
+            return None;
+        }
+        let told = *self;
+        *self = Self {
+            since: Some(now),
+            last: Some(now),
+            ..Self::default()
+        };
+        Some((told, now - since))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +172,26 @@ mod tests {
         let next = pacer.next_frame(start + 2 * MS, frame_time(60)).expect("a wait");
         let wait = (next - (start + 2 * MS)).as_secs_f64() * 1000.0;
         assert!((wait - (1000.0 / 60.0 - 2.0)).abs() < 0.02, "{wait}");
+    }
+
+    #[test]
+    fn pictures_are_told_every_five_seconds() {
+        let start = Instant::now();
+        let mut count = Count::default();
+        let mut told = Vec::new();
+        // 10 ms each, and one of 40 ms in the second five seconds
+        let mut now = start;
+        for picture in 0..1_100 {
+            told.extend(count.picture(now));
+            now += if picture == 700 { 40 * MS } else { 10 * MS };
+        }
+        let seen: Vec<_> = told
+            .iter()
+            .map(|(count, time)| (count.pictures, count.longest, count.slow, *time))
+            .collect();
+        assert_eq!(
+            seen,
+            [(500, 10 * MS, 0, 5_000 * MS), (497, 40 * MS, 1, 5_000 * MS)]
+        );
     }
 }
