@@ -56,6 +56,7 @@ impl HostBridge {
 
     fn tell_happenings(&mut self, simulation: &mut Simulation, session: &mut HostSession) {
         let news = std::mem::take(&mut simulation.rail.out);
+        self.heard.tell(simulation, session, &news);
         for happening in &news {
             match happening {
                 Happening::WeatherAsked(command) => {

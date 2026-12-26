@@ -30,6 +30,8 @@ pub enum Crew {
     Person,
     /// The program; a person may look on, and what he does still works.
     Computer,
+    /// Nobody here: the cab goes along with the vehicle only to be heard. It never gives a command and asks for nothing.
+    Listener,
 }
 
 /// Where the person stands who gives a command.
@@ -500,7 +502,7 @@ impl Cab {
     }
 
     pub(crate) fn request(&mut self, request: CabRequest) {
-        if self.requests.len() < MOST_WAITING {
+        if self.crew != Crew::Listener && self.requests.len() < MOST_WAITING {
             self.requests.push(request);
         }
     }
@@ -513,6 +515,9 @@ impl Cab {
 
     /// Gives a vehicle a command. Returns whether it did anything.
     pub(crate) fn order(&mut self, fleet: &mut Fleet, vehicle: VehicleId, command: VehicleCommand) -> bool {
+        if self.crew == Crew::Listener {
+            return false;
+        }
         match fleet.command(vehicle, command.clone()) {
             Ok(changed) => {
                 if self.orders.len() < MOST_WAITING {

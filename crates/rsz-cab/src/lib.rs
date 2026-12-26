@@ -50,7 +50,7 @@ pub use panel::Panel;
 pub use parts::{CabParts, Whence};
 pub use requests::carry_out;
 pub use screens::{CabScreen, ScreenFacts};
-pub use sound::{CabNoise, Loop, SoundCue, SoundSource};
+pub use sound::{CabNoise, Cues, Loop, SoundCue, SoundSource};
 pub use units::{Consist, Member, Units, train};
 pub use update::Surroundings;
 

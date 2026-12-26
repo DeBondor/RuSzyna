@@ -14,6 +14,7 @@
 
 mod client;
 mod contact;
+mod heard;
 mod host;
 mod inspecting;
 mod line;
@@ -21,6 +22,7 @@ pub mod parcel;
 mod telling;
 
 pub use client::{ClientBridge, Stage};
+pub use heard::DeskNews;
 pub use host::{Elsewhere, HostBridge, rights_of, settle, share};
 pub use parcel::{Terms, channels, fit_seat};
 

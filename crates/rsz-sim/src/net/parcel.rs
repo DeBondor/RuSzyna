@@ -2,7 +2,7 @@
 //! What the machines of a session tell each other of a simulation beyond the messages of `rsz-net`, and a train on its way from one
 //! to another.
 
-use rsz_ai::Driver;
+use rsz_ai::{Driver, Telling};
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Contents, Effect};
@@ -14,6 +14,7 @@ use rsz_walk::{Posture, WalkState, WalkWorld};
 use rsz_weather::{Choice, Date};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use super::heard::DeskNews;
 use crate::action::{Action, Refusal};
 use crate::inspect::Inspection;
 use crate::load::Wish;
@@ -28,7 +29,7 @@ pub const PARTS: ChannelId = ChannelId(33);
 /// The clips and channels of a model of the scenery, whenever they change. Who joins has those before with the state of the world.
 pub const MOVEMENTS: ChannelId = ChannelId(34);
 /// The version of all these messages. Raised with every change of what they mean.
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = 3;
 
 /// The channels a session of simulations speaks.
 pub fn channels() -> Vec<ChannelRule> {
@@ -147,6 +148,10 @@ pub enum ToHost {
     Inspect(VehicleId),
     /// How a vehicle of the player's train is, for who looks at its panel.
     Inspected(VehicleId, Box<Inspection>),
+    /// What is heard at a desk of the player's train.
+    Desk(VehicleId, DeskNews),
+    /// What the driver of the player's train says at its doors.
+    Said(Box<Telling>),
 }
 
 /// From the host to a player, on [`ASKING`].
@@ -176,6 +181,10 @@ pub enum ToPlayer {
     Inspect(VehicleId),
     /// How the vehicle is whose panel the player looks at.
     Inspected(VehicleId, Box<Inspection>),
+    /// What is heard at a desk of another machine, near the player.
+    Desk(VehicleId, DeskNews),
+    /// What the driver of a train of another machine says at its doors, near the player.
+    Said(Box<Telling>),
 }
 
 /// Of the vehicles, to everybody, on [`ChannelId::VEHICLES`]. They are given the same numbers everywhere, for they come in the same
