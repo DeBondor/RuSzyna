@@ -3,6 +3,7 @@
 //! What the names of materials stand for: `.mat` files and bare textures, found on any thread and each read once.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rsz_core::glam::Vec2;
@@ -113,7 +114,12 @@ pub struct Materials {
     holes: Mutex<HashMap<String, bool>>,
     opacities: Mutex<HashMap<String, Option<Arc<Opacity>>>>,
     missing: Mutex<Vec<String>>,
+    /// How many of the names missed since the loading may still go into the log.
+    to_log: AtomicU32,
 }
+
+/// So many names nothing is found for are written into the log after the loading.
+const LOGGED: u32 = 200;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -151,6 +157,7 @@ impl Materials {
             holes: Mutex::default(),
             opacities: Mutex::default(),
             missing: Mutex::default(),
+            to_log: AtomicU32::new(0),
         }
     }
 
@@ -164,7 +171,7 @@ impl Materials {
         // two threads may read the same file at once, which does no harm
         let found = self.read(folder, name).map(Arc::new);
         if found.is_none() && !needs_no_file(name) {
-            lock(&self.missing).push(name.to_owned());
+            self.miss(name);
         }
         lock(&self.known).insert(key, found.clone());
         found
@@ -184,7 +191,12 @@ impl Materials {
             Some((path, file)) => (path, file.resolve(&self.conditions, None)),
             None => {
                 let file = texture_file(&self.files, folder, &name)?;
-                (file.clone(), Material::of_texture(file))
+                // the letters after a colon say how the texture is taken, and stay with it
+                let of = match name.rsplit_once(':') {
+                    Some((_, letters)) if !letters.contains('/') => format!("{file}:{letters}"),
+                    _ => file.clone(),
+                };
+                (file, Material::of_texture(of))
             }
         };
         // the textures of a file are looked for beside it, too
@@ -194,7 +206,7 @@ impl Materials {
             let file =
                 texture_file(&self.files, folder, name).or_else(|| texture_file(&self.files, beside, name));
             if file.is_none() && !needs_no_file(name) {
-                lock(&self.missing).push(name.clone());
+                self.miss(name);
             }
             textures.insert(name.clone(), file);
         }
@@ -252,8 +264,23 @@ impl Materials {
         made
     }
 
-    /// Names nothing was found for, since this was asked last.
+    /// Keeps a name nothing was found for. After the loading nobody asks for them any more, so they go into the log at once.
+    fn miss(&self, name: &str) {
+        let left = |left: u32| left.checked_sub(1);
+        if self
+            .to_log
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, left)
+            .is_ok()
+        {
+            tracing::warn!("there is no file for {name}");
+        } else {
+            lock(&self.missing).push(name.to_owned());
+        }
+    }
+
+    /// Names nothing was found for while loading. From here on they are written into the log.
     pub fn take_missing(&self) -> Vec<String> {
+        self.to_log.store(LOGGED, Ordering::Relaxed);
         let mut missing = std::mem::take(&mut *lock(&self.missing));
         missing.sort();
         missing.dedup();
@@ -263,7 +290,31 @@ impl Materials {
 
 #[cfg(test)]
 mod tests {
+    use rsz_vfs::{Layer, LayerSource};
+
     use super::*;
+
+    #[test]
+    fn letters_after_a_name_are_no_part_of_the_file() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let textures = folder.path().join("textures/peron");
+        std::fs::create_dir_all(&textures).expect("a folder in it");
+        std::fs::write(textures.join("edge.dds"), "").expect("a texture");
+        // the original doesn't find a material by a name with letters either
+        std::fs::write(textures.join("edge.mat"), "texture1: other").expect("a material");
+        let layer = Layer::scan(LayerSource::installation(folder.path())).expect("a layer");
+        let files = Vfs::new(vec![layer.into()]).expect("one layer");
+        let materials = Materials::new(files, Conditions::default(), Arc::default());
+        for name in ["peron/edge:#", "Peron\\Edge.tga:st"] {
+            let spec = materials.find("", name).expect("the slabs of a platform");
+            assert_eq!(spec.colour_texture(), Some("textures/peron/edge.dds"), "{name}");
+            let binding = spec.material.texture(0, "diffuse").expect("a texture");
+            let taken = TextureName::parse(spec.material.texture_name(binding, 0)).expect("its name");
+            let wanted = TextureName::parse(name).expect("the name asked for");
+            assert_eq!(taken.traits, wanted.traits, "{name}");
+        }
+        assert_eq!(materials.take_missing(), Vec::<String>::new());
+    }
 
     #[test]
     fn a_roof_is_whole_though_its_texture_has_a_window() {

@@ -37,7 +37,12 @@ impl MaterialFile {
         for path in search_paths(folder, name) {
             match Self::open(files, &format!("{path}.mat"), diagnostics) {
                 Ok(file) => return Ok(Some((path, file))),
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                // a name no file can have, as `wall:st` with the letters of a texture, isn't that of one
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::InvalidInput
+                    ) => {}
                 Err(error) => return Err(error),
             }
         }
