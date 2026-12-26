@@ -180,7 +180,8 @@ pub(crate) fn light_pair(turn: &Turn<'_, '_>, end: End) -> Option<f64> {
     }
     let (own, other) = (turn.state().body.mass.total, other.state.body.mass.total);
     let mass = own * other / (own + other);
-    (mass < LIGHT).then_some(mass)
+    // a mass below 0 is from a spoilt state
+    (mass > 0.0 && mass < LIGHT).then_some(mass)
 }
 
 /// The force of a light pair as far as a step can take it: some of the deflection brought back, and of the speed \[m/s\] it
