@@ -3,7 +3,6 @@
 
 use rsz_core::glam::DVec3;
 use rsz_core::{ByEnd, End, Pose, TrackId, VehicleId, math};
-use rsz_physics::cab::update_wipers;
 use rsz_physics::offtrack::body::ON_ITS_SIDE;
 use rsz_physics::types::BySide;
 use rsz_physics::{VehicleCommand, VehicleDefinition, VehicleState};
@@ -554,8 +553,8 @@ impl VehicleWorld {
         self.fleet.with_turn(id, |turn| {
             let own = turn.own();
             move_doors(own.definition, own.state, &doors, &moves, total);
-            update_wipers(turn, total);
         });
+        self.move_wipers(id, total);
         self.fold_mirrors(id, total);
         self.follow_compartments(id);
     }

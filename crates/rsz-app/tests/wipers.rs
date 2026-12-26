@@ -172,6 +172,17 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
                 Shows::Control(Control::WipersSwitch | Control::WiperSwitch(_))
             )
         });
+        if std::env::var_os("RSZ_ONLY").is_some() {
+            println!("{folder}/{definition} cab {number}, eyes {eyes:?}, looks through {view:?}");
+            for pane in glass.panes.list() {
+                let (at, out, half) = (pane.centre, pane.out, pane.half);
+                println!(
+                    "    a pane at {at:.2}, out {out:.2}, half {half:.2}, {:.2} m2",
+                    pane.area
+                );
+            }
+            println!("    {arms:.2?}");
+        }
         let wide = view.map_or(0, |_| arms.len());
         let panes = glass.panes.list().len();
         found.push((
