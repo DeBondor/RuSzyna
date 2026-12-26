@@ -62,7 +62,7 @@ pub struct Args {
     /// Lets the computer drive the train of the player in --headless-frames
     #[arg(long)]
     pub autopilot: bool,
-    /// Does this in --headless-frames when all else is set, one after another: key:F2 presses a key, click:640,360 the mouse at a
+    /// Does this in --headless-frames when all else is set, one after another: key:F2 presses a key and key:lctrl+c one with another held, click:640,360 the mouse at a
     /// pixel, wheel:3 turns it there, look:200,50 moves it, type:testowo writes, wait:2 lets seconds pass
     #[arg(long, value_name = "WHAT", allow_hyphen_values = true)]
     pub input: Vec<InputArg>,
@@ -118,6 +118,8 @@ impl FromStr for CameraArg {
 pub enum InputArg {
     /// A key is pressed and let go.
     Key(rsz_input::Key),
+    /// The last of the keys is pressed while the others are held.
+    Keys(Vec<rsz_input::Key>),
     /// The left button of the mouse at a pixel.
     Click(f32, f32),
     /// Notches of the wheel.
@@ -147,6 +149,11 @@ impl FromStr for InputArg {
             Some((number(one)?, number(other)?))
         };
         let read = match what {
+            "key" if value.contains('+') => value
+                .split('+')
+                .map(|name| rsz_input::Key::from_name(&name.trim().to_ascii_lowercase()))
+                .collect::<Option<_>>()
+                .map(Self::Keys),
             "key" => rsz_input::Key::from_name(&value.to_ascii_lowercase()).map(Self::Key),
             "click" => pair().map(|(x, y)| Self::Click(x as f32, y as f32)),
             "wheel" => number(value).map(|notches| Self::Wheel(notches as f32)),
@@ -355,6 +362,8 @@ mod tests {
         );
         assert_eq!(args.set[1].value, "full");
         assert_eq!("key:F2".parse(), Ok(InputArg::Key(rsz_input::Key::F2)));
+        let both = vec![rsz_input::Key::LeftCtrl, rsz_input::Key::C];
+        assert_eq!("key:lctrl+c".parse(), Ok(InputArg::Keys(both)));
         assert_eq!("click:10,20.5".parse(), Ok(InputArg::Click(10.0, 20.5)));
         assert_eq!("type:a:b".parse(), Ok(InputArg::Type("a:b".into())));
         for wrong in ["key:nothing", "click:1", "wheel:nan", "F2"] {

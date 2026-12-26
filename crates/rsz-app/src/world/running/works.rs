@@ -88,6 +88,14 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
             .iter()
             .map(|arm| (arm.position as f32, arm.returning))
             .collect(),
+        wipers_stand: !arms.is_empty() && {
+            let config = &vehicle.stock.definition.fiz.wipers;
+            (0..arms.len()).all(|wiper| {
+                let row = usize::try_from(state.cab.wipers.selector_of(config, wiper));
+                let row = row.ok().and_then(|row| config.schemes.get(row));
+                row.is_none_or(|row| row.mask == 0)
+            })
+        },
         driven_from: if state.cab.occupied != 0 {
             state.cab.occupied.signum()
         } else {

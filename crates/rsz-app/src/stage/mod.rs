@@ -567,6 +567,7 @@ impl Stage {
         let wanted = self.effects.update(
             renderer,
             &mut self.sources,
+            &self.glass,
             &round,
             &mut self.instances,
             &mut self.lamps,
@@ -853,13 +854,13 @@ impl Stage {
                 if self.infos.insert(id, Arc::clone(&info)).is_none() && !info.is_still() {
                     self.objects.is_lively(id, info.only_sways());
                 }
-                if matches!(source, Source::Body(..)) {
-                    self.find_glass(id, &loaded, &named);
+                if let Source::Body(kind, _) = &source {
+                    self.find_glass(id, &loaded, &named, kind);
                 }
                 if let Source::Vehicle(kind, path) = &source
                     && is_cab(kind, path)
                 {
-                    self.find_glass(id, &loaded, &named);
+                    self.find_glass(id, &loaded, &named, kind);
                     let controls = Controls::of(&loaded.model, &controls::names_of(kind));
                     self.cabs.insert(id, controls);
                 }
@@ -988,6 +989,7 @@ impl Stage {
         id: ModelId,
         loaded: &LoadedModel,
         named: &rsz_render::material::ModelMaterials,
+        kind: &Arc<VehicleKind>,
     ) {
         let fields: HashMap<String, TextureId> = named
             .named
@@ -999,9 +1001,10 @@ impl Stage {
             let binding = spec.material.texture(2, "wipermask")?;
             spec.textures.get(spec.material.texture_name(binding, 0))?.clone()
         });
-        let (model, content) = (loaded.model.clone(), Arc::clone(&self.content));
+        let (model, content, kind) = (loaded.model.clone(), Arc::clone(&self.content), Arc::clone(kind));
         self.jobs.give(-2.0, move || {
-            let glass = GlassOfCab::find(&model, |name| fields.get(name).copied());
+            let mut glass = GlassOfCab::find(&model, |name| fields.get(name).copied());
+            glass.stand_wipers(&kind);
             let field = field.and_then(|path| {
                 let file = content.files.find(&path)?;
                 rsz_texture::thumbnail_file(&file.disk_path(), 256, &rsz_texture::Options::default()).ok()

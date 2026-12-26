@@ -15,6 +15,7 @@ use crate::animation::Parts;
 use crate::animation::interior::Interior;
 use crate::animation::look::Look;
 use crate::destination::Sign;
+use crate::own_wipers;
 
 /// A type of vehicles: its definition, and what was found in its model.
 #[derive(Clone, Debug)]
@@ -55,6 +56,7 @@ impl Stock {
         definition: VehicleDef,
         models: Option<StockModels<'_>>,
     ) -> Result<Arc<Self>, DefinitionError> {
+        let has_own_wipers = own_wipers::has_own(&definition);
         let VehicleDef {
             folder,
             type_name,
@@ -65,6 +67,9 @@ impl Stock {
         let main = models.map(|models| models.main);
         let interior = models.and_then(|models| models.interior);
         let mut parts = Parts::find(&mmd.models, &definition, main);
+        if has_own_wipers {
+            parts.wipers = own_wipers::OWN_WIPERS;
+        }
         if let Some(rig) = models.and_then(|models| models.rig) {
             parts.keep_clips(|name| rig.clip(name).is_some());
         }

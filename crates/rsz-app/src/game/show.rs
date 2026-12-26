@@ -18,7 +18,7 @@ use crate::screens::{
 };
 use crate::session::screens as session;
 use crate::ui::canvas::Rect;
-use crate::world::scene::Usable;
+use crate::world::scene::{Scene, Usable};
 
 impl Game {
     /// Puts the interface together. Returns what the player asked for on it.
@@ -119,7 +119,7 @@ impl Game {
                 // a control of the cab has its words beside the pointer
                 looked: play.looked().filter(|_| menu.is_none() && marked.is_none()),
                 hints: if self.settings.interface.hints && menu.is_none() {
-                    hints(view, scene.drives, &key)
+                    hints(view, scene.drives, wants_wipers(&scene), &key)
                 } else {
                     Vec::new()
                 },
@@ -397,11 +397,31 @@ pub fn scale_for(size: Vec2, chosen: f32) -> f32 {
     (chosen * fit).min(most)
 }
 
-fn hints(view: View, drives: bool, key: &dyn Fn(Action) -> Option<String>) -> Vec<(String, &'static str)> {
+/// Something falls on the glass of the driver, and the wipers he could switch on stand.
+fn wants_wipers(scene: &Scene) -> bool {
+    let riding = match scene.player.map(|player| player.frame) {
+        Some(rsz_core::Frame::Vehicle(id)) => scene.vehicle(id),
+        _ => None,
+    };
+    let falls = scene.weather.rain > 0.0 || scene.weather.snow > 0.0;
+    scene.drives
+        && falls
+        && riding.is_some_and(|vehicle| vehicle.works.wipers_stand && !vehicle.works.in_tunnel)
+}
+
+fn hints(
+    view: View,
+    drives: bool,
+    wet: bool,
+    key: &dyn Fn(Action) -> Option<String>,
+) -> Vec<(String, &'static str)> {
     let mut hints = Vec::new();
     let mut add = |key: Option<String>, text: &'static str| hints.extend(key.map(|key| (key, text)));
     add(key(Command::PauseToggle.into()), "hint.menu");
     add(key(PlayerAction::Map.into()), "map.title");
+    if wet {
+        add(key(Command::WiperSwitchIncrease.into()), "hint.wipers");
+    }
     if drives {
         add(key(PlayerAction::Sit.into()), "use.stand");
         add(key(Command::HornLowActivate.into()), "hint.horn");

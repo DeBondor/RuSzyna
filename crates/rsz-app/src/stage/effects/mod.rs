@@ -3,6 +3,7 @@
 //! rooms, and the animals. Each part keeps what it needs from picture to picture and takes the rest from the scene.
 
 pub mod air;
+pub mod arms;
 pub mod beasts;
 pub mod glass;
 pub mod ground;
@@ -84,6 +85,8 @@ pub(super) struct Wanted {
 pub struct Effects {
     pub(super) ground: Ground,
     pub(super) glass: Glass,
+    /// The box the wipers of our own are made of.
+    arm: Option<ModelId>,
     smoke: Smoke,
     lights: Lights,
     shelters: Shelters,
@@ -101,6 +104,7 @@ impl Effects {
         Self {
             ground: Ground::default(),
             glass: Glass::default(),
+            arm: None,
             smoke: Smoke::default(),
             lights: Lights::default(),
             shelters: Shelters::default(),
@@ -127,6 +131,7 @@ impl Effects {
         &mut self,
         renderer: &mut Renderer,
         sources: &mut HashMap<ModelId, Source>,
+        glass: &HashMap<ModelId, Arc<GlassOfCab>>,
         round: &Round<'_>,
         instances: &mut Vec<Instance>,
         lamps: &mut Vec<Lamp>,
@@ -140,7 +145,7 @@ impl Effects {
         self.beasts.update(renderer, sources, round, instances);
         self.follow_vehicles(round);
         let lights = &self.lights;
-        let marks = self.glass.update(round, |vehicle| {
+        let marks = self.glass.update(round, glass, |vehicle| {
             if vehicle.works.in_tunnel {
                 return 1.0;
             }
@@ -152,6 +157,17 @@ impl Effects {
                 shadows: false,
                 ..Instance::new(super::ids::SWITCH | super::ids::VEHICLE, model, transform)
             });
+        }
+        if let Some((boxes, cab)) = self.glass.boxes() {
+            let model = *self.arm.get_or_insert_with(|| {
+                let resources = &mut renderer.resources;
+                let material = resources.material(arms::material());
+                let model = resources.model(arms::MODEL);
+                resources.supply_model(model, arms::unit_box(material));
+                model
+            });
+            let first = super::ids::SWITCH | super::ids::VEHICLE | 1;
+            instances.extend(arms::instances(boxes, first, model, cab));
         }
         Wanted {
             ways: self.ground.update(round),

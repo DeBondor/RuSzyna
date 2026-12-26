@@ -226,6 +226,13 @@ fn give(game: &mut Game, target: &Offscreen, input: &InputArg) {
                 frame(game);
             }
         }
+        InputArg::Keys(keys) => {
+            let down = keys.iter().map(|key| (*key, true));
+            for (key, pressed) in down.chain(keys.iter().rev().map(|key| (*key, false))) {
+                game.event(Event::Key(key, pressed));
+                frame(game);
+            }
+        }
         InputArg::Click(x, y) => {
             game.event(Event::Pointer(Vec2::new(*x, *y)));
             for pressed in [true, false] {

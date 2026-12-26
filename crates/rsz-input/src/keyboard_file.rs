@@ -6,7 +6,7 @@
 use crate::action::Action;
 use crate::bindings::KeyMap;
 use crate::command::Command;
-use crate::defaults::MASZYNA_KEYS;
+use crate::defaults::{MASZYNA_KEYS, MORE_COMMANDS};
 use crate::key::Chord;
 use crate::keyboard_ini::KeyboardIni;
 use crate::warning::{LARGEST_FILE, Warning, Warnings};
@@ -177,7 +177,9 @@ impl KeyboardFile {
             let present = match now.get(&command) {
                 Some(binding) => binding.chord(),
                 None => {
-                    let default = MASZYNA_KEYS.iter().find(|(c, _)| *c == command);
+                    // the ones RuSzyna adds need no line until the player changes them
+                    let mut known = MASZYNA_KEYS.iter().chain(MORE_COMMANDS);
+                    let default = known.find(|(c, _)| *c == command);
                     default.map(|(_, chord)| *chord)
                 }
             };
