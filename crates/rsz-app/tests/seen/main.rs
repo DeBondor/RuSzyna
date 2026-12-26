@@ -11,6 +11,6 @@ mod eye;
 mod installation;
 mod parts;
 mod settings;
-mod wipers;
 mod tail;
+mod wipers;
 mod world;
