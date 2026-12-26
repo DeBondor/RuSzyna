@@ -855,6 +855,22 @@ fn a_guest_serves_a_train_another_guest_drives_as_its_conductor() {
     assert!(!warns(&play));
     assert_eq!(open(&play, Side::Left), [false; 6]);
 
+    // it is 10:05 and the train leaves at 10:15; the host sets the clock on
+    assert_eq!(
+        conduct(&mut play, guard, Conducting::Signal),
+        Some(Refusal::TooEarly)
+    );
+    let clock = rsz_weather::Command::Clock {
+        date: play.simulation.sky().world().clock().date(),
+        seconds: 10.0 * 3600.0 + 16.0 * 60.0,
+    };
+    let clock = Action::Weather(Box::new(clock));
+    assert_eq!(
+        play.host.act(&mut play.simulation, &mut play.net.host, &clock),
+        Ok(())
+    );
+    play.run(1.0);
+
     // the driver and the host hear the signal, and so does who gave it
     play.host.take_happenings();
     play.clients[driver].take_happenings();

@@ -657,5 +657,6 @@ fn a_person_is_told_and_the_computer_does_it() {
 #[test]
 fn every_step_has_a_key_of_its_own() {
     let keys: std::collections::BTreeSet<_> = Hint::ALL.iter().map(|hint| hint.text_key()).collect();
-    assert_eq!((Hint::ALL.len(), keys.len()), (109, 109));
+    // the 109 of the original, and the one for a person as the conductor
+    assert_eq!((Hint::ALL.len(), keys.len()), (110, 110));
 }
