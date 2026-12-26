@@ -195,7 +195,7 @@ mod tests {
 
     use crate::load::ground::GroundDetail;
     use crate::load::{Content, Watch, Wish};
-    use crate::{Action, FRAME, Rules, Simulation, walker_of};
+    use crate::{Action, FRAME, Leaving, Rules, Simulation, walker_of};
     use rsz_core::{End, PlayerId, VehicleId};
 
     fn driven() -> (Simulation, VehicleId) {
@@ -229,6 +229,72 @@ mod tests {
     fn blows(simulation: &Simulation, engine: VehicleId) -> bool {
         let body = simulation.vehicles().fleet().vehicle(engine).expect("there");
         body.state.cab.horns.0 != 0
+    }
+
+    #[test]
+    fn every_notch_of_the_wheel_moves_the_controller() {
+        let (mut simulation, engine) = driven();
+        let me = PlayerId(0);
+        let press = |simulation: &mut Simulation, command| {
+            simulation
+                .act(me, &Action::cab(command, Phase::Press))
+                .expect("they sit there");
+            simulation.step();
+        };
+        let position = |simulation: &Simulation| {
+            let body = simulation.vehicles().fleet().vehicle(engine).expect("there");
+            body.state.controllers.main
+        };
+        press(&mut simulation, Command::ReverserForward);
+        // a notch is a press without a release
+        for notch in 1..=3 {
+            press(&mut simulation, Command::MasterControllerIncrease);
+            assert_eq!(position(&simulation), notch);
+        }
+        for notch in (0..3).rev() {
+            press(&mut simulation, Command::MasterControllerDecrease);
+            assert_eq!(position(&simulation), notch);
+        }
+    }
+
+    #[test]
+    fn the_driver_knows_the_channel_the_radio_is_tuned_to() {
+        let (mut simulation, engine) = driven();
+        let me = PlayerId(0);
+        let channel = |simulation: &Simulation| {
+            let driver = simulation.driver(engine).expect("somebody drives");
+            driver.service.radio_channel
+        };
+        let tune = Action::Cab {
+            command: Command::RadioChannelSet,
+            phase: Phase::Press,
+            value: [5.0, 0.0],
+        };
+        simulation.act(me, &tune).expect("they sit there");
+        simulation.step();
+        assert_eq!(channel(&simulation), 5);
+        // the next one there finds it so
+        simulation
+            .act(me, &Action::LeaveCab(Leaving::ToComputer))
+            .expect("they sit there");
+        simulation.step();
+        assert_eq!(channel(&simulation), 5);
+        let take = Action::TakeCab {
+            vehicle: engine,
+            cab: 1,
+        };
+        simulation.act(me, &take).expect("the cab is free");
+        simulation.step();
+        assert_eq!(channel(&simulation), 5);
+        assert_eq!(
+            simulation
+                .desks()
+                .get(engine)
+                .expect("theirs")
+                .cab
+                .radio_channel(),
+            5
+        );
     }
 
     #[test]

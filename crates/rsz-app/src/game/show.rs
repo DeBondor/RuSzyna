@@ -18,6 +18,7 @@ use crate::screens::{
 };
 use crate::session::screens as session;
 use crate::ui::canvas::Rect;
+use crate::world::scene::Usable;
 
 impl Game {
     /// Puts the interface together. Returns what the player asked for on it.
@@ -98,8 +99,8 @@ impl Game {
             let usable = scene
                 .player
                 .and_then(|player| player.usable)
-                // the way up from the seat of a driver is among the keys below
-                .filter(|_| view.walks() && !scene.drives);
+                // the way up from the seat of a driver is among the keys below, and who sits elsewhere got there by the same key
+                .filter(|usable| view.walks() && !scene.drives && *usable != Usable::StandUp);
             let speaks = self.settings.interface.hints && scene.drives;
             let steps = scene.facts.steps.as_ref().map(|steps| steps.as_slice());
             let now = match scene.driving.as_deref().filter(|_| speaks) {

@@ -235,6 +235,15 @@ impl Desks {
                 .map(|vehicle| vehicle.stock.look.lamps(end));
             entered.take_over(rail.vehicles.fleet_mut(), lamps.unwrap_or_default());
         }
+        let channel = rail
+            .drivers
+            .get(vehicle)
+            .map(|driver| driver.service.radio_channel);
+        if let Some(channel) = channel.filter(|channel| *channel != entered.radio_channel()) {
+            // the radio is on the channel whoever drove before left it on
+            let tuned = CabInput::with(Command::RadioChannelSet, f64::from(channel));
+            entered.receive(&tuned, rail.vehicles.fleet_mut());
+        }
         rail.with_drivers(events, |drivers, around| {
             drivers.look_over(around, vehicle, Orders::WAIT);
         });
@@ -404,6 +413,10 @@ impl Desks {
             desk.cab.add_distance(now - desk.travelled, rail.vehicles.fleet());
             desk.travelled = now;
             desk.cab.update(rail.vehicles.fleet_mut(), &around, dt);
+            if let Some(driver) = rail.drivers.get_mut(id).filter(|driver| driver.person) {
+                // the original has one channel for both: what he is asked to tune is done then
+                driver.service.radio_channel = desk.cab.radio_channel();
+            }
             // the vehicles have them already; another machine repeats them by the commands
             desk.cab.take_orders();
             for fault in desk.cab.take_faults() {
@@ -598,9 +611,10 @@ impl Desk {
             Phase::Press => {
                 let hands = self.held.entry(command).or_default();
                 let is_first = hands.is_empty();
-                hands.insert(player);
+                // the notches of a wheel are presses of a controller without a release between them
+                let is_another = hands.insert(player);
                 // a second hand on a button changes nothing; a lever takes the value of whoever moves it
-                if !is_first && input.value == [0.0; 2] {
+                if !is_first && is_another && input.value == [0.0; 2] {
                     return;
                 }
             }

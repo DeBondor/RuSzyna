@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The keys: those of the menus, those of the game itself, and the rest, which `rsz-input` knows.
 
-use rsz_input::{DeskState, InputConfig, Key, KeyLayout, KeyMap, Modifiers, PadState, Phase};
+use rsz_core::glam::Vec2;
+use rsz_input::{DeskState, InputConfig, Key, KeyLayout, KeyMap, Modifiers, PadState, Phase, PlayerAction};
 use rsz_launcher_core::text::Language;
 
 use super::{Game, State};
@@ -12,7 +13,7 @@ use crate::screens::Menu;
 use crate::text::{say, say_with};
 use crate::ui::NavKey;
 use crate::world::Act;
-use crate::world::scene::CabScene;
+use crate::world::scene::{CabScene, Usable};
 
 /// A pointer moved by less than this is where it was, pixels.
 const SAME_PLACE: f32 = 6.0;
@@ -58,7 +59,26 @@ impl Game {
         {
             play.set_zoomed(pressed);
         }
+        if key == Key::MouseLeft && pressed && self.is_seated_passenger() && self.means_use(key) {
+            // one gets up by the key, not by a click beside something
+            return;
+        }
         self.input.key(key, pressed);
+    }
+
+    /// Whether the player sits somewhere without driving.
+    fn is_seated_passenger(&self) -> bool {
+        let State::Playing(play) = &self.state else {
+            return false;
+        };
+        let player = play.scene().player;
+        play.is_on_foot() && player.is_some_and(|player| player.usable == Some(Usable::StandUp))
+    }
+
+    /// Whether a key uses things now, and wasn't given something else by the player.
+    fn means_use(&self, key: Key) -> bool {
+        let keys = self.input.config().keys(self.input.context());
+        keys.resolve(key, self.modifiers) == Some(PlayerAction::Use.into())
     }
 
     /// Opens the desks of the player and takes the lamps of the keyboard, through these ports. Without this nothing of it is touched.
@@ -82,12 +102,16 @@ impl Game {
         self.input.set_suspended(true);
     }
 
-    /// The wheel: for the control under the pointer, or else for what the keys give it.
+    /// The wheel: for the control under the pointer or, without a cursor, in the middle of the picture, or else for what the keys
+    /// give it.
     pub(super) fn scroll(&mut self, notches: f32) {
         let notches = f64::from(notches);
-        if let (State::Playing(play), Some(pointer), true) =
-            (&self.state, self.pointer, self.input.is_cursor_shown())
-        {
+        let pointer = if self.input.is_cursor_shown() {
+            self.pointer
+        } else {
+            Some(Vec2::ZERO)
+        };
+        if let (State::Playing(play), Some(pointer)) = (&self.state, pointer) {
             let last = self.devices.wheel.take();
             let same = last.filter(|(at, _)| at.distance(pointer) < SAME_PLACE);
             let label = same.map(|(_, label)| label).or_else(|| play.control());

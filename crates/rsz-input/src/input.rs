@@ -168,7 +168,8 @@ impl Input {
         );
     }
 
-    /// Whether the cursor is there to click with. Otherwise the mouse turns the view.
+    /// Whether the cursor is there to click with. Otherwise the mouse turns the view, and a click is for what is in the middle of the
+    /// picture.
     pub fn is_cursor_shown(&self) -> bool {
         let [driving, walking] = self.cursor;
         match self.context {
@@ -201,9 +202,21 @@ impl Input {
         self.mouse.window_height = if pixels.is_finite() { pixels.max(0.0) } else { 0.0 };
     }
 
-    /// Whether the mouse works the controls of a cab.
-    fn is_clicking(&self) -> bool {
-        self.context == Context::Driving && self.is_cursor_shown()
+    /// Whether a control of the cab is held by the mouse and follows it. The cursor is hidden meanwhile, and the view stands still.
+    pub fn is_control_held(&self) -> bool {
+        !self.suspended && self.mouse.holds_cursor() && (self.is_cursor_shown() || self.mouse.is_dragging())
+    }
+
+    /// Whether a button of the mouse works the controls of a cab. Without the cursor it is for the control in the middle of the
+    /// picture, unless the player gave it something else to do.
+    fn is_clicking(&self, key: Key) -> bool {
+        self.context == Context::Driving
+            && (self.is_cursor_shown()
+                || self
+                    .config
+                    .keys(self.context)
+                    .resolve(key, self.keyboard.modifiers())
+                    .is_none())
     }
 
     /// A key or a mouse button went down or up. A key repeated by the system is one more press. Returns whether it means
@@ -224,7 +237,7 @@ impl Input {
             if pressed && *clicked {
                 return true;
             }
-            if pressed && !self.suspended && self.is_clicking() {
+            if pressed && !self.suspended && self.is_clicking(key) {
                 self.clicked[index] = true;
                 self.mouse.press(button);
                 return true;
@@ -257,7 +270,7 @@ impl Input {
     /// if not, the notches are for [`Self::scroll`]. With Ctrl held the wheel isn't for the control.
     pub fn scroll_on(&mut self, notches: f64, label: &str, cab: &CabState) -> bool {
         let modifiers = self.keyboard.modifiers();
-        let is_free = !self.suspended && self.is_clicking() && !self.mouse.holds_cursor();
+        let is_free = !self.suspended && self.context == Context::Driving && !self.mouse.holds_cursor();
         if !is_free || modifiers.ctrl || !self.config.mouse.wheel_on_controls {
             return false;
         }
@@ -295,8 +308,9 @@ impl Input {
         if self.suspended || !x.is_finite() || !y.is_finite() {
             return;
         }
-        let turns = if self.is_clicking() {
-            self.mouse.motion(x, y, &mut self.events)
+        let turns = if self.context == Context::Driving {
+            let is_dragged = self.mouse.is_dragging();
+            self.mouse.motion(x, y, &mut self.events) || (!self.is_cursor_shown() && !is_dragged)
         } else {
             !self.is_cursor_shown()
         };
@@ -317,7 +331,8 @@ impl Input {
         self.mouse.take_question()
     }
 
-    /// Answers a [`PickRequest`] with the label of the control under the cursor, as the cab definition has it, or nothing.
+    /// Answers a [`PickRequest`] with the label of the control under the cursor or, without one, in the middle of the picture, as the
+    /// cab definition has it, or nothing.
     /// The answer may come some pictures later.
     pub fn picked(&mut self, request: PickRequest, label: Option<&str>, cab: &CabState) {
         let controls = label.and_then(|label| self.config.cab_control(label));

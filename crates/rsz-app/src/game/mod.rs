@@ -43,6 +43,9 @@ use crate::ui::paint::Painter;
 use crate::ui::{Ui, UiInput};
 use crate::world::{Act, News, WorldMaker};
 
+/// The view stands still while the mouse moves by no more than this, pixels.
+const STEADY: f64 = 2.0;
+
 /// What a window tells the game.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -600,6 +603,10 @@ impl Game {
             Event::Mouse(x, y) => {
                 if !in_menu {
                     self.input.mouse_moved(x, y);
+                    // without the cursor another control may be in the middle of the picture now
+                    if !self.input.is_cursor_shown() && x.hypot(y) > STEADY {
+                        self.devices.wheel = None;
+                    }
                 }
             }
             Event::Pointer(at) => self.pointer = Some(at),
@@ -746,7 +753,7 @@ impl Game {
             let settings = self.head.settings();
             let window = (settings.enabled && settings.window).then_some(settings.window_distance);
             play.set_head(head, window);
-            play.set_holding(self.input.is_cursor_shown() && self.input.is_cursor_grabbed());
+            play.set_holding(self.input.is_control_held());
         }
         if map && matches!(self.state, State::Playing(_)) {
             self.toggle_window(Menu::Map);

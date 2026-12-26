@@ -5,6 +5,7 @@
 
 use rsz_ai::scene::SignId;
 use rsz_ai::table::{PointFlags, Source, SpeedPoint};
+use rsz_ai::{Driver, Orders};
 use rsz_core::glam::DVec3;
 use rsz_core::{VehicleId, math};
 use rsz_input::DeskTime;
@@ -59,14 +60,22 @@ pub struct AidFacts {
     pub braked: bool,
 }
 
-/// The first signal ahead a driver minds.
-fn signal(simulation: &Simulation, points: &[SpeedPoint]) -> Option<SignalAhead> {
+/// The first of these places a driver with these orders minds the signal of. The signals for shunting don't concern a train on the line:
+/// their blue light isn't for it.
+fn first_signal(points: &[SpeedPoint], orders: Orders) -> Option<&SpeedPoint> {
     let kinds = PointFlags::SIGNAL.with(PointFlags::SHUNT_SIGNAL);
-    let ahead = |point: &&SpeedPoint| point.flags.any(kinds) && point.distance >= 0.0;
-    let point = points
-        .iter()
-        .filter(ahead)
-        .min_by(|a, b| a.distance.total_cmp(&b.distance))?;
+    let is_train = orders.any(Orders::OBEY_TRAIN);
+    let ahead = |point: &&SpeedPoint| {
+        let counts = point.flags.any(kinds) && (!is_train || point.is_signal_for(orders));
+        counts && point.distance >= 0.0
+    };
+    let ahead = points.iter().filter(ahead);
+    ahead.min_by(|a, b| a.distance.total_cmp(&b.distance))
+}
+
+/// The first signal ahead a driver minds.
+fn signal(simulation: &Simulation, driver: &Driver) -> Option<SignalAhead> {
+    let point = first_signal(&driver.table.points, driver.assignment.list.current())?;
     let Some(Source::Event(SignId::Event(event))) = point.source else {
         return None;
     };
@@ -108,7 +117,7 @@ pub fn aid(simulation: &Simulation, vehicle: VehicleId) -> Option<AidFacts> {
     Some(AidFacts {
         grade: super::front_of(simulation, vehicle)
             .and_then(|front| grade(front, state.controllers.direction_absolute)),
-        signal: driver.and_then(|driver| signal(simulation, &driver.table.points)),
+        signal: driver.and_then(|driver| signal(simulation, driver)),
         obstacle: obstacle.map(|obstacle| (obstacle.distance.abs() * 10.0).round() / 10.0),
         exchange: (exchange > 0.0).then(|| f64::from(exchange).ceil()),
         voltage: is_electric.then_some(desk.hv_voltage),
@@ -127,6 +136,25 @@ pub fn aid(simulation: &Simulation, vehicle: VehicleId) -> Option<AidFacts> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_train_minds_no_signals_for_shunting() {
+        let point = |distance: f64, flags: PointFlags| SpeedPoint {
+            distance,
+            flags,
+            ..SpeedPoint::default()
+        };
+        let points = [
+            point(-20.0, PointFlags::SIGNAL),
+            point(900.0, PointFlags::SIGNAL),
+            point(77.0, PointFlags::SHUNT_SIGNAL),
+        ];
+        let first = |orders| first_signal(&points, orders).map(|point| point.distance);
+        assert_eq!(first(Orders::OBEY_TRAIN), Some(900.0));
+        assert_eq!(first(Orders::SHUNT), Some(77.0));
+        assert_eq!(first(Orders::WAIT), Some(77.0));
+        assert_eq!(first_signal(&points[2..], Orders::OBEY_TRAIN), None);
+    }
 
     #[test]
     fn a_climb_is_one_the_way_the_train_goes() {

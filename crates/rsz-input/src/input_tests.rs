@@ -143,6 +143,64 @@ fn a_click_asks_for_the_control_and_holds_it() {
 }
 
 #[test]
+fn without_the_cursor_a_click_is_for_the_middle_of_the_picture() {
+    let mut input = input(Context::Driving);
+    let cab = CabState::default();
+    input.show_cursor(false);
+    input.key(Key::MouseLeft, true);
+    let request = input
+        .take_pick_request()
+        .expect("the game is asked what is there");
+    input.picked(request, Some("sand_bt:"), &cab);
+    assert_eq!(poll(&mut input), [event(C::SandboxActivate, Press)]);
+    // the view turns while a button is held, and it is let go wherever one looks by then
+    input.mouse_moved(3.0, 4.0);
+    let turned = InputEvent::value(C::ViewTurn, [3.0, 4.0]);
+    assert!(!input.is_control_held());
+    assert!(poll(&mut input).contains(&turned));
+    input.key(Key::MouseLeft, false);
+    assert_eq!(poll(&mut input).last(), Some(&event(C::SandboxActivate, Release)));
+
+    // a lever follows the mouse, and the view stands still
+    input.set_window_height(800.0);
+    input.key(Key::MouseLeft, true);
+    let request = input.take_pick_request().expect("a new one");
+    input.picked(request, Some("localbrake:"), &cab);
+    assert!(input.is_control_held());
+    input.mouse_moved(0.0, 40.0);
+    input.mouse_moved(0.0, -80.0);
+    let events = poll(&mut input);
+    let is_lever = |event: &InputEvent| event.command() == Some(C::IndependentBrakeSet);
+    assert!(events.iter().any(is_lever), "{events:?}");
+    assert!(events.iter().all(is_lever), "{events:?}");
+    input.key(Key::MouseLeft, false);
+    assert!(!input.is_control_held());
+    input.mouse_moved(3.0, 4.0);
+    assert!(poll(&mut input).contains(&turned));
+    assert!(input.scroll_on(1.0, "battery_sw:", &cab));
+}
+
+#[test]
+fn a_mouse_button_with_a_job_of_its_own_keeps_it_without_the_cursor() {
+    let mut config = InputConfig::default();
+    let chord = "mouse_left".parse().expect("a key");
+    config
+        .keys_mut(Context::Driving)
+        .add(C::HornLowActivate, chord, crate::OnConflict::Refuse)
+        .expect("it is free");
+    let mut input = Input::new(config);
+    input.show_cursor(false);
+    input.key(Key::MouseLeft, true);
+    assert_eq!(input.take_pick_request(), None);
+    assert_eq!(poll(&mut input), [event(C::HornLowActivate, Press)]);
+    input.key(Key::MouseLeft, false);
+    // with the cursor it is for what is under it
+    input.show_cursor(true);
+    input.key(Key::MouseLeft, true);
+    assert!(input.take_pick_request().is_some());
+}
+
+#[test]
 fn own_commands_for_a_control_go_first() {
     let mut config = InputConfig::default();
     config

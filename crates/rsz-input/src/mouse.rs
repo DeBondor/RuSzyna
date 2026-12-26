@@ -187,6 +187,11 @@ impl CabMouse {
         self.slider.is_some() || self.panning
     }
 
+    /// Whether a control follows the mouse.
+    pub(crate) fn is_dragging(&self) -> bool {
+        self.slider.is_some()
+    }
+
     /// The control the player works with the mouse now, for showing a hint.
     pub(crate) fn active(&self) -> Option<Action> {
         self.slider.map(|s| s.command.into()).or(self.left).or(self.right)
