@@ -193,6 +193,8 @@ const EVERYTHING: Needs = Needs {
     pyramid: true,
     copy: true,
     copy_levels: true,
+    copy_for_water: true,
+    all_moves: true,
     times: false,
     switches: Switches::ALL,
 };

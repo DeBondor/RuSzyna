@@ -326,4 +326,37 @@ mod tests {
         );
         assert!((distances[3] - 600.0).abs() < 0.01);
     }
+
+    #[test]
+    fn the_far_maps_take_turns_while_the_frames_are_fast() {
+        let camera = Camera::default();
+        let settings = Settings::of(crate::Quality::High);
+        let sun = Vec3::new(0.3, 0.8, 0.2).normalize();
+        let last = cascades(&camera, 1.6, sun, &settings, false);
+        assert_eq!(last.len(), 4);
+        let drawn = |number, ahead| Drawn { number, sun, ahead };
+        let kept = |now: Drawn, then: Drawn, pace| {
+            let mut maps = last.clone();
+            keep_far(&mut maps, &last, (now, then), pace);
+            maps.iter()
+                .map(|map| map.casts == Casts::Nothing)
+                .collect::<Vec<_>>()
+        };
+        let ahead = Vec3::NEG_Z;
+        let fast = 1.0 / 200.0;
+        assert_eq!(
+            kept(drawn(8, ahead), drawn(7, ahead), fast),
+            [false, false, true, false]
+        );
+        assert_eq!(
+            kept(drawn(9, ahead), drawn(8, ahead), fast),
+            [false, false, false, true]
+        );
+        // a slow frame, one after a gap, and one after a turn of five degrees are drawn whole
+        let whole = [false; 4];
+        assert_eq!(kept(drawn(8, ahead), drawn(7, ahead), 1.0 / 30.0), whole);
+        assert_eq!(kept(drawn(8, ahead), drawn(5, ahead), fast), whole);
+        let turned = glam::Quat::from_rotation_y(5_f32.to_radians()) * ahead;
+        assert_eq!(kept(drawn(8, turned), drawn(7, ahead), fast), whole);
+    }
 }

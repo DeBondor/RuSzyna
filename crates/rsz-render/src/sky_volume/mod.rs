@@ -338,6 +338,8 @@ impl Effect for SkyVolume {
             switches = switches | Switches::AIR;
         }
         Needs {
+            // the beams of the lamps end at what stands in them, wires too
+            all_moves: settings.beams && !fog,
             switches,
             ..Needs::default()
         }

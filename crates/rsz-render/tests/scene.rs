@@ -270,6 +270,61 @@ fn a_wire_far_away_is_never_broken() {
     }
 }
 
+/// Leaves far away are translucent. A wire before them must not leave a gap the sky shines through, and one behind them is hidden.
+#[test]
+fn a_wire_before_translucent_things_leaves_them_whole() {
+    for anti_aliasing in [AntiAliasing::None, AntiAliasing::Samples(4)] {
+        let Some(mut stage) = Stage::new(
+            (160, 90),
+            Settings {
+                anti_aliasing,
+                ..plain_settings()
+            },
+        ) else {
+            return;
+        };
+        let leaves = stage.plate(Vec2::new(300.0, 100.0), [130, 170, 120, 235]);
+        let instances = [thing(1, leaves, at(0.0, 0.0, 100.0))];
+        let frame = Frame {
+            camera: north(),
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        };
+        let without = stage.shoot(&frame);
+        let mut with = |distance: f64| {
+            stage.shoot(&Frame {
+                wires: &[Wire {
+                    from: DVec3::new(distance * 2.0, distance * 0.11, distance),
+                    to: DVec3::new(-distance * 2.0, distance * 0.23, distance),
+                    ..Wire::default()
+                }],
+                ..frame
+            })
+        };
+        // how much brighter and darker the brightest and the darkest changes are
+        let changes = |picture: &Picture| {
+            let all = (0..160 * 90).map(|index| {
+                let (x, y) = (index % 160, index / 160);
+                picture.brightness(x, y) - without.brightness(x, y)
+            });
+            all.fold((0, 0), |(least, most), change| {
+                (least.min(change), most.max(change))
+            })
+        };
+        let before = with(60.0);
+        let (least, most) = changes(&before);
+        assert!(
+            least < -15,
+            "{anti_aliasing:?}: the wire is seen, {least} to {most}"
+        );
+        assert!(most <= 6, "{anti_aliasing:?}: {least} to {most}");
+        let behind = with(200.0);
+        let (least, most) = changes(&behind);
+        assert!(least >= -6 && most <= 6, "{anti_aliasing:?}: {least} to {most}");
+    }
+}
+
 #[test]
 fn lamps_light_what_is_near_them() {
     let Some(mut stage) = Stage::new((96, 64), plain_settings()) else {

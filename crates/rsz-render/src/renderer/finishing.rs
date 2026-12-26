@@ -10,7 +10,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 /// Parts which are finished at a time.
 const THREADS: usize = 3;
 
-type Finished = std::thread::Result<wgpu::CommandBuffer>;
+/// A part with its number, or the panic which came of it.
+type Finished = (usize, std::thread::Result<wgpu::CommandBuffer>);
 
 /// The threads.
 #[derive(Debug)]
@@ -47,7 +48,7 @@ impl Finisher {
 pub(super) struct Parts<'a> {
     finisher: &'a Finisher,
     given: usize,
-    done: (Sender<(usize, Finished)>, Receiver<(usize, Finished)>),
+    done: (Sender<Finished>, Receiver<Finished>),
 }
 
 impl Parts<'_> {
