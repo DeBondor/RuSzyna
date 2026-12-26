@@ -121,8 +121,12 @@ fn the_assistant_has_a_seat_beside_the_driver() {
     s.step(&std::collections::BTreeMap::from([(ME, sit)]));
     s.hold(WalkInput::default(), 1.5);
     assert_eq!(s.me().mode, Mode::Sitting(seat));
-    // a locker of the same height is no seat
-    assert!(build(false).seats.iter().all(|seat| seat.driver.is_some()));
+    // a locker of the same height with nothing to lean on is no seat of an assistant
+    let seats = build(false).seats;
+    assert!(
+        seats.iter().all(|seat| !seat.name.starts_with("beside")),
+        "{seats:?}"
+    );
 }
 
 #[test]
