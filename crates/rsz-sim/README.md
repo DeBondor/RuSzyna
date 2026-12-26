@@ -75,6 +75,13 @@ A frame is two steps of the physics of 0.01 s, as in the C++ (`docs/vehicle-arch
 The cells of the weather and the time are written five times less often, the temperature of the rails is found once a second. Trains far
 from everybody go by the light model of `rsz-vehicle`, wherever a player is, not the camera.
 
+## The cabs of others
+
+`Simulation::listen_to_cabs` says which cabs are to be heard by whoever is near them, and `cab_heard` gives what sounds there: at a desk of
+this machine, or in a cab which only goes along with its vehicle and changes nothing (`rsz_cab::Crew::Listener`). In a session the machine of
+whoever drives tells those within 80 m of the clicks of the desk and of its radio (`net::DeskNews`), and what is said at the doors; the relays,
+the buzzers and all the rest follow from the values of the vehicles (`rsz_vehicle::world::network::Heard`).
+
 ## Looked at, changed and written down while it runs
 
 - `Simulation::inspect` gives all there is to see of a vehicle ([`inspect`](src/inspect.rs), the values of `widgets/vehicleparams.cpp`). In a session
@@ -157,6 +164,8 @@ and 16 times (1.25 ms, 34.5 ms), and all that happened in `l053_poranek.scn` was
 
 ## Missing
 
+- **The sounds of the ETCS** of a train the program drives on another machine, and that of a hose taken off alone there: only whole couplings
+  are heard to part.
 - **Signalling by meaning** (PARITY L03) and **loading the logic by regions** (L15).
 - **Live weather**: `Action::Weather` takes it, nobody fetches it yet. That is for `rsz-app`.
 - `CabRequest::MoveAlong`, a debug key which moves a train along, isn't done. `Action::Move` puts it on another track.

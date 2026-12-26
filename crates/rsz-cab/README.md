@@ -56,7 +56,7 @@ println!("{}", advice.step.text(rsz_input::Language::English).description);
 | `clicked`, `input_state`, `controls`, `place_of` | a submodel to its commands; where the levers are, for `rsz-input`; what there is, and where |
 | `clamp_inside`, `is_inside` | how far the head can go |
 | `poses`, `light`, `light_level`, `panel` | for the eye |
-| `noise`, `sound` | for the ear |
+| `noise`, `sound` | for the ear. `noise().cues()` keeps the last of them for several who hear; a cab entered with `Crew::Listener` is only heard and never gives a command |
 | `screens`, `screen_state` | for the scripts; `screen_state(..).values()` has the names of `docs/python_var_doc.md` |
 | `desk_state` | the lamps and the needles of a real desk, for `rsz_input::Input::poll` |
 | `driving_aid`, `meters`, `tachometer` | numbers for a panel beside the picture |

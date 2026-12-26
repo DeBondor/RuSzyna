@@ -56,6 +56,8 @@ let report = world.finish(&mut around, frame);
 
 What the caller has to do with it:
 
+- `VehicleWorld::heard` gives what of a vehicle is only heard and lies deep in its devices, also of one another machine moves; relays and
+  buffers are counted there, so a report which is lost loses no sound (`world::network::Heard`).
 - **Commands** go through `VehicleWorld::command`. `fleet_mut` is for settings; adding or removing a vehicle there breaks the world.
 - **The report** is carried out in its order: `effects` of the tracks (events by their ids, insulated sections, switches run
   through), then `events` of the vehicles and `notices`. `Notice::names` gives the names an event or a memory cell of the scenery

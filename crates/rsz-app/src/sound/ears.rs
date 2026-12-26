@@ -12,7 +12,9 @@ use crate::world::scene::{Scene, VehicleScene};
 /// A head this far outside of the room of a cab is still in it, metres.
 const LEANING: f64 = 0.4;
 
-/// The cab a place in a vehicle is in. Not in any of them it is between them: in the engine room, or among the passengers.
+/// The cab a place in a vehicle is in. Not in any of them it is between them: in the engine room, or among the passengers. The original
+/// has no passengers who listen, but its files count three rooms in a vehicle, and those of multiple units give the middle one the
+/// values of their saloon (`loading: [ 0 0.1 0 .. ]`, `converter: [ 0.1 1 0.1 .. ]`): it is what lies behind the walls of both cabs.
 fn cab_at(vehicle: &VehicleScene, place: DVec3) -> ListenerPlace {
     let cabs = &vehicle.kind.def.mmd.cabs;
     let is_in = |cab: CabPlace| {

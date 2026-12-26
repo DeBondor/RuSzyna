@@ -701,9 +701,7 @@ impl VehicleWorld {
         let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
             return None;
         };
-        let Some(replica) = vehicle.state.replica else {
-            return None;
-        };
+        let replica = vehicle.state.replica?;
         let tally = vehicle.tally;
         let written = self.fleet.with_turn(id, |turn| {
             let own = turn.own();
@@ -749,9 +747,7 @@ impl VehicleWorld {
             }
             (shown, heard, tally)
         });
-        let Some(((doors, driven), heard, tally)) = written else {
-            return None;
-        };
+        let ((doors, driven), heard, tally) = written?;
         if let Some(replica) = &mut vehicle.state.replica {
             (replica.doors, replica.driven, replica.heard) = (doors, driven, heard);
         }

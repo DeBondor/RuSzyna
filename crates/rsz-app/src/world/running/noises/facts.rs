@@ -349,13 +349,11 @@ fn brakes_of(definition: &VehicleDefinition, state: &VehicleState, heard: &Heard
         emergency_flow: brakes.emergency_valve.flow,
         releaser: heard.releaser,
         spring: brakes.spring.activate,
-        electric: electric.then(|| {
-            [
-                heard.independent,
-                brakes.levers.independent_eim,
-                heard.electrodynamic,
-            ]
-        }),
+        electric: electric.then_some([
+            heard.independent,
+            brakes.levers.independent_eim,
+            heard.electrodynamic,
+        ]),
     }
 }
 
