@@ -213,6 +213,11 @@ impl Play {
         !is_covered && self.displays.touch(eye, way)
     }
 
+    /// The same for who got up and stands in the cab they drive from. False for anybody else.
+    pub fn touch_standing(&mut self) -> bool {
+        self.scene.stands && self.shot.view == View::Eyes && self.touch()
+    }
+
     /// Puts everything on another card, after the last one was lost.
     pub fn restage(&mut self, renderer: &mut Renderer, reach: Reach, form_cache: Option<UserDir>) {
         self.displays.forget_card();

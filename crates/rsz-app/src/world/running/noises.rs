@@ -410,7 +410,7 @@ impl Noises {
                 let here = world_place(simulation, around.feet);
                 let file = file.map_or("", |file| &**file);
                 let range = loudspeakers::reads(place.name.as_deref(), file, place.position, place.range);
-                range < 0.0 && range >= -1.0 || here.distance(place.position) <= range.abs()
+                (-1.0..0.0).contains(&range) || here.distance(place.position) <= range.abs()
             }
         };
         if hears && let Some(path) = file.and_then(|name| recording(&self.files, &["", "sounds/"], name)) {

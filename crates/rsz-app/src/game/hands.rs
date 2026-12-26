@@ -63,6 +63,13 @@ impl Game {
             let at_hand = self.has_control_at_hand();
             self.input.set_at_hand(at_hand);
             if !at_hand
+                && key == Key::MouseLeft
+                && let State::Playing(play) = &mut self.state
+                && play.touch_standing()
+            {
+                return;
+            }
+            if !at_hand
                 && self.means_use(key)
                 && let State::Playing(play) = &mut self.state
             {

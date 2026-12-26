@@ -299,7 +299,7 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
 }
 
 #[test]
-fn whoever_stands_beside_a_desk_sees_its_screens_but_does_not_work_them() {
+fn who_got_up_works_the_screens_and_who_only_stands_there_sees_them() {
     let _turn = turn();
     let overlay = tempfile::tempdir().expect("a folder");
     testowo_with_a_screen(overlay.path(), LUA);
@@ -316,7 +316,18 @@ fn whoever_stands_beside_a_desk_sees_its_screens_but_does_not_work_them() {
     }
     drive.frames(60);
     let scene = drive.play().scene().clone();
-    assert!(!scene.drives, "nobody sits at the desk");
+    assert!(!scene.drives && scene.stands, "nobody sits at the desk");
+    let cab = scene.displays.cab.as_ref().expect("the cab they stand in");
+    assert!(cab.has_power && cab.is_own, "the train is theirs still");
+    // somebody who stands there and has nothing to do with the train
+    drive.play().act(Act::Do {
+        action: Box::new(Action::LeaveCab(rsz_sim::Leaving::Braked)),
+        afar: false,
+    });
+    drive.frames(60);
+    let scene = drive.play().scene().clone();
+    assert!(!scene.stands);
+    assert!(!drive.play().touch_standing());
     let cab = scene.displays.cab.as_ref().expect("the cab they stand in");
     assert!(cab.has_power && !cab.is_own);
     assert_eq!(cab.values.get("cab"), Some(&Value::Integer(1)));
