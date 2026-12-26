@@ -1,6 +1,6 @@
 # RuSzyna: what MaSzyna has, and what we do about it
 
-As of 25 December 2026. RuSzyna is to have everything the development version of MaSzyna has, as far as it makes sense. This
+As of 26 December 2026. RuSzyna is to have everything the development version of MaSzyna has, as far as it makes sense. This
 file lists its features, says for each whether and how we take it, and puts the work in order. The goals are in
 [PLAN.md](PLAN.md). C++ paths are relative to the MaSzyna sources (`$RSZ_CPP_DIR`).
 
@@ -48,7 +48,7 @@ part and 13 are open. The work is split into 52 packages, and 15 more for later.
 The number after the decision is the package in section 6. (G1) to (G6) are the graphics steps of section 7.1 of the plan.
 "There" means in the C++.
 
-**Status** follows the reports on each part and the joined game, as of the evening of 25 December 2026. "Works in the window" means that a
+**Status** follows the reports on each part and the joined game, as of the night to 26 December 2026. "Works in the window" means that a
 player finds it in the game or the launcher today; most was seen in pictures of the whole game without a window, and in tests. "Done, not yet in the game"
 means that it is written and tested, but the game does not use it, or no content was there to try it. The charts in the main `README.md` count
 this column: run `python tools/readme/charts.py` after changing it.

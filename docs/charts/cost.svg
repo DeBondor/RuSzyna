@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 251" role="img" aria-labelledby="t d">
 <title id="t">Estimated cost by area of work</title>
-<desc id="d">The game: window, simulation, walking, sound, controls: $815; Sceneries, tracks, events, weather: $704; Graphics: $629; Vehicles, cab, computer driver: $527; Launcher, add-ons, network: $502; Vehicle physics: $397; Planning, checking, joining: $274</desc>
+<desc id="d">The game: window, simulation, walking, sound, controls: $815; Sceneries, tracks, events, weather: $704; Graphics: $629; Vehicles, cab, computer driver: $527; Launcher, add-ons, network: $502; Vehicle physics: $397; Planning, checking, joining: $297</desc>
 <style>
 :root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--track:#e4e8ec;--s1:#0a3069;--s2:#0969da;--s3:#80ccff}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--track:#2a313c;--s1:#cae8ff;--s2:#4493f8;--s3:#1f4f99}}
@@ -8,8 +8,8 @@ text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-varia
 .m{fill:var(--muted);font-size:13px}.h{font-size:16px;font-weight:600}.e{text-anchor:end}
 </style>
 <rect width="880" height="251" fill="var(--bg)"/>
-<text x="0" y="20" class="h">≈ $3,848</text>
-<text x="880" y="20" class="m e">11,500 calls · 4.1 billion tokens · 2026-12-22 to 2026-12-25</text>
+<text x="0" y="20" class="h">≈ $3,872</text>
+<text x="880" y="20" class="m e">11,582 calls · 4.2 billion tokens · 2026-12-22 to 2026-12-26</text>
 <text x="690" y="50" class="m e">calls</text>
 <text x="790" y="50" class="m e">tokens</text>
 <text x="880" y="50" class="m e">cost</text>
@@ -44,8 +44,8 @@ text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-varia
 <text x="790" y="207" class="m e">564 M</text>
 <text x="880" y="207" class="e">$397</text>
 <text x="0" y="234">Planning, checking, joining</text>
-<rect x="380" y="224" width="80.6" height="10" rx="2" fill="var(--s2)"/>
-<text x="690" y="234" class="m e">1,435</text>
-<text x="790" y="234" class="m e">450 M</text>
-<text x="880" y="234" class="e">$274</text>
+<rect x="380" y="224" width="87.5" height="10" rx="2" fill="var(--s2)"/>
+<text x="690" y="234" class="m e">1,517</text>
+<text x="790" y="234" class="m e">490 M</text>
+<text x="880" y="234" class="e">$297</text>
 </svg>

@@ -2,11 +2,11 @@
 
 A free railway simulator in Rust. Drive a train, leave the cab and walk through it, and work it together with other players.
 
-[Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Plan](docs/PLAN.md)
+[Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Checks](#checks) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Plan](docs/PLAN.md)
 
 > [!NOTE]
-> Early development. The game opens, loads a scenery, and trains drive in it by their timetables. You can walk around, sit down in a
-> cab and drive; a panel names the next thing to do and its key.
+> Early development, without a download yet. You can start a scenario from the launcher, walk around, sit down in a cab and drive
+> while the other trains keep their timetables. A panel names the next thing to do and its key.
 
 RuSzyna's engine is a port of the [MaSzyna](https://github.com/MaSzyna-EU07/maszyna) engine (C++, MPL-2.0). The name, the launcher,
 the vehicles and the test line in this repository are its own. It can also play the content of a MaSzyna installation you already
@@ -16,9 +16,10 @@ have, which it only reads and never changes. It is an unofficial project, not af
 
 | | |
 | --- | --- |
-| **Works in the game** | Driving with the cab, brakes, couplers and accidents. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, animals, walking. Playing together with a code, chat and voices. Saving a drive and going back to it. The launcher and the dedicated server. |
-| **Written, never tried for real** | Playing over the internet (tried with four games on one computer), DLSS, driving desks and head trackers, Linux. |
-| **Missing** | Ray-traced reflections, frame generation, far terrain, Discord status, macOS. VR has only its beginnings. |
+| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code, chat and voices. Saving a drive and going back to it. The launcher and the dedicated server. |
+| **Written, never tried for real** | Playing over a network (tried with four games on one computer), DLSS, driving desks, motion platforms and head trackers, Linux. The sounds are tested, but nobody has listened to them yet. |
+| **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own, Discord status, macOS. VR has only its beginnings. |
+| **Known faults** | A moving level-crossing barrier blocks people where it stood at the start. Six vehicles with nothing but a hand brake can't be driven. Drives saved by an older version don't open. |
 
 ## Coverage
 
@@ -39,26 +40,47 @@ This comparison uses the math functions of the C library. The game has its own, 
 and leaving out what random draws decide, 89 of the 94 scenarios stay within 2.3 · 10⁻¹¹ of the largest value in a column, and the
 other five within 4.3 · 10⁻⁷.
 
+## Checks
+
+| What is checked | Result |
+| --- | --- |
+| Automatic tests | 1,896, all pass |
+| The scenarios with which MaSzyna tests itself | 117 of 158 pass. 29 fail only because they look for a line of MaSzyna's log which ours never has, 2 fail for other reasons, 2 are marked there as expected to fail, 8 were left out as slow or for want of a file |
+| Every kind of cab in an installation, 190 of them | Each moving part is moved and the drawn picture compared: 13,613 of 13,786 change it. The mouse moves 6,740 controls |
+
+The pictures are compared because a lever can move in the simulation and still stand on the screen. The search for such faults found 68
+vehicles whose wipers never moved, pressure gauges at a tenth of their value and a cab nobody could see out of. They are repaired.
+
 ## Speed
 
-![Reading four sceneries takes 3 to 50 seconds from their files and 0.4 to 3.9 seconds from the cache.](docs/charts/loading.svg)
+![Reading four sceneries takes 3 to 41 seconds from their files and 0.3 to 2.3 seconds from the cache.](docs/charts/loading.svg)
 
 This is the time to read a scenery, without its models and textures. Ten minutes of traffic, simulated without a picture:
 
 | Scenery | Vehicles | Trains that moved | Distance together | Against real time |
 | --- | ---: | ---: | ---: | ---: |
-| l053_poranek | 486 | 64 | 296 km | 11 times faster |
-| zwierzyniec_sm42 | 103 | 5 | 6.7 km | 45 times faster |
+| l053_poranek | 486 | 64 | 296 km | 16 times faster |
+| zwierzyniec_sm42 | 103 | 5 | 6.7 km | 72 times faster |
 
-Measured on an i7-13700F while other programs were running.
+The whole game where the player begins, 1920x1080, quality High, the second start of a scenery:
+
+| Scenery | Until one can play | A frame: processor | A frame: graphics card |
+| --- | ---: | ---: | ---: |
+| td | 1.9 to 2.1 s | 4.8 to 7.6 ms | 2.4 to 2.5 ms |
+| zwierzyniec_sm42 | 2.1 to 2.2 s | 7.0 to 7.5 ms | 3.3 to 3.5 ms |
+| baltyk_skm1 | 1.8 s | 5.5 to 6.9 ms | 2.8 to 2.9 ms |
+| l053_poranek | 6.2 s | 9.0 to 9.5 ms | 4.9 to 5.7 ms |
+
+Here one thread also moves the world, which a window leaves to another. No frame took longer than 19 ms. Measured on 26 December 2026
+with an i7-13700F and a Radeon RX 9070 XT, with no other work on the computer.
 
 ## Cost
 
-![Estimated cost by area of work, about $3,848 for 11,500 calls and 4.1 billion tokens.](docs/charts/cost.svg)
+![Estimated cost by area of work, about $3,872 for 11,600 calls and 4.2 billion tokens.](docs/charts/cost.svg)
 
-What the tokens of the AI agents who worked on this would cost at [public prices](https://openrouter.ai/api/v1/models). It is an
-estimate from the local logs, not a bill: the work ran on subscriptions. Reading from the prompt cache makes up $716 of it; at the
-full price of input it would have been $14,320.
+What the tokens of the Claude agents who worked on this would cost at [public prices](https://openrouter.ai/api/v1/models). It is an
+estimate from the local logs, not a bill: the work ran on subscriptions. Gemini began five of the tasks, which Claude finished;
+that part isn't counted. Reading from the prompt cache makes up $724 of it; at the full price of input it would have been $14,470.
 
 ## Build
 
