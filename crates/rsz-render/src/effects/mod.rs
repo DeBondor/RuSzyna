@@ -57,8 +57,13 @@ pub(crate) struct Needs {
     pub pyramid: bool,
     /// A copy of the picture before the transparent things.
     pub copy: bool,
-    /// The same with smaller and softer levels.
+    /// Smaller and softer levels of it. Its own size is only among them with `copy`.
     pub copy_levels: bool,
+    /// The copy itself as with `copy`, but only while water is seen.
+    pub copy_for_water: bool,
+    /// The movement and the depth with the transparent things in them, once these are drawn. Else they stay those of the opaque ones
+    /// where a pixel has several samples.
+    pub all_moves: bool,
     /// How long the card works on a frame: [`Times::whole`](crate::Times::whole).
     pub times: bool,
     /// Functions in the programs of the scene.
@@ -77,6 +82,8 @@ impl Needs {
             pyramid: self.pyramid || other.pyramid,
             copy: self.copy || other.copy,
             copy_levels: self.copy_levels || other.copy_levels,
+            copy_for_water: self.copy_for_water || other.copy_for_water,
+            all_moves: self.all_moves || other.all_moves,
             times: self.times || other.times,
             switches: self.switches | other.switches,
         }
@@ -84,7 +91,12 @@ impl Needs {
 
     /// Whether the scene has to be drawn in two passes.
     pub fn split(&self) -> bool {
-        self.between || self.depth || self.pyramid || self.copy || self.copy_levels
+        self.between || self.depth || self.pyramid || self.copies()
+    }
+
+    /// Whether there is a copy of any kind.
+    pub fn copies(&self) -> bool {
+        self.copy || self.copy_levels || self.copy_for_water
     }
 
     /// The most that is written of the surfaces.

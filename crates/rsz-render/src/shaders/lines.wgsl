@@ -26,12 +26,23 @@ struct WireShown {
     @location(5) up: f32,
 }
 
+// the wires are drawn between the translucent things: `WIRES_BETWEEN` of collect.rs, and nothing at the end
+const BANDS = array<f32, 7>(1e30, 300.0, 120.0, 50.0, 15.0, 0.0, 0.0);
+
+// `number`: the corner, 0 to 3, and four times which wires are wanted
 @vertex
-fn vs_wire(wire: Wire, @builtin(vertex_index) index: u32) -> WireShown {
+fn vs_wire(wire: Wire, @builtin(vertex_index) number: u32) -> WireShown {
     var out: WireShown;
     out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
     var a = wire.from_thickness.xyz + section.offset.xyz;
     var b = wire.to_nearest.xyz + section.offset.xyz;
+    let index = number & 3u;
+    let band = min(number >> 2u, 5u);
+    let away = length(mix(a, b, 0.5));
+    var bands = BANDS;
+    if (away >= bands[band] || away < bands[band + 1u]) {
+        return out;
+    }
     let last_row = vec3f(frame.steady_clip[0].w, frame.steady_clip[1].w, frame.steady_clip[2].w);
     let near = frame.misc.x * 1.01;
     let da = dot(last_row, a);

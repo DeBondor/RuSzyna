@@ -24,6 +24,7 @@ wgpu.workspace = true
 bytemuck.workspace = true
 glam.workspace = true
 pollster.workspace = true
+rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 dlss_wgpu = { version = "7.0.0", optional = true }

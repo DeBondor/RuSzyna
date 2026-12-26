@@ -4805,6 +4805,7 @@ dependencies = [
  "naga",
  "pollster",
  "proptest",
+ "rayon",
  "rsz-core",
  "rsz-model",
  "rsz-scenery",

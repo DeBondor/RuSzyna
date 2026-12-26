@@ -229,7 +229,9 @@ impl Effect for Picture {
             early_depth: occlusion || reflections,
             depth: occlusion || reflections,
             pyramid: reflections,
+            copy: reflections && settings.sharp_copies,
             copy_levels: reflections,
+            all_moves: of.motion_blur > 0.0,
             switches,
             ..Needs::default()
         }
@@ -287,8 +289,10 @@ impl Effect for Picture {
         }
     }
 
-    fn after_opaque(&mut self, _: &mut Work<'_, '_>) {
-        if let Some(surroundings) = &mut self.surroundings {
+    fn after_opaque(&mut self, work: &mut Work<'_, '_>) {
+        if let Some(surroundings) = &mut self.surroundings
+            && work.kept.is_of_this_frame()
+        {
             surroundings.this_frame();
         }
     }

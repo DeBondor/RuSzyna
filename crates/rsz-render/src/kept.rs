@@ -159,6 +159,8 @@ pub(crate) struct Kept {
     copy: Option<Levels>,
     /// The copy holds a picture: that of the last frame until it is made anew.
     copied: bool,
+    /// It is of this frame already.
+    of_this_frame: bool,
     maker: Option<PyramidMaker>,
     pyramids: Option<[Levels; 2]>,
     /// Which of the two was made last, and how many hold something.
@@ -195,7 +197,7 @@ impl Kept {
             });
             self.depth = Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
         }
-        let wanted = needs.copy || needs.copy_levels;
+        let wanted = needs.copies();
         let has_levels = self.copy.as_ref().is_some_and(|copy| copy.each.len() > 1);
         if !wanted || self.copy.is_some() && has_levels != needs.copy_levels {
             self.copy = None;
@@ -244,7 +246,33 @@ impl Kept {
         if let Some(to) = &self.copy {
             copy(encoder, from, &to.whole);
             post.smaller(gpu, encoder, &to.each);
-            self.copied = true;
+            (self.copied, self.of_this_frame) = (true, true);
+        }
+    }
+
+    /// A frame begins, and the copy is of the one before.
+    pub fn begin(&mut self) {
+        self.of_this_frame = false;
+    }
+
+    /// Whether the copy is of this frame. Until it is made it is that of the last one.
+    pub fn is_of_this_frame(&self) -> bool {
+        self.of_this_frame
+    }
+
+    /// Keeps only the smaller levels, from the picture as it is now.
+    pub fn take_levels(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        post: &Post,
+        from: &wgpu::TextureView,
+    ) {
+        if let Some(copy) = &self.copy {
+            let smaller = copy.each.iter().skip(1);
+            let levels: Vec<_> = std::iter::once(from).chain(smaller).cloned().collect();
+            post.smaller(gpu, encoder, &levels);
+            (self.copied, self.of_this_frame) = (true, true);
         }
     }
 

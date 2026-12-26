@@ -311,8 +311,8 @@ impl Post {
         pass.set_bind_group(0, &group, &[]);
         if rules.fixed.is_none() {
             pass.set_pipeline(&self.count);
-            // every second pixel, 16 of them in a group
-            pass.dispatch_workgroups(size.0.div_ceil(32), size.1.div_ceil(32), 1);
+            // every fourth pixel, 16 of them in a group
+            pass.dispatch_workgroups(size.0.div_ceil(64), size.1.div_ceil(64), 1);
         }
         pass.set_pipeline(&self.settle);
         pass.dispatch_workgroups(1, 1, 1);

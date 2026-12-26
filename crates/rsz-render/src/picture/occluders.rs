@@ -50,6 +50,8 @@ const ANYWAY: u64 = 61;
 /// `WORTH` things was hidden nothing is asked for a while.
 const PATIENCE: u32 = 10;
 const WORTH: u64 = 20;
+/// Frames which take less than this are fast ones, seconds.
+const FAST: f32 = 1.0 / 90.0;
 /// Frames of that while.
 const REST: u64 = 60;
 
@@ -563,10 +565,18 @@ impl Occluders {
             .and_then(|depth| Shift::new(&depth.seen, &Seen::of(look)));
     }
 
+    /// Whether the depth and the movement of this frame are sent for. Of fast frames every second one will do.
+    pub fn measures(&self, pace: f32) -> bool {
+        self.maker.is_some()
+            && self.frame >= self.rests_until
+            && (pace > FAST || self.frame.is_multiple_of(2))
+    }
+
     /// After the opaque things: their depth is sent for.
     pub fn measure(&mut self, work: &mut Work<'_, '_>) {
+        let measures = self.measures(work.scene.look.pace);
         if let Some(maker) = &mut self.maker
-            && self.frame >= self.rests_until
+            && measures
         {
             maker.measure(work);
         }

@@ -201,6 +201,12 @@ impl SkyLight {
         light
     }
 
+    /// The numbers [`SkyLight::softened`] goes by.
+    pub fn softening(&self) -> [f32; 5] {
+        let [x, y, z] = self.sky_scale.to_array();
+        [x, y, z, self.softness.0, self.softness.1]
+    }
+
     /// What a light of the clear sky is multiplied by to be drawn: [`SkyLight::sky_scale`], and in the dark less for what is brighter than
     /// the average of the sky and more for what is darker.
     pub fn softened(&self, light: Vec3) -> Vec3 {

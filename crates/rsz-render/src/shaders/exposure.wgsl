@@ -24,7 +24,8 @@ const KEY = 0.3;
 @compute @workgroup_size(16, 16)
 fn count(@builtin(global_invocation_id) id: vec3u) {
     let size = textureDimensions(source);
-    let pixel = id.xy * 2u;
+    // the middle of a square of four pixels: a sixteenth of the picture tells its brightness as well as all of it
+    let pixel = id.xy * 4u + 2u;
     if (pixel.x >= size.x || pixel.y >= size.y) {
         return;
     }

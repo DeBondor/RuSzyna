@@ -79,6 +79,9 @@ pub struct Settings {
     pub precipitation: u32,
     /// Stars, the brightest first.
     pub stars: u32,
+    /// What is seen in drops on the glass and mirrored by wet and smooth things is as sharp as the picture. Otherwise it has half of the
+    /// size, which costs the card much less.
+    pub sharp_copies: bool,
     /// Bytes of textures and meshes sent to the card in a frame.
     pub upload_bytes: u64,
     /// Bytes of textures and meshes kept on the card. What was not seen for the longest goes first.
@@ -138,6 +141,7 @@ impl Settings {
             smallest: 1.0,
             precipitation: 16_000,
             stars: 9_000,
+            sharp_copies: false,
             upload_bytes: 24 * MB,
             memory_budget: 3072 * MB,
             surface_targets: false,
@@ -206,6 +210,7 @@ impl Settings {
                 detail_distance: 1.5,
                 smallest: 0.5,
                 precipitation: 30_000,
+                sharp_copies: true,
                 upload_bytes: 48 * MB,
                 memory_budget: 6144 * MB,
                 ..high

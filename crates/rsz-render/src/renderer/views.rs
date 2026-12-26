@@ -15,7 +15,7 @@ use crate::lamps::Glare;
 use crate::overlay::Overlay;
 use crate::picture::Picture;
 use crate::post::Sight;
-use crate::shadows::ShadowMap;
+use crate::shadows::{Drawn, ShadowMap};
 use crate::sky_volume::SkyVolume;
 use crate::upscaling::Upscaling;
 
@@ -130,6 +130,7 @@ pub(super) struct SharedMaps {
     pub lamps: Vec<ShadowMap>,
     /// Which of the lamps of the frame, counted with the arcs, has which map.
     pub of_lamp: Vec<(usize, usize)>,
+    pub drawn: Drawn,
 }
 
 impl SharedMaps {

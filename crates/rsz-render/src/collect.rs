@@ -103,6 +103,13 @@ pub struct Counts {
     pub lamps: u32,
 }
 
+/// Wires are translucent too, but there are too many of them to be sorted with the other things. They come in between: after the things
+/// farther away than each of these distances \[m\] follow the wires which are farther, and after the last of them all other wires. The
+/// panes of the cab one sits in are nearer than that and come at the end.
+///
+/// `vs_wire` in `lines.wgsl` has the same numbers.
+pub(crate) const WIRES_BETWEEN: [f32; 5] = [300.0, 120.0, 50.0, 15.0, 4.0];
+
 /// Makes the lists of a frame. It keeps its memory from frame to frame.
 #[derive(Debug, Default)]
 pub(crate) struct Collector {
@@ -116,7 +123,12 @@ pub(crate) struct Collector {
     pub order: Vec<u32>,
     pub bones: Vec<[f32; 4]>,
     pub opaque: Vec<Batch>,
+    /// Water is among the translucent things.
+    pub water: bool,
+    /// The translucent things, the farthest first.
     pub blended: Vec<Batch>,
+    /// How many of these batches are farther away than each of [`WIRES_BETWEEN`].
+    pub farther: [usize; WIRES_BETWEEN.len()],
     pub casters: Vec<Vec<Batch>>,
     pub lamps: Vec<LampData>,
     pub glows: Vec<GlowData>,
@@ -172,6 +184,7 @@ impl Collector {
         self.glows.clear();
         self.solid.clear();
         self.glass.clear();
+        self.water = false;
         self.casters.iter_mut().for_each(Vec::clear);
         self.casters.resize_with(shadows, Vec::new);
         self.casting.iter_mut().for_each(Vec::clear);
@@ -622,6 +635,7 @@ impl Collector {
         if seen && blended {
             let key = Draw::key(Way::Blended, look.two_sided, material.0, model, part);
             self.glass.push((centre.length(), Draw { key, record }));
+            self.water |= look.water;
         }
         if !opaque {
             return;
@@ -709,13 +723,15 @@ impl Collector {
         // the farthest first; of two in the same place the order must not change from frame to frame
         self.glass
             .sort_unstable_by(|(a, x), (b, y)| b.total_cmp(a).then(x.record.cmp(&y.record)));
-        gather(
-            self.glass.iter().map(|(_, draw)| *draw),
-            &mut self.order,
-            &mut self.blended,
-            resources,
-            body,
-        );
+        let mut rest = self.glass.as_slice();
+        for (least, count) in WIRES_BETWEEN.iter().zip(&mut self.farther) {
+            let (these, nearer) = rest.split_at(rest.partition_point(|(distance, _)| distance >= least));
+            let these = these.iter().map(|(_, draw)| *draw);
+            gather(these, &mut self.order, &mut self.blended, resources, body);
+            (*count, rest) = (self.blended.len(), nearer);
+        }
+        let rest = rest.iter().map(|(_, draw)| *draw);
+        gather(rest, &mut self.order, &mut self.blended, resources, body);
         for (draws, batches) in self.casting.iter_mut().zip(&mut self.casters) {
             draws.sort_unstable_by_key(|draw| (draw.key, draw.record));
             gather(draws.iter().copied(), &mut self.order, batches, resources, body);

@@ -209,7 +209,7 @@ impl Upscaling {
         colour: &wgpu::TextureView,
         output: &wgpu::TextureView,
     ) {
-        let Some(upscaler) = &mut self.upscaler else {
+        let (Some(upscaler), Some(reactive)) = (&mut self.upscaler, &work.layers.reactive) else {
             return;
         };
         let look: &Look<'_> = work.scene.look;
@@ -218,7 +218,7 @@ impl Upscaling {
             colour,
             depth: &layers.depth,
             motion: &layers.motion,
-            reactive: &layers.reactive,
+            reactive,
             exposure: work.exposure,
             surfaces: layers.normal.as_ref().zip(layers.albedo.as_ref()),
             opaque: work.kept.copy().map(|copy| &copy.whole),

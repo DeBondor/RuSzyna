@@ -69,7 +69,8 @@ struct Frame {
     equator: array<vec4f, 3>,
     // from the place to boxes without rain, which reach from -1 to 1
     shelters: array<mat4x4f, 4>,
-    // scale of the projection up the picture; the slope of a pixel, so that at a distance d along the view it is d times that wide
+    // scale of the projection up the picture; the slope of a pixel, so that at a distance d along the view it is d times that wide;
+    // the finest level of scene_copy, for whoever reads it with levels
     lens: vec4f,
     // small shadows where things touch: length of a ray, how far away there are any, steps towards the sun, steps towards a lamp;
     // lamps a pixel looks to, the part of a step the rays begin with

@@ -35,7 +35,7 @@ fn behind_glass(pixel: vec2f, shift: vec2f, level: f32, front: f32) -> vec3f {
     if (textureLoad(scene_depth, vec2i(at), 0) > front) {
         at = pixel;
     }
-    return max(textureSampleLevel(scene_copy, edge_sampler, at * frame.size.zw, level).rgb, vec3f(0.0));
+    return max(textureSampleLevel(scene_copy, edge_sampler, at * frame.size.zw, max(level, frame.lens.z)).rgb, vec3f(0.0));
 }
 
 // the same for mist: some lookups around, so that lights get soft and round
@@ -123,6 +123,11 @@ fn laid_over(under: Layers, albedo: vec3f, emission: vec3f, alpha: f32) -> Layer
                   alpha + under.alpha * (1.0 - alpha));
 }
 
+fn both(under: Layers, over: Layers) -> Layers {
+    let left = 1.0 - over.alpha;
+    return Layers(over.albedo + under.albedo * left, over.emission + under.emission * left, over.alpha + under.alpha * left);
+}
+
 // the glass with what is on it and its opacity, in the place of `plain_glass`
 fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     if (glass_data.size.w <= 0.0) {
@@ -165,7 +170,7 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     mist = max(mist, water.b * (1.0 - near) * 0.6);
 
     let lights = light_through(s.place, on.out);
-    var layers = Layers(given.albedo * alpha, vec3f(0.0), alpha);
+    var layers = Layers(vec3f(0.0), vec3f(0.0), 0.0);
     // dirt: a film, thicker in streaks
     let streaks = 0.65 + 0.7 * (other.r * 0.6 + pattern.a * 0.4);
     let dirt = clamp(cover.a * streaks * 0.42, 0.0, 0.7);
@@ -215,8 +220,14 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
         layers = laid_over(layers, vec3f(0.8, 0.82, 0.85), vec3f(0.92, 0.96, 1.0) * lights * through, snow * mix(0.82, 0.985, cover.g));
     }
 
-    // from outside the weather is on the side which is looked at
+    // from outside the weather is on the side which is looked at. From inside it is behind the glass, whose upper edge is often nearly black
     let outside = dot(s.flat_normal, on.out) > 0.0;
+    let pane = Layers(given.albedo * alpha, vec3f(0.0), alpha);
+    if (outside) {
+        layers = both(pane, layers);
+    } else {
+        layers = both(layers, pane);
+    }
     let bent_normal = on.right * tilt.x + on.up * tilt.y;
     s.normal = normalize(s.normal + bent_normal);
     // What clear glass mirrors is added to what is seen through it. The picture is mixed by the opacity, so it is made that much stronger

@@ -48,6 +48,11 @@ impl Shape {
         format!("{name}{ending}")
     }
 
+    /// Whether the reactive mask is drawn. Only what blends frames together reads it, and with several samples a pixel nothing does.
+    pub fn reacts(&self) -> bool {
+        self.samples <= 1 || self.surfaces > Surfaces::None
+    }
+
     /// The most bytes a sample of the opaque pass may take, as WebGPU counts them: 32 are promised everywhere.
     #[cfg(test)]
     fn bytes(self) -> u32 {
@@ -249,7 +254,7 @@ pub(crate) fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu
     let mut targets = vec![
         target(COLOUR, mixing, wgpu::ColorWrites::ALL),
         target(MOTION, None, masked(kind.moves)),
-        target(REACTIVE, largest, masked(kind.reacts)),
+        target(REACTIVE, largest, masked(kind.reacts)).filter(|_| shape.reacts()),
     ];
     if kind.stage == Stage::Opaque || !shape.split {
         if shape.surfaces >= Surfaces::Normals {

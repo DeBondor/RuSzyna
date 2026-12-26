@@ -435,7 +435,7 @@ impl Effect for Ground {
         }
         Needs {
             depth: own.lakes,
-            copy: own.lakes && own.lake_bend,
+            copy_for_water: own.lakes && own.lake_bend,
             switches,
             ..Needs::default()
         }

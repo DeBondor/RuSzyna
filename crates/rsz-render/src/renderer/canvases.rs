@@ -44,8 +44,9 @@ impl Canvases {
             drawn,
             shown,
             shape,
-            many: (shape.samples > 1).then(|| Layers::new(device, drawn, shape.samples, shape.surfaces)),
-            one: Layers::new(device, drawn, 1, shape.surfaces),
+            many: (shape.samples > 1)
+                .then(|| Layers::new(device, drawn, shape.samples, shape.surfaces, shape.reacts())),
+            one: Layers::new(device, drawn, 1, shape.surfaces, true),
             scaled: scaled.then(|| picture(device, "scaled", shown, COLOUR, 1)),
             spare: None,
             scaled_spare: None,

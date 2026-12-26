@@ -221,6 +221,8 @@ pub(crate) struct Windscreen {
     /// Seconds since there was a cab.
     away: f32,
     shown: bool,
+    /// Something is on the glass, and what is behind it is seen through that.
+    sees_through: bool,
     /// The driver can't make the programs of the water.
     crashed: bool,
     /// What a test looks at.
@@ -229,6 +231,11 @@ pub(crate) struct Windscreen {
 }
 
 impl Windscreen {
+    /// Whether the picture without the transparent things is read in this frame: that is what drops, frost and breath show.
+    pub(crate) fn sees_through(&self) -> bool {
+        self.sees_through
+    }
+
     /// Whether the driver crashed on the water programs and they were left out.
     pub(crate) fn is_crashed(&self) -> bool {
         self.crashed
@@ -252,7 +259,7 @@ impl Effect for Windscreen {
         Needs {
             // what is seen through the drops, and whether that is the cab itself
             depth: true,
-            copy: true,
+            copy: settings.sharp_copies,
             copy_levels: true,
             switches: Switches::GLASS,
             ..Needs::default()
@@ -274,6 +281,7 @@ impl Effect for Windscreen {
     fn prepare(&mut self, work: &mut Work<'_, '_>) {
         let look = work.scene.look;
         let settings = &look.settings.windscreen;
+        self.sees_through = false;
         let Some(buffer) = &self.data else { return };
         let cab = look
             .frame
@@ -341,6 +349,7 @@ impl Effect for Windscreen {
             water::how_far(look),
             water::PATTERN_SIDE as f32,
         ];
+        self.sees_through = data.more[0] > 0.0 || data.more[1] > 0.0;
         for ((entry, pane), corner) in data.panes.iter_mut().zip(panes).zip(&water.atlas.corners) {
             *entry = PanePlace {
                 centre_bent: pane.centre.extend(pane.bent).to_array(),

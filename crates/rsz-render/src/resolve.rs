@@ -9,11 +9,12 @@ use crate::targets::{ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, colour_at
 
 #[derive(Debug)]
 pub(crate) struct Resolve {
-    /// The colour, the movement, the reactive mask and the depth.
+    /// The colour, the movement and the depth.
     plain: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
-    /// The same with the normals, and with the albedo if it is drawn.
+    /// The same with the reactive mask, the normals, and the albedo if it is drawn.
     surfaces: Option<(wgpu::BindGroupLayout, wgpu::RenderPipeline)>,
     depth: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
+    /// The colour alone.
     colour: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
 }
 
@@ -30,7 +31,7 @@ impl Resolve {
         };
         let deep = wgpu::TextureSampleType::Depth;
         let module = module(gpu, &shaders::RESOLVE);
-        let make = |entries: &[_], fragment, targets: &[Option<wgpu::ColorTargetState>], deep| {
+        let build = |entries: &[_], fragment, targets: &[Option<wgpu::ColorTargetState>], deep: bool| {
             let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("resolve"),
                 entries,
@@ -44,6 +45,7 @@ impl Resolve {
             let pipeline = whole(device, &pipeline_layout, &module, entries, targets, &[], deep);
             (layout, pipeline)
         };
+        let make = |entries: &[_], fragment, targets: &[_]| build(entries, fragment, targets, true);
         let entries = [
             many(0, EXACT),
             many(1, EXACT),
@@ -54,18 +56,22 @@ impl Resolve {
         ];
         let targets = [COLOUR, MOTION, REACTIVE, NORMAL, ALBEDO].map(|format| Some(format.into()));
         Self {
-            plain: make(&entries[..4], "fs_resolve", &targets[..3], true),
-            colour: make(&entries[..1], "fs_resolve_colour", &targets[..1], false),
+            plain: make(
+                &[many(0, EXACT), many(1, EXACT), many(3, deep)],
+                "fs_resolve",
+                &targets[..2],
+            ),
+            colour: build(&entries[..1], "fs_resolve_colour", &targets[..1], false),
             surfaces: match surfaces {
                 Surfaces::None => None,
-                Surfaces::Normals => Some(make(&entries[..5], "fs_resolve_normals", &targets[..4], true)),
-                Surfaces::All => Some(make(&entries, "fs_resolve_surface", &targets, true)),
+                Surfaces::Normals => Some(make(&entries[..5], "fs_resolve_normals", &targets[..4])),
+                Surfaces::All => Some(make(&entries, "fs_resolve_surface", &targets)),
             },
-            depth: make(&[many(6, deep)], "fs_resolve_depth", &[], true),
+            depth: make(&[many(6, deep)], "fs_resolve_depth", &[]),
         }
     }
 
-    /// All pictures. `surfaces`: the normals and the albedo with them, if they are drawn.
+    /// All pictures. `surfaces`: the reactive mask, the normals and the albedo with them, if they are drawn.
     pub fn all(
         &self,
         gpu: &Gpu,
@@ -74,38 +80,23 @@ impl Resolve {
         to: &Layers,
         surfaces: bool,
     ) {
-        let mut views = vec![&from.colour, &from.motion, &from.reactive, &from.depth];
-        let mut targets = vec![
-            colour_attachment(&to.colour),
-            colour_attachment(&to.motion),
-            colour_attachment(&to.reactive),
-        ];
+        let mut views = vec![(0, &from.colour), (1, &from.motion), (3, &from.depth)];
+        let mut targets = vec![colour_attachment(&to.colour), colour_attachment(&to.motion)];
         let mut with = &self.plain;
         if let Some(also) = self.surfaces.as_ref().filter(|_| surfaces) {
             with = also;
-            views.extend(from.normal.iter().chain(&from.albedo));
-            targets.extend(to.normal.iter().chain(&to.albedo).map(colour_attachment));
+            views.extend((2..).zip(&from.reactive));
+            views.extend((4..).zip(from.normal.iter().chain(&from.albedo)));
+            let more = to.reactive.iter().chain(&to.normal).chain(&to.albedo);
+            targets.extend(more.map(colour_attachment));
         }
-        draw(gpu, encoder, with, &views, 0, &targets, Some(&to.depth));
+        draw(gpu, encoder, with, &views, &targets, Some(&to.depth));
     }
 
     /// The colour alone.
-    pub fn colour(
-        &self,
-        gpu: &Gpu,
-        encoder: &mut wgpu::CommandEncoder,
-        from: &wgpu::TextureView,
-        to: &wgpu::TextureView,
-    ) {
-        draw(
-            gpu,
-            encoder,
-            &self.colour,
-            &[from],
-            0,
-            &[colour_attachment(to)],
-            None,
-        );
+    pub fn colour(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, from: &Layers, to: &Layers) {
+        let targets = [colour_attachment(&to.colour)];
+        draw(gpu, encoder, &self.colour, &[(0, &from.colour)], &targets, None);
     }
 
     /// The depth alone.
@@ -116,7 +107,7 @@ impl Resolve {
         from: &wgpu::TextureView,
         to: &wgpu::TextureView,
     ) {
-        draw(gpu, encoder, &self.depth, &[from], 6, &[], Some(to));
+        draw(gpu, encoder, &self.depth, &[(6, from)], &[], Some(to));
     }
 }
 
@@ -124,15 +115,13 @@ fn draw(
     gpu: &Gpu,
     encoder: &mut wgpu::CommandEncoder,
     (layout, pipeline): &(wgpu::BindGroupLayout, wgpu::RenderPipeline),
-    views: &[&wgpu::TextureView],
-    first: u32,
+    views: &[(u32, &wgpu::TextureView)],
     targets: &[Option<wgpu::RenderPassColorAttachment<'_>>],
     depth: Option<&wgpu::TextureView>,
 ) {
     let entries: Vec<_> = views
         .iter()
-        .zip(first..)
-        .map(|(view, binding)| wgpu::BindGroupEntry {
+        .map(|&(binding, view)| wgpu::BindGroupEntry {
             binding,
             resource: wgpu::BindingResource::TextureView(view),
         })

@@ -59,6 +59,8 @@ impl Renderer {
         data.contact = crate::contact::numbers(look.gpu, &settings.contact, phase);
         data.screen_white = self.effects.picture.colours_back();
         data.misc.x = look.camera.near;
+        // the finest level of the copy of the picture drops and reflections may read
+        data.lens.z = f32::from(u8::from(!look.settings.sharp_copies));
         data.misc.w = MAP_LEVELS as f32;
         for (on, flag) in [
             (settings.reflections, uniforms::FLAG_REFLECTIONS),

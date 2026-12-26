@@ -232,7 +232,7 @@ fn traced_reflection(place: vec3f, normal: vec3f, direction: vec3f, roughness: f
     }
     // a rough surface mirrors a wider spot the farther it is
     let texel = max(near / spot.z, near) * pixel_slope;
-    let level_of_spot = clamp(log2(max(2.0 * travelled * roughness * roughness / texel, 1.0)), 0.0, picture_data.more.x);
+    let level_of_spot = clamp(log2(max(2.0 * travelled * roughness * roughness / texel, 1.0)), frame.lens.z, picture_data.more.x);
     let colour = textureSampleLevel(scene_copy, edge_sampler, uv, level_of_spot).rgb;
     // false for what is no number
     if (!(luminance(colour) < 65000.0)) {

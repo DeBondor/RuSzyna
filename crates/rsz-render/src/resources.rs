@@ -64,6 +64,8 @@ pub(crate) struct MaterialLook {
     pub two_sided: bool,
     /// Its textures move the corners, so shadows need it too.
     pub moves: bool,
+    /// What is behind it is seen bent.
+    pub water: bool,
 }
 
 #[derive(Debug)]
@@ -744,6 +746,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
             holes: false,
             two_sided,
             moves,
+            water: false,
         };
     }
     let has_alpha = texture.is_some_and(|texture| texture.has_alpha);
@@ -761,6 +764,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
             && texture.is_none_or(|texture| texture.holes),
         two_sided,
         moves,
+        water,
     }
 }
 

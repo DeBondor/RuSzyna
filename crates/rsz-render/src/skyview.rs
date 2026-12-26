@@ -28,7 +28,7 @@ pub(crate) struct SkyPictures {
     pub stars: wgpu::Buffer,
     pub star_count: u32,
     /// The generation and the scale of the light the table was made for.
-    made_for: Option<(u64, [f32; 3])>,
+    made_for: Option<(u64, [f32; 5])>,
 }
 
 /// An `f32` as the bits of a half float: no negative numbers, no infinity.
@@ -120,8 +120,13 @@ impl SkyPictures {
 
     /// Sends the table of the sky, as bright as it is drawn: the light of a night would be too weak for half floats.
     pub fn update(&mut self, gpu: &Gpu, clear: &ClearSky, light: &SkyLight, generation: u64) {
-        let wanted = (generation, light.sky_scale.to_array());
-        if self.made_for == Some(wanted) {
+        let wanted = (generation, light.softening());
+        // the light goes on all the time, but nobody sees a thousandth of it
+        let is_near = |(a, b): (&f32, &f32)| (a - b).abs() <= 0.001 * a.abs();
+        if let Some((made, by)) = &self.made_for
+            && *made == generation
+            && by.iter().zip(&wanted.1).all(is_near)
+        {
             return;
         }
         self.made_for = Some(wanted);

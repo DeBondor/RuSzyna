@@ -22,6 +22,8 @@ pub(crate) enum Casts {
     Moving,
     /// What is inside of a vehicle or a house ([`Surrounding::Inside`](crate::frame::Surrounding::Inside)).
     Inside,
+    /// Nothing: it is still there from the frame before.
+    Nothing,
 }
 
 impl Casts {
@@ -32,6 +34,46 @@ impl Casts {
             Casts::Still => still,
             Casts::Moving => !still,
             Casts::Inside => inside,
+            Casts::Nothing => false,
+        }
+    }
+}
+
+/// The maps of the sun from this one on are drawn in every second frame, for most of what they show is far away.
+const FAR_MAPS: usize = 2;
+/// But only while the frames follow each other as fast as that, seconds: else the shadow of a fast train would tremble.
+const FAST: f32 = 1.0 / 50.0;
+/// How much the way to the sun and the way the camera looks may differ from those of the frame before.
+const TURNED: [f32; 2] = [1e-3, 0.03];
+
+/// What a frame drew the maps of the sun for.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Drawn {
+    /// Number of the frame.
+    pub number: u64,
+    pub sun: Vec3,
+    /// The way the camera looks.
+    pub ahead: Vec3,
+}
+
+/// Leaves the far maps of the sun as they were in the last frame, one in this frame and the other one in the next. `last` are its maps as they
+/// are read from the place of the camera now.
+pub(crate) fn keep_far(maps: &mut [ShadowMap], last: &[ShadowMap], (now, then): (Drawn, Drawn), pace: f32) {
+    let near = |a: Vec3, b: Vec3, most: f32| a.distance(b) <= most;
+    let follows = now.number == then.number + 1
+        && pace < FAST
+        && maps.len() == last.len()
+        && near(now.sun, then.sun, TURNED[0])
+        && near(now.ahead, then.ahead, TURNED[1]);
+    if !follows {
+        return;
+    }
+    for (index, (map, last)) in maps.iter_mut().zip(last).enumerate().skip(FAR_MAPS) {
+        if (now.number + index as u64).is_multiple_of(2) && map.far == last.far && map.texel == last.texel {
+            *map = ShadowMap {
+                casts: Casts::Nothing,
+                ..*last
+            };
         }
     }
 }

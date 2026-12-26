@@ -68,19 +68,26 @@ pub(crate) fn picture(
 pub(crate) struct Layers {
     pub colour: wgpu::TextureView,
     pub motion: wgpu::TextureView,
-    pub reactive: wgpu::TextureView,
+    /// Without [`Shape::reacts`](crate::pipelines::Shape::reacts) only the picture with one sample has it, and it stays empty.
+    pub reactive: Option<wgpu::TextureView>,
     pub depth: wgpu::TextureView,
     pub normal: Option<wgpu::TextureView>,
     pub albedo: Option<wgpu::TextureView>,
 }
 
 impl Layers {
-    pub fn new(device: &wgpu::Device, size: (u32, u32), samples: u32, surfaces: Surfaces) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        size: (u32, u32),
+        samples: u32,
+        surfaces: Surfaces,
+        reacts: bool,
+    ) -> Self {
         let make = |label, format| picture(device, label, size, format, samples);
         Self {
             colour: make("colour", COLOUR),
             motion: make("motion", MOTION),
-            reactive: make("reactive", REACTIVE),
+            reactive: reacts.then(|| make("reactive", REACTIVE)),
             depth: make("depth", DEPTH),
             normal: (surfaces >= Surfaces::Normals).then(|| make("normal", NORMAL)),
             albedo: (surfaces == Surfaces::All).then(|| make("albedo", ALBEDO)),

@@ -3,6 +3,7 @@
 
 mod canvases;
 mod data;
+mod finishing;
 mod gather;
 mod making;
 pub(crate) mod painter;
@@ -42,12 +43,16 @@ use crate::uniforms::{self, FrameData};
 use crate::upscale::Upscaler;
 
 use canvases::Canvases;
+use finishing::Finisher;
 use gather::{Buffers, Maps, ShadowsOf};
 use painter::Painter;
 use passes::Recorder;
 use range::{Range, Took};
 pub use views::{ExtraView, ViewTarget};
 use views::{KEPT, SharedMaps, ViewState};
+
+/// The brightness of the picture is looked at so often, seconds: at most 70 times. An eye is slower than that.
+const EYE_BEAT: f32 = 1.0 / 70.0;
 
 /// The frames given to the card before it is waited for: a window has two on their way.
 const MOST_AHEAD: usize = 3;
@@ -148,6 +153,9 @@ pub struct Renderer {
     body: [wgpu::Buffer; 2],
     /// The frames the card may still have to draw, the oldest first.
     given: std::collections::VecDeque<wgpu::SubmissionIndex>,
+    finisher: Finisher,
+    /// Seconds since the brightness of the picture was looked at.
+    since_exposed: f32,
     past: Option<Past>,
     cloud_drift: DVec3,
     number: u64,
@@ -239,6 +247,8 @@ impl Renderer {
                 of_body(bytemuck::cast_slice(&body.indices), wgpu::BufferUsages::INDEX),
             ],
             given: Default::default(),
+            finisher: Finisher::new(),
+            since_exposed: 0.0,
             past: None,
             cloud_drift: DVec3::ZERO,
             number: 0,
@@ -333,11 +343,12 @@ impl Renderer {
     /// The pictures of the last frame.
     pub fn pictures(&self) -> Option<Pictures<'_>> {
         let [pyramid, last_pyramid] = self.kept.pyramids();
-        self.canvases.as_ref().map(|canvases| Pictures {
+        let canvases = self.canvases.as_ref()?;
+        Some(Pictures {
             colour: &canvases.one.colour,
             depth: &canvases.one.depth,
             motion: &canvases.one.motion,
-            reactive: &canvases.one.reactive,
+            reactive: canvases.one.reactive.as_ref()?,
             normal: canvases.one.normal.as_ref(),
             albedo: canvases.one.albedo.as_ref(),
             exposure: &self.post.exposure,
@@ -648,6 +659,11 @@ impl Renderer {
                 keep: &mut self.shared,
                 around: turn.around,
                 again: !turn.first,
+                room: if self.shadow_texture.size == settings.shadow_size {
+                    self.shadow_texture.layers.len()
+                } else {
+                    0
+                },
             }
         };
         let (maps, lamps) = gather::maps(&look, &light, sun_share, &mut self.effects, shadows_of);
@@ -734,6 +750,7 @@ impl Renderer {
                 effects: self.binder.nothing(),
             },
             encoder,
+            parts: self.finisher.begin(),
             timers: &self.timers,
             needs: self.needs,
             effects: &mut self.effects,
@@ -746,7 +763,8 @@ impl Renderer {
         // one for all pictures
         let map = turn.first && settings.reflections && (look.cut || look.number.is_multiple_of(8));
         recorder.prepare(&self.sky, map);
-        recorder.shadows(&self.shadow_texture, maps.own());
+        recorder.shadows(&self.shadow_texture, &maps.all[..maps.own()]);
+        recorder.cut();
         recorder.scene.group = group;
         let stars = if data.sky_more.z > 0.0 {
             self.sky.star_count.min(settings.stars)
@@ -754,8 +772,15 @@ impl Renderer {
             0
         };
         recorder.draw(&wires, (&self.sky.stars, stars));
+        // the other pictures of a frame come seldom enough
+        self.since_exposed += look.pace;
+        let waits = turn.first && !look.cut && self.since_exposed < EYE_BEAT;
+        let since = if turn.first { self.since_exposed } else { look.pace };
+        if turn.first && !waits {
+            self.since_exposed = 0.0;
+        }
         let exposure = ExposureRules {
-            elapsed: look.pace,
+            elapsed: since,
             correction: if frame.exposure.is_finite() {
                 frame.exposure
             } else {
@@ -766,16 +791,22 @@ impl Renderer {
             at_once: look.cut,
             fixed: (!settings.auto_exposure).then(|| fixed_exposure(&light, sun_share, sky_share)),
         };
-        recorder.finish(target, turn.own_exposure.then_some(exposure), settings.bloom);
+        recorder.finish(
+            target,
+            (turn.own_exposure && !waits).then_some(exposure),
+            settings.bloom,
+        );
         recorder.interface(&mut self.painter, target);
-        let mut encoder = recorder.encoder;
-        if self.effects.windscreen.is_crashed() && !self.left_out.contains(&"windscreen") {
+        let windscreen_crashed = recorder.effects.windscreen.is_crashed();
+        let (mut encoder, parts) = (recorder.encoder, recorder.parts);
+        if windscreen_crashed && !self.left_out.contains(&"windscreen") {
             self.left_out.push("windscreen");
         }
         if let (true, Some(mark)) = (turn.last, time.take()) {
             self.timers.stop(&mut encoder, mark);
         }
-        let given = gpu.queue.submit([encoder.finish()]);
+        let commands = parts.end(encoder);
+        let given = gpu.queue.submit(commands);
         if turn.last {
             self.given.extend(given);
         }

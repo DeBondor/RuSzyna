@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What is seen in a frame, what casts shadows into which map, and the buffers all of it goes to the card in.
 
+use glam::DVec3;
+
 use crate::buffers::Growing;
 use crate::collect::{Collector, Eye};
 use crate::effects::{Effects, Look};
@@ -10,7 +12,7 @@ use crate::lights::{self, Clusters, LampData};
 use crate::resources::Resources;
 use crate::scenery::{Scenery, WireData};
 use crate::settings::Settings;
-use crate::shadows::{self, ShadowMap};
+use crate::shadows::{self, Casts, Drawn, ShadowMap};
 use crate::sky::light::SkyLight;
 use crate::uniforms::FrameData;
 
@@ -60,6 +62,8 @@ pub(super) enum ShadowsOf<'a> {
         keep: &'a mut SharedMaps,
         around: bool,
         again: bool,
+        /// Maps which are there from the last frame: none if they have another size now.
+        room: usize,
     },
     /// Those of the first picture of the frame.
     Others(&'a SharedMaps),
@@ -78,8 +82,13 @@ pub(super) fn maps(
     // the arcs at the pantographs shine too
     let arcs = effects.particles.lamps(look.frame);
     let all_lamps = look.frame.lamps.iter().chain(&arcs);
-    let (shared, around, again) = match shadows_of {
-        ShadowsOf::Own { keep, around, again } => (keep, around, again),
+    let (shared, around, again, room) = match shadows_of {
+        ShadowsOf::Own {
+            keep,
+            around,
+            again,
+            room,
+        } => (keep, around, again, room),
         ShadowsOf::Others(shared) => {
             let (sun, of_lamps) = shared.seen_from(look.camera.position);
             maps.of_others = Some([sun, of_lamps]);
@@ -98,8 +107,15 @@ pub(super) fn maps(
             return (maps, lamps);
         }
     };
+    let (last, then) = (shared.seen_from(look.camera.position).0, shared.drawn);
+    let now = Drawn {
+        number: look.number,
+        sun: light.key_direction,
+        ahead: (look.camera.rotation * DVec3::NEG_Z).as_vec3(),
+    };
     *shared = SharedMaps {
         camera: look.camera.position,
+        drawn: now,
         ..SharedMaps::default()
     };
     if light.key_colour.max_element() * sun_share > 0.004 {
@@ -134,6 +150,9 @@ pub(super) fn maps(
             maps.all.push(map);
         }
     }
+    if !look.cut && !again && !around && maps.own() <= room {
+        shadows::keep_far(&mut maps.all[..maps.of_sun], &last, (now, then), look.pace);
+    }
     (shared.sun, shared.lamps) = (maps.sun().to_vec(), maps.lamps().to_vec());
     for effect in effects.each_mut() {
         if again {
@@ -167,7 +186,10 @@ pub(super) fn collect(
         let lit = distance < eye.lamp_distance;
         let seen = lit
             || eye.frustum.sees(centre, radius)
-            || eye.shadows.iter().any(|map| map.volume.sees(centre, radius));
+            || eye
+                .shadows
+                .iter()
+                .any(|map| map.casts != Casts::Nothing && map.volume.sees(centre, radius));
         if near * near <= section.farthest && seen {
             for instance in &section.instances {
                 collector.add_still(eye, resources, instance);
@@ -252,6 +274,7 @@ impl Buffers {
                     buffer: buffer.clone(),
                     count: section.wire_count,
                     place,
+                    away: (centre.length() - section.ball(), centre.length() + section.ball()),
                 });
             }
         }
@@ -268,6 +291,7 @@ impl Buffers {
                 buffer: self.wires.buffer.clone(),
                 count: moving.len() as u32,
                 place,
+                away: (0.0, f32::INFINITY),
             });
         }
         self.frame.write(gpu, std::slice::from_ref(data));
