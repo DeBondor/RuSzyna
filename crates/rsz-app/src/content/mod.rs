@@ -8,6 +8,7 @@ pub mod files;
 pub mod footing;
 pub mod ground;
 pub mod heights;
+pub mod loudspeakers;
 pub mod materials;
 pub mod models;
 pub mod names;

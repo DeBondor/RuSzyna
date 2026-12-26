@@ -32,6 +32,8 @@ use rsz_vehicle_def::mmd::SoundSlot;
 use rsz_vfs::Vfs;
 use rsz_walk::vehicle::OpeningKind;
 
+use crate::content::loudspeakers;
+
 pub use cab::{BookedSound, CabBook, CabNoise, ReceiverNoise};
 pub use facts::{Brakes, Devices, Doors, Genset, Power, Run, VehicleNoise};
 pub use rails::{RailNoise, nearest_on};
@@ -47,6 +49,8 @@ const KEPT: f64 = 3.0;
 const MOST_KEPT: usize = 4096;
 /// The rails are looked at in every so many frames: ten times a second.
 const RAILS: u64 = 5;
+/// The ears are no farther from the feet than this, metres, unless a camera flies.
+const AT_THE_FEET: f64 = 4.0;
 /// The conductor beside the train is heard this far, metres.
 pub const CONDUCTOR_RANGE: f32 = 75.0;
 /// His radio reaches this far.
@@ -395,14 +399,16 @@ impl Noises {
             Play::Radio(channel) => Some(channel),
             Play::Once | Play::Loop => None,
         };
+        let file = place.files.get(drawn(self.seed, sound, place.files.len()));
         let hears = match channel {
             Some(channel) => Self::hears_radio(simulation, around, channel, place.position, place.range),
             None => {
                 let here = world_place(simulation, around.feet);
-                place.range < 0.0 && place.range >= -1.0 || here.distance(place.position) <= place.range.abs()
+                let file = file.map_or("", |file| &**file);
+                let range = loudspeakers::reads(place.name.as_deref(), file, place.position, place.range);
+                range < 0.0 && range >= -1.0 || here.distance(place.position) <= range.abs()
             }
         };
-        let file = place.files.get(drawn(self.seed, sound, place.files.len()));
         if hears && let Some(path) = file.and_then(|name| recording(&self.files, &["", "sounds/"], name)) {
             self.speech.begin(&self.files, &[path], now);
         }
@@ -487,6 +493,8 @@ impl Noises {
         };
         let world = simulation.vehicles();
         let here = world_place(simulation, around.feet);
+        // who rides in another train beside it is behind the walls of both
+        let is_elsewhere = matches!(around.feet.0, Frame::Vehicle(own) if !world.same_train(own, by));
         let mut spoken: Option<Vec<String>> = None;
         for (id, _) in world.train(by, End::Front, Couplings::COUPLER) {
             let (Some(vehicle), Some(body)) = (world.vehicle(id), world.fleet().vehicle(id)) else {
@@ -527,8 +535,9 @@ impl Noises {
                 continue;
             }
             let reach = 0.5 * vehicle.stock.definition.length();
-            let hears =
-                around.feet.0 == Frame::Vehicle(id) || here.distance(vehicle.state.frame.position) <= reach;
+            let hears = !is_elsewhere
+                && (around.feet.0 == Frame::Vehicle(id)
+                    || here.distance(vehicle.state.frame.position) <= reach);
             if hears && spoken.is_none() {
                 let folder = &vehicle.stock.folder;
                 let file = |part: &Said| match part {
@@ -541,7 +550,9 @@ impl Noises {
                 };
                 spoken = Some(said.iter().filter_map(file).collect());
             }
-            if self.ears.get().is_some() {
+            // a camera which flies may listen where the feet are not
+            let is_shut_out = |ear: Ear| is_elsewhere && ear.place.distance(here) < AT_THE_FEET;
+            if self.ears.get().is_some_and(|ear| !is_shut_out(ear)) {
                 self.add(now, Noise::Announcement(id, said));
             }
         }

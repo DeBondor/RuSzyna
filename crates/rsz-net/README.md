@@ -2,7 +2,8 @@
 
 Multiplayer over iroh (QUIC between two public keys, with hole punching). The machine of a driver simulates their own
 train; the host, or a server nobody plays at, simulates everything else and decides who may do what. All the others see
-a train a moment in the past, moved smoothly between two reports.
+a train a moment in the past, moved smoothly between two reports. A game calls `replicas_mut().show_trains_at(..)` with the moment of each of its
+frames, or the trains tremble by as much as its frames come early and late.
 
 The crate knows nothing of the simulation but the weather: a train is a number, a place and a speed, its state some
 bytes, and a switch, a signal or an event a number with values.

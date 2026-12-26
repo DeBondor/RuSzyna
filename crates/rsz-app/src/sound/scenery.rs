@@ -12,7 +12,7 @@ use rsz_scenery::Item;
 
 use super::cab::CabSounds;
 use super::voice::reach;
-use crate::content::Content;
+use crate::content::{Content, loudspeakers};
 use crate::world::running::noises::{CONDUCTOR_RANGE, RADIO_RANGE, drawn};
 
 /// Played by an event until another one stops it.
@@ -32,7 +32,10 @@ const ONCE: Play = Play {
 #[derive(Clone, Debug)]
 struct Spot {
     position: DVec3,
+    /// How far it is heard where it stands.
     range: f32,
+    /// The range its author gave: how far it is sent by radio.
+    sent: f32,
     /// The file it was given by lot.
     file: Option<String>,
 }
@@ -54,10 +57,16 @@ impl ScenerySounds {
             if let Item::Sound(sound) = &entry.item {
                 let number = SoundId(spots.len() as u32);
                 let own = drawn(content.seed, number, sound.files.len());
+                let file = sound.files.get(own).map(ToString::to_string);
+                let name = sound.node.name.as_deref();
+                let sent = sound.node.range_max;
+                let heard =
+                    loudspeakers::range(name, file.as_deref().unwrap_or_default(), sound.position, sent);
                 spots.push(Spot {
                     position: sound.position,
-                    range: sound.node.range_max as f32,
-                    file: sound.files.get(own).map(ToString::to_string),
+                    range: heard as f32,
+                    sent: sent as f32,
+                    file,
                 });
             }
         }
@@ -74,15 +83,19 @@ impl ScenerySounds {
             return Some(*known);
         }
         let spot = self.spots.get(sound.0 as usize)?;
+        let source = Self::make(audio, spot, spot.range)?;
+        self.sources.insert(sound, source);
+        Some(source)
+    }
+
+    fn make(audio: &mut Audio, spot: &Spot, range: f32) -> Option<SourceId> {
         let setup = SourceSetup {
             placement: Placement::External,
-            ..SourceSetup::at(spot.position, spot.range)
+            ..SourceSetup::at(spot.position, range)
         };
         let file = spot.file.as_deref()?;
         super::made_world::provide_scenery(audio, file);
-        let source = audio.add(&SoundDef::single(file), setup);
-        self.sources.insert(sound, source);
-        Some(source)
+        Some(audio.add(&SoundDef::single(file), setup))
     }
 
     /// The simulation went on, and these sounds are to go on.
@@ -144,14 +157,11 @@ impl ScenerySounds {
                 }
             }
             Order::Radio(channel) => {
-                let is_new = !self.sources.contains_key(&sound);
-                if let Some(source) = self.source(audio, sound) {
+                let spot = self.spots.get(sound.0 as usize);
+                if let Some(source) = spot.and_then(|spot| Self::make(audio, spot, spot.sent)) {
+                    // the radio has a copy of its own
                     cab.receive(audio, source, channel);
-                    if is_new {
-                        // the radio has a copy of its own
-                        self.sources.remove(&sound);
-                        audio.remove(source);
-                    }
+                    audio.remove(source);
                 }
             }
             // what goes on is told as a state
