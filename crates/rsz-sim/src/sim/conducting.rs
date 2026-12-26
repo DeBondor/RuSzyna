@@ -5,7 +5,7 @@
 //!
 //! The machine which leads keeps who serves which train and tells everybody. The doors are worked where the train moves.
 
-use rsz_ai::service::Conductor;
+use rsz_ai::service::{Conductor, Service};
 use rsz_ai::{Driver, Telling, Told};
 use rsz_core::glam::DVec3;
 use rsz_core::{End, PlayerId, VehicleId};
@@ -47,6 +47,11 @@ fn has_doors(doors: &Doors) -> bool {
 /// The passengers open these by themselves, once they may.
 fn is_by_hand(control: DoorControl) -> bool {
     matches!(control, DoorControl::Passenger | DoorControl::Mixed)
+}
+
+/// Whether a train stands at the station its timetable is at. Where it begins the driver hasn't looked for the stop point yet.
+fn is_at_station(service: &Service) -> bool {
+    service.at_stop || service.run.index <= 1
 }
 
 impl Simulation {
@@ -106,7 +111,7 @@ impl Simulation {
     pub fn seconds_to_signal(&self, vehicle: VehicleId) -> Option<f64> {
         let driver = self.leader_of(vehicle)?;
         let service = &driver.service;
-        if !service.at_stop || driver.train.cargo || service.run.is_technical() {
+        if !is_at_station(service) || driver.train.cargo || service.run.is_technical() {
             return None;
         }
         let clock = self.rail.outlook.clock;
@@ -188,7 +193,7 @@ impl Simulation {
         let (by, row, guard) = leader.map_or((vehicle, None, None), |driver| {
             let service = &driver.service;
             // the timetable of a person goes on by itself once the time has come
-            let row = if service.at_stop {
+            let row = if is_at_station(service) {
                 service.run.index
             } else {
                 service.run.index.saturating_sub(1)

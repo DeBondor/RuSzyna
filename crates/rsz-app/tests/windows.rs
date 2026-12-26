@@ -37,6 +37,7 @@ const ALL: Wanted = Wanted {
     map: true,
     trains: true,
     hands: true,
+    conductor: true,
     log: true,
     panel: Some(PanelOf::Nearest),
 };
@@ -381,6 +382,86 @@ fn hands_part_two_wagons_and_join_them_again() {
     doing(&mut runner, loosen, false);
     go(&mut runner, 0.3);
     assert!(refusals(&mut runner).is_empty());
+}
+
+#[test]
+fn a_conductor_opens_the_doors_and_lets_the_train_go() {
+    let (_, mut runner) = world(None);
+    act(&mut runner, Act::Watch(ALL));
+    go(&mut runner, 0.5);
+    assert_eq!(facts(&runner).conductor, None, "nowhere near a train");
+    let coach = named(runner.scene(), "TWP2-011").id;
+    runner.order(Order::Place {
+        frame: Frame::Vehicle(coach),
+        position: DVec3::new(0.0, 1.3, 0.0),
+        yaw: 0.0,
+    });
+    go(&mut runner, 1.0);
+    let now = |runner: &Runner| facts(runner).conductor.expect("the train they are in");
+    let press = |runner: &mut Runner, name: &str| {
+        let facts = now(runner);
+        let thing = facts.things.iter().find(|thing| thing.name.key == name);
+        let thing = thing.unwrap_or_else(|| panic!("{name} in {facts:#?}"));
+        if let Some(refused) = &thing.refused {
+            return Err(refused.key.clone());
+        }
+        doing(runner, thing.action.clone(), false);
+        go(runner, 0.6);
+        Ok(thing.state.key.clone())
+    };
+    let state = |runner: &Runner, name: &str| {
+        let facts = now(runner);
+        let thing = facts.things.iter().find(|thing| thing.name.key == name);
+        thing.expect("it is there").state.key.clone()
+    };
+    let said = |runner: &mut Runner| {
+        let happened = runner.take_happened().into_iter();
+        let said = happened.filter_map(|happened| match happened {
+            Happened::News(News::Say(word)) => Some(word.key),
+            _ => None,
+        });
+        said.collect::<Vec<_>>()
+    };
+    assert_eq!(now(&runner).name, "101");
+    let signal = press(&mut runner, "conductor.signal");
+    assert_eq!(signal, Err("sim.refused.not_conductor".into()));
+    assert_eq!(
+        press(&mut runner, "conductor.duty"),
+        Ok("conductor.duty_nobody".into())
+    );
+    assert!(now(&runner).serves);
+    assert!(said(&mut runner).contains(&"conductor.now_you".to_owned()));
+    // it is 10:00, and the train leaves at 10:05
+    let signal = press(&mut runner, "conductor.signal");
+    assert_eq!(signal, Err("conductor.signal_in".into()));
+
+    assert_eq!(
+        press(&mut runner, "conductor.left"),
+        Ok("conductor.doors_shut".into())
+    );
+    go(&mut runner, 4.0);
+    assert_eq!(state(&runner, "conductor.left"), "conductor.doors_open");
+    assert_eq!(state(&runner, "conductor.right"), "conductor.doors_shut");
+    assert_eq!(
+        press(&mut runner, "conductor.all"),
+        Ok("conductor.some_open".into())
+    );
+    go(&mut runner, 6.0);
+    assert_eq!(state(&runner, "conductor.all"), "conductor.doors_shut");
+
+    // ten minutes later it is time
+    let clock = rsz_weather::Command::Clock {
+        date: runner.scene().weather.date,
+        seconds: 10.0 * 3600.0 + 6.0 * 60.0,
+    };
+    act(&mut runner, Act::Weather(clock));
+    go(&mut runner, 1.0);
+    said(&mut runner);
+    assert_eq!(
+        press(&mut runner, "conductor.signal"),
+        Ok("conductor.signal_may".into())
+    );
+    assert!(said(&mut runner).contains(&"conductor.called".to_owned()));
 }
 
 #[test]

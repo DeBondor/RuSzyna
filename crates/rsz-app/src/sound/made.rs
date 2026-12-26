@@ -294,6 +294,28 @@ mod tests {
     }
 
     #[test]
+    fn a_whistle_is_a_high_tone_which_trills() {
+        let sound = whistle();
+        assert_eq!(sound.len(), seconds(1.1));
+        // the tone crosses nothing twice in each wave
+        let middle = &sound[seconds(0.3)..seconds(0.8)];
+        let crossings = middle
+            .windows(2)
+            .filter(|two| (two[0] < 0) != (two[1] < 0))
+            .count();
+        let tone = crossings as f64 / 2.0 / 0.5;
+        assert!((2500.0..3300.0).contains(&tone), "{tone} Hz");
+        // the pea covers the hole some thirty times a second
+        let parts: Vec<f64> = middle.chunks(seconds(0.004)).map(strength).collect();
+        let mean = parts.iter().sum::<f64>() / parts.len() as f64;
+        let turns = parts
+            .windows(2)
+            .filter(|two| two[0] < mean && two[1] >= mean)
+            .count();
+        assert!((11..=20).contains(&turns), "{turns} in half a second");
+    }
+
+    #[test]
     fn loops_have_no_seam_and_no_silence() {
         for sound in [wind(), rain(), rain_on_roof()] {
             let seam = (i32::from(sound[0]) - i32::from(*sound.last().expect("samples"))).abs();
