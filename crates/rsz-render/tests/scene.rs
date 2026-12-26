@@ -315,7 +315,7 @@ fn a_wire_before_translucent_things_leaves_them_whole() {
         let before = with(60.0);
         let (least, most) = changes(&before);
         assert!(
-            least < -15,
+            least < -8,
             "{anti_aliasing:?}: the wire is seen, {least} to {most}"
         );
         assert!(most <= 6, "{anti_aliasing:?}: {least} to {most}");

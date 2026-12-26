@@ -119,7 +119,15 @@ particles, windscreen, upscaling, contact; one whose `on` says no is not visited
 `Needs` says what an effect wants by its settings: the early depth, the normals, the albedo, the two passes of opaque and transparent
 things, the copies, the pyramid, the times, and `Switches`. As long as nobody wants anything between them, both kinds of things go in
 one pass. Everything is there with one sample, with MSAA and with temporal anti-aliasing: with several samples a pixel, `after_opaque`
-finds resolved pictures (the nearest sample for all but the colour), which can be read but not changed. Compare `Renderer::pictures`.
+finds resolved pictures, which can be read but not changed. Compare `Renderer::pictures`. To read many samples in a program takes the card
+long however few of them are read, so it happens once, at the end, for the colour. Before that:
+
+- the depth is the early one, or the nearest sample if there is none;
+- the colour and the movement are the means the card makes itself, and only in frames in which somebody reads them;
+- the reactive mask isn't drawn, for nothing blends frames together then, and it is empty;
+- `Needs::all_moves` asks for the movement and the depth with the transparent things in them, which costs a pass over all samples.
+
+What changes slowly asks `Look::spares` and `Look::frames_between`, and comes some sixty times a second, however fast the frames are.
 
 What the needs cost on the card, measured in the busy scene of `examples/frame-time.rs` (17.8 M triangles, 1920x1080, Radeon RX
 9070 XT), so that nobody takes one by habit:
@@ -264,8 +272,13 @@ What was found to be drawn or worked out for nothing, and is not any more:
 - Rays for the reflections of every dull surface. They begin where at least 1.2 % of the surroundings is mirrored. With dull paint all over that took 1.2 ms at 2560x1440.
 - Half of the steps of those rays at High: 0.08 % of the pixels of a wet scenery differ visibly. In the game the rays were 2.0 of the 2.1 ms a storm
   cost in `td` at 2560x1440.
-- All pictures were brought from many samples to one before the transparent things and again after them. The first time is now for the depth and the
-  colour alone.
+- All pictures were brought from many samples to one before the transparent things and again after them, and the depth a third time: 0.9 ms with
+  eight samples at 1920x1080. It is 0.2 ms now, and 0.15 ms more while something is seen through a wet window.
+- Far shadows, the glow, the copy for reflections and drops, the search for hidden things, the light in the cab and the shadows of lamps in every
+  frame or every few frames. At 250 frames a second they are as new as at 60 now.
+- Maps of the shadows for the headlights of trains half a kilometre away, at noon too: 0.35 ms for two of them.
+- The commands of a frame were finished on the thread which draws, 1.9 ms for 1500 draws. Three threads finish them, part by part, while the next
+  part is recorded: 0.5 ms are left to wait for.
 - Fog in depth in clear air, where the formula gives the same light (over about 10 km of sight without rain, ground fog, beams or dust).
 - The scenery seen from above, by the dark places tile after tile and by the ground every 5 s, though nothing had changed. Both look again when
   something arrives or goes, else seldom. Their pictures stay two: they differ in size, place and what counts as open.
