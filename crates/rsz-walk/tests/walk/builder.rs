@@ -68,6 +68,63 @@ fn cab_hints() -> VehicleHints {
     }
 }
 
+/// A chair as cabs have them: a hollow cushion between two arms, and a high back.
+fn chair(m: &mut Model, x: f64, z: f64, back: bool) {
+    let p = m.part("fotel", PartRole::Cab(1));
+    block(p, (x - 0.22, x + 0.22), (1.6, 2.06), (z - 0.2, z + 0.25));
+    for side in [-0.3, 0.3] {
+        block(
+            p,
+            (x + side - 0.05, x + side + 0.05),
+            (1.6, 2.3),
+            (z - 0.2, z + 0.25),
+        );
+    }
+    if back {
+        block(p, (x - 0.22, x + 0.22), (1.6, 2.8), (z - 0.3, z - 0.2));
+    }
+}
+
+#[test]
+fn the_assistant_has_a_seat_beside_the_driver() {
+    let build = |back: bool| {
+        let mut m = locomotive();
+        cab(&mut m, PartRole::Cab(1));
+        chair(&mut m, -0.7, 5.95, true);
+        chair(&mut m, 0.62, 5.95, back);
+        m.build(&cab_hints(), "").0
+    };
+    let w = build(true);
+    let seats: Vec<_> = w.seats.iter().filter(|seat| seat.driver.is_none()).collect();
+    assert_eq!(seats.len(), 1, "{:?}", w.seats);
+    let seat = seats[0];
+    assert!(
+        (seat.position - DVec3::new(0.62, 1.5, 5.98)).length() < 0.12,
+        "{seat:?}"
+    );
+    assert!((seat.cushion - 0.56).abs() < 0.02 && seat.yaw == 0.0, "{seat:?}");
+    // somebody can sit down there from the middle of the cab, and get up again
+    let number = w.seats.iter().position(|seat| seat.driver.is_none()).unwrap();
+    let mut s = alone(w);
+    s.put(ME, IN, DVec3::new(0.0, 1.5, 5.6), 1.0);
+    // down at it, for behind it is the door of the cab
+    s.people.get_mut(ME).unwrap().pitch = -0.9;
+    let seat = SeatRef {
+        vehicle: TRAIN,
+        seat: number as u16,
+    };
+    assert_eq!(usable(s.me(), &s.world), Some(Usable::Seat(seat)));
+    let sit = WalkInput {
+        action: Some(WalkAction::Sit(seat)),
+        ..WalkInput::default()
+    };
+    s.step(&std::collections::BTreeMap::from([(ME, sit)]));
+    s.hold(WalkInput::default(), 1.5);
+    assert_eq!(s.me().mode, Mode::Sitting(seat));
+    // a locker of the same height is no seat
+    assert!(build(false).seats.iter().all(|seat| seat.driver.is_some()));
+}
+
 #[test]
 fn a_coach_is_understood() {
     let (w, report) = coach_model().build(&coach_hints(), "");

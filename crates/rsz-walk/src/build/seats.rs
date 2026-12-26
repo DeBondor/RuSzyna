@@ -98,6 +98,12 @@ pub(super) fn seats(
         });
     }
     if config.guesses().seats {
+        let beside: Vec<Seat> = (out.iter())
+            .filter(|seat| seat.driver.is_some())
+            .filter_map(|driver| beside_driver(areas, driver))
+            .filter(|s| out.iter().all(|o| flat(o.position - s.position).length() > 0.45))
+            .collect();
+        out.extend(beside);
         let free: Vec<Seat> = guessed(areas)
             .into_iter()
             .filter(|s| out.iter().all(|o| flat(o.position - s.position).length() > 0.45))
@@ -106,6 +112,89 @@ pub(super) fn seats(
     }
     out.truncate(MOST);
     out
+}
+
+/// The seat of the assistant: on the other side of the cab, about as far to the front as that of the driver. Its cushion ends in arms and
+/// its knees are under a desk, so the rules for the benches of passengers don't find it.
+fn beside_driver(areas: &Areas, driver: &Seat) -> Option<Seat> {
+    let r = &areas.raster;
+    // one in the middle of the cab has nobody beside them
+    if driver.position.x.abs() < 0.25 {
+        return None;
+    }
+    let ahead = if driver.yaw.cos() > 0.0 { 1.0 } else { -1.0 };
+    let floor = driver.position.y;
+    let wanted = DVec2::new(-driver.position.x, driver.position.z);
+    // a cushion of 0.3 m across with nothing over it but whoever sits there, and something behind it to lean on
+    let half = (0.15 / CELL).round() as i32;
+    let cushion_at = |x: usize, z: usize| -> Option<f64> {
+        let mut heights = Vec::new();
+        for dz in -half..=half {
+            for dx in -half..=half {
+                let (x, z) = r.beside(x, z, dx, dz)?;
+                let column = r.column(x, z);
+                let height = column.floors.iter().map(|f| f64::from(f.height)).find(|height| {
+                    (0.36..=0.72).contains(&(height - floor)) && !column.blocked(height + 0.12, height + 0.7)
+                });
+                heights.extend(height);
+            }
+        }
+        let cells = ((2 * half + 1) * (2 * half + 1)) as usize;
+        if heights.len() * 10 < cells * 8 {
+            return None;
+        }
+        heights.sort_by(f64::total_cmp);
+        let height = heights[heights.len() / 2];
+        // a cushion is hollow or arched, a stack of things isn't one
+        let level = heights
+            .iter()
+            .filter(|other| (*other - height).abs() < 0.09)
+            .count();
+        let leans = (-half..=half)
+            .filter(|dx| {
+                (3..=9).any(|k| {
+                    r.beside(x, z, *dx, -(ahead as i32) * k)
+                        .is_some_and(|(x, z)| r.column(x, z).blocked(height + 0.25, height + 0.5))
+                })
+            })
+            .count();
+        (level * 10 >= heights.len() * 8 && leans as i32 * 10 >= (2 * half + 1) * 7).then_some(height)
+    };
+    let reach = [(0.3 / CELL).round() as i32, (0.6 / CELL).round() as i32];
+    let (x, z) = r.cell_of(wanted)?;
+    let mut best: Vec<(f64, DVec2, f64)> = Vec::new();
+    for dz in -reach[1]..=reach[1] {
+        for dx in -reach[0]..=reach[0] {
+            if let Some((x, z)) = r.beside(x, z, dx, dz)
+                && let Some(height) = cushion_at(x, z)
+            {
+                let place = r.middle(x, z);
+                best.push(((place - wanted).length(), place, height));
+            }
+        }
+    }
+    // the middle of the places which do, around the one nearest to that opposite the driver
+    let nearest = *best.iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let same: Vec<_> = (best.iter())
+        .filter(|other| (other.1 - nearest.1).length() < 0.3 && (other.2 - nearest.2).abs() < 0.1)
+        .collect();
+    let middle = same.iter().map(|other| other.1).sum::<DVec2>() / same.len() as f64;
+    let cushion = nearest.2 - floor;
+    let position = lift(middle, floor);
+    let exit = areas
+        .nearest(position, 1.0, |n| {
+            n.inside && (f64::from(n.height) - floor).abs() < 0.3
+        })
+        .map(|n| areas.place(n))?;
+    Some(Seat {
+        name: format!("beside {}", driver.name),
+        position,
+        yaw: driver.yaw,
+        eye: cushion + EYES_OVER_CUSHION,
+        cushion,
+        exit,
+        driver: None,
+    })
 }
 
 /// A cell of a cushion: its height, and that of the floor beside it.

@@ -434,6 +434,12 @@ fn the_first_three_vehicles() {
                             o.name, o.kind, o.center, o.width, o.height
                         );
                     }
+                    for s in &b.walk.seats {
+                        println!(
+                            "{} {:.2} cushion {:.2} eye {:.2}",
+                            s.name, s.position, s.cushion, s.eye
+                        );
+                    }
                 }
             }
             Err(e) => println!("{name}: {e}"),
@@ -476,9 +482,23 @@ fn a_vehicle_of_every_folder() {
         .collect();
     let (mut whole, mut most, mut failed) = (0, 0, 0);
     let mut slowest = Duration::ZERO;
+    // cabs whose driver sits at a side, and those of them with a seat at the other
+    let (mut at_a_side, mut beside) = (0, 0);
     for (name, b) in &results {
         match b {
             Ok(b) => {
+                for driver in b
+                    .walk
+                    .seats
+                    .iter()
+                    .filter(|seat| seat.driver.is_some() && seat.position.x.abs() > 0.25)
+                {
+                    at_a_side += 1;
+                    beside += usize::from(b.walk.seats.iter().any(|seat| {
+                        seat.position.x * driver.position.x < 0.0
+                            && (seat.position.z - driver.position.z).abs() < 1.2
+                    }));
+                }
                 println!("{}", tell(name, b));
                 slowest = slowest.max(b.build);
                 if b.walk.access == Access::Interior {
@@ -500,6 +520,7 @@ fn a_vehicle_of_every_folder() {
         start.elapsed().as_secs_f64(),
         slowest.as_secs_f64(),
     );
+    println!("{at_a_side} cabs with the driver at a side, {beside} of them with another seat at the other");
 }
 
 /// The places to stand seen from above, 10 cm a letter, front at the bottom.

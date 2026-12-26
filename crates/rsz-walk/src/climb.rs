@@ -43,10 +43,11 @@ pub fn usable(walker: &Walker, world: &WalkWorld) -> Option<Usable> {
         let pose = v.motion().pose;
         let local = pose.to_local(feet);
         let mut offer = |place: DVec3, far: f64, what: Usable| {
-            let score = (pose.to_parent(place) - eyes.position)
-                .normalize_or_zero()
-                .dot(ahead);
-            if far <= SEAT_REACH && score > 0.5 && best.is_none_or(|b| score > b.0) {
+            let way = pose.to_parent(place) - eyes.position;
+            let score = way.normalize_or_zero().dot(ahead);
+            // a seat beside one is far below the eyes: turning to it is enough, nobody has to look down first
+            let turned = flat(way).normalize_or_zero().dot(flat(ahead).normalize_or_zero());
+            if far <= SEAT_REACH && (score > 0.5 || turned > 0.7) && best.is_none_or(|b| score > b.0) {
                 best = Some((score, what));
             }
         };
