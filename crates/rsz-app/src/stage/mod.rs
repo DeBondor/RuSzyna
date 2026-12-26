@@ -51,7 +51,8 @@ use crate::world::scene::{ModelChange, Scene, VehicleModel};
 use book::Book;
 use controls::Controls;
 use effects::Effects;
-use effects::glass::{GlassOfCab, marks_of};
+use effects::arms::Arms;
+use effects::glass::{ArmsKey, GlassOfCab, marks_of};
 use effects::known::{Known, dress_glass, is_wet, mark_whole};
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
@@ -155,6 +156,8 @@ enum Answer {
     Ready(ModelId, PreparedModel),
     /// The glass of a cab, with the picture of the field of its wipers.
     Glass(ModelId, GlassOfCab, Option<Image>),
+    /// The wipers of our own of a kind of vehicle.
+    Arms(ArmsKey, Arms),
     Ways(Vec<effects::ways::Stretch>),
     /// The marks of insects on the glass of a cab.
     Marks(PreparedModel),
@@ -560,6 +563,7 @@ impl Stage {
             trains: &self.trains,
             infos: &self.infos,
             known: &self.known,
+            glass: &self.glass,
             finds_dark_places: effects::finds_dark_places(renderer),
             floor: &floor,
             height: &height,
@@ -567,7 +571,6 @@ impl Stage {
         let wanted = self.effects.update(
             renderer,
             &mut self.sources,
-            &self.glass,
             &round,
             &mut self.instances,
             &mut self.lamps,
@@ -578,6 +581,10 @@ impl Stage {
             self.jobs.give(-3.0, move || {
                 Some(Answer::Ways(effects::ways::around(&content, eye)))
             });
+        }
+        if let Some((key, glass, kind)) = self.effects.glass.take_wish() {
+            self.jobs
+                .give(-3.0, move || Some(Answer::Arms(key, glass.arms_of(&kind))));
         }
         if let Some(model) = self.effects.glass.model(&self.glass).filter(|_| wanted.marks)
             && let Some(glass) = self.glass.get(&model)
@@ -854,13 +861,13 @@ impl Stage {
                 if self.infos.insert(id, Arc::clone(&info)).is_none() && !info.is_still() {
                     self.objects.is_lively(id, info.only_sways());
                 }
-                if let Source::Body(kind, _) = &source {
-                    self.find_glass(id, &loaded, &named, kind);
+                if matches!(source, Source::Body(..)) {
+                    self.find_glass(id, &loaded, &named);
                 }
                 if let Source::Vehicle(kind, path) = &source
                     && is_cab(kind, path)
                 {
-                    self.find_glass(id, &loaded, &named, kind);
+                    self.find_glass(id, &loaded, &named);
                     let controls = Controls::of(&loaded.model, &controls::names_of(kind));
                     self.cabs.insert(id, controls);
                 }
@@ -895,6 +902,7 @@ impl Stage {
                     self.fields.insert(id, Arc::new(field));
                 }
             }
+            Answer::Arms(key, arms) => self.effects.glass.set_arms(key, arms),
             Answer::Ways(ways) => self.effects.ground.set_ways(ways),
             Answer::Marks(model) => {
                 // two in turn, so that the old ones are seen until the new ones are on the card
@@ -989,7 +997,6 @@ impl Stage {
         id: ModelId,
         loaded: &LoadedModel,
         named: &rsz_render::material::ModelMaterials,
-        kind: &Arc<VehicleKind>,
     ) {
         let fields: HashMap<String, TextureId> = named
             .named
@@ -1001,10 +1008,9 @@ impl Stage {
             let binding = spec.material.texture(2, "wipermask")?;
             spec.textures.get(spec.material.texture_name(binding, 0))?.clone()
         });
-        let (model, content, kind) = (loaded.model.clone(), Arc::clone(&self.content), Arc::clone(kind));
+        let (model, content) = (loaded.model.clone(), Arc::clone(&self.content));
         self.jobs.give(-2.0, move || {
-            let mut glass = GlassOfCab::find(&model, |name| fields.get(name).copied());
-            glass.stand_wipers(&kind);
+            let glass = GlassOfCab::find(&model, |name| fields.get(name).copied());
             let field = field.and_then(|path| {
                 let file = content.files.find(&path)?;
                 rsz_texture::thumbnail_file(&file.disk_path(), 256, &rsz_texture::Options::default()).ok()

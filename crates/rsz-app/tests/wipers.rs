@@ -141,8 +141,7 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
                     .filter(|_| rsz_app::stage::effects::known::is_wet(name));
                 spec.is_some_and(|spec| spec.material.texture(2, "wipermask").is_some())
             });
-            let mut glass = GlassOfCab::find(&loaded.model, |_| None);
-            glass.stand_wipers(&kind);
+            let glass = GlassOfCab::find(&loaded.model, |_| None);
             Some((glass, field, Known::of_vehicle(&loaded.model, &kind).blades.len()))
         };
         let no_skin = [None, None, None, None];
@@ -154,7 +153,7 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
             continue;
         };
         let view = arms::view(&glass, Vec3::from(eyes), end);
-        let arms = &glass.arms[end.index()];
+        let arms = &glass.arms_of(&kind)[end.index()];
         let case = match view {
             None => Case::NoGlass,
             Some(view) if has_own(&kind.def) => {

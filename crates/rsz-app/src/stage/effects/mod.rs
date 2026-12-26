@@ -65,6 +65,8 @@ pub(super) struct Round<'r> {
     pub trains: &'r Trains,
     pub infos: &'r HashMap<ModelId, Arc<ModelInfo>>,
     pub known: &'r HashMap<ModelId, Arc<Known>>,
+    /// The glass of the cabs which are there.
+    pub glass: &'r HashMap<ModelId, Arc<GlassOfCab>>,
     /// The renderer works out by itself where it is dark.
     pub finds_dark_places: bool,
     /// What the floor under a place is made of, and its height.
@@ -131,7 +133,6 @@ impl Effects {
         &mut self,
         renderer: &mut Renderer,
         sources: &mut HashMap<ModelId, Source>,
-        glass: &HashMap<ModelId, Arc<GlassOfCab>>,
         round: &Round<'_>,
         instances: &mut Vec<Instance>,
         lamps: &mut Vec<Lamp>,
@@ -145,7 +146,7 @@ impl Effects {
         self.beasts.update(renderer, sources, round, instances);
         self.follow_vehicles(round);
         let lights = &self.lights;
-        let marks = self.glass.update(round, glass, |vehicle| {
+        let marks = self.glass.update(round, |vehicle| {
             if vehicle.works.in_tunnel {
                 return 1.0;
             }
