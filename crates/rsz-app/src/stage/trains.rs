@@ -12,6 +12,7 @@ use rsz_model::{Model, Motion, Submodel, SubmodelId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter, SubmodelState, Surrounding};
 use rsz_render::{MaterialId, ModelId, Renderer};
 use rsz_scenery::Name;
+use rsz_vehicle::own_wipers::has_own;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 use rsz_weather::Season;
@@ -33,6 +34,8 @@ const FADES: f64 = 400.0;
 /// The detailed cabs are, metres from the middle of the vehicle, and over so many more they fade into the simple ones.
 const CABS: f64 = 30.0;
 const CAB_FADES: f64 = 6.0;
+/// The wipers of other vehicles are seen to move this near, metres.
+const WIPERS: f64 = 120.0;
 /// The boxes without rain are given for vehicles this near, metres.
 const SHELTERS: f64 = 60.0;
 /// The seasons of [`ModelInfo::seasons`].
@@ -48,6 +51,8 @@ struct Look {
     load: f32,
     sign: Option<(u32, bool)>,
     cabs: bool,
+    /// Where the wipers found in the model were on their way.
+    wipers: [f32; 2],
     pose: Option<Arc<[Mat4]>>,
     states: Arc<[SubmodelState]>,
     complete: bool,
@@ -63,8 +68,9 @@ pub struct Trains {
     /// The models and the skin of each kind, by its address, and the kind, which keeps the address its own.
     kinds: HashMap<usize, Drawn>,
     looks: HashMap<(VehicleId, VehicleModel), Look>,
-    /// The vehicle whose cab the player is in and the model of its body with wet glass, once that is on the card.
-    wet: Option<(VehicleId, ModelId)>,
+    /// The models of the bodies with wet glass and with wipers which can move, once they are on the card: of the vehicle whose cab the player is
+    /// in, and of those around whose wipers work.
+    bodies: HashMap<VehicleId, ModelId>,
     /// Such bodies are asked for before they are drawn: each once.
     asked: HashSet<ModelId>,
     /// The models of the adapters of couplers, by their names. Nothing for one whose file isn't there.
@@ -102,11 +108,12 @@ fn model_of(renderer: &mut Renderer, view: &mut View<'_>, kind: &Arc<VehicleKind
 impl Trains {
     /// The model of a vehicle, if it was drawn already.
     pub(super) fn model_of(&self, vehicle: &VehicleScene, which: VehicleModel) -> Option<ModelId> {
-        if let Some((_, body)) = self
-            .wet
-            .filter(|(id, _)| *id == vehicle.id && which == VehicleModel::Main)
+        if let Some(body) = self
+            .bodies
+            .get(&vehicle.id)
+            .filter(|_| which == VehicleModel::Main)
         {
-            return Some(body);
+            return Some(*body);
         }
         let (_, models, _) = self.kinds.get(&(Arc::as_ptr(&vehicle.kind) as usize))?;
         let found = models.iter().find(|(own, _)| *own == which);
@@ -182,19 +189,24 @@ impl Trains {
         std::mem::take(&mut self.wanted)
     }
 
-    /// The body of a vehicle with glass on which rain lies. It wears the livery of its vehicle, so it is a model of its own; until it is
-    /// there the usual one is drawn.
+    /// The body of a vehicle with glass on which rain lies and wipers which can move. It wears the livery of its vehicle, so it is a model of its
+    /// own; until it is there the usual one is drawn. `had`: it was drawn so in the last picture.
     fn wet_body(
         &mut self,
         renderer: &mut Renderer,
         view: &mut View<'_>,
         vehicle: &VehicleScene,
         body: ModelId,
+        had: bool,
     ) -> Option<ModelId> {
-        if view.wet != Some(vehicle.id) || !view.known.get(&body)?.has_glass {
+        let kind = &vehicle.kind;
+        let has_wipers = has_own(&kind.def);
+        let away = vehicle.motion.pose.position.distance(view.eye);
+        let works = had || vehicle.works.wipers.iter().any(|(along, _)| *along > 0.0);
+        let is_wet = view.wet == Some(vehicle.id) && (has_wipers || view.known.get(&body)?.has_glass);
+        if !is_wet && !(has_wipers && works && away < WIPERS) {
             return None;
         }
-        let kind = &vehicle.kind;
         let (_, path) = kind
             .models
             .iter()
@@ -227,7 +239,7 @@ impl Trains {
         let scene = view.scene;
         self.looks.retain(|(id, _), _| scene.vehicle(*id).is_some());
         let riding = scene.player.map(|player| player.frame);
-        let last = self.wet.take();
+        let last = std::mem::take(&mut self.bodies);
         for vehicle in &scene.vehicles {
             let pose = vehicle.motion.pose;
             let away = pose.position.distance(view.eye);
@@ -249,15 +261,15 @@ impl Trains {
             };
             let whole = presence(away, SEEN, FADES);
             let main = models.iter().find(|(which, _)| *which == VehicleModel::Main);
-            let wet = main.and_then(|(_, body)| self.wet_body(renderer, &mut view, vehicle, *body));
+            let had = last.get(&vehicle.id);
+            let wet =
+                main.and_then(|(_, body)| self.wet_body(renderer, &mut view, vehicle, *body, had.is_some()));
             if let Some(body) = wet {
-                self.wet = Some((vehicle.id, body));
+                self.bodies.insert(vehicle.id, body);
             }
-            for id in [last, self.wet].into_iter().flatten().map(|(id, _)| id) {
-                if last != self.wet && id == vehicle.id {
-                    // the numbers of its submodels may be others
-                    self.looks.remove(&(id, VehicleModel::Main));
-                }
+            if had != wet.as_ref() {
+                // the numbers of its submodels may be others
+                self.looks.remove(&(vehicle.id, VehicleModel::Main));
             }
             for (which, model) in &models {
                 let model = &wet.filter(|_| *which == VehicleModel::Main).unwrap_or(*model);
@@ -336,6 +348,15 @@ impl Trains {
     ) -> (Option<Arc<[Mat4]>>, Arc<[SubmodelState]>) {
         let works = &vehicle.works;
         let key = (vehicle.id, which);
+        let known = view.known.get(&model).filter(|known| !known.moving.is_empty());
+        let along = |end: usize| {
+            works
+                .wipers
+                .get(end)
+                .filter(|_| known.is_some())
+                .map_or(0.0, |(along, _)| *along)
+        };
+        let wipers = [along(0), along(1)];
         if let Some(known) = self.looks.get(&key)
             && known.complete
             && known.model == model
@@ -345,12 +366,16 @@ impl Trains {
             && Arc::ptr_eq(&known.sections, &works.sections)
             && known.load == works.load.share
             && known.sign == works.sign
+            && known.wipers == wipers
         {
             return (known.pose.clone(), Arc::clone(&known.states));
         }
         let info = view.infos.get(&model);
         let (pose, states) = match info {
-            Some(info) => look_of(info, which, vehicle, view.scene, cabs),
+            Some(info) => {
+                let moved = known.into_iter().flat_map(|known| known.moved(wipers));
+                look_of(info, which, vehicle, view.scene, cabs, moved)
+            }
             None => (None, Vec::new()),
         };
         let look = Look {
@@ -361,6 +386,7 @@ impl Trains {
             load: works.load.share,
             sign: works.sign,
             cabs,
+            wipers,
             pose,
             states: states.into(),
             complete: info.is_some(),
@@ -371,15 +397,16 @@ impl Trains {
     }
 }
 
-/// The pose of a model of a vehicle and the states of its submodels.
+/// The pose of a model of a vehicle and the states of its submodels. `moved`: what moves in it besides the parts of the vehicle.
 pub(crate) fn look_of(
     info: &ModelInfo,
     which: VehicleModel,
     vehicle: &VehicleScene,
     scene: &Scene,
     cabs: bool,
+    moved: impl IntoIterator<Item = (SubmodelId, Motion)>,
 ) -> (Option<Arc<[Mat4]>>, Vec<SubmodelState>) {
-    let mut motions: HashMap<SubmodelId, Motion> = HashMap::new();
+    let mut motions: HashMap<SubmodelId, Motion> = moved.into_iter().collect();
     let mut states: HashMap<u32, SubmodelState> = HashMap::new();
     let of_this = || vehicle.parts.iter().filter(|part| part.model == which);
     let clips = info

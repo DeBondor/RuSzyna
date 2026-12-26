@@ -12,6 +12,7 @@ use rsz_vehicle_def::cab::Motion;
 
 use crate::content::models::SEASONS;
 use crate::content::vehicle::VehicleKind;
+use crate::stage::effects::wipers::PART;
 
 /// A control smaller than this is hard to hit, so the ray may pass by it at this distance, metres.
 const NEARLY: f32 = 0.012;
@@ -81,7 +82,12 @@ pub fn apart(kind: &VehicleKind, model: &Model, is_load: bool) -> HashSet<u32> {
     for (id, submodel) in model.iter() {
         let name = submodel.name.to_ascii_lowercase();
         let is_section = is_section(&name);
-        if kind.moves(&name) || name.ends_with("_xon") || is_section || SEASONS.contains(&name.as_str()) {
+        if kind.moves(&name)
+            || name.ends_with("_xon")
+            || name == PART
+            || is_section
+            || SEASONS.contains(&name.as_str())
+        {
             apart.insert(id.index() as u32);
         }
         if is_section && is_load {

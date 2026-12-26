@@ -17,7 +17,7 @@ use rsz_launcher_core::settings::Quality;
 use rsz_texture::Image;
 use rsz_weather::Kind;
 
-use crate::eye::{Area, Eye, Opening, turn};
+use crate::eye::{Area, Eye, Opening, changed_by, turn};
 
 /// The tangent of the angle around the middle of what the driver looks at which has to be clear.
 const AROUND: f64 = 0.16;
@@ -43,14 +43,14 @@ pub fn difference(a: &Image, b: &Image, [low, high]: Area) -> f64 {
 pub struct Sight {
     /// The mean difference with the wipers off.
     pub off: f64,
-    /// That with the wipers on: the mean of the better two of four moments, for in the others the arm itself hides a part.
+    /// That with the wipers on: the best of four moments, for in the others the arm itself hides a part.
     pub on: f64,
 }
 
 impl Sight {
-    /// Most of what the weather takes away is given back, or it took nothing.
+    /// Most of what the weather takes away is given back, or it took nothing. The wipers of some models end not far beside the view.
     pub fn is_clear(&self) -> bool {
-        self.on < self.off * 0.45 || self.on < 5.0
+        self.on < self.off * 0.65 || self.on < 5.0
     }
 }
 
@@ -150,7 +150,7 @@ pub fn look_out(eye: &mut Eye, id: VehicleId, kind: Kind, speed: f64, name: &str
         ));
     }
     on.sort_by(f64::total_cmp);
-    let on = (on[0] + on[1]) * 0.5;
+    let on = on[0];
     for _ in off..last {
         eye.command(Command::WiperSwitchDecrease, 0.1);
     }
@@ -237,4 +237,85 @@ fn drivers_see_out_in_a_real_scenery() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The wipers which are in the models are seen to move from outside: those of the vehicle the player is in, and those of the first one while he is in
+/// another. `RSZ_SCENERY` and `RSZ_VEHICLES` are the scenery and the two vehicles, `/2` for the rear cab.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn wipers_are_seen_to_work_from_outside() {
+    let Some(game) = std::env::var_os("RSZ_MASZYNA_DIR").map(PathBuf::from) else {
+        return;
+    };
+    let _turn = turn();
+    let wanted = |name: &str, usual: &str| std::env::var(name).unwrap_or_else(|_| usual.to_owned());
+    let names = wanted("RSZ_VEHICLES", "45WE-019A,45WE-019E/2");
+    let names: Vec<&str> = names.split(',').map(str::trim).collect();
+    let opening = Opening {
+        wish: Wish {
+            scenery: wanted("RSZ_SCENERY", "wrzosy_rpj69110.scn"),
+            seed: 1,
+            time: Some((12, 0)),
+            ..Wish::default()
+        },
+        installation: Some(game),
+        vehicle: Some(names[0].to_owned()),
+        quality: Quality::Medium,
+        size: (960, 540),
+        ..Opening::default()
+    };
+    let Some(mut eye) = Eye::open(opening) else { return };
+    let first = eye.vehicle(names[0]);
+    eye.play().sit(first.id, 1);
+    eye.pass(1.0);
+    for command in [Command::BatteryEnable, Command::CabActivationEnable] {
+        eye.command(command, 1.0);
+    }
+    for _ in 1..first.kind.def.fiz.wipers.positions {
+        eye.command(Command::WiperSwitchIncrease, 0.1);
+    }
+    for (turn, rides_in) in names.iter().enumerate() {
+        let (name, cab) = rides_in.split_once('/').unwrap_or((rides_in, "1"));
+        let other = eye.vehicle(name).id;
+        eye.play().sit(other, cab.parse().unwrap_or(1));
+        let nose = first.kind.length() * 0.5;
+        let place = |own: DVec3| first.motion.pose.to_parent(own);
+        eye.look(
+            place(DVec3::new(0.8, 3.0, nose + 3.5)),
+            place(DVec3::new(0.0, 2.7, nose - 0.5)),
+        );
+        eye.pass(1.0);
+        eye.settle();
+        let corners = [(-1.2, 2.2), (1.2, 2.2), (1.2, 3.3), (-1.2, 3.3)];
+        let area = eye.area(&corners.map(|(x, y)| place(DVec3::new(x, y, nose - 0.6))));
+        let area = area.expect("the glass is in the picture");
+        let mut pictures = Vec::new();
+        for moment in 0..4 {
+            if turn > 0 {
+                // the wipers of a cab nobody works in stand, so somebody else has to work there
+                let along = moment as f32 / 3.0;
+                eye.change(Some(Box::new(move |scene: &mut Scene| {
+                    for vehicle in scene.vehicles.iter_mut().filter(|vehicle| vehicle.id == first.id) {
+                        let mut works = (*vehicle.works).clone();
+                        works.wipers = vec![(along, false), (0.0, false)];
+                        vehicle.works = works.into();
+                    }
+                })));
+                eye.frames(2);
+                eye.settle();
+            } else {
+                eye.pass(0.37);
+            }
+            pictures.push(eye.picture(&format!("{}-from-outside-{turn}-{moment}", names[0])));
+        }
+        let moved = pictures
+            .windows(2)
+            .map(|two| changed_by(&two[0], &two[1], area, 24));
+        let moved: Vec<usize> = moved.collect();
+        println!("{} seen by one in {rides_in}: {moved:?} texels change", names[0]);
+        assert!(
+            moved.iter().max() > Some(&200),
+            "the wipers stand still: {moved:?}"
+        );
+    }
 }

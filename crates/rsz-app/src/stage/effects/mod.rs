@@ -12,6 +12,7 @@ pub mod lights;
 pub mod shelter;
 pub mod smoke;
 pub mod ways;
+pub mod wipers;
 
 use std::collections::HashMap;
 use std::sync::Arc;

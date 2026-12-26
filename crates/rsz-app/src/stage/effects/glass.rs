@@ -13,6 +13,7 @@ use rsz_render::mesh::MeshVertex;
 use rsz_render::windscreen::{Blade, Glass as Pane3d, Panes, WetCab};
 use rsz_render::{MaterialId, ModelId, PreparedModel, TextureId};
 use rsz_texture::Image;
+use rsz_vehicle::own_wipers::has_own;
 use rsz_wildlife::glass::{
     BLADES, GlassInsects, MarkKind, Pane as Sheet, Splat, Wiper, meets_insects, splats,
 };
@@ -32,12 +33,14 @@ const MOST_MARKS: usize = 1500;
 const ANEW: f32 = 2.0;
 /// Marks lie this far before the glass, metres.
 const BEFORE: f32 = 0.004;
+/// The most blades the renderer takes.
+const MOST_BLADES: usize = 4;
 /// Corners of a mark.
 const CORNERS: u32 = 7;
 
 /// A corner of a triangle of a pane: its place on the pane, 0 to 1 to the right and up, that in its texture, and how far it is before the
 /// plane of the pane.
-type Corner = (Vec2, Vec2, f32);
+pub(super) type Corner = (Vec2, Vec2, f32);
 
 /// The glass of a model of a cab.
 #[derive(Debug, Default)]
@@ -96,6 +99,27 @@ impl GlassOfCab {
             let eyes = cab.as_ref().and_then(|cab| cab.eyes());
             eyes.map_or_else(Vec::new, |eyes| arms::stand(self, Vec3::from(eyes), end))
         })
+    }
+
+    /// The triangles of the panes which look to an end, in the frame of the model.
+    pub fn triangles(&self, end: End) -> impl Iterator<Item = [Vec3; 3]> + '_ {
+        let ahead = if end == End::Front { 1.0 } else { -1.0 };
+        let panes = self.panes.list().iter().zip(&self.sheets);
+        panes
+            .filter(move |(pane, _)| pane.out.z * ahead > 0.35)
+            .flat_map(|(pane, sheet)| {
+                sheet.iter().map(|triangle| {
+                    triangle.map(|(place, _, out)| {
+                        let flat = (place * 2.0 - 1.0) * pane.half;
+                        pane.centre + pane.right * flat.x + pane.up * flat.y + pane.out * out
+                    })
+                })
+            })
+    }
+
+    /// The triangles of a pane.
+    pub(super) fn sheet(&self, pane: usize) -> &[[Corner; 3]] {
+        self.sheets.get(pane).map_or(&[], Vec::as_slice)
     }
 
     /// The place in the texture of a place on a pane, and how far the glass is before the plane there. Nothing where there is no glass.
@@ -329,7 +353,7 @@ impl Glass {
             .collect();
         self.insects.wipe(round.scene.time, Some(end), &wipers, channels);
         self.find_blades(round, vehicle);
-        self.find_own(vehicle, round.glass);
+        self.find_own(round, vehicle, end);
         self.wet = Some(wet(
             vehicle,
             weather,
@@ -375,14 +399,41 @@ impl Glass {
         }));
     }
 
-    /// The blades and the arms of the wipers of our own.
-    fn find_own(&mut self, vehicle: &VehicleScene, glass: &HashMap<ModelId, Arc<GlassOfCab>>) {
-        if !rsz_vehicle::own_wipers::has_own(&vehicle.kind.def) {
+    /// The blades of the wipers which are in the models of a vehicle whose definition names none; and where an end has none there either, those of our
+    /// own with their arms.
+    fn find_own(&mut self, round: &Round<'_>, vehicle: &VehicleScene, end: End) {
+        if !has_own(&vehicle.kind.def) {
+            return;
+        }
+        let known = self
+            .models
+            .iter()
+            .flatten()
+            .filter_map(|model| round.known.get(model));
+        let Some(found) = known.filter_map(|known| known.wipers.as_ref()).next() else {
+            // the models are being read
+            return;
+        };
+        let along = |end: End| {
+            vehicle
+                .works
+                .wipers
+                .get(end.index())
+                .map_or(0.0, |(along, _)| *along)
+        };
+        // the renderer takes four: those of the cab first
+        for end in [end, end.other()] {
+            let lines = found.at(end).map(|wiper| wiper.blade(along(end)));
+            self.blades.extend(lines.map(|[from, to]| Blade { from, to }));
+        }
+        self.blades.truncate(MOST_BLADES);
+        let is_bare = |end: End| found.at(end).next().is_none();
+        if !is_bare(End::Front) && !is_bare(End::Rear) {
             return;
         }
         let Some((model, glass)) = self
-            .model(glass)
-            .and_then(|model| Some((model, glass.get(&model)?)))
+            .model(round.glass)
+            .and_then(|model| Some((model, round.glass.get(&model)?)))
         else {
             return;
         };
@@ -392,10 +443,10 @@ impl Glass {
             self.own = Some((key, None));
             return;
         };
-        for (arms, (along, _)) in own.iter().flatten().zip(&vehicle.works.wipers) {
-            for arm in arms {
-                self.blades.extend(arm.blade(glass, *along));
-                self.boxes.extend(arm.boxes(glass, *along));
+        for (end, arms) in [End::Front, End::Rear].into_iter().zip(own.iter().flatten()) {
+            for arm in arms.iter().filter(|_| is_bare(end)) {
+                self.blades.extend(arm.blade(glass, along(end)));
+                self.boxes.extend(arm.boxes(glass, along(end)));
             }
         }
     }

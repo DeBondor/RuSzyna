@@ -36,6 +36,7 @@ use rsz_texture::Image;
 use rsz_track::Blades;
 use rsz_track::catenary::Detail;
 use rsz_track::look::{ChunkId, Level, Look};
+use rsz_vehicle::own_wipers::has_own;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 
@@ -54,6 +55,7 @@ use effects::Effects;
 use effects::arms::Arms;
 use effects::glass::{ArmsKey, GlassOfCab, marks_of};
 use effects::known::{Known, dress_glass, is_wet, mark_whole};
+use effects::wipers::WiperShelf;
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
@@ -236,6 +238,8 @@ pub struct Stage {
     infos: HashMap<ModelId, Arc<ModelInfo>>,
     known: HashMap<ModelId, Arc<Known>>,
     glass: HashMap<ModelId, Arc<GlassOfCab>>,
+    /// The wipers which are in the models.
+    wipers: Arc<WiperShelf>,
     fields: HashMap<ModelId, Arc<Image>>,
     effects: Effects,
     marks: u64,
@@ -325,6 +329,7 @@ impl Stage {
             infos: HashMap::new(),
             known: HashMap::new(),
             glass: HashMap::new(),
+            wipers: Arc::default(),
             fields: HashMap::new(),
             effects: Effects::new(content.seed, reach.quality),
             marks: 0,
@@ -646,6 +651,7 @@ impl Stage {
             Source::Vehicle(ref kind, ref path) | Source::Body(ref kind, ref path) => {
                 let (kind, path) = (Arc::clone(kind), Arc::clone(path));
                 let is_body = matches!(source, Source::Body(..));
+                let wipers = Arc::clone(&self.wipers);
                 self.jobs.give(rank, move || {
                     let files = &content.files;
                     let moves = |name: &str| kind.moves(name);
@@ -664,14 +670,15 @@ impl Stage {
                     Some(match loaded {
                         Ok(loaded) => {
                             content.shelf.put(&kind.name_of(&path), &loaded);
-                            let known = Known::of_vehicle(&loaded.model, &kind);
+                            let mut known = Known::of_vehicle(&loaded.model, &kind);
                             let is_cab = is_cab(&kind, &path);
                             let source = if is_body {
                                 Source::Body(Arc::clone(&kind), Arc::clone(&path))
                             } else {
                                 Source::Vehicle(Arc::clone(&kind), Arc::clone(&path))
                             };
-                            let loaded = if is_body {
+                            let plain = loaded.model.clone();
+                            let mut loaded = if is_body {
                                 let skin = kind
                                     .skin
                                     .as_deref()
@@ -682,6 +689,17 @@ impl Stage {
                             } else {
                                 loaded
                             };
+                            if (is_body || is_cab) && has_own(&kind.def) {
+                                let own = wipers.of(
+                                    &kind,
+                                    files,
+                                    &content.materials,
+                                    &content.shelf,
+                                    &content.diagnostics,
+                                );
+                                known.moving = own.free(&mut loaded, &plain, &path);
+                                known.wipers = Some(own);
+                            }
                             Answer::Read(id, loaded, source, known)
                         }
                         Err(error) => {

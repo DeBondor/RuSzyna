@@ -127,7 +127,7 @@ fn the_first_of_two_submodels_of_one_name_is_shown() {
         ..PartState::default()
     };
     let scene = scene(kind(), vec![lamp], Works::default());
-    let (_, states) = look_of(&info, VehicleModel::Main, &scene.vehicles[0], &scene, false);
+    let (_, states) = look_of(&info, VehicleModel::Main, &scene.vehicles[0], &scene, false, None);
     let shown: Vec<_> = states
         .iter()
         .map(|state| (state.submodel, state.visible))
@@ -141,7 +141,7 @@ fn snow_lies_on_a_vehicle_only_in_winter() {
     let mut scene = scene(kind(), Vec::new(), Works::default());
     for (season, lies) in [(Season::Winter, true), (Season::Summer, false)] {
         scene.weather.season = season;
-        let look = |which| look_of(&info, which, &scene.vehicles[0], &scene, false).1;
+        let look = |which| look_of(&info, which, &scene.vehicles[0], &scene, false, None).1;
         assert_eq!(look(VehicleModel::Main)[0].visible, Some(lies));
         assert!(look(VehicleModel::Attachment(0)).is_empty());
     }

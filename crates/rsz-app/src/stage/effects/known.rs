@@ -6,9 +6,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::{Mat4, Vec3};
-use rsz_model::{Aabb, Kind, Model, Submodel, SubmodelId, Surface};
+use rsz_model::{Aabb, Kind, Model, Motion, Submodel, SubmodelId, Surface};
 use rsz_render::windscreen::{Glass, Panes, is_glass};
 
+use super::wipers::{Moving, Wipers};
 use crate::content::materials::{MaterialSpec, Materials};
 use crate::content::models::LoadedModel;
 use crate::content::vehicle::VehicleKind;
@@ -61,6 +62,10 @@ pub struct Known {
     pub blades: Vec<BladeLine>,
     /// A vehicle has glass on which rain could lie.
     pub has_glass: bool,
+    /// The wipers found in the models of a vehicle whose definition names none, once they were looked for.
+    pub wipers: Option<Arc<Wipers>>,
+    /// The submodels of this model which are pieces of them.
+    pub moving: Vec<Moving>,
 }
 
 impl Known {
@@ -93,7 +98,16 @@ impl Known {
                 .take(4)
                 .collect(),
             has_glass: model.iter().any(|(_, submodel)| is_glass(submodel)),
+            wipers: None,
+            moving: Vec::new(),
         }
+    }
+
+    /// Where the pieces of the wipers of the model are, with those of each end at a place on their way.
+    pub fn moved(&self, along: [f32; 2]) -> impl Iterator<Item = (SubmodelId, Motion)> + '_ {
+        let wipers = self.wipers.as_deref();
+        let own = self.moving.iter();
+        own.filter_map(move |own| Some((own.submodel, wipers?.motion(own, along)?)))
     }
 
     /// Nothing of it is of any use.

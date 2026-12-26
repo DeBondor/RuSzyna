@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The wipers RuSzyna gives to vehicles whose model has none: where they stand on the glass, how far they sweep, and how they are drawn.
+//! The wipers RuSzyna gives to the few vehicles whose model has none at all ([`super::wipers`] looks for them first): where they stand on the
+//! glass, how far they sweep, and how they are drawn.
 //!
 //! The switch and the strokes are in the simulation ([`rsz_vehicle::own_wipers`]); here is only what one sees, worked out of the panes of the
 //! glass and the eyes of the driver, so nobody has to describe a vehicle.
@@ -80,7 +81,7 @@ pub fn view(glass: &GlassOfCab, eyes: Vec3, end: End) -> Option<Vec3> {
     Some(pane.centre + pane.right * place.x + pane.up * place.y)
 }
 
-fn is_ahead(pane: &Pane, eyes: Vec3, ahead: f32) -> bool {
+pub(super) fn is_ahead(pane: &Pane, eyes: Vec3, ahead: f32) -> bool {
     pane.out.z * ahead > 0.35 && (pane.centre.z - eyes.z) * ahead > 0.0 && pane.half.min_element() > LEAST
 }
 
@@ -124,7 +125,7 @@ pub fn stand(glass: &GlassOfCab, eyes: Vec3, end: End) -> Vec<Arm> {
 }
 
 /// How much a place counts for a driver who looks through another.
-fn worth(place: Vec2, view: Vec2) -> f32 {
+pub(super) fn worth(place: Vec2, view: Vec2) -> f32 {
     (-(place - view).length_squared() / (VIEW * VIEW)).exp()
 }
 

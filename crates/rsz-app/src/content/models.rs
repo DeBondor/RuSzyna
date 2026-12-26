@@ -242,6 +242,12 @@ impl SharedModel {
     }
 }
 
+impl From<Rigged> for SharedModel {
+    fn from(rigged: Rigged) -> Self {
+        Self(Arc::new(rigged))
+    }
+}
+
 impl std::ops::Deref for SharedModel {
     type Target = Model;
 
@@ -266,6 +272,18 @@ pub struct LoadedModel {
 }
 
 impl LoadedModel {
+    /// Hangs something which can move on a submodel, in the model and in what is known of it alike.
+    ///
+    /// # Panics
+    /// As [`Model::add`] does.
+    pub fn add(&mut self, parent: SubmodelId, submodel: Submodel) -> SubmodelId {
+        let mut bare = Submodel::new(submodel.name.clone(), Kind::Group);
+        (bare.animated, bare.visible) = (submodel.animated, submodel.visible);
+        bare.transform = submodel.transform;
+        Arc::make_mut(&mut self.info).tree.add(Some(parent), bare);
+        self.model.to_change().add(Some(parent), submodel)
+    }
+
     /// Lets the submodels of these names, given in lower case, be moved though the file of the model doesn't say that they can: the original does
     /// it for each submodel an event of the scenery turns or shifts.
     pub fn let_move(&mut self, names: &HashSet<String>) {

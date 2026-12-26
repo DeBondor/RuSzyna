@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Wipers for the vehicles whose files have none.
 //!
-//! Rain and snow lie on the glass of every cab, but few definitions name wipers. The others get two of our own, one for each end, worked by the
-//! same commands and the same physics as those of the content. It is done where a definition is read, not in the physics: that is compared
+//! Rain and snow lie on the glass of every cab, but few definitions name wipers. The others get two drives, one for each end, worked by the
+//! same commands and the same physics as those of the content; what they move is found in the models by whoever draws them. It is done where a definition is read, not in the physics: that is compared
 //! with the original. The server and everybody in a session read the same files, so all of them come to the same wipers.
 
 use rsz_vehicle_def::VehicleDef;
 use rsz_vehicle_def::cab::{CabDef, CabModel, CabPlace, Control, ControlDef, Gauge, Motion, Shows};
 use rsz_vehicle_def::fiz::{WiperControl, WiperDrive, WiperScheme, Wipers};
 
-/// The wipers of a vehicle without any in its model: the first is of the front cab, the second of the rear one. The common switch counts
+/// The wipers of a vehicle without any in its definition: the first is of the front cab, the second of the rear one. The common switch counts
 /// them from the end it is used at, so one row of the table serves both.
 pub const OWN_WIPERS: usize = 2;
 
@@ -20,7 +20,7 @@ const MOST_KNOBS: usize = 2;
 /// The words a name of a knob begins with, without what isn't a letter or a digit.
 const KNOBS: [&str; 3] = ["swwycie", "przelwycie", "wipersw"];
 
-/// Whether the vehicle has wipers of our own: they are in its definition, and its model has none.
+/// Whether the wipers of the vehicle are driven by us: its definition names no submodels of them.
 pub fn has_own(def: &VehicleDef) -> bool {
     def.mmd.models.wipers.is_empty() && has_work(&def.fiz.wipers)
 }
