@@ -83,7 +83,7 @@ mode = "auto"
 doors = true
 gangways = true
 passages = false     # doors made where a thin wall parts two rooms
-seats = true
+seats = true         # the benches of passengers, and that of the assistant opposite the driver
 ladders = true
 barriers = true      # invisible walls where the floor of a room ends
 

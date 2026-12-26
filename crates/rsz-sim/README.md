@@ -127,6 +127,8 @@ So it is there at the same step on every machine.
   shows them.
 - A train changes hands as a `Parcel`: the state of its vehicles and its drivers. It goes on from where the new machine has seen it, so it
   doesn't leap under those who ride in it, and the others wear the small difference off.
+- Who gets up from the desk leaves the timetable and the orders in the train (`rsz_ai::service::Duty`), and the next person who drives it goes
+  on with them, on whichever machine. The host tells everybody how far each train is along its timetable (`OfVehicles::Duty`).
 - Others may sit down beside a driver who lets them: `ClientSession::open_train(true)`, or the same of the host.
 - Trains of two machines which run into each other tell of it (`Report::strikes`), the host decides it once for both (`net/contact.rs`).
 - Somebody who had an accident says so and is put back by the host. Who comes in may begin in a cab nobody drives.

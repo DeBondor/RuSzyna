@@ -8,7 +8,8 @@ The crate reads text and gives typed values. It has no behaviour: names stay nam
     which led there (`from`), the use of a template (an `.inc` file) and the group it belongs to, and an `Item`: tracks of every kind, wires, power sources, models,
     vehicles, trainsets, sounds, memory cells, event launchers, all 20 types of events, sections, and the settings of the world.
   - Triangles and lines come in chunks: one look, one square of 1 km, at most 65 532 vertices, `f32` positions from an `f64`
-    origin. A `Vertex` is `bytemuck::Pod`, so a chunk goes to the graphics card as it is.
+    origin. A `Vertex` is `bytemuck::Pod`, so a chunk goes to the graphics card as it is. A triangle belongs to the square of its middle; one
+    which reaches out of it by more than 200 m (`OVERHANG`) is cut along the squares, as in the original.
   - All places are in the world, with `origin`, `scale` and `rotate` applied as the original applies them to each kind of entry.
 - `read_from` does the same with all `Sources` there are, and is the one for a game: `Sources::of_vfs(&vfs)`. Large files are read
   in parts of 4 MB, ground in the binary files of the original where its text is gone, and packages where they are up to date.

@@ -32,6 +32,8 @@ The documentation of the crate has the whole example. Dropping `Screens` ends th
   shared with the process, and the game copies them once, to where it wants them. Copy and drop: a process has 512 MiB for them.
 - **All the screens of one vehicle** (`owner`) are drawn in one process, one after another. Scripts of a cab use functions of each
   other, which in the original works because they all share one place.
+- **The first picture** of many screens has to be one without voltage: only there they begin to keep what the buttons were like. A cab
+  somebody comes into while the train is under way has voltage, so a screen which fails for want of such a thing is shown one without first.
 - **Files**: a script opens what it likes with `open`, `os.path`, `Image.open`, `ImageFont.truetype` or `import`, and each time the
   process asks the game, which looks into the content and nowhere else. `__pycache__` is never written.
 - **`led_util.render_post`** is replaced while the module is loaded, after a trial picture has shown that ours gives the same

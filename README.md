@@ -19,7 +19,7 @@ have, which it only reads and never changes. It is an unofficial project, not af
 | **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code, chat and voices. Saving a drive and going back to it. The launcher and the dedicated server. |
 | **Written, never tried for real** | Playing over a network (tried with four games on one computer), DLSS, driving desks, motion platforms and head trackers, Linux. The sounds are tested, but nobody has listened to them yet. |
 | **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own, Discord status, macOS. VR has only its beginnings. |
-| **Known faults** | A moving level-crossing barrier blocks people where it stood at the start. Six vehicles with nothing but a hand brake can't be driven. Drives saved by an older version don't open. |
+| **Known faults** | A moving level-crossing barrier blocks people where it stood at the start. Six vehicles with nothing but a hand brake can't be driven. Drives saved before 25 December 2026 don't open. |
 
 ## Coverage
 
@@ -44,7 +44,7 @@ other five within 4.3 · 10⁻⁷.
 
 | What is checked | Result |
 | --- | --- |
-| Automatic tests | 5,303 run on 26 December 2026, all pass. 525 more need an installation of MaSzyna or take long, and are run by hand |
+| Automatic tests | 5,321 run on 26 December 2026, all pass. 527 more need an installation of MaSzyna or take long, and are run by hand |
 | The scenarios with which MaSzyna tests itself | 117 of 158 pass. 29 fail only because they look for a line of MaSzyna's log which ours never has, 2 fail for other reasons, 2 are marked there as expected to fail, 8 were left out as slow or for want of a file |
 | Every kind of cab in an installation, 190 of them | Each moving part is moved and the drawn picture compared: 13,613 of 13,786 change it. The mouse moves 6,740 controls |
 
