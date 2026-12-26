@@ -32,6 +32,7 @@ use std::sync::Arc;
 pub mod cache;
 mod condition;
 pub mod config;
+mod divide;
 mod event;
 mod event_read;
 mod geometry;
@@ -62,6 +63,7 @@ mod weather;
 pub mod world;
 
 pub use condition::{Comparison, Condition, Operator, Pass};
+pub use divide::OVERHANG;
 pub use event::{Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts};
 pub use geometry::{CELL, LineLook, Lines, MOST_VERTICES, Surface, Triangles, Vertex};
 pub use ground::BinaryGround;

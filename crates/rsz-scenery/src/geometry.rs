@@ -11,6 +11,7 @@ use rsz_core::glam::{DVec3, Vec3};
 use rsz_text::{Case, Location};
 use serde::{Deserialize, Serialize};
 
+use crate::divide::{Divider, Placed};
 use crate::input::{Input, some_name};
 use crate::place::Place;
 use crate::{Name, Node};
@@ -210,7 +211,7 @@ fn fill_normals(triangle: &mut [Corner; 3]) {
 /// The square a point is in.
 pub(crate) type Cell = (i32, i32);
 
-fn cell_of(point: DVec3) -> Option<Cell> {
+pub(crate) fn cell_of(point: DVec3) -> Option<Cell> {
     let far = point.abs().max_element();
     // a comparison with a number which isn't one fails as well
     (far <= FARTHEST).then(|| ((point.x / CELL).floor() as i32, (point.z / CELL).floor() as i32))
@@ -403,6 +404,7 @@ pub(crate) struct Collector {
     triangles: Waiting<Surface, Vertex>,
     lines: Waiting<LineLook, [f32; 3]>,
     corners: Vec<[Corner; 3]>,
+    divider: Divider,
     /// How many triangles and lines went through.
     pub counts: (u64, u64),
 }
@@ -509,21 +511,23 @@ impl Collector {
         let look = self
             .triangles
             .look((surface.material.clone(), look_bits(surface)), || surface.clone());
-        let mut far = 0_usize;
+        let (mut far, mut whole) = (0_usize, 0_usize);
         let mut corners = std::mem::take(&mut self.corners);
         for triangle in &mut corners {
             fill_normals(triangle);
-            let positions = triangle.map(|corner| place.vertex(corner.position));
-            let ([Some(cell), Some(_), Some(_)], true) = (
-                positions.map(cell_of),
-                triangle.iter().all(|corner| corner.normal.is_finite()),
-            ) else {
+            let placed = triangle.map(|corner| Placed {
+                position: place.vertex(corner.position),
+                normal: place.direction(corner.normal.as_dvec3()).as_vec3(),
+                uv: corner.uv,
+            });
+            let sound = |corner: &Placed| cell_of(corner.position).is_some();
+            if !placed.iter().all(sound) || !triangle.iter().all(|corner| corner.normal.is_finite()) {
                 far += 1;
                 continue;
-            };
-            let normals = triangle.map(|corner| place.direction(corner.normal.as_dvec3()).as_vec3());
-            let uvs = triangle.map(|corner| corner.uv);
-            self.add_triangle(look, cell, positions, normals, uvs, at, chunks);
+            }
+            if !self.add_triangle(look, placed, at, chunks) {
+                whole += 1;
+            }
         }
         self.corners = corners;
         match far {
@@ -532,6 +536,11 @@ impl Collector {
             _ => input.error(format!(
                 "{far} triangles are farther than {FARTHEST} m, they are left out"
             )),
+        }
+        if whole > 0 {
+            input.warning(format!(
+                "{whole} of the triangles are too large to be cut, they are seen from near their middles only"
+            ));
         }
     }
 
@@ -555,22 +564,18 @@ impl Collector {
                 uv: vertex.uv,
             });
             fill_normals(&mut corners);
-            let positions = corners.map(|corner| corner.position);
-            if let [Some(cell), Some(_), Some(_)] = positions.map(cell_of)
-                && corners
-                    .iter()
-                    .all(|corner| corner.normal.is_finite() && corner.uv.iter().all(|uv| uv.is_finite()))
-            {
-                let normals = corners.map(|corner| corner.normal);
-                self.add_triangle(
-                    look,
-                    cell,
-                    positions,
-                    normals,
-                    corners.map(|corner| corner.uv),
-                    at,
-                    chunks,
-                );
+            let sound = |corner: &Corner| {
+                cell_of(corner.position).is_some()
+                    && corner.normal.is_finite()
+                    && corner.uv.iter().all(|uv| uv.is_finite())
+            };
+            if corners.iter().all(sound) {
+                let placed = corners.map(|corner| Placed {
+                    position: corner.position,
+                    normal: corner.normal,
+                    uv: corner.uv,
+                });
+                self.add_triangle(look, placed, at, chunks);
             }
         }
     }
@@ -594,24 +599,37 @@ impl Collector {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// Adds a triangle to the squares it lies in. Returns false when it is too large to be cut by them.
     fn add_triangle(
         &mut self,
         look: usize,
+        triangle: [Placed; 3],
+        at: &Location,
+        chunks: &mut dyn Chunks,
+    ) -> bool {
+        let mut divider = std::mem::take(&mut self.divider);
+        let is_cut = divider.divide(triangle, |cell, piece| {
+            self.add_piece(look, cell, piece, at, chunks)
+        });
+        self.divider = divider;
+        is_cut
+    }
+
+    fn add_piece(
+        &mut self,
+        look: usize,
         cell: Cell,
-        positions: [DVec3; 3],
-        normals: [Vec3; 3],
-        uvs: [[f32; 2]; 3],
+        piece: [Placed; 3],
         at: &Location,
         chunks: &mut dyn Chunks,
     ) {
         let origin = origin_of(cell);
         let part = self.triangles.part(look, cell, || at.clone());
-        for ((position, normal), uv) in positions.into_iter().zip(normals).zip(uvs) {
+        for corner in piece {
             part.vertices.push(Vertex {
-                position: (position - origin).as_vec3().to_array(),
-                normal: normal.to_array(),
-                uv,
+                position: (corner.position - origin).as_vec3().to_array(),
+                normal: corner.normal.to_array(),
+                uv: corner.uv,
             });
         }
         let full = part.vertices.len() >= MOST_VERTICES;

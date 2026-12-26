@@ -481,7 +481,7 @@ impl GroundStore {
     /// Goes through the triangles which touch a box seen from above, given by two corners. The places are in the world.
     pub fn near(&self, low: DVec3, high: DVec3, mut visit: impl FnMut(u32, [DVec3; 3])) {
         // a triangle belongs to the square of its middle and may reach out of it
-        const REACH: f64 = 100.0;
+        const REACH: f64 = rsz_scenery::OVERHANG;
         let level = |place: DVec3| DVec2::new(place.x, place.z);
         for heights in &self.heights {
             heights.near(level(low), level(high), &mut visit);
