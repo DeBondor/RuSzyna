@@ -336,6 +336,10 @@ scenery in our cache. The processor has the steps of the world with it here.
 | baltyk_skm1 | 1.8 s | 5.5 to 6.9 ms, 14.6 ms | 2.8 to 2.9 ms | 769 MB |
 | l053_poranek | 6.2 s | 9.0 to 9.5 ms, 18.3 ms | 4.9 to 5.7 ms | 1117 MB |
 
+That was before the work on the speed of the renderer later that day. In a window at the same size, with eight samples a pixel, `--quit-after 40` told
+330, 219 and 203 frames a second in td, baltyk_skm1 and l053_poranek before it, and 543, 285 and 300 after it. `--passes` adds the
+times of the card.
+
 In the measurement before that one, flying 600 m at 60 m/s, no picture took longer than 14.5 ms in l053_noc and 17.8 ms in Galicja_poludnie, 26.2 and 23.1 ms with the steps of the world.
 
 ## Missing

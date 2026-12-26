@@ -44,7 +44,7 @@ other five within 4.3 · 10⁻⁷.
 
 | What is checked | Result |
 | --- | --- |
-| Automatic tests | 5,299 run on 26 December 2026, all pass. 525 more need an installation of MaSzyna or take long, and are run by hand |
+| Automatic tests | 5,303 run on 26 December 2026, all pass. 525 more need an installation of MaSzyna or take long, and are run by hand |
 | The scenarios with which MaSzyna tests itself | 117 of 158 pass. 29 fail only because they look for a line of MaSzyna's log which ours never has, 2 fail for other reasons, 2 are marked there as expected to fail, 8 were left out as slow or for want of a file |
 | Every kind of cab in an installation, 190 of them | Each moving part is moved and the drawn picture compared: 13,613 of 13,786 change it. The mouse moves 6,740 controls |
 
@@ -62,25 +62,25 @@ This is the time to read a scenery, without its models and textures. Ten minutes
 | l053_poranek | 486 | 64 | 296 km | 16 times faster |
 | zwierzyniec_sm42 | 103 | 5 | 6.7 km | 72 times faster |
 
-The whole game where the player begins, 1920x1080, quality High, the second start of a scenery:
+Frames a second in a window, where the player begins, beside MaSzyna as of 20 December 2026 in the same place on the same summer day:
 
-| Scenery | Until one can play | A frame: processor | A frame: graphics card |
+| Scenery | RuSzyna | MaSzyna | RuSzyna: until one can play |
 | --- | ---: | ---: | ---: |
-| td | 1.9 to 2.1 s | 4.8 to 7.6 ms | 2.4 to 2.5 ms |
-| zwierzyniec_sm42 | 2.1 to 2.2 s | 7.0 to 7.5 ms | 3.3 to 3.5 ms |
-| baltyk_skm1 | 1.8 s | 5.5 to 6.9 ms | 2.8 to 2.9 ms |
-| l053_poranek | 6.2 s | 9.0 to 9.5 ms | 4.9 to 5.7 ms |
+| td | 543 | 383 | 2.1 s |
+| l053_poranek | 300 | 266 | 3.1 s |
+| baltyk_skm1 | 285 | 286 | 3.4 s |
 
-Here one thread also moves the world, which a window leaves to another. No frame took longer than 19 ms. Measured on 26 December 2026
-with an i7-13700F and a Radeon RX 9070 XT, with no other work on the computer.
+Both at 1920x1080 with eight samples a pixel, without VSync and without sound; ours at the quality High, MaSzyna with settings close to that, for
+the two don't have the same ones. Means of two runs, taken in turn on 26 December 2026 with an i7-13700F and a Radeon RX 9070 XT, with no
+other work on the computer. The two pictures are close but not the same, so a few frames more or less mean nothing.
 
 ## Cost
 
-![Estimated cost by area of work, about $3,872 for 11,600 calls and 4.2 billion tokens.](docs/charts/cost.svg)
+![Estimated cost by area of work, about $3,923 for 11,800 calls and 4.3 billion tokens.](docs/charts/cost.svg)
 
 What the tokens of the Claude agents who worked on this would cost at [public prices](https://openrouter.ai/api/v1/models). It is an
 estimate from the local logs, not a bill: the work ran on subscriptions. Gemini began five of the tasks, which Claude finished;
-that part isn't counted. Reading from the prompt cache makes up $724 of it; at the full price of input it would have been $14,470.
+that part isn't counted. Reading from the prompt cache makes up $749 of it; at the full price of input it would have been $14,990.
 
 ## Build
 
