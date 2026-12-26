@@ -439,7 +439,7 @@ impl Noises {
                     timetable.clone()
                 };
                 // a person has none of their own
-                let file = Some(name).filter(|_| !timetable.is_empty());
+                let file = (!timetable.is_empty()).then_some(name);
                 let file = file.and_then(|name| recording(&self.files, &FOLDERS, &name));
                 let Some(file) = file else {
                     if person.is_some() {
