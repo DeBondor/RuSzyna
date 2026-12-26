@@ -49,6 +49,7 @@ mod track_input;
 mod trains;
 mod vehicle;
 mod wayside;
+mod wipers;
 mod wires;
 
 use rsz_core::VehicleId;

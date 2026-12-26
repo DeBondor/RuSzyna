@@ -5,7 +5,7 @@
 
 use rsz_core::glam::DVec3;
 use rsz_core::{End, VehicleId};
-use rsz_physics::cab::{mirrors_fold, update_wipers};
+use rsz_physics::cab::mirrors_fold;
 use rsz_physics::collisions::derail::{is_road_wreck, leaves_track};
 use rsz_physics::types::{Damage, Operation, Scope, Side};
 use rsz_physics::{Detail, Event, FrameTime, VehicleCommand, VehicleState};
@@ -384,7 +384,7 @@ impl VehicleWorld {
             self.resume_pantographs(id);
         }
         self.run_collectors(id, around, total);
-        self.fleet.with_own_turn(id, |turn| update_wipers(turn, total));
+        self.move_wipers(id, total);
         self.fold_mirrors(id, total);
         self.follow_compartments(id);
         self.raise_pantographs_again(id);

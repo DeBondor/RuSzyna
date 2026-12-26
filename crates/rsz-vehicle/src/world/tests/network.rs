@@ -522,3 +522,49 @@ fn everybody_sees_the_same_wipers() {
     }
     assert!(farthest > 0.95, "{farthest}");
 }
+
+#[test]
+fn wipers_of_a_car_without_a_battery_have_the_voltage_of_the_train() {
+    use rsz_vehicle_def::fiz::{Start, Wipers};
+
+    use crate::own_wipers::usual;
+
+    let moved = |battery_on: bool, is_replica: bool| {
+        let mut scene = Scene::line(500.0);
+        // the driving car, whose battery is never on, and the one with the motors
+        let driving = scene.put_with("driving", "line", 200.0, |placing| {
+            placing.stock = super::super::testing::stock_with(|fiz| {
+                fiz.wipers = usual(1, &Wipers::default());
+                fiz.control.starts.battery = Start::Disabled;
+            });
+        });
+        let motor = scene.put(
+            "motor",
+            "line",
+            200.0 - super::super::testing::stock().definition.length(),
+        );
+        let scene_network = &mut scene.network;
+        scene
+            .world
+            .attach_next(driving, motor, Couplings::COUPLER, scene_network);
+        let train = [driving, motor];
+        let body = scene.world.fleet.vehicle_mut(train[0]).expect("there");
+        body.state.cab.wipers.selector = 3;
+        (body.state.cab.active, body.state.electrics.low_voltage.battery_on) = (1, false);
+        let motor = scene.world.fleet.vehicle_mut(train[1]).expect("there");
+        motor.state.electrics.low_voltage.battery_on = battery_on;
+        for id in &train {
+            scene.world.set_replica(*id, is_replica);
+        }
+        let mut farthest = 0.0_f64;
+        for _ in 0..60 {
+            scene.frame();
+            farthest = farthest.max(scene.state(train[0]).cab.wipers.position(0));
+        }
+        farthest
+    };
+    for is_replica in [false, true] {
+        assert!(moved(true, is_replica) > 0.9);
+        assert_eq!(moved(false, is_replica), 0.0);
+    }
+}

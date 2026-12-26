@@ -133,6 +133,13 @@ pub fn look_out(eye: &mut Eye, id: VehicleId, kind: Kind, speed: f64, name: &str
         eye.command(Command::WiperSwitchIncrease, 0.1);
     }
     wet(eye, 8.0);
+    let scene = eye.scene();
+    let own = scene.vehicles.iter().find(|vehicle| vehicle.id == id);
+    let works = &own.expect("the vehicle").works;
+    println!(
+        "{name}: wipers {:?}, driven from {}",
+        works.wipers, works.driven_from
+    );
     let mut on = Vec::new();
     for moment in 0..4 {
         wet(eye, 0.37);
