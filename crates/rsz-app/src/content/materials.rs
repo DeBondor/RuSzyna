@@ -184,16 +184,17 @@ impl Materials {
         if needs_no_file(name) {
             return None;
         }
-        let MaterialName::File(name) = material_name(name) else {
+        let whole = name;
+        let MaterialName::File(name) = material_name(whole) else {
             return None;
         };
         let (path, material) = match MaterialFile::find(&self.files, folder, &name, &self.diagnostics).ok()? {
             Some((path, file)) => (path, file.resolve(&self.conditions, None)),
             None => {
                 let file = texture_file(&self.files, folder, &name)?;
-                // the letters after a colon say how the texture is taken, and stay with it
-                let of = match name.rsplit_once(':') {
-                    Some((_, letters)) if !letters.contains('/') => format!("{file}:{letters}"),
+                // the letters after a colon say how the texture is taken, and stay with it. Behind an extension they went with that
+                let of = match whole.rsplit_once(':') {
+                    Some((_, letters)) if !letters.contains(['/', '\\']) => format!("{file}:{letters}"),
                     _ => file.clone(),
                 };
                 (file, Material::of_texture(of))
@@ -302,12 +303,14 @@ mod tests {
         std::fs::write(textures.join("edge.dds"), "").expect("a texture");
         // the original doesn't find a material by a name with letters either
         std::fs::write(textures.join("edge.mat"), "texture1: other").expect("a material");
+        std::fs::write(textures.join("wall.dds"), "").expect("a texture without a material");
         let layer = Layer::scan(LayerSource::installation(folder.path())).expect("a layer");
         let files = Vfs::new(vec![layer.into()]).expect("one layer");
         let materials = Materials::new(files, Conditions::default(), Arc::default());
-        for name in ["peron/edge:#", "Peron\\Edge.tga:st"] {
-            let spec = materials.find("", name).expect("the slabs of a platform");
-            assert_eq!(spec.colour_texture(), Some("textures/peron/edge.dds"), "{name}");
+        for (name, file) in [("peron/edge:#", "edge"), ("Peron\\Wall.tga:st", "wall")] {
+            let spec = materials.find("", name).expect("it is there");
+            let file = format!("textures/peron/{file}.dds");
+            assert_eq!(spec.colour_texture(), Some(&*file), "{name}");
             let binding = spec.material.texture(0, "diffuse").expect("a texture");
             let taken = TextureName::parse(spec.material.texture_name(binding, 0)).expect("its name");
             let wanted = TextureName::parse(name).expect("the name asked for");
