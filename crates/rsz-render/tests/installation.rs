@@ -276,3 +276,120 @@ fn two_thousand_vehicles_in_view() {
         assert!(stats.counts.seen > 1000);
     }
 }
+
+/// The coach a player saw flicker: its red lamps are discs of 18 cm, 2 mm behind the unlit ones, in the picture of the end wall. It goes away
+/// from the camera with its lamps lit, and all of 32 pictures one after another have to show both lamps red. `RSZ_RENDER_PICTURES` names a
+/// folder which gets the lamps of each distance in one picture.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_lamps_at_the_end_of_a_coach_stay_red() {
+    const SIZE: (u32, u32) = (1280, 720);
+    const PART: (usize, usize) = (160, 90);
+    let Some(root) = root() else { return };
+    let mut wrong = 0;
+    let settings = Settings {
+        upload_bytes: 1 << 30,
+        ..Settings::of(Quality::High)
+    };
+    let Some(mut stage) = Stage::new(SIZE, settings) else {
+        return;
+    };
+    let folder = "dynamic/pkp/11xa_v2/";
+    if !root.join(folder).join("main/112ae.e3d").is_file() {
+        println!("the coach isn't in this installation");
+        return;
+    }
+    let mut loader = Loader::new(&root);
+    let resources = &mut stage.renderer.resources;
+    let skins = loader.skins(resources, folder, "adu_1970598-3");
+    let (id, model) = loader
+        .model(resources, "dynamic/pkp/11xa_v2/main/112ae", folder)
+        .expect("a coach");
+    let states: Vec<_> = model
+        .iter()
+        .filter_map(|(id, submodel)| {
+            let name = submodel.name.to_ascii_lowercase();
+            let lamp = name.starts_with("endsignal");
+            let lit = name.starts_with("endsignal2") && name.ends_with("_on");
+            let off = lamp && name.ends_with("_off") && !name.starts_with("endsignal2");
+            (lamp || name.starts_with("endtab")).then(|| rsz_render::frame::SubmodelState {
+                submodel: id.index() as u32,
+                visible: Some(lit || off),
+                ..Default::default()
+            })
+        })
+        .collect();
+    let lamps = [0.95, -0.95].map(|x| DVec3::new(x, 1.8, -12.094));
+    for distance in [5.0, 20.0, 40.0, 80.0, 150.0] {
+        // as a player looks from farther away: with the middle button of the mouse
+        let fov = if distance > 30.0 { 15_f32 } else { 45.0 }.to_radians();
+        let camera = Camera {
+            fov,
+            ..Camera::looking_at(DVec3::new(0.4, 2.2, 0.0), DVec3::new(0.0, 1.9, distance))
+        };
+        let coach = |along: f64| Instance {
+            skins,
+            states: states.clone().into(),
+            ..Instance::new(1, id, at(0.0, 0.0, along + 12.1))
+        };
+        let instances = [coach(distance)];
+        let frame = Frame {
+            camera,
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        };
+        settle(&mut stage, &mut loader, &frame);
+        let scale = f64::from(SIZE.1) * 0.5 / f64::from(fov * 0.5).tan();
+        let mut sheet = vec![0_u8; PART.0 * 8 * PART.1 * 4 * 4];
+        let mut others = [0; 2];
+        for number in 0..40_usize {
+            // 60 km/h at 50 pictures a second: here the depth comes back after one picture, in a game at 100 a second after two or three
+            let along = distance + 16.7 * number as f64 / 50.0;
+            stage.draw(&Frame {
+                instances: &[coach(along)],
+                ..frame
+            });
+            let Some(number) = number.checked_sub(8) else {
+                continue;
+            };
+            let picture = stage.read();
+            let mut middle = (0, 0);
+            for (lamp, others) in lamps.iter().zip(&mut others) {
+                let place = *lamp + DVec3::new(0.0, 0.0, along + 12.1) - camera.position;
+                let seen = camera.rotation.inverse() * place;
+                let x = f64::from(SIZE.0) * 0.5 + seen.x / -seen.z * scale;
+                let y = f64::from(SIZE.1) * 0.5 - seen.y / -seen.z * scale;
+                // the middle half of the disc
+                let half = (0.045 / -seen.z * scale).max(0.5);
+                let columns = (x - half).round() as usize..((x + half).round() as usize).max(1);
+                let rows = (y - half).round() as usize..((y + half).round() as usize).max(1);
+                let (mut sum, mut count) = ([0; 3], 0);
+                for (x, y) in rows.flat_map(|y| columns.clone().map(move |x| (x, y))) {
+                    let pixel = picture.pixel(x.min(SIZE.0 as usize - 1), y.min(SIZE.1 as usize - 1));
+                    (0..3).for_each(|part| sum[part] += pixel[part]);
+                    count += 1;
+                }
+                let red = count > 0 && 2 * sum[0] > 3 * sum[1].max(sum[2]);
+                *others += u32::from(!red);
+                middle = (middle.0 + x as usize / 2, middle.1 + y as usize / 2);
+            }
+            let left = middle.0.clamp(PART.0 / 2, SIZE.0 as usize - PART.0 / 2) - PART.0 / 2;
+            let top = middle.1.clamp(PART.1 / 2, SIZE.1 as usize - PART.1 / 2) - PART.1 / 2;
+            for row in 0..PART.1 {
+                let from = ((top + row) * picture.width + left) * 4;
+                let to = ((number / 8 * PART.1 + row) * PART.0 * 8 + number % 8 * PART.0) * 4;
+                sheet[to..to + PART.0 * 4].copy_from_slice(&picture.rgba[from..from + PART.0 * 4]);
+            }
+        }
+        println!("{distance} m: of another colour in {others:?} of 32 pictures");
+        wrong += others[0] + others[1];
+        Picture {
+            width: PART.0 * 8,
+            height: PART.1 * 4,
+            rgba: sheet,
+        }
+        .save(&format!("coach {distance} m"));
+    }
+    assert_eq!(wrong, 0, "lamps of another colour");
+}

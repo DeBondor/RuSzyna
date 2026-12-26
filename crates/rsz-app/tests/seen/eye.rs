@@ -401,7 +401,7 @@ pub fn save(image: &Image, path: &Path) {
 }
 
 /// The pixels of an area.
-fn texels(image: &Image, area: Area) -> impl Iterator<Item = [u8; 4]> {
+pub fn texels(image: &Image, area: Area) -> impl Iterator<Item = [u8; 4]> {
     let [low, high] = area.map(|corner| corner.as_uvec2());
     let width = image.width;
     let columns = low.x..high.x.min(width);

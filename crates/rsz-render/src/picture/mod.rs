@@ -25,7 +25,7 @@ use lens::Lens;
 use occlusion::Occlusion;
 use surfaces::Surroundings;
 
-pub(crate) use occluders::Occluders;
+pub(crate) use occluders::{OLDEST, Occluders};
 
 /// How much is worked out from the picture.
 #[derive(Clone, Debug, PartialEq)]

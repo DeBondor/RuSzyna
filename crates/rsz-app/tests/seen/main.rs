@@ -11,4 +11,5 @@ mod eye;
 mod installation;
 mod parts;
 mod settings;
+mod tail;
 mod world;
