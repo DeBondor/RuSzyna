@@ -20,7 +20,7 @@ use rsz_weather::Command;
 use serde::{Deserialize, Serialize};
 
 /// Raised with every change of what is sent, the packets included.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 /// The most players of a session, the host among them.
 pub const MAX_PLAYERS: usize = 64;
 /// The most vehicles in one message about the fleet.

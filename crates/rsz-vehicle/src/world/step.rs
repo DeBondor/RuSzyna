@@ -231,6 +231,7 @@ impl VehicleWorld {
         let events = self.fleet.take_events();
         let parted =
             |event: &Event| matches!(event, Event::ConsistChanged { .. } | Event::CouplerBroke { .. });
+        self.count_sounds(&events);
         self.report.trains_changed |= events.iter().any(|event| parted(&event.event));
         self.report.events.extend(events);
         std::mem::take(&mut self.report)

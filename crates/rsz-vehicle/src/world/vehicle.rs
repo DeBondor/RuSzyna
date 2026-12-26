@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::crew::Crew;
 use super::forks::Forks;
 use super::frame::Frame;
-use super::network::Replica;
+use super::network::{Replica, Tally};
 use super::stock::Stock;
 use crate::animation::Moves;
 use crate::animation::interior::SectionLights;
@@ -210,6 +210,8 @@ pub struct WorldVehicle {
     pub(super) terrain: Option<Arc<MeshGround>>,
     /// The ground was looked for. A state put back doesn't bring it.
     pub(super) terrain_gathered: bool,
+    /// How often it began each sound which ends by itself, for the other machines. Nothing goes by it here.
+    pub(super) tally: Tally,
 }
 
 impl WorldVehicle {

@@ -366,6 +366,7 @@ impl VehicleWorld {
             state,
             terrain: None,
             terrain_gathered: false,
+            tally: Default::default(),
         }));
         self.set_crew(id, crew);
         self.stand_on_track(id, network, placing.track, offset, along);

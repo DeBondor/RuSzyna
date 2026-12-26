@@ -17,7 +17,7 @@ pub const MAX_PACKET: usize = 1100;
 /// The largest one which is read.
 pub const MAX_PACKET_READ: usize = 1500;
 /// The most values of the levels of a vehicle in one record.
-pub const MAX_LEVELS: usize = 64;
+pub const MAX_LEVELS: usize = 96;
 /// The most bytes in a frame of a voice: 20 ms of a good voice codec take a third of it.
 pub const MAX_VOICE: usize = 320;
 /// Nothing is further from the origin than this, m.
