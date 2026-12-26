@@ -14,7 +14,7 @@ use rsz_vehicle_def::fiz::Couplings;
 use rsz_walk::vehicle::OpeningKind;
 
 use super::{Simulation, desks, placing};
-use crate::action::{Action, Refusal, Right};
+use crate::action::{Action, Conducting, Refusal, Right};
 use crate::happening::Happening;
 use crate::people::doors::physical;
 use crate::people::reach::Reach;
@@ -101,6 +101,14 @@ impl Simulation {
             | Action::CutOutBrake { vehicle, .. }
             | Action::BrakeSetting { vehicle, .. } => reach.side(*vehicle),
             Action::AlarmChain { vehicle, .. } if !reach.is_aboard(*vehicle) => Err(Refusal::TooFar),
+            Action::Conduct { vehicle, what } => {
+                // whoever was left behind may still give it up
+                if *what == Conducting::Serve(true) && self.drives_train(player, *vehicle) {
+                    return Err(Refusal::DrivesIt);
+                }
+                let is_there = *what == Conducting::Serve(false) || self.is_with_train(player, *vehicle);
+                if is_there { Ok(()) } else { Err(Refusal::TooFar) }
+            }
             Action::Switch { track, .. } | Action::MendSwitch(track) => {
                 reach.switch(&self.rail.network, *track)
             }
@@ -112,6 +120,18 @@ impl Simulation {
             // the seat is asked about when it is taken, and orders go by the right alone
             _ => Ok(()),
         }
+    }
+
+    /// Whether a player who has a desk is still in its cab, on the seat or standing.
+    pub fn is_at_controls(&self, player: PlayerId) -> bool {
+        let reach = Reach {
+            folk: &self.folk,
+            vehicles: &self.rail.vehicles,
+            who: walker_of(player),
+        };
+        let desk = self.desks.of_player(player);
+        let desk = desk.and_then(|id| Some((id, self.desks.get(id)?.place)));
+        desk.is_some_and(|(vehicle, cab)| reach.is_in_cab(vehicle, cab))
     }
 
     /// The vehicle, if it is here and moved by this machine.
@@ -315,6 +335,7 @@ impl Simulation {
                 self.command(vehicle, VehicleCommand::SetEimicAnalog { position })
             }
             Action::Tend { vehicle, what } => self.tend(*vehicle, *what),
+            Action::Conduct { vehicle, what } => self.conduct(player, *vehicle, *what),
             Action::Faults { vehicle, faults } => {
                 let vehicle = self.own(*vehicle)?;
                 for (id, _) in placing::train_of(&self.rail, vehicle) {

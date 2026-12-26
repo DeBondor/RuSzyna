@@ -13,7 +13,7 @@ use rsz_scenery::Item;
 use super::cab::CabSounds;
 use super::voice::reach;
 use crate::content::Content;
-use crate::world::running::noises::{CONDUCTOR_RANGE, RADIO_RANGE, drawn};
+use crate::world::running::noises::{CONDUCTOR_RANGE, RADIO_RANGE, WHISTLE_RANGE, drawn};
 
 /// Played by an event until another one stops it.
 const LOOP: Play = Play {
@@ -172,6 +172,24 @@ impl ScenerySounds {
             ..SourceSetup::default()
         };
         let source = audio.add(&SoundDef::single(file), setup);
+        audio.play(source, Play::EXCLUSIVE);
+        self.conductors.insert(vehicle, source);
+    }
+
+    /// A person gives the signal without a recording: they blow a whistle.
+    pub fn whistle(&mut self, audio: &mut Audio, vehicle: VehicleId, place: DVec3) {
+        if let Some(before) = self.conductors.remove(&vehicle) {
+            audio.remove(before);
+        }
+        let setup = SourceSetup {
+            owner: Some(vehicle),
+            placement: Placement::External,
+            range: WHISTLE_RANGE,
+            offset: place,
+            ..SourceSetup::default()
+        };
+        let sample = super::made::whistle_sample(audio.bank());
+        let source = audio.add_sample(sample, setup);
         audio.play(source, Play::EXCLUSIVE);
         self.conductors.insert(vehicle, source);
     }

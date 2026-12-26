@@ -664,6 +664,7 @@ impl Driver {
                 timetable: guard.timetable,
                 channel: guard.channel,
                 place,
+                person: None,
             },
         );
         // he listens to it first

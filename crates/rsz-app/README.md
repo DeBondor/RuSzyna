@@ -41,6 +41,9 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | Tab | the map |
 | F10 | the trains, and the events the scenery has on keys |
 | E at a vehicle | what can be done there by hand |
+| O on foot | the window of the conductor: the doors of the train, the signal to go, the next stops |
+| E on foot | sit down, stand up, open; a click opens and uses things, but never sits down or stands up |
+| Alt | the cursor, or looking around with the mouse. Without the cursor a click and the wheel work the control in the middle of the picture |
 | F6 | the free camera, and back |
 | F7 | time and weather |
 | F8 | the times of the frames |
@@ -63,6 +66,7 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | next step | `screens/steps.rs` | the assistant of `rsz-cab` until the train moves, the steps of `rsz-ai` afterwards, with the key and a ring on the control, or an arrow towards it when it is out of sight; ticked off when done |
 | timetable | `screens/timetable.rs` | planned and real times, delay, mass, length, radio; or the card of a SKSRJ timetable |
 | task | `screens/task.rs` | the assignment, the orders, what was said last |
+| conductor | `screens/conductor.rs` | going on duty, the doors by their sides with the platform marked, the signal to go with the time until it may be given, the next stops |
 | map | `screens/map.rs` | `rsz-map` from above and as a schematic, stations with a search, orders by the rights of the player, "go there" on foot |
 | trains | `screens/trains.rs` | look at one, take one over within 50 m of the camera, give one's own to the computer |
 | a vehicle | `screens/vehicle.rs` | from the list of trains, and on through the vehicles of its train: all values of `vehicleparams.cpp` in groups, five times a second; buttons for the radio-stop, repair, the start, the main reservoir, the brake pipe, the releasers, 500 m on or back; the switch of its physics log, which goes to `physicslog` in the player's folder |
@@ -105,7 +109,8 @@ recordings) and `tests/scenery_events.rs` (what events do to models; `--ignored`
 `world::running` has it. The simulation reads the scenery for itself, since it keeps other things of it than the picture does, and gets
 the weather and the forms people walk in from the game. One of its frames is two steps of the runner; the step between shows the trains
 half way. The runner walks the player, and the simulation is only shown where they are. Who sits down on the seat of a driver takes the
-cab, who gets up leaves it. `Scene::driving` is the panel of the driver, with the advice of `rsz_cab::Cab::advise`.
+cab. Who gets up keeps it while they stand in it (`Scene::stands`): the keys walk, and the mouse works the controls around them, some of
+which are out of reach from the seat. Who walks away leaves it, and the train is braked. `Scene::driving` is the panel of the driver, with the advice of `rsz_cab::Cab::advise`.
 
 ## The shaking of a vehicle
 

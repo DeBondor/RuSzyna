@@ -38,8 +38,10 @@ The documentation of the crate has the whole example. Dropping `Screens` ends th
   process asks the game, which looks into the content and nowhere else. `__pycache__` is never written.
 - **`led_util.render_post`** is replaced while the module is loaded, after a trial picture has shown that ours gives the same
   bytes. A changed one stays as it is.
-- **Losses**: a process which hangs (4 s for a picture, 20 s for the first), crashes or eats its memory is ended and started again.
-  A screen which causes that twice is off; more than five losses in ten minutes, and the process is given up. `Screens::retry` tries anew.
+- **Losses**: a process which hangs (4 s for a picture, 20 s for the first), crashes or eats its memory is ended and started again. Those
+  seconds are of work: one which gets no processor on a busy computer has up to five times as long.
+  A screen which causes a loss twice is off, one which was only too slow for five minutes; more than five losses in ten minutes, and the
+  process is given up, and begun anew after 30 s, then after twice as long each time, up to ten minutes. `Screens::retry` tries at once.
 
 ## The sandbox
 

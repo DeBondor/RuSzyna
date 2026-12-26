@@ -29,6 +29,11 @@ const MOST_LINES: usize = 20;
 const ENDING: Duration = Duration::from_secs(1);
 /// The pause before a lost process is started again.
 const PAUSE: Duration = Duration::from_millis(500);
+/// A host which was given up for it was lost too often begins anew after so long: perhaps the computer was busy with other things. Each time
+/// after twice as long ...
+const AGAIN: Duration = Duration::from_secs(30);
+/// ... up to this.
+const LONGEST_AGAIN: Duration = Duration::from_secs(600);
 
 /// A process which runs.
 struct Running {
@@ -61,6 +66,9 @@ pub(super) struct Worker {
     host: usize,
     running: Option<Running>,
     losses: VecDeque<Instant>,
+    /// When it begins anew after it was given up, and how long it waits the next time.
+    again: Option<Instant>,
+    wait: Duration,
     saved: Instant,
 }
 
@@ -71,6 +79,8 @@ impl Worker {
             host,
             running: None,
             losses: VecDeque::new(),
+            again: None,
+            wait: AGAIN,
             saved: Instant::now(),
         }
     }
@@ -112,6 +122,11 @@ impl Worker {
             let is_used = board.is_used(self.host);
             match &self.running {
                 None if is_used && !board.has_given_up(self.host) => return Task::Start,
+                None if is_used && self.again.is_some_and(|again| again <= Instant::now()) => {
+                    self.again = None;
+                    board.revive(self.host);
+                    return Task::Start;
+                }
                 Some(_) => {
                     let now = Instant::now();
                     if let Some(job) = board.pick(self.host, now) {
@@ -125,7 +140,11 @@ impl Worker {
                 }
                 None => {}
             }
-            board = shared.wait(board, idle.map(|_| IDLE));
+            let until_again = self
+                .again
+                .filter(|_| is_used)
+                .map(|again| again.saturating_duration_since(Instant::now()));
+            board = shared.wait(board, idle.map(|_| IDLE).or(until_again));
         }
     }
 
@@ -190,6 +209,8 @@ impl Worker {
             );
             self.losses.clear();
             self.give_up(Darkness::new(Cause::Host, detail));
+            self.again = Some(now + self.wait);
+            self.wait = (self.wait * 2).min(LONGEST_AGAIN);
         } else {
             self.log(
                 "",

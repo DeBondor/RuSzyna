@@ -103,6 +103,11 @@ fn is_heard(what: &Told) -> bool {
     matches!(what, Told::Announcement { .. } | Told::DepartureCall { .. })
 }
 
+/// The signal to go of a person.
+fn is_by_person(what: &Told) -> bool {
+    matches!(what, Told::DepartureCall { person: Some(_), .. })
+}
+
 /// What was said of trains which move here, of what happened in a frame.
 pub(super) fn said<'a>(
     simulation: &'a Simulation,
@@ -113,7 +118,12 @@ pub(super) fn said<'a>(
         known.is_some_and(|vehicle| !vehicle.is_replica())
     };
     happenings.iter().filter_map(move |happening| match happening {
-        Happening::Driver(telling) if is_heard(&telling.what) && is_own(telling.by) => Some(telling),
+        // the signal of a person comes from the machine which leads, wherever the train moves
+        Happening::Driver(telling)
+            if is_heard(&telling.what) && (is_own(telling.by) || is_by_person(&telling.what)) =>
+        {
+            Some(telling)
+        }
         _ => None,
     })
 }
@@ -243,5 +253,6 @@ impl Passing {
 /// What another machine says of a driver, as it is heard here.
 pub(super) fn heard_of(simulation: &Simulation, telling: Telling) -> Option<Happening> {
     let known = simulation.vehicles().vehicle(telling.by)?;
-    (known.is_replica() && is_heard(&telling.what)).then_some(Happening::Driver(telling))
+    let is_new = known.is_replica() || is_by_person(&telling.what);
+    (is_new && is_heard(&telling.what)).then_some(Happening::Driver(telling))
 }

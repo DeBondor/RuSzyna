@@ -643,6 +643,7 @@ impl Driver {
             | WaitBrakeCharge
             | WaitLoadExchange
             | WaitDepartureTime
+            | WaitConductor
             | PantographsValveOff
             | FrontBlowersOff
             | RearBlowersOff => return,

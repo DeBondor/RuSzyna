@@ -24,6 +24,8 @@ const PAUSE: Duration = Duration::from_secs(5);
 const MOST_STRIKES: u32 = 2;
 /// After so long without trouble the past is forgotten.
 const FORGIVEN: Duration = Duration::from_secs(600);
+/// A screen which is off for its script took too long is tried once more after so long: the computer may have been busy with other things.
+const TRIED_AGAIN: Duration = Duration::from_secs(300);
 /// What a picture is taken to cost before the first has been drawn.
 const UNKNOWN_COST: Duration = Duration::from_millis(30);
 
@@ -385,7 +387,8 @@ impl Board {
     /// The screens which want values now, those which matter more first. Of those which matter less than the most
     /// which are drawn at once, none does. A screen whose last order is still being worked on isn't among them, so
     /// when there is more to do than there is time, all of them become slower and nothing piles up.
-    pub fn due(&self, now: Instant) -> Vec<ScreenId> {
+    pub fn due(&mut self, now: Instant) -> Vec<ScreenId> {
+        self.try_late_ones(now);
         let mut wanted: Vec<_> = self
             .screens
             .iter()
@@ -403,6 +406,22 @@ impl Board {
             is_time && !is_paused && screen.waiting.is_none() && !screen.is_drawing
         });
         wanted.into_iter().map(|(&number, _)| ScreenId(number)).collect()
+    }
+
+    /// Whoever took too long some time ago has another try. One more loss, and it is off again for as long.
+    fn try_late_ones(&mut self, now: Instant) {
+        for screen in self.screens.values_mut() {
+            let is_late = matches!(&screen.state, ScreenState::Dark(why) if why.cause == Cause::Hang);
+            let last = screen.last_strike;
+            if is_late && last.is_none_or(|last| now.saturating_duration_since(last) > TRIED_AGAIN) {
+                screen.strikes = MOST_STRIKES - 1;
+                screen.state = if screen.picture.is_some() {
+                    ScreenState::Live
+                } else {
+                    ScreenState::Waiting
+                };
+            }
+        }
     }
 
     /// Takes the values for a picture. Gives the host which is to draw it.
@@ -567,8 +586,17 @@ impl Board {
 
     /// Forgets all that went wrong.
     pub fn retry(&mut self) {
-        self.dark.fill(None);
-        for screen in self.screens.values_mut() {
+        for host in 0..self.dark.len() {
+            self.revive(host);
+        }
+    }
+
+    /// The same for one host, which begins anew.
+    pub fn revive(&mut self, host: usize) {
+        if let Some(dark) = self.dark.get_mut(host) {
+            *dark = None;
+        }
+        for screen in self.screens.values_mut().filter(|screen| screen.host == host) {
             screen.strikes = 0;
             screen.failures = 0;
             screen.not_before = None;

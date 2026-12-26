@@ -267,8 +267,15 @@ impl Driver {
         }
         let clock = scene.around.clock;
         let (hour, minute) = (f64::from(clock.hour), clock.minutes());
-        if self.train.cargo || self.service.run.is_technical() || self.service.run.is_time_to_go(hour, minute)
-        {
+        let is_for_nobody = self.train.cargo || self.service.run.is_technical();
+        if is_for_nobody || self.service.run.is_time_to_go(hour, minute) {
+            if !is_for_nobody && self.waits_for_conductor() {
+                self.cue(scene, Hint::WaitConductor, self.service.run.index as f32);
+                if !self.person {
+                    return Then::Go;
+                }
+                // a person is only reminded: the timetable goes on, whether they wait or not
+            }
             self.depart(scene, state, point, reading);
             return Then::Leave;
         }
@@ -358,7 +365,7 @@ impl Driver {
         if state.advice == Advice::None {
             state.advice = Advice::Ready;
         }
-        if self.service.guard.is_some() && has_conductor(&self.service.flags) {
+        if self.service.guard.is_some() && has_conductor(&self.service.flags) && self.conductor.is_none() {
             self.flags.guard_signal = true;
         }
     }

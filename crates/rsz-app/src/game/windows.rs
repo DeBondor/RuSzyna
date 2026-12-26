@@ -47,14 +47,15 @@ impl Windows {
 
 /// What has to be known of the world for what is shown.
 fn wanted(panels: &Panels, hints: bool, scene: &Scene, menus: &[Menu], vehicle: Option<VehicleId>) -> Wanted {
-    let drives = scene.drives;
+    let drives = scene.drives || scene.stands;
     Wanted {
         aid: drives && panels.aid != Amount::Off,
         steps: drives && hints,
-        service: panels.timetable != Amount::Off || panels.task,
+        service: panels.timetable != Amount::Off || panels.task || menus.contains(&Menu::Conductor),
         map: menus.contains(&Menu::Map),
         trains: menus.contains(&Menu::Trains),
         hands: menus.contains(&Menu::Hands),
+        conductor: menus.contains(&Menu::Conductor),
         panel: menus
             .contains(&Menu::Vehicle)
             .then(|| vehicle.map_or(PanelOf::Nearest, PanelOf::Vehicle)),
@@ -165,7 +166,13 @@ impl Game {
             }
             None => self.windows.steps.forget(),
         }
-        if self.menus.last() == Some(&Menu::Hands) && !play.is_on_ground() {
+        let is_over = match self.menus.last() {
+            Some(Menu::Hands) => !play.is_on_ground(),
+            // who sits down to drive has other things to do
+            Some(Menu::Conductor) => scene.drives,
+            _ => false,
+        };
+        if is_over {
             self.close_menu();
         }
     }

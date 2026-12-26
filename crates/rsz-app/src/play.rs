@@ -29,7 +29,7 @@ use crate::stage::pick::{Picked, into_box};
 use crate::stage::{Reach, Stage, people, sky};
 use crate::world::runner::{Happened, Order, Runner};
 use crate::world::running::facts::steps::Mark;
-use crate::world::scene::{Looked, Scene};
+use crate::world::scene::{Looked, Scene, Usable};
 use crate::world::thread::WorldThread;
 use crate::world::walking::Controls;
 use crate::world::{Act, News, Pace, Thing, WorldSound};
@@ -376,9 +376,14 @@ impl Play {
 
     /// The control of a cab the player points at now, by the name its `.mmd` has for it.
     pub fn control(&self) -> Option<String> {
+        self.control_within(f64::INFINITY)
+    }
+
+    fn control_within(&self, reach: f64) -> Option<String> {
         let picked = self
             .stage
-            .pick(&self.scene, self.shot.position, self.aim(), self.shot.inside)?;
+            .pick(&self.scene, self.shot.position, self.aim(), self.shot.inside)
+            .filter(|picked| picked.distance < reach)?;
         let Thing::Control(vehicle, submodel) = &picked.thing else {
             return None;
         };
@@ -445,11 +450,33 @@ impl Play {
         true
     }
 
+    /// A click of somebody on foot: for the door or the thing they look at. A seat is only for the key, or one would sit down with every
+    /// click in a cab, and get up with the next.
+    pub fn click(&mut self) {
+        let usable = self.scene.player.and_then(|player| player.usable);
+        if matches!(usable, Some(Usable::Door { .. })) {
+            self.controls.uses = self.controls.uses.wrapping_add(1);
+        } else {
+            self.use_picked();
+        }
+    }
+
+    /// Whether somebody who stands in the cab they drive from looks at one of its controls near enough for their hands.
+    pub fn has_control_at_hand(&self) -> bool {
+        self.scene.stands && self.shot.view == View::Eyes && self.control_within(HAND).is_some()
+    }
+
     fn use_something(&mut self) {
         let usable = self.scene.player.is_some_and(|player| player.usable.is_some());
         if usable {
             self.controls.uses = self.controls.uses.wrapping_add(1);
-        } else if let Some(picked) = self.picked.as_ref().filter(|picked| picked.distance < HAND) {
+        } else {
+            self.use_picked();
+        }
+    }
+
+    fn use_picked(&mut self) {
+        if let Some(picked) = self.picked.as_ref().filter(|picked| picked.distance < HAND) {
             let thing = picked.thing.clone();
             if matches!(thing, Thing::Vehicle(_)) && picked.distance < HAND && self.is_on_ground() {
                 // a vehicle has many things to be done with, so there is a list of them

@@ -3,6 +3,7 @@
 //! The timetable as a train goes along it: the station it makes for, how late it is, when it may leave, and how it is served
 //! at its stops.
 
+use rsz_core::{PlayerId, VehicleId};
 use rsz_physics::VehicleDefinition;
 use rsz_scenery::timetable::STOP_POINT;
 use rsz_scenery::timetable::{
@@ -279,6 +280,17 @@ pub struct Guard {
     pub timetable: String,
     /// The channel he calls on, none if he calls by himself.
     pub channel: Option<i32>,
+}
+
+/// A person who serves a train as its conductor: it leaves its stops on their word. Nobody of the original is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conductor {
+    /// Who.
+    pub player: PlayerId,
+    /// The vehicle they were in when they took the train over.
+    pub vehicle: VehicleId,
+    /// The stop they gave the signal to go at last, by its row of the timetable.
+    pub signal: Option<usize>,
 }
 
 /// What a driver does by his timetable.

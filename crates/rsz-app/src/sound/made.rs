@@ -205,6 +205,32 @@ pub fn door_sample(bank: &mut SoundBank) -> SampleId {
     bank.generated("ruszyna_door", door(), RATE)
 }
 
+/// The whistle of a conductor: a high tone the pea in it cuts into a trill, with the breath behind it.
+pub fn whistle() -> Vec<i16> {
+    let mut rng = Rng::named(1, "whistle");
+    let mut breath = Band::default();
+    let length = seconds(1.1);
+    let mut turn = 0.0_f32;
+    let sound: Vec<f32> = (0..length)
+        .map(|index| {
+            let time = index as f32 / RATE as f32;
+            // the pea goes round some thirty times a second, a little unevenly, and lowers the tone as it covers the hole
+            let pea = (TAU * (31.0 * time + 0.35 * (TAU * 2.3 * time).sin())).sin();
+            turn += (2820.0 + 110.0 * pea) / RATE as f32;
+            let tone = (TAU * turn).sin() + 0.32 * (TAU * 2.0 * turn).sin() + 0.12 * (TAU * 3.0 * turn).sin();
+            let blown = (time / 0.03).min(1.0) * ((length - index) as f32 / seconds(0.09) as f32).min(1.0);
+            let (_, hiss) = breath.step(noise(&mut rng), 3000.0, 0.5);
+            blown * (tone * (0.62 + 0.38 * pea) + hiss * 0.25)
+        })
+        .collect();
+    finish(&sound, 0.5)
+}
+
+/// The whistle as a sample of a bank.
+pub fn whistle_sample(bank: &mut SoundBank) -> SampleId {
+    bank.generated("ruszyna_whistle", whistle(), RATE)
+}
+
 /// Something of the interface was pressed: a short tone going up.
 pub fn press() -> Vec<i16> {
     tone(0.07, 620.0, 930.0, 0.28)

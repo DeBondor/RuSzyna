@@ -17,6 +17,9 @@ const COUPLER: f64 = 2.6;
 const SIDE: f64 = 1.6;
 /// How far from the seat of the driver the desk is within reach \[m\].
 const DESK: f64 = 2.2;
+/// How far from the seat of the driver one still stands in the cab, by the floor \[m\]: the switches behind the desk, and no farther than the
+/// door.
+const CAB: f64 = 3.2;
 /// How far the lever of a switch is from its points at most \[m\].
 const LEVER: f64 = 6.0;
 /// How far one reaches for a thing of the scenery \[m\].
@@ -115,6 +118,19 @@ impl Reach<'_> {
         } else {
             Err(Refusal::TooFar)
         }
+    }
+
+    /// Whether they are still in a cab they worked in, sitting or standing.
+    pub fn is_in_cab(&self, vehicle: VehicleId, cab: u8) -> bool {
+        let known = self.folk.world().vehicle(vehicle);
+        let Some(known) = known.filter(|_| self.is_aboard(vehicle)) else {
+            return false;
+        };
+        let seat = known.walk().driver_seat(cab).map(|(_, seat)| seat.position);
+        seat.is_none_or(|seat| {
+            let away = self.beside(vehicle).map(|feet| feet - seat);
+            away.is_ok_and(|away| DVec2::new(away.x, away.z).length() <= CAB && away.y.abs() < 2.0)
+        })
     }
 
     /// The lever of a switch, beside its points.

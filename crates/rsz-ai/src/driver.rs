@@ -15,7 +15,7 @@ use crate::handover;
 use crate::hints::{Hint, Hints};
 use crate::orders::Orders;
 use crate::scene::Scene;
-use crate::service::{Duty, Service};
+use crate::service::{Conductor, Duty, Service};
 use crate::state::{
     Action, Assignment, BEYOND_SIGHT, Braking, Character, DrivingFlags, MOVEMENT, Margins, Obstacle, Power,
     REACTION_TIME, Speeds, StopReason, Timers, TrainFacts, least_speed,
@@ -72,6 +72,9 @@ pub struct Driver {
     pub closed_crossing: Option<f64>,
     /// His timetable.
     pub service: Service,
+    /// The person who serves the train as its conductor. They are told of beside the drivers ([`crate::Drivers::set_conductors`]).
+    #[serde(skip)]
+    pub conductor: Option<Conductor>,
     /// His train.
     pub train: TrainFacts,
     /// How he brakes.
@@ -116,6 +119,7 @@ impl Driver {
             obstacle: Obstacle::default(),
             closed_crossing: None,
             service: Service::default(),
+            conductor: None,
             train: TrainFacts::of(vehicle),
             braking: Braking::default(),
             power: Power::default(),

@@ -49,6 +49,8 @@ const MOST_KEPT: usize = 4096;
 const RAILS: u64 = 5;
 /// The conductor beside the train is heard this far, metres.
 pub const CONDUCTOR_RANGE: f32 = 75.0;
+/// The whistle of a person carries along the train to the cab, metres.
+pub const WHISTLE_RANGE: f32 = 150.0;
 /// His radio reaches this far.
 pub const RADIO_RANGE: f64 = 3500.0;
 /// A door or a window this near to the head lets the noise of the outside in, metres.
@@ -133,6 +135,8 @@ pub enum Noise {
     Announcement(VehicleId, Arc<[Said]>),
     /// The conductor beside a train, there in the vehicle, with this recording.
     Conductor(VehicleId, DVec3, String),
+    /// A person who is the conductor of a train blows their whistle, there by the vehicle.
+    Whistle(VehicleId, DVec3),
     /// The conductor by radio, from the vehicle on a channel.
     ConductorByRadio(VehicleId, i32, String),
 }
@@ -419,6 +423,7 @@ impl Noises {
                 timetable,
                 channel,
                 place,
+                person,
             } => {
                 let now = simulation.time();
                 let Some(position) = simulation
@@ -433,7 +438,13 @@ impl Noises {
                 } else {
                     timetable.clone()
                 };
-                let Some(file) = recording(&self.files, &FOLDERS, &name) else {
+                // a person has none of their own
+                let file = Some(name).filter(|_| !timetable.is_empty());
+                let file = file.and_then(|name| recording(&self.files, &FOLDERS, &name));
+                let Some(file) = file else {
+                    if person.is_some() {
+                        self.add(now, Noise::Whistle(by, place.unwrap_or_default()));
+                    }
                     return;
                 };
                 let hears = match channel {

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The speed table on small sceneries.
 
-use rsz_core::{EventId, VehicleId};
+use rsz_core::{EventId, PlayerId, VehicleId};
 use rsz_scenery::timetable::Timetable;
 use rsz_vehicle::destination::Announcement;
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::*;
+use crate::hints::Hint;
 use crate::orders::Orders;
 use crate::scene::{Clock, SignId};
+use crate::service::Conductor;
 use crate::testing::{Yard, onward, road, sign, signal, stop, track};
 use crate::told::{StationVisit, Told};
 
@@ -593,6 +595,71 @@ fn a_train_stops_at_its_station_and_leaves_by_the_timetable() {
     let told = yard.told();
     assert_eq!(said(&told), [(Announcement::Next, "Lasek".into())]);
     assert_eq!(yard.driver(id).service.run.shown_from, 3);
+}
+
+/// A train at its stop, a little after its time, which a person serves as its conductor.
+fn with_conductor(person: bool, signal: Option<usize>) -> (Yard, VehicleId) {
+    let (mut yard, id) = station(person, "");
+    yard.think(id);
+    let wanted = yard.driver(id).stop_ahead().expect("in sight").distance;
+    yard.go_with(id, wanted - 2.0, |yard| yard.think(id));
+    yard.think(id);
+    yard.told();
+    let conductor = Conductor {
+        player: PlayerId(3),
+        vehicle: id,
+        signal,
+    };
+    yard.with(id, |driver, _| driver.conductor = Some(conductor));
+    yard.clock = Clock {
+        hour: 10,
+        minute: 9,
+        second: 0.0,
+    };
+    (yard, id)
+}
+
+#[test]
+fn a_train_with_a_person_as_its_conductor_waits_for_their_signal() {
+    // that of the stop before doesn't count
+    let (mut yard, id) = with_conductor(COMPUTER, Some(1));
+    for _ in 0..5 {
+        yard.think(id);
+    }
+    assert_eq!(visits(&yard.told()), []);
+    let driver = yard.driver(id);
+    assert!(driver.waits_for_conductor() && driver.service.at_stop);
+    assert_eq!(driver.speeds.desired, 0.0);
+    let row = driver.service.run.index;
+    yard.with(id, |driver, _| {
+        if let Some(own) = &mut driver.conductor {
+            own.signal = Some(row);
+        }
+    });
+    yard.think(id);
+    let told = yard.told();
+    assert_eq!(visits(&told), [(StationVisit::Ready, "Debowo".into())]);
+    assert!(!yard.driver(id).waits_for_conductor());
+    assert!(yard.driver(id).stop_ahead().is_none());
+}
+
+#[test]
+fn a_person_who_drives_is_reminded_of_the_conductor() {
+    let (mut yard, id) = with_conductor(PERSON, None);
+    yard.think(id);
+    // the timetable goes on: nobody has to wait for somebody who sleeps
+    assert_eq!(visits(&yard.told()), [(StationVisit::Ready, "Debowo".into())]);
+    assert!(yard.driver(id).hints.has(Hint::WaitConductor));
+    let row = yard.driver(id).service.run.index - 1;
+    yard.with(id, |driver, scene| {
+        driver.update_hints(scene);
+        assert!(driver.hints.has(Hint::WaitConductor));
+        if let Some(own) = &mut driver.conductor {
+            own.signal = Some(row);
+        }
+        driver.update_hints(scene);
+    });
+    assert!(!yard.driver(id).hints.has(Hint::WaitConductor));
 }
 
 #[test]

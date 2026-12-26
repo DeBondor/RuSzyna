@@ -252,6 +252,8 @@ hints! {
     CabActivate "cab_activate",
     /// Deactivate cabin (`cabdeactivation`).
     CabDeactivate "cab_deactivate",
+    /// Wait for the signal of the person who is the conductor, at the stop `{0}` of the timetable. The original has none.
+    WaitConductor "wait_conductor",
 }
 
 /// A step waiting to be done, with its number: a channel, a position, a force...

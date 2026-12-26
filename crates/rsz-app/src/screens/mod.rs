@@ -2,6 +2,7 @@
 //! The screens and the boards of the game. Each is a function which draws itself with the kit and says what the player asked for.
 
 pub mod aid;
+pub mod conductor;
 pub mod credits;
 pub mod drive;
 pub mod hands;
@@ -71,6 +72,8 @@ pub enum Menu {
     Vehicle,
     /// What can be done at the vehicle beside the player.
     Hands,
+    /// The doors and the signal to go of the train the player is in.
+    Conductor,
     /// The difficulty.
     Realism,
     /// The drive up to now.
@@ -80,7 +83,10 @@ pub enum Menu {
 impl Menu {
     /// It is a window during the drive: the world goes on, and the keys of the vehicle work beside it.
     pub fn is_window(self) -> bool {
-        matches!(self, Self::Map | Self::Trains | Self::Vehicle | Self::Hands)
+        matches!(
+            self,
+            Self::Map | Self::Trains | Self::Vehicle | Self::Hands | Self::Conductor
+        )
     }
 
     /// The time stands still while it is open.

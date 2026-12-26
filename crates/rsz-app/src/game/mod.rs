@@ -727,7 +727,7 @@ impl Game {
         let events = self.input.poll(tick, pads, &cab.controls, desk.as_ref());
         self.serve_devices(&cab, desk.as_ref(), seconds, pads);
         let mut opens = false;
-        let mut map = false;
+        let (mut map, mut conducts) = (false, false);
         for event in events {
             if event.action == Action::Command(Command::PauseToggle) {
                 opens |= event.phase == Phase::Press;
@@ -744,6 +744,10 @@ impl Game {
                 map |= event.phase == Phase::Press;
                 continue;
             }
+            if event.action == Action::Player(PlayerAction::Conductor) {
+                conducts |= event.phase == Phase::Press;
+                continue;
+            }
             if let State::Playing(play) = &mut self.state {
                 play.input(&event);
             }
@@ -757,6 +761,9 @@ impl Game {
         }
         if map && matches!(self.state, State::Playing(_)) {
             self.toggle_window(Menu::Map);
+        }
+        if conducts && matches!(self.state, State::Playing(_)) {
+            self.toggle_window(Menu::Conductor);
         }
         if opens && self.menus.is_empty() && matches!(self.state, State::Playing(_)) {
             self.open(Menu::Pause);

@@ -11,7 +11,8 @@ RuSzyna, ported from the input of [MaSzyna](https://github.com/MaSzyna-EU07/masz
   `-uart.ini` and the desk settings of `eu07.ini` can be taken over.
 - Settings in TOML; the file holds only what differs from the defaults. `src/config.rs` shows an example. A fault in it is
   reported with its line and the rest still counts.
-- The mouse on the controls of a cab: clicking, holding, dragging handles.
+- The mouse on the controls of a cab: clicking, holding, dragging handles. Without the cursor all of it is for the control in the middle of
+  the picture, also for somebody who stands in the cab (`Input::set_at_hand`).
 - Gamepads by `gilrs`: dead zones, curves, calibration, buttons which change what the sticks do.
 - Desks on a serial port with the protocol of MaSzyna, and desks with a PoKeys55 card on USB: lamps and needles out, train brake,
   independent brake and controller in. `card_link.rs` has the thread, `pokeys.rs` the talk, `usb_card.rs` the real device.

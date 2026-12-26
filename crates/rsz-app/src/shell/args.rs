@@ -252,6 +252,7 @@ pub enum ScreenArg {
     Trains,
     Vehicle,
     Hands,
+    Conductor,
     Realism,
     Drive,
     /// That of the loading, before it is over.
@@ -278,6 +279,7 @@ impl ScreenArg {
             ScreenArg::Trains => Menu::Trains,
             ScreenArg::Vehicle => Menu::Vehicle,
             ScreenArg::Hands => Menu::Hands,
+            ScreenArg::Conductor => Menu::Conductor,
             ScreenArg::Realism => Menu::Realism,
             ScreenArg::Drive => Menu::Drive,
             ScreenArg::Loading => return None,

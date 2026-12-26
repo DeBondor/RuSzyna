@@ -6,6 +6,7 @@ mod acts;
 #[cfg(feature = "net")]
 mod along;
 pub mod cabs_heard;
+pub(crate) mod conducting;
 pub mod desks;
 pub(crate) mod ladders;
 pub(crate) mod placing;
@@ -99,6 +100,8 @@ pub struct Simulation {
     pub(crate) logs: tapes::VehicleLogs,
     /// The vehicle whose panel somebody looks at here.
     pub(crate) looks: crate::inspect::Looks,
+    /// Doors a conductor shuts, which give their signal first.
+    pub(crate) closing: Vec<conducting::Closing>,
 }
 
 impl std::fmt::Debug for Simulation {
@@ -180,6 +183,7 @@ impl Simulation {
             watched: Vec::new(),
             logs: Default::default(),
             looks: Default::default(),
+            closing: Vec::new(),
             content: Arc::clone(content),
             rules,
         }
@@ -284,6 +288,7 @@ impl Simulation {
             .step(&mut self.rail, &mut self.events, &self.sky, FRAME);
         self.cabs_heard
             .step(&self.content, &mut self.rail, &self.desks, &self.sky, FRAME);
+        self.follow_conductors();
 
         if self.rail.leads {
             let observers = self.observers();

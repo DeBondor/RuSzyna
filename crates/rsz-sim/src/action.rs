@@ -6,7 +6,7 @@ use rsz_brakes::BrakeDelays;
 use rsz_core::glam::DVec3;
 use rsz_core::{End, EventId, InstanceId, TrackId, VehicleId};
 use rsz_input::{Command, Phase};
-use rsz_physics::types::{Faults, LampSet};
+use rsz_physics::types::{Faults, LampSet, Side};
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
@@ -78,6 +78,19 @@ pub enum Tending {
     BreakPipe,
     /// The releasers of the whole train are pulled, or let go (`consistreleaser`).
     Releasers(bool),
+}
+
+/// What a conductor does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Conducting {
+    /// Takes the train over as its conductor: from then on it leaves its stops on their signal. Or gives that up.
+    Serve(bool),
+    /// Opens the doors of a side of the whole train, or lets the passengers open them. The side is that of the vehicle.
+    OpenDoors(Side),
+    /// Shuts all doors of the train.
+    CloseDoors,
+    /// Gives the signal to go.
+    Signal,
 }
 
 /// Something a player does. What a person does with their hands needs them to be there; what a session is ruled by needs only the
@@ -259,6 +272,13 @@ pub enum Action {
         /// What.
         what: Tending,
     },
+    /// What a conductor does for a whole train, from any place in it or beside it.
+    Conduct {
+        /// A vehicle of it.
+        vehicle: VehicleId,
+        /// What.
+        what: Conducting,
+    },
 }
 
 impl Action {
@@ -296,6 +316,7 @@ impl Action {
             | Self::Repair(_)
             | Self::Faults { .. }
             | Self::Tend { .. } => Some(Right::Spawn),
+            Self::Conduct { .. } => Some(Right::Doors),
             // everybody who is there may do these
             Self::LeaveCab(_)
             | Self::Cab { .. }
@@ -347,11 +368,19 @@ pub enum Refusal {
     Impossible,
     /// Another machine moves the vehicle: it has to be asked there.
     Elsewhere,
+    /// The train has a conductor already.
+    HasConductor,
+    /// They aren't the conductor of the train.
+    NotConductor,
+    /// They drive the train.
+    DrivesIt,
+    /// Its time to leave hasn't come.
+    TooEarly,
 }
 
 impl Refusal {
     /// All of them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 22] = [
         Self::NoPlayer,
         Self::NotAllowed,
         Self::NoSuchThing,
@@ -370,6 +399,10 @@ impl Refusal {
         Self::NothingToDo,
         Self::Impossible,
         Self::Elsewhere,
+        Self::HasConductor,
+        Self::NotConductor,
+        Self::DrivesIt,
+        Self::TooEarly,
     ];
 
     /// The key of its text.
@@ -454,6 +487,26 @@ impl Refusal {
                 "sim.refused.elsewhere",
                 "The computer of the driver has to do that.",
                 "Musi to wykonać komputer maszynisty.",
+            ),
+            Self::HasConductor => (
+                "sim.refused.has_conductor",
+                "This train has a conductor already.",
+                "Ten pociąg ma już konduktora.",
+            ),
+            Self::NotConductor => (
+                "sim.refused.not_conductor",
+                "Go on duty as the conductor of this train first.",
+                "Najpierw obejmij służbę konduktora w tym pociągu.",
+            ),
+            Self::DrivesIt => (
+                "sim.refused.drives_it",
+                "You drive this train yourself.",
+                "Sam prowadzisz ten pociąg.",
+            ),
+            Self::TooEarly => (
+                "sim.refused.too_early",
+                "It isn't time to leave yet.",
+                "Jeszcze nie pora odjazdu.",
             ),
         }
     }

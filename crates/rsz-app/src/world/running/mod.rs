@@ -5,6 +5,7 @@
 //! The simulation goes in frames of two steps, so every second step of the runner is one of its frames and the one between shows the
 //! trains half way. The player's person is walked by the runner, as anywhere in the game, and only shown to the simulation.
 
+mod brake_buttons;
 mod company;
 mod drive;
 pub mod facts;
@@ -94,6 +95,10 @@ pub struct RunningWorld {
     driven: f64,
     /// The cab the player sat down in last, asked for once.
     seat: Option<(VehicleId, u8)>,
+    /// They sit there, or stood up.
+    sits: bool,
+    /// The vehicle the player was in last, and who was the conductor of its train.
+    conductor: Option<(VehicleId, Option<PlayerId>)>,
     /// Frames that cab was waited for.
     waited: u32,
     /// The next step is the second one of a frame.
@@ -158,6 +163,8 @@ impl RunningWorld {
             company: Company::default(),
             saver,
             driven: 0.0,
+            sits: seat.is_some(),
+            conductor: None,
             seat,
             waited: 0,
             halfway: false,
@@ -285,9 +292,12 @@ impl RunningWorld {
     /// Whoever sits down at the desk of a cab drives, and whoever gets up leaves it.
     fn follow_seat(&mut self, driving: Option<(VehicleId, u8)>) {
         if driving == self.seat {
-            // who took over a train standing beside its driver has it as long as they are there
+            // who stands in the cab has the train as long as they are there, also who took it over standing beside its driver
             if driving.is_none() && self.simulation.frames().is_multiple_of(SELDOM[1]) && self.went_away() {
-                let _ = self.simulation.act(self.me, &Action::LeaveCab(Leaving::Braked));
+                let left = self.simulation.act(self.me, &Action::LeaveCab(Leaving::Braked));
+                if left.is_ok() {
+                    self.news.push(News::Say(say("say.cab_left")));
+                }
             }
             return;
         }
@@ -312,13 +322,13 @@ impl RunningWorld {
                 if let Some(vehicle) = at {
                     // a train the program drives while the player looks on goes on by itself
                     let person = self.simulation.driver(vehicle).is_none_or(|driver| driver.person);
-                    let leaving = if person {
-                        Leaving::Braked
-                    } else {
-                        Leaving::ToComputer
-                    };
-                    if self.simulation.act(self.me, &Action::LeaveCab(leaving)).is_ok() && person {
-                        self.news.push(News::Say(say("say.cab_left")));
+                    if !person {
+                        let _ = self
+                            .simulation
+                            .act(self.me, &Action::LeaveCab(Leaving::ToComputer));
+                    } else if !self.went_away() {
+                        // some controls are out of reach from the seat: they keep the train while they are in the cab
+                        self.news.push(News::Say(say("say.cab_stood")));
                     }
                 }
             }
@@ -328,12 +338,7 @@ impl RunningWorld {
 
     /// Whether the player has a desk which is out of their reach.
     fn went_away(&self) -> bool {
-        let desk = self.simulation.desks().of_player(self.me);
-        let desk = desk.and_then(|id| Some((id, self.simulation.desks().get(id)?.place)));
-        desk.is_some_and(|(vehicle, cab)| {
-            let take = Action::TakeCab { vehicle, cab };
-            self.simulation.can_reach(self.me, &take) == Err(Refusal::TooFar)
-        })
+        self.simulation.desks().of_player(self.me).is_some() && !self.simulation.is_at_controls(self.me)
     }
 
     fn refuse(&mut self, why: Refusal) {
@@ -454,10 +459,17 @@ impl RunningWorld {
                     Some((cab, control)) => {
                         let fleet = self.simulation.vehicles().fleet();
                         let condition = cab.condition(control, fleet);
-                        (
-                            looks::in_both(|language| rsz_cab::guide::control_name(control, language)),
-                            vec![looks::in_both(|language| condition.text(language))],
-                        )
+                        let condition = looks::in_both(|language| condition.text(language));
+                        let own = fleet.vehicle(*id).and_then(|body| {
+                            brake_buttons::words(control, &body.definition().fiz.brakes, &body.state)
+                        });
+                        match own {
+                            Some((name, hint)) => (name, std::iter::once(condition).chain(hint).collect()),
+                            None => (
+                                looks::in_both(|language| rsz_cab::guide::control_name(control, language)),
+                                vec![condition],
+                            ),
+                        }
                     }
                     None => (looks::control(&kept.kind, submodel)?, Vec::new()),
                 }
@@ -509,6 +521,7 @@ impl RunningWorld {
                     self.simulation.records_mut().look_from(view);
                 }
             }
+            self.sits = me.driving.is_some();
             self.follow_seat(me.driving);
         }
         self.moved = self.simulation.step() > 0;
@@ -557,6 +570,7 @@ impl RunningWorld {
             .map(Arc::new);
         if frame.is_multiple_of(ADVISED) {
             self.look();
+            self.follow_conductor();
         }
         self.reporter.follow(&mut self.simulation, self.me);
         self.follow_instructor();
@@ -582,6 +596,55 @@ impl RunningWorld {
         }
     }
 
+    /// Somebody became the conductor of the train the player is in, or is it no more.
+    fn follow_conductor(&mut self) {
+        let now = match self.person.map(|person| person.frame) {
+            Some(rsz_core::Frame::Vehicle(id)) => {
+                let own = self.simulation.conductor_of(id);
+                Some((id, own.map(|own| own.player)))
+            }
+            _ => None,
+        };
+        let before = std::mem::replace(&mut self.conductor, now);
+        let (Some((was, last)), Some((id, new))) = (before, now) else {
+            return;
+        };
+        if last == new || !self.simulation.vehicles().same_train(was, id) {
+            return;
+        }
+        self.news.push(News::Say(match new {
+            Some(player) if player == self.me => say("conductor.now_you"),
+            Some(player) => say_with("conductor.now", &[("name", &self.name_of(player))]),
+            None => say("conductor.no_more"),
+        }));
+    }
+
+    fn name_of(&self, player: PlayerId) -> String {
+        let session = self.simulation.scene();
+        let session = session.as_ref().and_then(|session| {
+            let mut players = session.players.iter();
+            Some(players.find(|known| known.id == player)?.name.clone())
+        });
+        let known = || Some(self.simulation.folk().player(player)?.name.clone());
+        session.or_else(known).unwrap_or_default()
+    }
+
+    /// Who is in a train hears of the signal to go also where the whistle doesn't reach.
+    fn hear_signal(&mut self, vehicle: VehicleId, person: PlayerId) {
+        if person == self.me {
+            self.news.push(News::Say(say("conductor.called")));
+            return;
+        }
+        let own = self.person.map(|person| person.frame);
+        if let Some(rsz_core::Frame::Vehicle(id)) = own
+            && self.simulation.vehicles().same_train(id, vehicle)
+        {
+            let name = self.name_of(person);
+            self.news
+                .push(News::Say(say_with("conductor.calls", &[("name", &name)])));
+        }
+    }
+
     fn tell(&mut self, happening: Happening) {
         match happening {
             Happening::Message(text) => self.news.push(News::Say(plain(text))),
@@ -599,7 +662,15 @@ impl RunningWorld {
                     tracing::info!("a script: {text}");
                 }
             }
-            Happening::Driver(telling) => self.reporter.hear(&self.simulation, &telling),
+            Happening::Driver(telling) => {
+                self.reporter.hear(&self.simulation, &telling);
+                if let rsz_ai::Told::DepartureCall {
+                    person: Some(person), ..
+                } = telling.what
+                {
+                    self.hear_signal(telling.by, person);
+                }
+            }
             Happening::Accident(notice) => tracing::info!("an accident: {notice:?}"),
             _ => {}
         }
@@ -818,7 +889,10 @@ impl World for RunningWorld {
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);
         scene.weather.seconds -= (1.0 - share) * FRAME;
         scene.looked = self.looked.clone();
-        scene.drives = self.simulation.desks().of_player(self.me).is_some();
+        let has_desk = self.simulation.desks().of_player(self.me).is_some();
+        // nobody walks while they sit; who took a train over standing beside its driver works it standing
+        scene.drives = has_desk && self.sits;
+        scene.stands = has_desk && !self.sits;
         scene.cab = self.cab.clone();
         scene.driving = self.driving.clone();
         self.displays.follow(&self.simulation, self.me, self.place, scene);

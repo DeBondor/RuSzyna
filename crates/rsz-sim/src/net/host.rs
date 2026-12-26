@@ -28,7 +28,7 @@ use super::parcel::{
     ASKING, OfVehicles, Parcel, Terms, ToHost, ToPlayer, VERSION, fit_seat, motion_of, read, walk_state,
     write,
 };
-use crate::action::{Action, Leaving, Refusal, Right, Rights};
+use crate::action::{Action, Conducting, Leaving, Refusal, Right, Rights};
 use crate::happening::Happening;
 use crate::people::{Player, walker_of};
 use crate::rules::Rules;
@@ -112,6 +112,8 @@ pub struct HostBridge {
     pub(super) movements: BTreeMap<rsz_core::InstanceId, crate::movement::Movement>,
     /// What was told of the timetables of the trains, by the vehicles they are led from.
     pub(super) duties: BTreeMap<VehicleId, super::telling::ToldDuty>,
+    /// The conductors as they were told last.
+    pub(super) conductors: Vec<rsz_ai::service::Conductor>,
     /// Couplings with a train which is only on its way to its new machine.
     couplings: Vec<CouplingChange>,
     /// Trains which wait here for their state, since when \[s\].
@@ -201,6 +203,7 @@ impl HostBridge {
             parts: BTreeMap::new(),
             movements: BTreeMap::new(),
             duties: BTreeMap::new(),
+            conductors: Vec::new(),
             couplings: Vec::new(),
             waiting: Vec::new(),
             seen: BTreeMap::new(),
@@ -1047,6 +1050,10 @@ pub(super) fn vehicle_of(action: &Action) -> Option<VehicleId> {
         | Action::Repair(vehicle)
         | Action::Faults { vehicle, .. }
         | Action::Tend { vehicle, .. } => Some(*vehicle),
+        // who serves a train is known to the machine which leads, wherever the train moves
+        Action::Conduct { vehicle, what } => {
+            matches!(what, Conducting::OpenDoors(_) | Conducting::CloseDoors).then_some(*vehicle)
+        }
         _ => None,
     }
 }

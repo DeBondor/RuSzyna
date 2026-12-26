@@ -130,6 +130,7 @@ impl RunningSound {
                 Noise::Conductor(vehicle, place, file) => {
                     self.scenery.conductor(audio, *vehicle, *place, file);
                 }
+                Noise::Whistle(vehicle, place) => self.scenery.whistle(audio, *vehicle, *place),
                 Noise::ConductorByRadio(vehicle, channel, file) => {
                     if let Some(place) = audio.carrier_position(*vehicle) {
                         let cab = &mut self.cab;

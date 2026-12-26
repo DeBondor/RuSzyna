@@ -2,8 +2,8 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/blackbox.h (ai_reference, station_event, signal_passing), simulation/blackboxrecorder.h
 //! What the drivers tell the rest of the simulation: for the black box, the sounds, the panels and the log.
 
-use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
+use rsz_core::{PlayerId, VehicleId};
 use rsz_physics::types::Horns;
 use rsz_vehicle::destination::Announcement;
 use serde::{Deserialize, Serialize};
@@ -124,6 +124,8 @@ pub enum Told {
         channel: Option<i32>,
         /// Where he stands beside the train by the vehicle of the driver \[m\], if not by radio.
         place: Option<DVec3>,
+        /// The person who gives it, if it isn't the conductor of the scenery. Without a recording it is a whistle.
+        person: Option<PlayerId>,
     },
     /// Something is said to the passengers in all vehicles of the train.
     Announcement {

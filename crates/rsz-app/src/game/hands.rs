@@ -13,7 +13,7 @@ use crate::screens::Menu;
 use crate::text::{say, say_with};
 use crate::ui::NavKey;
 use crate::world::Act;
-use crate::world::scene::{CabScene, Usable};
+use crate::world::scene::CabScene;
 
 /// A pointer moved by less than this is where it was, pixels.
 const SAME_PLACE: f32 = 6.0;
@@ -59,20 +59,23 @@ impl Game {
         {
             play.set_zoomed(pressed);
         }
-        if key == Key::MouseLeft && pressed && self.is_seated_passenger() && self.means_use(key) {
-            // one gets up by the key, not by a click beside something
-            return;
+        if pressed && matches!(key, Key::MouseLeft | Key::MouseRight) {
+            let at_hand = self.has_control_at_hand();
+            self.input.set_at_hand(at_hand);
+            if !at_hand
+                && self.means_use(key)
+                && let State::Playing(play) = &mut self.state
+            {
+                play.click();
+                return;
+            }
         }
         self.input.key(key, pressed);
     }
 
-    /// Whether the player sits somewhere without driving.
-    fn is_seated_passenger(&self) -> bool {
-        let State::Playing(play) = &self.state else {
-            return false;
-        };
-        let player = play.scene().player;
-        play.is_on_foot() && player.is_some_and(|player| player.usable == Some(Usable::StandUp))
+    /// Whether the player stands in the cab they drive from and looks at one of its controls.
+    fn has_control_at_hand(&self) -> bool {
+        matches!(&self.state, State::Playing(play) if play.has_control_at_hand())
     }
 
     /// Whether a key uses things now, and wasn't given something else by the player.
@@ -106,6 +109,8 @@ impl Game {
     /// give it.
     pub(super) fn scroll(&mut self, notches: f32) {
         let notches = f64::from(notches);
+        let at_hand = self.has_control_at_hand();
+        self.input.set_at_hand(at_hand);
         let pointer = if self.input.is_cursor_shown() {
             self.pointer
         } else {

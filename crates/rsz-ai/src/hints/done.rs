@@ -16,7 +16,8 @@ use super::cues::end_of;
 use crate::driver::Driver;
 use crate::orders::Orders;
 use crate::scene::{Body, Scene};
-use crate::state::NO_ACCELERATION;
+use crate::service::Conductor;
+use crate::state::{MOVEMENT, NO_ACCELERATION};
 
 /// A force above which the buffers are pressed enough \[N\].
 const PRESSED: f64 = 30.0;
@@ -43,6 +44,7 @@ impl Driver {
         match hint {
             // the original forgets the end of an adapter, and then looks at the front coupler for both
             Hint::RadioChannel
+            | Hint::WaitConductor
             | Hint::FrontPantographUp
             | Hint::RearPantographUp
             | Hint::AdapterAttach
@@ -213,6 +215,11 @@ impl Driver {
             WaitBrakeCharge => train.charged,
             WaitLoadExchange => self.service.exchange_time <= 0.0,
             WaitDepartureTime => !self.service.at_stop,
+            WaitConductor => {
+                let row = parameter as usize;
+                let waits = |conductor: Conductor| conductor.signal.is_none_or(|signal| signal < row);
+                !self.conductor.is_some_and(waits) || own.speed() > MOVEMENT
+            }
             TrainBrakeUnlockPipe => self
                 .pipe_unlock_position(scene)
                 .is_none_or(|unlock| self.braking.handle == unlock),

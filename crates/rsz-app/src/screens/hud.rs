@@ -238,7 +238,7 @@ fn panels(ui: &mut Ui, panel: &Panel<'_>, right_top: f32) -> Free {
     let (mut left, mut right) = (whole.min.x + margin, whole.max.x - margin);
     let mut foot = whole.max.y - margin;
     // the board of the weather and the list of the hands stand at the right side, the map leaves the driving aid free
-    let is_right_free = !matches!(panel.covered, Some(Menu::Weather | Menu::Hands));
+    let is_right_free = !matches!(panel.covered, Some(Menu::Weather | Menu::Hands | Menu::Conductor));
     let is_left_free = !matches!(panel.covered, Some(Menu::Map));
     let mut aside = None;
     let mut under = margin;

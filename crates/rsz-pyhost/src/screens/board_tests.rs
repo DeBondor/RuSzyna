@@ -363,3 +363,30 @@ fn a_screen_struck_off_while_it_is_drawn_stays_off() {
     assert_eq!(board.state(good), Some(ScreenState::Live));
     assert!(board.picture(greedy).is_some(), "it keeps the picture it had");
 }
+
+#[test]
+fn a_script_which_was_too_slow_is_tried_again_after_a_while() {
+    let mut board = Board::new(1, 10);
+    let begin = Instant::now();
+    let late = |cause| Outcome::Lost(Darkness::new(cause, "no picture in 4 s"));
+    let hung = board.add(request("scripts/slow", "vehicle", 1.0));
+    let crashed = board.add(request("scripts/crash", "vehicle", 1.0));
+    for _ in 0..2 {
+        round(&mut board, hung, late(Cause::Hang), begin);
+        round(&mut board, crashed, late(Cause::Crash), begin);
+    }
+    let is_dark = |board: &Board, id| matches!(board.state(id), Some(ScreenState::Dark(_)));
+    assert!(is_dark(&board, hung) && is_dark(&board, crashed));
+    let later = begin + TRIED_AGAIN / 2;
+    assert_eq!(board.due(later), []);
+    let later = begin + TRIED_AGAIN + Duration::from_secs(1);
+    assert_eq!(board.due(later), [hung], "a crash isn't forgiven");
+    // once more too late, and it is off for as long again
+    round(&mut board, hung, late(Cause::Hang), later);
+    assert!(is_dark(&board, hung));
+    assert_eq!(board.due(later + TRIED_AGAIN / 2), []);
+    let later = later + TRIED_AGAIN + Duration::from_secs(1);
+    assert_eq!(board.due(later), [hung]);
+    round(&mut board, hung, drawn(&[]), later);
+    assert!(!is_dark(&board, hung));
+}

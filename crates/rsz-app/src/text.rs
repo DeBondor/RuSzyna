@@ -373,6 +373,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Teraz ty prowadzisz ten pociąg.",
     ),
     (
+        "say.cab_stood",
+        "You stand up and still drive this train: click the controls around you. Walk away and it is braked.",
+        "Wstajesz, ale dalej prowadzisz ten pociąg: klikaj przyciski wokół siebie. Gdy odejdziesz, pociąg zahamuje.",
+    ),
+    (
         "say.cab_left",
         "You left the controls. The train is braked and waits for a driver.",
         "Odchodzisz od pulpitu. Pociąg jest zahamowany i czeka na maszynistę.",

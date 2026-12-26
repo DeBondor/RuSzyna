@@ -43,6 +43,8 @@ pub struct Input {
     mouse: CabMouse,
     /// The mouse buttons held over the cab, left and right.
     clicked: [bool; 2],
+    /// The player walks and has a control of their cab at hand.
+    at_hand: bool,
     scroll: ScrollSteps,
     movement: Movement,
     pads: BTreeMap<u32, Pad>,
@@ -64,6 +66,7 @@ impl Input {
             keyboard: Keyboard::default(),
             mouse: CabMouse::default(),
             clicked: [false; 2],
+            at_hand: false,
             scroll: ScrollSteps::default(),
             movement: Movement::default(),
             pads: BTreeMap::new(),
@@ -207,9 +210,18 @@ impl Input {
         !self.suspended && self.mouse.holds_cursor() && (self.is_cursor_shown() || self.mouse.is_dragging())
     }
 
+    /// Tells whether the next click or notch of the wheel of somebody on foot is for a control of the cab they stand in: they still drive
+    /// and look at one.
+    pub fn set_at_hand(&mut self, at_hand: bool) {
+        self.at_hand = at_hand;
+    }
+
     /// Whether a button of the mouse works the controls of a cab. Without the cursor it is for the control in the middle of the
     /// picture, unless the player gave it something else to do.
     fn is_clicking(&self, key: Key) -> bool {
+        if self.context == Context::Walking {
+            return self.at_hand;
+        }
         self.context == Context::Driving
             && (self.is_cursor_shown()
                 || self
@@ -270,7 +282,8 @@ impl Input {
     /// if not, the notches are for [`Self::scroll`]. With Ctrl held the wheel isn't for the control.
     pub fn scroll_on(&mut self, notches: f64, label: &str, cab: &CabState) -> bool {
         let modifiers = self.keyboard.modifiers();
-        let is_free = !self.suspended && self.context == Context::Driving && !self.mouse.holds_cursor();
+        let is_for_cab = self.context == Context::Driving || self.at_hand;
+        let is_free = !self.suspended && is_for_cab && !self.mouse.holds_cursor();
         if !is_free || modifiers.ctrl || !self.config.mouse.wheel_on_controls {
             return false;
         }
@@ -308,7 +321,7 @@ impl Input {
         if self.suspended || !x.is_finite() || !y.is_finite() {
             return;
         }
-        let turns = if self.context == Context::Driving {
+        let turns = if self.context == Context::Driving || self.clicked != [false; 2] {
             let is_dragged = self.mouse.is_dragging();
             self.mouse.motion(x, y, &mut self.events) || (!self.is_cursor_shown() && !is_dragged)
         } else {

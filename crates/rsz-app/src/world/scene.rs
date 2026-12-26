@@ -55,6 +55,8 @@ pub struct Scene {
     pub looked: Option<Arc<Looked>>,
     /// The player sits at controls which answer: the keys are those of the vehicle then, and not those for walking.
     pub drives: bool,
+    /// The player got up and stands in the cab they drive from: they walk, and work its controls with the mouse.
+    pub stands: bool,
     /// The cab the player drives in, for the devices on their own desk.
     pub cab: Option<Arc<CabScene>>,
     /// The numbers a driver goes by, and what to do next.

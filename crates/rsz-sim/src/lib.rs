@@ -48,7 +48,7 @@ pub mod sim;
 pub mod trial;
 pub mod view;
 
-pub use action::{Action, Leaving, Refusal, Right, Rights, Tending};
+pub use action::{Action, Conducting, Leaving, Refusal, Right, Rights, Tending};
 pub use happening::Happening;
 pub use inspect::Inspection;
 pub use people::{Player, walker_of};

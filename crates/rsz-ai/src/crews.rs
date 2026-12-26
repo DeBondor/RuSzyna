@@ -21,7 +21,7 @@ use crate::driver::Driver;
 use crate::handover;
 use crate::orders::Orders;
 use crate::scene::{Around, Scene};
-use crate::service::Duty;
+use crate::service::{Conductor, Duty};
 use crate::state::StopReason;
 use crate::told::Telling;
 
@@ -37,6 +37,9 @@ pub struct Drivers {
     /// The duties of trains nobody leads since the person who did got up, by the vehicles they sat in. Saved beside the drivers.
     #[serde(skip)]
     duties: BTreeMap<VehicleId, Duty>,
+    /// The persons who serve trains as their conductors, one a train.
+    #[serde(skip)]
+    conductors: Vec<Conductor>,
 }
 
 impl Drivers {
@@ -77,6 +80,22 @@ impl Drivers {
     /// Puts the duties of a saved game back.
     pub fn set_duties(&mut self, duties: BTreeMap<VehicleId, Duty>) {
         self.duties = duties;
+    }
+
+    /// The persons who serve trains as their conductors.
+    pub fn conductors(&self) -> &[Conductor] {
+        &self.conductors
+    }
+
+    /// These persons serve trains now, and nobody else.
+    pub fn set_conductors(&mut self, conductors: Vec<Conductor>) {
+        self.conductors = conductors;
+    }
+
+    /// The person who serves the train a vehicle is in.
+    pub fn conductor_of(&self, around: &Around<'_>, vehicle: VehicleId) -> Option<Conductor> {
+        let serves = |own: &&Conductor| around.vehicles.same_train(own.vehicle, vehicle);
+        self.conductors.iter().find(serves).copied()
     }
 
     /// The duty waiting in the train a vehicle is in, and the vehicle it was left in.
@@ -121,7 +140,11 @@ impl Drivers {
             self.by_vehicle.remove(&vehicle);
             return;
         }
-        self.with(around, vehicle, |driver, scene| driver.update(scene, dt));
+        let conductor = self.conductor_of(around, vehicle);
+        self.with(around, vehicle, |driver, scene| {
+            driver.conductor = conductor;
+            driver.update(scene, dt);
+        });
     }
 
     /// Forgets those whose vehicles are gone.

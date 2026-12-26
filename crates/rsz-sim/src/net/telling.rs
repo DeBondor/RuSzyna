@@ -5,6 +5,7 @@ use rsz_ai::service::Duty;
 use rsz_ai::{Driver, Orders};
 use rsz_core::MemCellId;
 use rsz_events::Effect;
+use rsz_net::bounded::List;
 use rsz_net::channel::ChannelId;
 use rsz_net::host::HostSession;
 use rsz_net::message::{RadioSignal, WorldChange};
@@ -20,6 +21,8 @@ use crate::sim::Simulation;
 const CELLS_EVERY: u64 = 5;
 /// How far the trains are along their timetables is compared with what was told of it once in so many frames.
 const DUTIES_EVERY: u64 = 25;
+/// Who serves the trains as conductors is said again once in so many frames, for who came since.
+const CONDUCTORS_AGAIN: u64 = 500;
 /// Cells in a message.
 const MOST_CELLS: usize = 200;
 /// Effects in a message.
@@ -89,7 +92,10 @@ impl HostBridge {
         }
         if frame.is_multiple_of(DUTIES_EVERY) {
             self.tell_duties(simulation, session);
+            let seats = session.seats().iter().map(|seat| (seat.player, seat.vehicle));
+            simulation.relieve_drivers(&seats.collect::<Vec<_>>());
         }
+        self.tell_conductors(simulation, session);
         self.tell_happenings(simulation, session);
     }
 
@@ -128,6 +134,17 @@ impl HostBridge {
             let message = OfVehicles::Duty(driver.vehicle, Some(Box::new((driver.person, duty))));
             session.tell(ChannelId::VEHICLES, write(&message));
             self.duties.insert(driver.vehicle, now);
+        }
+    }
+
+    /// Who serves which train, at once when that changes: a driver waits for the signal.
+    fn tell_conductors(&mut self, simulation: &Simulation, session: &mut HostSession) {
+        let now = simulation.drivers().conductors();
+        let again = !now.is_empty() && simulation.frames().is_multiple_of(CONDUCTORS_AGAIN);
+        if *now != *self.conductors || again {
+            self.conductors = now.to_vec();
+            let all = OfVehicles::Conductors(List::first(now.to_vec()));
+            session.tell(ChannelId::VEHICLES, write(&all));
         }
     }
 

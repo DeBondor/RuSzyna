@@ -3,6 +3,7 @@
 //! [`Wanted`], and only now and then. An unchanged `Arc` says that nothing changed.
 
 pub mod aid;
+pub mod conductor;
 pub mod hands;
 pub mod map;
 pub mod rules;
@@ -22,6 +23,7 @@ use rsz_sim::{Simulation, walker_of};
 
 use crate::content::Content;
 use aid::AidFacts;
+use conductor::ConductorFacts;
 use hands::HandFacts;
 use map::{Books, MapFacts};
 use rules::RulesFacts;
@@ -54,6 +56,8 @@ pub struct Wanted {
     pub trains: bool,
     /// What can be done at the vehicle one stands beside.
     pub hands: bool,
+    /// What a conductor can do in the train.
+    pub conductor: bool,
     /// The drive up to now.
     pub log: bool,
     /// The panel of a vehicle.
@@ -75,6 +79,8 @@ pub struct Facts {
     pub trains: Option<Arc<TrainFacts>>,
     /// The vehicle one stands beside, and what can be done there.
     pub hands: Option<Arc<HandFacts>>,
+    /// The train one is in or stands beside, for its conductor.
+    pub conductor: Option<Arc<ConductorFacts>>,
     /// The drive.
     pub log: Option<Arc<DriveLog>>,
     /// The vehicle whose panel is open.
@@ -201,6 +207,11 @@ impl Reporter {
             facts.hands = None;
         } else if due(TABLES) {
             put(&mut facts.hands, hands::hands(simulation, me));
+        }
+        if !wanted.conductor {
+            facts.conductor = None;
+        } else if due(TABLES) {
+            put(&mut facts.conductor, conductor::conductor(simulation, me));
         }
         if !wanted.trains {
             facts.trains = None;

@@ -65,8 +65,8 @@ What the caller has to do with it:
 | `table::scan`, `watch`, `update`, `signs`, `stops`, `limits` | the speed table: the way ahead, signals, signs, stops, limits past their signs, curves | `ai/routescan.cpp`, `speedtable.cpp`, `speedpos.cpp` |
 | `obstacles` | the vehicle ahead, a closed crossing, signals behind | `ai/obstacles.cpp` |
 | `situation` | clocks, wheelslip, pantographs, horn, vigilance, radio, lights, braking distance, margins | `ai/situation.cpp` |
-| `service` | the timetable, by its stops and flags | `mtable.cpp`, `timetableservice.cpp` |
-| `hints` | the 109 steps: what each does, takes back, and when it is done | `application/driverhints.cpp` |
+| `service` | the timetable, by its stops and flags; a person as the conductor (`Conductor`), whose signal the train waits for | `mtable.cpp`, `timetableservice.cpp`; the person is ours |
+| `hints` | the 109 steps of the original and the one for the conductor: what each does, takes back, and when it is done | `application/driverhints.cpp` |
 | `handover` | what changes as a person takes over | `handover.cpp` |
 | `signal_passing`, `track_end` | passing a signal, the end of the line | `signalpassing.cpp`, `trackend.h` |
 | `consist`, `turning`, `inspection`, `condition` | the train: who leads it, the reverser and the cabs, the inspector of the brakes, how it stands now | `ai/consist.cpp` |

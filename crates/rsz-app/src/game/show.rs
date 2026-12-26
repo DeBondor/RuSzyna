@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use rsz_core::Frame;
 use rsz_core::glam::Vec2;
 use rsz_input::{Action, Command, PlayerAction};
 use rsz_render::capture::Offscreen;
@@ -13,8 +14,8 @@ use crate::camera::View;
 use crate::devices::{screen, tooltip};
 use crate::play::Play;
 use crate::screens::{
-    Ask, Menu, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps, trains,
-    vehicle, weather,
+    Ask, Menu, conductor, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps,
+    trains, vehicle, weather,
 };
 use crate::session::screens as session;
 use crate::ui::canvas::Rect;
@@ -101,7 +102,7 @@ impl Game {
                 .and_then(|player| player.usable)
                 // the way up from the seat of a driver is among the keys below, and who sits elsewhere got there by the same key
                 .filter(|usable| view.walks() && !scene.drives && *usable != Usable::StandUp);
-            let speaks = self.settings.interface.hints && scene.drives;
+            let speaks = self.settings.interface.hints && (scene.drives || scene.stands);
             let steps = scene.facts.steps.as_ref().map(|steps| steps.as_slice());
             let now = match scene.driving.as_deref().filter(|_| speaks) {
                 Some(driving) => steps::now(driving, steps),
@@ -119,7 +120,8 @@ impl Game {
                 // a control of the cab has its words beside the pointer
                 looked: play.looked().filter(|_| menu.is_none() && marked.is_none()),
                 hints: if self.settings.interface.hints && menu.is_none() {
-                    hints(view, scene.drives, &key)
+                    let aboard = scene.player.is_some_and(|player| player.frame != Frame::World);
+                    hints(view, scene.drives, aboard, &key)
                 } else {
                     Vec::new()
                 },
@@ -151,11 +153,17 @@ impl Game {
                 let rect = Rect::new(low.x, high.y, high.x - low.x, low.y - high.y);
                 tooltip::mark(&mut self.ui, rect);
                 if let Some(looked) = play.looked() {
-                    let tip = if scene.drives {
+                    let tip = if scene.drives || scene.stands {
                         let cab = scene.cab.clone().unwrap_or_default();
                         let config = self.input.config();
                         let keys = config.keys(self.input.context());
-                        tooltip::tip_of(&label, config, keys, &cab.controls, self.input_language())
+                        let mut tip =
+                            tooltip::tip_of(&label, config, keys, &cab.controls, self.input_language());
+                        if scene.stands {
+                            // the keys walk
+                            tip.keys.clear();
+                        }
+                        tip
                     } else {
                         tooltip::Tip::default()
                     };
@@ -294,6 +302,11 @@ impl Game {
             }
             Menu::Vehicle => vehicle::show(&mut self.ui, scene.facts.vehicle.as_deref()),
             Menu::Hands => hands::show(&mut self.ui, scene.facts.hands.as_deref()),
+            Menu::Conductor => conductor::show(
+                &mut self.ui,
+                scene.facts.conductor.as_deref(),
+                scene.facts.service.as_deref(),
+            ),
         }
     }
 
@@ -397,7 +410,12 @@ pub fn scale_for(size: Vec2, chosen: f32) -> f32 {
     (chosen * fit).min(most)
 }
 
-fn hints(view: View, drives: bool, key: &dyn Fn(Action) -> Option<String>) -> Vec<(String, &'static str)> {
+fn hints(
+    view: View,
+    drives: bool,
+    aboard: bool,
+    key: &dyn Fn(Action) -> Option<String>,
+) -> Vec<(String, &'static str)> {
     let mut hints = Vec::new();
     let mut add = |key: Option<String>, text: &'static str| hints.extend(key.map(|key| (key, text)));
     add(key(Command::PauseToggle.into()), "hint.menu");
@@ -405,6 +423,8 @@ fn hints(view: View, drives: bool, key: &dyn Fn(Action) -> Option<String>) -> Ve
     if drives {
         add(key(PlayerAction::Sit.into()), "use.stand");
         add(key(Command::HornLowActivate.into()), "hint.horn");
+    } else if aboard {
+        add(key(PlayerAction::Conductor.into()), "conductor.title");
     }
     add(key(PlayerAction::ChangeView.into()), "hint.view");
     add(Some("F6".into()), "hint.free");

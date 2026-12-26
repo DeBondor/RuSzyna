@@ -138,6 +138,8 @@ player_actions! {
         "Runs what the author of the scenery put under key 9." "Uruchamia to, co autor scenerii przypisał do klawisza 9.";
     RecenterHead "recenter_head" Press View BOTH "Set the middle for the head" "Ustaw środek dla głowy"
         "With head tracking: takes the way your head is now for the middle." "Przy śledzeniu głowy: uznaje jej obecne położenie za środek.";
+    Conductor "conductor" Press Walking WALKING "Conductor" "Konduktor"
+        "Shows the doors of the train, its next stops and the signal to go." "Pokazuje drzwi pociągu, najbliższe postoje i sygnał odjazdu.";
 }
 
 impl PlayerAction {

@@ -16,7 +16,7 @@ use crate::hints::Hint;
 use crate::hints::done::motors_on;
 use crate::orders::Orders;
 use crate::scene::Scene;
-use crate::service::opens_doors;
+use crate::service::{Conductor, opens_doors};
 use crate::state::{MOVEMENT, StopReason};
 use crate::told::Told;
 
@@ -147,6 +147,11 @@ impl Driver {
         if !self.flags.guard_open_door {
             return;
         }
+        if self.conductor.is_some() {
+            // a person holds the door they want
+            self.flags.guard_open_door = false;
+            return;
+        }
         let first = scene
             .from_head(self.train.ends[End::Front])
             .into_iter()
@@ -170,6 +175,13 @@ impl Driver {
                 scene.command(id, command);
             }
         }
+    }
+
+    /// The train stands at its stop, and the person who serves it as its conductor hasn't given the signal to go.
+    pub fn waits_for_conductor(&self) -> bool {
+        let row = self.service.run.index;
+        let waits = |conductor: Conductor| conductor.signal != Some(row);
+        self.service.at_stop && self.conductor.is_some_and(waits)
     }
 
     /// Sets off by himself after a long wait, or past a signal of the automatic block (`check_departure`).
@@ -233,7 +245,9 @@ impl Driver {
             std::mem::swap(&mut platforms.left, &mut platforms.right);
             service.exchange_way = way;
         }
-        if !self.service.run.is_technical() && (!self.flags.door_opened || self.train.door_needed) {
+        // doors a person shut too early stay shut until they say that the train may go
+        let opens_again = self.train.door_needed && !self.waits_for_conductor();
+        if !self.service.run.is_technical() && (!self.flags.door_opened || opens_again) {
             self.flags.door_opened = true;
             self.hints.remove(Hint::LeftDoorsOpen);
             self.hints.remove(Hint::RightDoorsOpen);

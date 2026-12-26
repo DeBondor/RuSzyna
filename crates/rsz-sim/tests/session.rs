@@ -5,6 +5,7 @@
 mod common;
 
 use common::{WALK, content, run, speed, vehicle, wish};
+use rsz_ai::Told;
 use rsz_core::glam::DVec3;
 use rsz_core::{End, Frame, InstanceId, PlayerId, VehicleId};
 use rsz_input::{Command, Phase};
@@ -12,9 +13,10 @@ use rsz_net::content::Manifest;
 use rsz_net::roles::Role;
 use rsz_net::virtual_net::{LineQuality, VirtualNet};
 use rsz_net::{ClientConfig, ClientStage, HostConfig, HostSession};
+use rsz_physics::types::Side;
 use rsz_sim::movement::Movement;
 use rsz_sim::net::{ClientBridge, HostBridge, Terms, channels};
-use rsz_sim::{Action, FRAME, Leaving, Rules, Saved, Simulation, walker_of};
+use rsz_sim::{Action, Conducting, FRAME, Happening, Leaving, Refusal, Rules, Saved, Simulation, walker_of};
 use rsz_vehicle_def::fiz::Couplings;
 use rsz_walk::WalkInput;
 
@@ -767,6 +769,127 @@ fn everybody_sees_the_timetable_of_a_train_whoever_drives_it() {
     assert_eq!(everywhere(&play), [None, None, None]);
     by_host(&mut play, sit);
     assert_eq!(everywhere(&play), [(); 3].map(|()| on.clone()));
+}
+
+#[test]
+fn a_guest_serves_a_train_another_guest_drives_as_its_conductor() {
+    let mut play = Play::new(&[]);
+    let (driver, guard) = (play.join(LineQuality::BAD), play.join(LineQuality::BAD));
+    assert!(play.run_until(20.0, |play| is_playing(driver)(play) && is_playing(guard)(play)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    let coaches = ["TWP2-011", "TWP2-012"].map(|name| vehicle(&play.simulation, name));
+    play.take(driver, engine, 1);
+    let me = play.player(guard);
+    // the guard stands in the second coach, on both machines
+    let place = |simulation: &mut Simulation| {
+        simulation.place_person(
+            walker_of(me),
+            Frame::Vehicle(coaches[1]),
+            DVec3::new(0.0, 1.3, 0.0),
+            0.0,
+        );
+    };
+    place(&mut play.simulation);
+    place(play.clients[guard].simulation_mut().expect("it plays"));
+    play.run(1.0);
+
+    let conduct = |play: &mut Play, index: usize, what| {
+        play.clients[index].take_happenings();
+        let action = Action::Conduct {
+            vehicle: engine,
+            what,
+        };
+        let at_once = play.act(index, &action);
+        play.run(1.5);
+        let refused = play.clients[index]
+            .take_happenings()
+            .into_iter()
+            .find_map(|own| match own {
+                Happening::Refused { why, .. } => Some(why),
+                _ => None,
+            });
+        at_once.err().or(refused)
+    };
+    // a passenger has no say over the doors
+    play.net.host.set_role(me, Role::Passenger);
+    play.run(1.0);
+    assert_eq!(
+        conduct(&mut play, guard, Conducting::Serve(true)),
+        Some(Refusal::NotAllowed)
+    );
+    play.net.host.set_role(me, Role::Conductor);
+    play.run(1.0);
+    assert_eq!(
+        conduct(&mut play, guard, Conducting::Signal),
+        Some(Refusal::NotConductor)
+    );
+    assert_eq!(conduct(&mut play, guard, Conducting::Serve(true)), None);
+    let serves = |play: &Play| {
+        [&play.simulation, play.of(driver), play.of(guard)]
+            .map(|simulation| simulation.conductor_of(engine).map(|own| own.player))
+    };
+    assert_eq!(serves(&play), [Some(me); 3]);
+
+    let open = |play: &Play, side: Side| {
+        let sides = [&play.simulation, play.of(driver), play.of(guard)]
+            .map(|simulation| coaches.map(|id| simulation.vehicles().doors(id, side).openness > 0.9));
+        sides.as_flattened().to_vec()
+    };
+    assert_eq!(conduct(&mut play, guard, Conducting::OpenDoors(Side::Left)), None);
+    play.run(4.0);
+    assert_eq!(open(&play, Side::Left), [true; 6]);
+    assert_eq!(open(&play, Side::Right), [false; 6]);
+    assert_eq!(conduct(&mut play, guard, Conducting::CloseDoors), None);
+    // the signal in the doors comes first
+    let warns = |play: &Play| {
+        let body = play
+            .of(driver)
+            .vehicles()
+            .fleet()
+            .vehicle(coaches[0])
+            .expect("there");
+        body.state.cab.departure_signal
+    };
+    assert!(warns(&play) && open(&play, Side::Left)[0]);
+    play.run(7.0);
+    assert!(!warns(&play));
+    assert_eq!(open(&play, Side::Left), [false; 6]);
+
+    // the driver and the host hear the signal, and so does who gave it
+    play.host.take_happenings();
+    play.clients[driver].take_happenings();
+    let given = Action::Conduct {
+        vehicle: engine,
+        what: Conducting::Signal,
+    };
+    play.clients[guard].take_happenings();
+    assert_eq!(play.act(guard, &given), Ok(()));
+    play.run(1.5);
+    let heard = |happenings: Vec<Happening>| {
+        let is_it = |own: &&Happening| {
+            matches!(own, Happening::Driver(telling)
+                if matches!(telling.what, Told::DepartureCall { person: Some(person), .. } if person == me))
+        };
+        happenings.iter().filter(is_it).count()
+    };
+    assert_eq!(heard(play.host.take_happenings()), 1);
+    assert_eq!(heard(play.clients[driver].take_happenings()), 1);
+    assert_eq!(heard(play.clients[guard].take_happenings()), 1);
+
+    // who is gone serves no more
+    play.net.host.set_role(play.player(driver), Role::Moderator);
+    play.run(1.0);
+    assert_eq!(
+        conduct(&mut play, driver, Conducting::Serve(true)),
+        Some(Refusal::DrivesIt)
+    );
+    let away = DVec3::new(-4.1, 1.2, 1500.0);
+    play.simulation
+        .place_person(walker_of(me), Frame::World, away, 0.0);
+    let own = play.clients[guard].simulation_mut().expect("it plays");
+    own.place_person(walker_of(me), Frame::World, away, 0.0);
+    play.run(3.0);
+    assert_eq!(serves(&play), [None; 3]);
 }
 
 #[test]

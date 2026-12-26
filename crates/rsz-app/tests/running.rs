@@ -11,6 +11,7 @@ use rsz_app::content::footing::{ModelGrid, build, cell_of, chunk_id};
 use rsz_app::content::{Content, Watch, Wish};
 use rsz_app::world::runner::{Happened, Order, Runner};
 use rsz_app::world::running::RunningMaker;
+use rsz_app::world::running::facts::Wanted;
 use rsz_app::world::scene::{Scene, Usable, VehicleModel, VehicleScene};
 use rsz_app::world::thread::WorldThread;
 use rsz_app::world::walking::Controls;
@@ -248,7 +249,7 @@ fn a_drive_leaves_its_recording_its_log_its_report_and_the_odometers() {
 }
 
 #[test]
-fn who_gets_up_leaves_the_controls() {
+fn who_gets_up_works_the_controls_standing_until_they_walk_away() {
     let (_, mut runner) = runner("testowo_jazda.scn", Some(ENGINE));
     go(&mut runner, 1.0);
     assert!(runner.scene().drives);
@@ -264,9 +265,23 @@ fn who_gets_up_leaves_the_controls() {
         ..Controls::default()
     }));
     go(&mut runner, 1.0);
-    assert!(!runner.scene().drives, "they stand");
-    assert!(runner.scene().driving.is_none());
-    assert!(said(&mut runner, "say.cab_left"));
+    assert!(!runner.scene().drives && runner.scene().stands, "they stand");
+    assert!(runner.scene().driving.is_some(), "the train is theirs still");
+    assert!(said(&mut runner, "say.cab_stood"));
+    // a switch out of reach from the seat
+    let battery = |runner: &Runner| runner.scene().facts.aid.as_ref().map(|aid| aid.battery > 1.0);
+    runner.order(Order::Act(Act::Watch(Wanted {
+        aid: true,
+        ..Wanted::default()
+    })));
+    go(&mut runner, 0.5);
+    let before = battery(&runner).expect("the numbers of the train");
+    for phase in [Phase::Press, Phase::Release] {
+        let event = InputEvent::new(Command::BatteryToggle, phase);
+        runner.order(Order::Act(Act::Input(event)));
+        go(&mut runner, 0.5);
+    }
+    assert_eq!(battery(&runner), Some(!before));
     // they look down and round for the seat
     let mut controls = Controls {
         uses: 1,
@@ -285,6 +300,23 @@ fn who_gets_up_leaves_the_controls() {
     go(&mut runner, 1.0);
     let happened = runner.take_happened();
     assert!(runner.scene().drives, "and sit again: {happened:#?}");
+    assert!(!runner.scene().stands);
+
+    // up again and out of the train
+    controls.uses = 3;
+    runner.order(Order::Controls(controls));
+    go(&mut runner, 1.0);
+    assert!(runner.scene().stands);
+    let engine = engine(runner.scene()).motion.pose.position;
+    runner.order(Order::Place {
+        frame: Frame::World,
+        position: engine + DVec3::new(6.0, 1.0, 0.0),
+        yaw: 0.0,
+    });
+    go(&mut runner, 2.0);
+    let scene = runner.scene();
+    assert!(!scene.stands && !scene.drives && scene.driving.is_none());
+    assert!(said(&mut runner, "say.cab_left"));
 }
 
 #[test]

@@ -213,6 +213,7 @@ const WALKING_KEYS: &[(P, &[Chord])] = &[
     (P::PushToTalk, &[plain(K::V)]),
     (P::Chat, &[plain(K::Enter)]),
     (P::Map, &[plain(K::Tab)]),
+    (P::Conductor, &[plain(K::O)]),
     (P::RecenterHead, &[plain(K::F9)]),
 ];
 

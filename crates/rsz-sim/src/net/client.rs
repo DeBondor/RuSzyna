@@ -949,5 +949,6 @@ fn follow_vehicles(simulation: &mut Simulation, session: &ClientSession, news: O
                 simulation.show_leader(id, leader);
             }
         }
+        OfVehicles::Conductors(all) => simulation.rail.drivers.set_conductors(all.into_vec()),
     }
 }

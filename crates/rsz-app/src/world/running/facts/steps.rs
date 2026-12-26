@@ -131,7 +131,8 @@ pub fn commands_of(hint: Hint) -> &'static [Command] {
         | H::WaitPantographPressure
         | H::WaitBrakeCharge
         | H::WaitLoadExchange
-        | H::WaitDepartureTime => &[],
+        | H::WaitDepartureTime
+        | H::WaitConductor => &[],
     }
 }
 

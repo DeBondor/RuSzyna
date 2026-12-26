@@ -2,11 +2,12 @@
 //! What the machines of a session tell each other of a simulation beyond the messages of `rsz-net`, and a train on its way from one
 //! to another.
 
-use rsz_ai::service::Duty;
+use rsz_ai::service::{Conductor, Duty};
 use rsz_ai::{Driver, Telling};
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Contents, Effect};
+use rsz_net::bounded::List;
 use rsz_net::channel::{ChannelId, ChannelRule, Senders};
 use rsz_net::packet::{TrainMotion, WalkerMotion};
 use rsz_net::roles::Role;
@@ -30,7 +31,10 @@ pub const PARTS: ChannelId = ChannelId(33);
 /// The clips and channels of a model of the scenery, whenever they change. Who joins has those before with the state of the world.
 pub const MOVEMENTS: ChannelId = ChannelId(34);
 /// The version of all these messages. Raised with every change of what they mean.
-pub const VERSION: u16 = 3;
+pub const VERSION: u16 = 4;
+
+/// The most conductors in a session.
+pub const MOST_CONDUCTORS: usize = 64;
 
 /// The channels a session of simulations speaks.
 pub fn channels() -> Vec<ChannelRule> {
@@ -218,6 +222,8 @@ pub enum OfVehicles {
     /// Who leads a train from this vehicle, a person or the computer, and by which timetable and orders: whoever rides along looks at them.
     /// Nothing: nobody does any more. A timetable everybody has already is told by its name alone.
     Duty(VehicleId, Option<Box<(bool, Duty)>>),
+    /// The persons who serve trains as their conductors, all of them. Said again now and then for those who came since.
+    Conductors(List<Conductor, MOST_CONDUCTORS>),
 }
 
 /// What the events did to the world, on [`ChannelId::EVENTS`].

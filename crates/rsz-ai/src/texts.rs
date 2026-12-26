@@ -119,6 +119,7 @@ pub const TEXTS: &[Text] = &[
     text("ai.hint.anti_slip", "Apply anti slip brake", "Użyj przyhamowania przeciwpoślizgowego"),
     text("ai.hint.wait_load_exchange", "Wait for passenger exchange to complete", "Zaczekaj na koniec wymiany pasażerów"),
     text("ai.hint.wait_departure_time", "Wait for departure time", "Zaczekaj na godzinę odjazdu"),
+    text("ai.hint.wait_conductor", "Wait for the conductor's signal to go", "Zaczekaj na sygnał odjazdu od konduktora"),
     text("ai.hint.head_lamps_pc1", "Switch on Pc 1 head lamp code", "Włącz sygnał Pc 1 na czole"),
     text("ai.hint.head_lamps_pc2", "Switch on Pc 2 head lamp code", "Włącz sygnał Pc 2 na czole"),
     text("ai.hint.tail_lamps_pc5", "Switch on Pc 5 tail lamp code", "Włącz sygnał Pc 5 na końcu"),
