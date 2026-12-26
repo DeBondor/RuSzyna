@@ -16,7 +16,7 @@ use crate::ids::MaterialId;
 use crate::lights::{self, Darkness, GlowData, LampData};
 use crate::material::Features;
 use crate::mesh::{Part, PartSurface, scale_of};
-use crate::picture::Occluders;
+use crate::picture::{OLDEST, Occluders};
 use crate::resources::{MaterialLook, Resources};
 use crate::shadows::{Casts, ShadowMap};
 
@@ -69,8 +69,24 @@ pub(crate) struct Eye<'a> {
 impl Eye<'_> {
     /// Whether something in a ball is in the view and not behind everything else.
     fn sees(&self, centre: Vec3, radius: f32) -> bool {
-        self.frustum.sees(centre, radius) && !self.occluders.hides(centre, radius)
+        self.sees_moving(centre, radius, 0.0)
     }
+
+    /// The same for something which went so far since the depth was seen by which things are hidden: it may be behind its own picture of
+    /// that time, but the ball with all of its way is not.
+    fn sees_moving(&self, centre: Vec3, radius: f32, went: f32) -> bool {
+        self.frustum.sees(centre, radius) && !self.occluders.hides(centre, radius + went)
+    }
+}
+
+/// How far a thing went in each of the last frames, the last one first.
+type Went = [f32; OLDEST as usize];
+
+/// The farthest any place of a thing went between two transforms, if none is farther than `reach` from its origin.
+fn way_between(before: &DMat4, now: &DMat4, reach: f32) -> f32 {
+    let turned = (0..3).map(|axis| (now.col(axis) - before.col(axis)).length_squared());
+    let turned = turned.sum::<f64>().sqrt() as f32;
+    (now.w_axis - before.w_axis).length() as f32 + turned * reach
 }
 
 /// Where something was in the last frame.
@@ -78,6 +94,7 @@ impl Eye<'_> {
 struct Trace {
     transform: DMat4,
     pose: Option<Arc<[Mat4]>>,
+    went: Went,
     frame: u64,
 }
 
@@ -156,6 +173,8 @@ struct Placed<'a> {
     now: Mat4,
     /// It never moves.
     still: bool,
+    /// How far it went since the depth was seen by which things are hidden.
+    went: f32,
 }
 
 impl Collector {
@@ -209,6 +228,7 @@ impl Collector {
                     instance,
                     now,
                     still: false,
+                    went: 0.0,
                 },
             );
         }
@@ -224,6 +244,7 @@ impl Collector {
                 instance,
                 now,
                 still: true,
+                went: 0.0,
             },
         );
     }
@@ -231,7 +252,9 @@ impl Collector {
     fn place(&mut self, eye: &Eye<'_>, resources: &mut Resources, placed: Placed<'_>) {
         self.counts.looked_at += 1;
         self.turned_bones.clear();
-        let Placed { instance, now, still } = placed;
+        let Placed {
+            instance, now, still, ..
+        } = placed;
         let origin = now.w_axis.truncate();
         let distance_squared = origin.length_squared();
         let Some(slot) = resources.models.get(instance.model.index()) else {
@@ -277,7 +300,18 @@ impl Collector {
         if radius < eye.smallest * (distance - radius) {
             return;
         }
-        let seen = eye.sees(centre, radius);
+        let mut went = Went::default();
+        if !still && let Some(trace) = self.trace(resources, instance) {
+            let model = &slot.model;
+            let reach = model.centre.length() + model.radius * margin;
+            went[0] = way_between(&trace.transform, &instance.transform, reach);
+            went[1..].copy_from_slice(&trace.went[..OLDEST as usize - 1]);
+        }
+        let placed = Placed {
+            went: went.iter().take(eye.occluders.age()).sum(),
+            ..placed
+        };
+        let seen = eye.sees_moving(centre, radius, placed.went);
         let mut casts = 0_u64;
         if instance.shadows {
             let inside = instance.place == Surrounding::Inside;
@@ -323,6 +357,7 @@ impl Collector {
                 Trace {
                     transform: instance.transform,
                     pose: instance.pose.clone(),
+                    went,
                     frame: resources.frame(),
                 },
             );
@@ -389,6 +424,13 @@ impl Collector {
         }
     }
 
+    /// Where a thing was in the last frame.
+    fn trace(&self, resources: &Resources, instance: &Instance) -> Option<&Trace> {
+        self.traces
+            .get(&instance.id)
+            .filter(|trace| trace.frame + 1 == resources.frame())
+    }
+
     /// Where the thing was in the last frame, seen from where the camera was then.
     fn last_place(&self, eye: &Eye<'_>, resources: &Resources, placed: &Placed<'_>) -> Last {
         let Some(camera) = eye.last else {
@@ -398,11 +440,7 @@ impl Collector {
         if placed.still {
             return Last::Same(moved);
         }
-        let trace = self
-            .traces
-            .get(&placed.instance.id)
-            .filter(|trace| trace.frame + 1 == resources.frame());
-        match trace {
+        match self.trace(resources, placed.instance) {
             // what was not there didn't move
             None => Last::Same(moved),
             Some(trace) => {
@@ -464,7 +502,7 @@ impl Collector {
             Some((_, centre, radius)) => (centre, radius),
             None => (now.transform_point3(part.centre), part.radius * scale_of(&now)),
         };
-        let seen = seen && eye.sees(centre, radius);
+        let seen = seen && eye.sees_moving(centre, radius, placed.went);
         if !seen && casts == 0 {
             return;
         }

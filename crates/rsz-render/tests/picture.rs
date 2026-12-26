@@ -288,6 +288,80 @@ fn a_train_which_goes_by_leaves_no_hole() {
     }
 }
 
+/// A coach with a red lens on its end wall goes straight away from the camera, or comes nearer, or stands. By the pixels it hardly moves,
+/// so its wall counts as something which stands still: the lens isn't to be hidden behind where the wall was some frames ago.
+#[test]
+fn a_lamp_at_the_end_of_a_train_is_seen_in_every_picture() {
+    // the farther, the narrower the view, so that it stays some pixels wide
+    let settings = with(PictureSettings {
+        hide_covered: true,
+        ..nothing()
+    });
+    let Some(mut stage) = Stage::new((640, 360), settings) else {
+        return;
+    };
+    let (white, red) = (
+        stage.colour([225, 225, 230, 255]),
+        stage.colour([230, 20, 20, 255]),
+    );
+    let mut coach = PreparedModel::default();
+    let mut wall = cube(Vec3::new(1.4, 1.6, 12.0));
+    for corner in &mut wall.0 {
+        corner.position.z += 12.0;
+    }
+    coach.add_mesh(&wall.0, &wall.1, white);
+    let mut lens = plate(Vec2::splat(0.09));
+    for corner in &mut lens.0 {
+        corner.position += Vec3::new(0.95, -0.3, -0.002);
+    }
+    coach.add_mesh(&lens.0, &lens.1, red);
+    let coach = stage.supply("coach", coach);
+    let mut all = 0;
+    for (distance, view) in [(5.0, 60.0), (20.0, 25.0), (40.0, 12.0), (80.0, 6.0), (150.0, 3.0)] {
+        for speed in [-20.0, 0.0, 8.0, 17.0, 35.0] {
+            for waits in [true, false] {
+                let mut without = 0;
+                for step in 0..36_u32 {
+                    let along = distance + speed * f64::from(step) / 60.0;
+                    if along < 2.0 {
+                        break;
+                    }
+                    let instances = [thing(1, coach, at(0.0, 0.0, along))];
+                    stage.draw(&Frame {
+                        camera: Camera {
+                            fov: f32::to_radians(view),
+                            ..north()
+                        },
+                        sky: dull(),
+                        instances: &instances,
+                        cut: step == 0,
+                        ..Frame::default()
+                    });
+                    if waits {
+                        wait(&stage);
+                    }
+                    let picture = stage.read();
+                    let is_there = picture
+                        .rgba
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .any(|&[r, g, b, _]| is_red([r, g, b].map(i32::from)));
+                    if step >= 4 {
+                        without += u32::from(!is_there);
+                    }
+                    if !is_there {
+                        picture.save(&format!("lens {distance} {speed} {step}"));
+                    }
+                }
+                println!("{distance} m, {speed} m/s, {waits}: {without} of 32 pictures without the lens");
+                all += without;
+            }
+        }
+    }
+    assert_eq!(all, 0, "pictures without the lens");
+}
+
 // ---- occlusion
 
 /// A block on the ground, seen from above at an angle.

@@ -12,4 +12,5 @@ mod installation;
 mod parts;
 mod settings;
 mod wipers;
+mod tail;
 mod world;

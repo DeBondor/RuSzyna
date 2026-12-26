@@ -6,7 +6,9 @@
 //! The card makes the depth smaller, and the processor gets it one to three frames later. By then the camera has turned and moved, so
 //! what is asked for is looked for in the view of that time, and only what is certain counts:
 //! - what was outside that view is seen;
-//! - only what stands still hides anything: a train which has just gone by would leave a hole;
+//! - only what stands still hides anything: a train which has just gone by would leave a hole. One which goes straight away from the camera
+//!   looks as if it stood, and its end wall of some frames ago is then nearer than the lamps on it are now. So whatever moves is asked for
+//!   with all the way it went since, see [`Occluders::age`];
 //! - the camera went some way since, so it sees past the edges of near things. The part of the old view which is asked is wider by that
 //!   much, and where near things stand before far ones so that a strip between them was never seen, nothing is hidden.
 //!
@@ -36,7 +38,7 @@ const BYTES: u64 = (SQUARES * SQUARES) as u64 * size_of::<[f32; 2]>() as u64;
 /// Frames on their way from the card at a time.
 const READINGS: usize = 4;
 /// Older depths tell nothing: what stood still may have gone.
-const OLDEST: u64 = 12;
+pub(crate) const OLDEST: u64 = 12;
 /// The camera went farther than this: it is somewhere else, metres.
 const JUMP: f32 = 15.0;
 /// Pixels something may move without counting as moving.
@@ -576,6 +578,12 @@ impl Occluders {
         {
             maker.measure(work);
         }
+    }
+
+    /// How many frames old the depth is by which things are hidden.
+    pub fn age(&self) -> usize {
+        let depth = self.depth.as_ref().filter(|_| self.shift.is_some());
+        depth.map_or(0, |depth| self.frame.saturating_sub(depth.seen.frame) as usize)
     }
 
     /// Whether nothing is seen of what is in a ball. The place is from the camera. It is asked for each thing in the view and then for

@@ -147,7 +147,11 @@ impl Loader {
             &model,
             &materials,
             &PrepareOptions {
-                join: Some(&|_, _| false),
+                // but for what a game shows and hides
+                join: Some(&|_, submodel| {
+                    let name = submodel.name.to_ascii_lowercase();
+                    name.ends_with("_on") || name.ends_with("_off")
+                }),
             },
         );
         let id = resources.model(path);
