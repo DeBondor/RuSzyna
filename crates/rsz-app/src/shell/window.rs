@@ -24,6 +24,7 @@ use crate::devices::Ports;
 use crate::game::{Event, Game, Progress};
 use crate::pace::{Count, FramePacer, frame_time};
 use crate::shell::args::Args;
+use crate::shell::card_times::CardTimes;
 use crate::shell::guard::CardGuard;
 use crate::shell::start::{self, Mark};
 use crate::text::plain;
@@ -110,8 +111,11 @@ struct Shell<'a> {
     game: Option<Game>,
     pads: Option<GilrsPads>,
     pacer: FramePacer,
-    /// The pictures of a window which is only tried.
+    /// The pictures of a window which is only tried: how many, how long the processor had to do, and how long the card.
     count: Count,
+    /// All of it, bringing the stage to the scene, and having it drawn, milliseconds.
+    work: Vec<[f64; 3]>,
+    card: CardTimes,
     next: Option<Instant>,
     last: Instant,
     begun: Instant,
@@ -139,6 +143,8 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
         pads: None,
         pacer: FramePacer::default(),
         count: Count::default(),
+        work: Vec::new(),
+        card: CardTimes::default(),
         next: None,
         last: now,
         begun: now,
@@ -243,10 +249,19 @@ impl Shell<'_> {
         {
             let rate = f64::from(count.pictures) / time.as_secs_f64();
             let longest = count.longest.as_secs_f64() * 1000.0;
+            let [work, stage, drawing] = [0, 1, 2].map(|part| {
+                self.work.sort_by(|a, b| a[part].total_cmp(&b[part]));
+                self.work.get(self.work.len() / 2).map_or(0.0, |work| work[part])
+            });
+            let (card, passes) = std::mem::take(&mut self.card).tell();
+            self.work.clear();
             tracing::info!(
-                "{rate:.0} pictures a second, the longest {longest:.1} ms, {} over 25 ms",
+                "{rate:.0} pictures a second, the longest {longest:.1} ms, {} over 25 ms; processor {work:.2} ms (stage {stage:.2}, drawing {drawing:.2}), card {card:.2} ms",
                 count.slow
             );
+            if !passes.is_empty() {
+                tracing::info!("passes: {passes}");
+            }
         }
         let size = window.inner_size();
         self.hidden = size.width == 0 || size.height == 0;
@@ -293,7 +308,16 @@ impl Shell<'_> {
             format: screen.config.format,
             size: (screen.config.width, screen.config.height),
         };
+        let begun = Instant::now();
         game.frame(&target, seconds, &pads);
+        if self.args.quit_after.is_some() {
+            game.renderer().measure(self.args.passes);
+            let work = begun.elapsed().as_secs_f64();
+            let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
+            self.work
+                .push([work, stage, drawing].map(|seconds| seconds * 1000.0));
+            self.card.add(game.renderer().times());
+        }
         window.pre_present_notify();
         screen.gpu.queue.present(texture);
         if game.progress() == Some(Progress::Playing)

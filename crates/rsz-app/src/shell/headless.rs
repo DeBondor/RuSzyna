@@ -17,6 +17,7 @@ use crate::game::{Event, Game, Progress};
 use crate::screens::Menu;
 use crate::settings::wishes::Wishes;
 use crate::shell::args::{Args, CameraArg, InputArg, ScreenArg, Size};
+use crate::shell::card_times::CardTimes;
 use crate::shell::guard::CardGuard;
 use crate::shell::start;
 use crate::text::{plain, say};
@@ -298,7 +299,7 @@ fn tell(game: &mut Game, times: &mut [f64], card: &mut CardTimes) {
     let median = times.get(times.len() / 2).copied().unwrap_or_default();
     let worst = times.last().copied().unwrap_or_default();
     let holdings = game.renderer().resources.holdings();
-    let (card, passes) = card.medians();
+    let (card, passes) = card.tell();
     let counts = game.stats().counts;
     let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
     println!(
@@ -310,48 +311,7 @@ fn tell(game: &mut Game, times: &mut [f64], card: &mut CardTimes) {
         counts.triangles as f64 / 1e6,
         (holdings.texture_bytes + holdings.model_bytes) >> 20
     );
-    let passes: Vec<String> = passes
-        .iter()
-        .filter(|(_, time)| *time >= 0.02)
-        .map(|(name, time)| format!("{name} {time:.2}"))
-        .collect();
-    println!("  passes: {}", passes.join(", "));
-}
-
-/// The times of the card in the frames of a camera.
-#[derive(Default)]
-struct CardTimes {
-    whole: Vec<f32>,
-    passes: std::collections::BTreeMap<&'static str, Vec<f32>>,
-}
-
-impl CardTimes {
-    fn add(&mut self, times: Option<&rsz_render::Times>) {
-        let Some(times) = times else { return };
-        self.whole.push(times.whole);
-        for pass in &times.passes {
-            self.passes.entry(pass.name).or_default().push(pass.milliseconds);
-        }
-    }
-
-    /// The middle one of the whole frames, and of each pass, the longest first.
-    fn medians(&mut self) -> (f32, Vec<(&'static str, f32)>) {
-        let count = self.whole.len();
-        let middle = |times: &mut Vec<f32>| {
-            // a pass which isn't in every frame took no time in the others
-            times.resize(times.len().max(count), 0.0);
-            times.sort_by(f32::total_cmp);
-            times.get(times.len() / 2).copied().unwrap_or_default()
-        };
-        let whole = middle(&mut self.whole);
-        let mut passes: Vec<_> = self
-            .passes
-            .iter_mut()
-            .map(|(name, times)| (*name, middle(times)))
-            .collect();
-        passes.sort_by(|a, b| b.1.total_cmp(&a.1));
-        (whole, passes)
-    }
+    println!("  passes: {passes}");
 }
 
 #[cfg(test)]

@@ -84,6 +84,9 @@ pub struct Args {
     /// Ends the game after so many seconds, for trying the window
     #[arg(long, value_name = "SECONDS", hide = true)]
     pub quit_after: Option<f64>,
+    /// With --quit-after: how long the card works on each part of a picture, too
+    #[arg(long, hide = true)]
+    pub passes: bool,
 }
 
 /// A place to look from.
