@@ -285,6 +285,8 @@ def _describe(error):
 class _Host:
 	def __init__(self, base):
 		self.renderers = {}
+		# those which have finished a picture
+		self.awake = set()
 		self.python = set(dir(builtins))
 		self.base = {"__name__": "__main__", "__builtins__": builtins}
 		exec(compile(base, "<base>", "exec", dont_inherit=True), self.base)
@@ -334,13 +336,24 @@ class _Host:
 			if renderer is None:
 				renderer = self.renderers[number] = self.load(script)
 			loading = 0
-			picture = self.picture(renderer, state)
+			try:
+				picture = self.picture(renderer, state)
+			except AttributeError as error:
+				# Many screens keep what the buttons were like at the end of a picture and compare it in the next one, but only while
+				# they have voltage. The original asks for the first picture as the scenery begins; a cab somebody comes into later is
+				# wide awake. It is shown one without voltage first, as if it were switched on now.
+				if number in self.awake or getattr(error, "obj", None) is not renderer:
+					raise
+				self.picture(renderer, {**state, **{key: False for key in ("battery", "converter") if key in state}})
+				picture = self.picture(renderer, state)
+			self.awake.add(number)
 			return (*picture, [str(command) for command in renderer.getCommands()])
 		except BaseException as error:
 			return loading, _describe(error)
 
 	def forget(self, number):
 		self.renderers.pop(number, None)
+		self.awake.discard(number)
 
 
 def _versions():

@@ -22,6 +22,7 @@ use rsz_launcher_core::settings::{Quality, Settings};
 use rsz_pyhost::{HostState, HostStatus, Value};
 use rsz_render::capture::Offscreen;
 use rsz_render::{Gpu, GpuOptions};
+use rsz_sim::Action;
 use rsz_texture::Image;
 
 const STEP: f64 = 1.0 / 60.0;
@@ -264,6 +265,36 @@ fn our_locomotive_has_a_screen_in_lua_which_is_dark_without_voltage_and_answers_
     assert!(
         (before - after).abs() > 6_000 && before.signum() != after.signum(),
         "the script was told of the touch: {before}, {after}"
+    );
+
+    // to the other cab and back: the screen wasn't switched off meanwhile, so it is as it was left
+    let engine = drive
+        .play()
+        .scene()
+        .displays
+        .cab
+        .as_ref()
+        .expect("its cab")
+        .vehicle;
+    for cab in [2, 1] {
+        let action = Box::new(Action::TakeCab { vehicle: engine, cab });
+        drive.play().act(Act::Do { action, afar: true });
+        drive.live(1.0);
+        let shown = drive
+            .play()
+            .scene()
+            .displays
+            .cab
+            .as_ref()
+            .map(|cab| cab.place.number());
+        assert_eq!(shown, Some(if cab == 2 { -1 } else { 1 }));
+    }
+    drive.look_down(24.0, 24.0);
+    drive.live(0.5);
+    let back = light(&drive.picture("testowo-screen-come-back-to"));
+    assert!(
+        (back - after).abs() < 3_000 && back.signum() == after.signum(),
+        "the script began anew: {after}, {back}"
     );
 }
 

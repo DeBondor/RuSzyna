@@ -13,7 +13,7 @@ pub mod faces;
 pub mod made;
 pub mod watch;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -49,6 +49,11 @@ const USUAL_INTERVAL: i32 = 200;
 const SIGNS: f64 = 400.0;
 /// A command given by a screen is let go after so many seconds, as a button pressed and left.
 const PRESSED: f64 = 0.25;
+/// How much the screens of the cab matter: they come before any sign.
+const OF_CAB: f32 = 2.0;
+/// The screens of so many cabs the player went away from are kept. A computer of a train starts for half a minute, and it hasn't been
+/// switched off because nobody looked.
+const RESTING: usize = 3;
 /// A screen which is off.
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 /// Pictures without a window wait so long for those of the scripts, all in all.
@@ -175,6 +180,8 @@ pub struct Displays {
     made: MadeTextures,
     book: Book,
     cab: Option<Cab>,
+    /// Those the player went away from, the one left last at the end. Nothing is drawn for them.
+    resting: VecDeque<Cab>,
     faces: HashMap<(usize, VehicleModel), Slot>,
     /// The kinds whose faces are there, which keeps their addresses their own.
     kinds: HashMap<usize, Arc<VehicleKind>>,
@@ -269,6 +276,7 @@ impl Displays {
             made: MadeTextures::default(),
             book: Book::default(),
             cab: None,
+            resting: VecDeque::new(),
             faces: HashMap::new(),
             kinds: HashMap::new(),
             boards: HashMap::new(),
@@ -434,17 +442,18 @@ impl Displays {
             return;
         }
         if let Some(cab) = self.cab.take() {
-            for screen in cab.screens {
-                if let Some(artist) = screen.artist {
-                    self.artists.remove(artist);
-                    self.later.remove(&artist);
-                }
-                self.spare.extend(screen.texture.zip(screen.material));
-            }
+            let seen = scene.displays.cab.as_ref();
+            let is_off = seen.is_some_and(|seen| {
+                !seen.has_power && (seen.vehicle, seen.place) == (cab.vehicle, cab.place)
+            });
+            self.leave_cab(cab, is_off);
         }
         let (Some(wanted), Some(kind)) = (wanted, kind) else {
             return;
         };
+        if self.return_to(wanted, kind) {
+            return;
+        }
         // whether the submodels are there is known once the model was read
         let Some((which, _)) = model_of(kind, wanted.place) else {
             return;
@@ -496,6 +505,54 @@ impl Displays {
         });
     }
 
+    /// The player went away from a cab, or its screens were switched off, which ends them.
+    fn leave_cab(&mut self, mut cab: Cab, is_off: bool) {
+        for screen in &mut cab.screens {
+            self.spare
+                .extend(screen.texture.take().zip(screen.material.take()));
+            if let Some(artist) = screen.artist {
+                self.later.remove(&artist);
+                self.artists.set_priority(artist, 0.0);
+            }
+        }
+        if is_off {
+            self.end_cab(cab);
+            return;
+        }
+        self.resting.push_back(cab);
+        if self.resting.len() > RESTING
+            && let Some(oldest) = self.resting.pop_front()
+        {
+            self.end_cab(oldest);
+        }
+    }
+
+    fn end_cab(&mut self, cab: Cab) {
+        for artist in cab.screens.iter().filter_map(|screen| screen.artist) {
+            self.artists.remove(artist);
+        }
+    }
+
+    /// The player is back at a cab whose screens are kept: they go on, at first with their last pictures.
+    fn return_to(&mut self, wanted: &CabDisplay, kind: &Arc<VehicleKind>) -> bool {
+        let is_it = |cab: &Cab| {
+            (cab.vehicle, cab.place) == (wanted.vehicle, wanted.place) && Arc::ptr_eq(&cab.kind, kind)
+        };
+        let Some(mut cab) = (self.resting.iter().position(is_it)).and_then(|at| self.resting.remove(at))
+        else {
+            return false;
+        };
+        for artist in cab.screens.iter().filter_map(|screen| screen.artist) {
+            self.artists.set_priority(artist, OF_CAB);
+            if let Some(picture) = self.artists.picture(artist) {
+                self.later.insert(artist, picture);
+            }
+        }
+        cab.is_own = wanted.is_own;
+        self.cab = Some(cab);
+        true
+    }
+
     fn artist_of(
         &mut self,
         kind: &VehicleKind,
@@ -516,8 +573,7 @@ impl Displays {
                     parameters,
                     owner: vehicle.to_owned(),
                     refresh: artists::refresh_of(screen.interval, of_cab, USUAL_INTERVAL),
-                    // before any sign
-                    priority: 2.0,
+                    priority: OF_CAB,
                 })
             }
             Language::Lua | Language::Wasm => self.artists.add_script(ScriptRequest {

@@ -464,33 +464,62 @@ fn every_screen_and_every_sign_is_drawn() {
         .and_then(|times| times.parse().ok())
         .unwrap_or(PICTURES);
 
-    // one that fails in the first train is tried in the others: which it is written for isn't said anywhere
-    let mut left = all.clone();
-    for train in [Train::Pairs, Train::Threes, Train::AllMotors] {
-        let moments: Vec<Values> = (0..times)
-            .map(|second| cab::values(train, second * STEP))
-            .collect();
-        let screens = game(&root, content.clone(), hosts);
-        let drawn = draw(&screens, covering(&cabs, &left), times, |second| {
-            moments[second as usize].clone()
-        });
-        drawn.print(&format!("cabs with their screens, {train:?}"));
-        drawn.keep(&format!("cab-{train:?}"));
-        for outcome in drawn
-            .screens
-            .iter()
-            .filter(|outcome| outcome.state == ScreenState::Live)
-        {
-            left.remove(&outcome.order);
+    // those which don't draw when their first picture is asked for so many seconds after the scenery began
+    let failing = |begin: u32| {
+        // one that fails in the first train is tried in the others: which it is written for isn't said anywhere
+        let mut left: BTreeMap<Order, String> =
+            all.iter().map(|order| (order.clone(), String::new())).collect();
+        for train in [Train::Pairs, Train::Threes, Train::AllMotors] {
+            let moments: Vec<Values> = (0..times)
+                .map(|second| cab::values(train, begin + second * STEP))
+                .collect();
+            let screens = game(&root, content.clone(), hosts);
+            let drawn = draw(
+                &screens,
+                covering(&cabs, &left.keys().cloned().collect()),
+                times,
+                |second| moments[second as usize].clone(),
+            );
+            drawn.print(&format!(
+                "cabs with their screens, {train:?}, from second {begin}"
+            ));
+            drawn.keep(&format!("cab-{train:?}-{begin}"));
+            for outcome in &drawn.screens {
+                match &outcome.state {
+                    ScreenState::Live => {
+                        left.remove(&outcome.order);
+                    }
+                    other => {
+                        left.entry(outcome.order.clone())
+                            .and_modify(|reason| *reason = format!("{other:?}"));
+                    }
+                }
+            }
         }
-    }
-    println!(
-        "{} of {} different screens draw in one of these trains; not: {left:?}",
-        all.len() - left.len(),
-        all.len()
+        println!(
+            "{} of {} different screens draw in one of these trains; not: {left:?}",
+            all.len() - left.len(),
+            all.len()
+        );
+        // a few scripts of every installation have faults of their own
+        assert!(left.len() * 20 <= all.len(), "too many screens don't draw");
+        left
+    };
+    let at_the_start = failing(0);
+    // a cab one comes into while the train is long under way: the clock begins at second 30, and a screen takes the 45 seconds it shows
+    // then for the time since it was switched on
+    let under_way = failing(15);
+    let only_then: Vec<_> = under_way
+        .iter()
+        .filter(|(order, _)| !at_the_start.contains_key(*order))
+        // what they never kept is missing; a mirror without its picture and a text which runs off its end are faults of their own, which
+        // come and go
+        .filter(|(_, reason)| reason.contains("AttributeError"))
+        .collect();
+    assert!(
+        only_then.is_empty(),
+        "they stay dark in a train under way: {only_then:?}"
     );
-    // a few scripts of every installation have faults of their own
-    assert!(left.len() * 20 <= all.len(), "too many screens don't draw");
 
     let journey = cab::journey();
     let screens = game(&root, content, hosts);
