@@ -509,10 +509,11 @@ fn between(first: &TrainMotion, second: &TrainMotion, time: f64) -> Along {
         start = start.max(second.time - (2.0 * way.abs() / second.speed.abs()).max(0.02));
     }
     let length = second.time - start;
-    if time <= start || length <= 0.0 {
+    // right at the first report it goes as that says: it doesn't stand
+    if time < start || length <= 0.0 {
         return Along {
             place: first.travelled,
-            speed: if time <= start { 0.0 } else { second.speed },
+            speed: if time < start { 0.0 } else { second.speed },
             acceleration: 0.0,
         };
     }

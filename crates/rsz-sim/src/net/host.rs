@@ -296,7 +296,8 @@ impl HostBridge {
         let wanted = wanted(simulation.frames(), self.terms.frame_at(session.world_time()));
         let mut done = 0;
         while simulation.frames() < wanted && done < MOST_FRAMES {
-            show(simulation, session);
+            let time = self.terms.world_time(simulation.frames() + 1);
+            show(simulation, session, time);
             self.show_people(simulation, session);
             simulation.step();
             let time = self.terms.world_time(simulation.frames());

@@ -701,7 +701,7 @@ impl Play {
     fn advance(&mut self, seconds: f64) {
         let happened = match &mut self.driver {
             Some(Driver::Thread(thread)) => {
-                self.scene = thread.scene(Instant::now());
+                self.scene = thread.picture(Instant::now(), seconds);
                 thread.take_happened()
             }
             Some(Driver::Direct(runner, last)) => {

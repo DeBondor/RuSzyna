@@ -14,12 +14,12 @@ use rsz_net::content::Manifest;
 use rsz_net::message::{ChatScope, Moderation, Player as Known, WorldChange};
 use rsz_net::net::{Client, JoinConfig, NetConfig, Reach};
 use rsz_net::roles::Role;
-use rsz_sim::net::{ClientBridge, Terms, channels};
+use rsz_sim::net::{ClientBridge, Terms, beat, channels};
 use rsz_sim::{Action, Happening, Refusal, Simulation};
 use rsz_vfs::UserDir;
 
 use super::lead::{given_password, refusal};
-use super::party::{Common, beat, cab_of, leaving_of, name_of, trains};
+use super::party::{Common, cab_of, leaving_of, name_of, trains};
 use super::scene::{LineState, SessionScene};
 use super::{SessionAct, files};
 use crate::content::{Content, LoadFailure, Stage, Watch, Wish};

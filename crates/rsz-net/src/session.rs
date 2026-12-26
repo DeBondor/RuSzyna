@@ -116,6 +116,8 @@ pub struct Replicas {
     /// Shown at the present because a train of this machine is near.
     near: HashSet<VehicleId>,
     near_at: f64,
+    /// The moment of the world the trains were shown at last, if the game chooses it.
+    frame: Option<f64>,
 }
 
 /// Trains of others nearer than this to an own one are shown where they are now and not where they were: the two may meet, m.
@@ -129,6 +131,7 @@ impl Replicas {
             playout,
             near: HashSet::new(),
             near_at: f64::NEG_INFINITY,
+            frame: None,
         }
     }
 
@@ -152,12 +155,26 @@ impl Replicas {
 
     /// Everything goes on to this moment of the world and of the session. Once a frame, before anything is shown.
     pub(crate) fn advance(&mut self, world: f64, session: f64) {
-        for train in self.trains.values_mut() {
-            train.advance(world);
+        if self.frame.is_none() {
+            self.advance_trains(world);
         }
         for walker in self.walkers.values_mut() {
             walker.advance(session);
         }
+    }
+
+    fn advance_trains(&mut self, world: f64) {
+        for train in self.trains.values_mut() {
+            train.advance(world);
+        }
+    }
+
+    /// The trains are shown as of this moment of the world, that of the frame which is about to be done, and from now on only this moves
+    /// them on, not `update()`. The frames of a game are drawn as if they had come evenly, but they are done a few milliseconds sooner or
+    /// later: a train shown as of the clock would be too far ahead in one and too far behind in the next, by 1 cm for each ms at 36 km/h.
+    pub fn show_trains_at(&mut self, world: f64) {
+        self.frame = Some(world);
+        self.advance_trains(world);
     }
 
     pub(crate) fn forget_train(&mut self, train: VehicleId) {
@@ -172,6 +189,7 @@ impl Replicas {
     /// Shows a train which was simulated here until now: it goes on from where it is without a leap, and only then falls
     /// behind by as much as the line needs.
     pub(crate) fn go_on_from(&mut self, motion: TrainMotion, world: f64) {
+        let world = self.frame.unwrap_or(world);
         let mut buffer = TrainBuffer::new(Playout::Present);
         buffer.add(motion, world);
         buffer.advance(world);
