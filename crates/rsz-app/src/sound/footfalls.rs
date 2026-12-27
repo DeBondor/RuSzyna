@@ -21,8 +21,6 @@ const MOST: usize = 24;
 const SNOW: f32 = 0.02;
 /// From so much water on a hard floor a sole splashes, 0 to 1.
 const WET: f32 = 0.5;
-/// How much later in a pair of steps the foot of a runner comes down than that of somebody walking: they are in the air before it.
-const FLIGHT: f64 = 0.08;
 /// Who comes down more slowly than this only went down a step, m/s.
 const SOFT: f64 = 1.0;
 /// A landing at this speed is as loud as they get, m/s.
@@ -157,8 +155,6 @@ pub enum Tread {
 pub struct Gait {
     phase: f64,
     rung: f64,
-    /// The foot which came down last, while they walk: the other one is next.
-    last: Option<Foot>,
     side: bool,
 }
 
@@ -170,7 +166,6 @@ impl Gait {
         let rung = avatar.rung.rem_euclid(1.0);
         let rung_before = std::mem::replace(&mut self.rung, rung);
         if avatar.ladder > 0.5 {
-            self.last = None;
             // from the end of the way between two rungs to its beginning, or back
             if (rung - rung_before).abs() <= 0.5 {
                 return None;
@@ -181,24 +176,20 @@ impl Gait {
         }
         let steps = avatar.walk.max(avatar.run) > 0.3;
         if !steps || avatar.air > 0.3 || avatar.sit > 0.3 || avatar.climb > 0.3 {
-            self.last = None;
             return None;
         }
-        let run = avatar.run.clamp(0.0, 1.0);
-        // the left heel comes down at 0, the right one half a turn later
-        let half = |phase: f64| (phase - FLIGHT * run).rem_euclid(1.0) >= 0.5;
-        let (was, is) = (half(before), half(phase));
+        // the left foot comes down at 0, the right one half a turn later, of who walks and of who runs
+        let (was, is) = (before >= 0.5, phase >= 0.5);
         if was == is {
             return None;
         }
         // backwards, too: there the right toe is what comes down where the left heel would
         let foot = if is { Foot::Right } else { Foot::Left };
-        if self.last == Some(foot) {
-            // the moment moved with the speed, and came twice
-            return None;
-        }
-        self.last = Some(foot);
-        Some(Tread::Step(foot, run, avatar.bend.clamp(0.0, 1.0)))
+        Some(Tread::Step(
+            foot,
+            avatar.run.clamp(0.0, 1.0),
+            avatar.bend.clamp(0.0, 1.0),
+        ))
     }
 }
 
@@ -412,7 +403,8 @@ fn landing(speed: f64) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rsz_render::avatar::motion;
+    use rsz_core::glam::Vec2;
+    use rsz_render::avatar::{Build, Motion};
 
     fn walking(run: f64) -> Avatar {
         let mut avatar = crate::world::walking::Walking::new(DVec3::ZERO, 0.0)
@@ -451,7 +443,17 @@ mod tests {
         assert_eq!(feet(&falls(0.0, -0.01)), [Right, Left, Right, Left]);
         // a runner's foot comes to the ground there in the picture: above it before, on it after
         for (foot, phase) in falls(1.0, 0.01) {
-            let height = |phase: f64| motion::run(phase.rem_euclid(1.0) as f32).sole_height();
+            let build = Build::default();
+            let height = |phase: f64| {
+                let motion = Motion {
+                    walk: 1.0,
+                    run: 1.0,
+                    phase: phase.rem_euclid(1.0) as f32,
+                    way: Vec2::new(0.0, 2.7),
+                    ..Motion::default()
+                };
+                motion.pose(&build, 0.0).sole_height(&build)
+            };
             assert!(height(phase - 0.05) > 0.012, "{foot:?}: {}", height(phase - 0.05));
             assert!(height(phase) < 0.012, "{foot:?}: {}", height(phase));
             assert!(height(phase + 0.02) < 0.003, "{foot:?}: {}", height(phase + 0.02));

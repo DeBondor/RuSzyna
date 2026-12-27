@@ -139,7 +139,7 @@ mod tests {
                 posture: Posture::Ground,
             },
             avatar: player.avatar,
-            outfit: 0,
+            role: rsz_net::roles::Role::Driver,
         }
     }
 
