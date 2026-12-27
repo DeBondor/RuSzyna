@@ -3,27 +3,24 @@
 //! The panel of a vehicle: all its values in groups, and the buttons of an instructor.
 
 use rsz_brakes::{BrakeDelays, BrakeStatus};
+use rsz_core::glam::Vec2;
 use rsz_core::{End, VehicleId};
 use rsz_physics::types::{Damage, Faults, LampSet};
 use rsz_sim::inspect::{AirState, Devices, EndState, EngineState, Mark, MotionState, Stores};
 use rsz_sim::{Action, Inspection, Tending};
 use rsz_vehicle_def::fiz::Couplings;
 
+use crate::screens::Ask;
 use crate::screens::aid::number;
-use crate::screens::{Ask, board};
-use crate::ui::canvas::{Align, Rect, colour};
-use crate::ui::font::Weight;
-use crate::ui::widgets::Look;
-use crate::ui::{Id, ROW, SMALL, TEXT, Ui, palette};
+use crate::screens::page::{WINDOW, window};
+use crate::ui::canvas::{Align, Rect};
+use crate::ui::{Id, ROW, Role, Ui, palette};
 use crate::world::running::facts::vehicle::{LogFact, VehicleFacts};
 
 /// A train is moved along its track by this much at a press, metres.
 const SHIFT: f64 = 500.0;
 /// The buttons for it are there only while the train stands, m/s.
 const AT_REST: f64 = 0.01;
-/// The room of the buttons, and the least one of a column of values, at a scale of 1.
-const BUTTONS: f32 = 236.0;
-const COLUMN: f32 = 262.0;
 
 /// A value with its name and its colour.
 struct Row {
@@ -80,7 +77,7 @@ impl Writer<'_> {
 
     fn mark(&mut self, key: &str, mark: Mark) {
         let (word, code) = match mark {
-            Mark::Off => ("inspect.off", palette::FAINT),
+            Mark::Off => ("inspect.off", palette::SOFT),
             Mark::Blocked => ("inspect.blocked", palette::CAUTION),
             Mark::Waiting => ("inspect.waiting", palette::CAUTION),
             Mark::Working => ("inspect.working", palette::CLEAR),
@@ -432,144 +429,115 @@ fn groups(ui: &Ui, facts: &VehicleFacts, now: &Inspection) -> Vec<Group> {
     all
 }
 
-/// Draws the groups in as many columns as there is room for, each into the shortest one.
+/// Draws the groups below each other.
 fn values(ui: &mut Ui, room: &mut Rect, groups: &[Group]) {
-    let gap = ui.px(12.0);
-    let count = ((room.width() + gap) / (ui.px(COLUMN) + gap)).floor().max(1.0);
-    let wide = (room.width() - gap * (count - 1.0)) / count;
-    let (small, pad) = (ui.px(SMALL), ui.px(10.0));
-    let line = small * 1.55;
-    let heading = ui.px(TEXT) * 1.6;
-    let mut feet = vec![0.0_f32; count as usize];
+    let wide = room.width();
+    let role = Role::NOTE;
+    // the numbers change all the time, and mustn't move the letters beside them
+    let value = Role {
+        size: role.size,
+        line: role.line,
+        ..Role::DATA.strong()
+    };
+    let line = ui.px(role.line + 4.0);
     for group in groups {
         // a long list of words goes over several lines beside its name
-        let fonts = &ui.canvas.fonts;
         let rows: Vec<(&Row, Vec<String>)> = group
             .rows
             .iter()
             .map(|row| {
-                let name = fonts.width(&row.name, small, Weight::Regular) + ui.px(6.0) + 2.0;
-                let left = wide - pad * 2.0 - name;
-                (row, fonts.wrap(&row.value, small, Weight::Bold, left))
+                let left = wide - ui.width(role, &row.name) - ui.px(12.0);
+                let size = ui.px(value.size);
+                (row, ui.canvas.fonts.wrap(&row.value, size, value.face, left))
             })
             .collect();
-        let count: usize = rows.iter().map(|(_, lines)| lines.len()).sum();
-        let height = heading + line * count as f32 + pad * 2.0;
-        let shortest = (0..feet.len()).min_by(|one, other| feet[*one].total_cmp(&feet[*other]));
-        let column = shortest.unwrap_or(0);
-        let card = Rect::new(
-            room.min.x + (wide + gap) * column as f32,
-            room.min.y + feet[column],
-            wide,
-            height,
-        );
-        feet[column] += height + gap;
-        ui.canvas.rect(card, ui.px(6.0), colour(palette::CARD, 0.92));
-        let mut inner = card.shrunk(pad);
-        let title = inner.cut_top(heading);
-        let accent = colour(palette::ACCENT, 1.0);
-        let size = ui.px(TEXT);
-        ui.canvas
-            .text_in(title, size, Weight::Bold, accent, Align::Left, &group.title);
+        let mut inner = *room;
+        ui.row(&mut inner, Role::CONTROL.strong(), palette::INK, &group.title);
+        inner.cut_top(ui.px(4.0));
         for (row, lines) in &rows {
             for (number, words) in lines.iter().enumerate() {
                 let place = inner.cut_top(line);
                 if number == 0 {
-                    let faint = colour(palette::FAINT, 1.0);
-                    ui.canvas
-                        .text_in(place, small, Weight::Regular, faint, Align::Left, &row.name);
+                    ui.write(place, role, palette::SOFT, Align::Left, &row.name);
                 }
-                let ink = colour(row.code, 1.0);
-                ui.canvas
-                    .text_in(place, small, Weight::Bold, ink, Align::Right, words);
+                ui.write(place, value, palette::INK, Align::Right, words);
+                if number == 0 && row.code != palette::INK {
+                    let left = place.max.x - ui.width(value, words) - ui.px(10.0);
+                    ui.lamp(Vec2::new(left, place.centre().y), ui.px(3.5), row.code, 1.0);
+                }
             }
         }
+        room.min.y = inner.min.y + ui.px(18.0);
     }
-    room.cut_top(feet.into_iter().fold(0.0, f32::max));
 }
 
-/// The buttons beside the values.
+/// What can be done with the vehicle, one below the other.
 fn buttons(ui: &mut Ui, room: &mut Rect, facts: &VehicleFacts, asked: &mut Option<Ask>) {
     let vehicle = facts.vehicle;
     let now = facts.seen.as_deref();
-    let press = |ui: &mut Ui, room: &mut Rect, key: &'static str, look| {
-        let place = room.cut_top(ui.px(ROW - 4.0));
-        room.cut_top(ui.px(6.0));
-        let words = ui.tr(key);
-        ui.button(Id::of(("inspect", key)), place, &words, look)
-    };
     let tend = |what| {
         Some(Ask::Do {
             action: Action::Tend { vehicle, what },
             afar: true,
         })
     };
-    if press(ui, room, "inspect.look", Look::Plain) {
-        *asked = Some(Ask::LookAt(vehicle));
-    }
-    if facts.may_stop && press(ui, room, "inspect.radio_stop", Look::Plain) {
+    let mut all = vec![("inspect.look", Some(Ask::LookAt(vehicle)))];
+    if facts.may_stop {
         // not `afar`: the map means all trains of the scenery by it, this one those around the vehicle
-        *asked = Some(Ask::Do {
-            action: Action::RadioStop(facts.position),
-            afar: false,
-        });
+        let action = Action::RadioStop(facts.position);
+        all.push(("inspect.radio_stop", Some(Ask::Do { action, afar: false })));
     }
+    let mut chosen = None;
     if facts.may_tend {
-        if press(ui, room, "inspect.repair", Look::Plain) {
-            *asked = Some(Ask::Do {
-                action: Action::Repair(vehicle),
-                afar: true,
-            });
+        let action = Action::Repair(vehicle);
+        all.push(("inspect.repair", Some(Ask::Do { action, afar: true })));
+        if facts.has_start {
+            all.push(("inspect.to_start", tend(Tending::ToStart)));
         }
-        if facts.has_start && press(ui, room, "inspect.to_start", Look::Plain) {
-            *asked = tend(Tending::ToStart);
+    }
+    if let Some(now) = now.filter(|_| facts.may_tend) {
+        if now.air.main_reservoir.is_some() {
+            all.push(("inspect.fill", tend(Tending::FillReservoir)));
         }
-        if now.is_some_and(|now| now.air.main_reservoir.is_some())
-            && press(ui, room, "inspect.fill", Look::Plain)
-        {
-            *asked = tend(Tending::FillReservoir);
+        if now.stores.fuel.is_some() {
+            all.push(("inspect.refuel", tend(Tending::Refuel)));
         }
-        if now.is_some_and(|now| now.stores.fuel.is_some()) && press(ui, room, "inspect.refuel", Look::Plain)
-        {
-            *asked = tend(Tending::Refuel);
+        if !now.air.alarm_chain {
+            all.push(("inspect.break_pipe", tend(Tending::BreakPipe)));
         }
-        if now.is_some_and(|now| !now.air.alarm_chain) && press(ui, room, "inspect.break_pipe", Look::Plain) {
-            *asked = tend(Tending::BreakPipe);
+        let key = if now.releaser {
+            chosen = Some(all.len());
+            "inspect.release_end"
+        } else {
+            "inspect.release"
+        };
+        all.push((key, tend(Tending::Releasers(!now.releaser))));
+        if now.motion.speed / 3.6 < AT_REST {
+            all.push(("inspect.back", tend(Tending::Shift(-SHIFT))));
+            all.push(("inspect.on", tend(Tending::Shift(SHIFT))));
         }
-        if let Some(now) = now {
-            let (key, look) = if now.releaser {
-                ("inspect.release_end", Look::Chosen)
-            } else {
-                ("inspect.release", Look::Plain)
-            };
-            if press(ui, room, key, look) {
-                *asked = tend(Tending::Releasers(!now.releaser));
-            }
-            if now.motion.speed / 3.6 < AT_REST {
-                let mut row = room.cut_top(ui.px(ROW - 4.0));
-                room.cut_top(ui.px(6.0));
-                let gap = ui.px(6.0);
-                let half = (row.width() - gap) * 0.5;
-                for (sign, words) in [(-1.0, "−500 m"), (1.0, "+500 m")] {
-                    let place = row.cut_left(half);
-                    row.cut_left(gap);
-                    if ui.button(Id::of(("panel shift", words)), place, words, Look::Plain) {
-                        *asked = tend(Tending::Shift(sign * SHIFT));
-                    }
-                }
-            }
-        }
-    } else {
+    }
+    let names: Vec<String> = all.iter().map(|(key, _)| ui.tr(key)).collect();
+    let rows: Vec<(Id, &str)> = all
+        .iter()
+        .zip(&names)
+        .map(|((key, _), name)| (Id::of(("inspect", *key)), name.as_str()))
+        .collect();
+    if let Some(pressed) = ui.side_list(room, Id::of("panel ways"), &rows, chosen) {
+        *asked = all.swap_remove(pressed).1;
+    }
+    room.cut_top(ui.px(8.0));
+    if !facts.may_tend {
         let words = ui.tr("inspect.not_allowed");
-        ui.paragraph(room, &words, SMALL, palette::FAINT);
+        ui.words(room, Role::NOTE, palette::SOFT, &words);
         room.cut_top(ui.px(8.0));
     }
     if facts.log == LogFact::Elsewhere {
         let words = ui.tr("inspect.log_elsewhere");
-        ui.paragraph(room, &words, SMALL, palette::FAINT);
+        ui.words(room, Role::NOTE, palette::SOFT, &words);
         return;
     }
-    let row = room.cut_top(ui.px(ROW - 4.0));
+    let row = room.cut_top(ui.px(ROW));
     let mut on = facts.log != LogFact::Off;
     let words = ui.tr("inspect.log");
     if ui.switch(Id::of("inspect.log"), row, &words, &mut on) {
@@ -577,25 +545,25 @@ fn buttons(ui: &mut Ui, room: &mut Rect, facts: &VehicleFacts, asked: &mut Optio
     }
     if let LogFact::On(file) = &facts.log {
         room.cut_top(ui.px(4.0));
-        ui.paragraph(room, file, SMALL, palette::FAINT);
+        ui.words(room, Role::NOTE, palette::SOFT, file);
     }
 }
 
-/// The panel. Nothing in `facts`: there is no such vehicle, or not any more.
-pub fn show(ui: &mut Ui, facts: Option<&VehicleFacts>) -> Option<Ask> {
+/// The panel. Nothing in `facts`: there is no such vehicle, or not any more. `part` is which half of it is in front: the values, or what
+/// can be done.
+pub fn show(ui: &mut Ui, facts: Option<&VehicleFacts>, part: &mut usize, foot: f32) -> Option<Ask> {
     let title = facts.map_or_else(|| ui.tr("inspect.title"), |facts| facts.name.clone());
-    let (mut room, leaves) = board(ui, 1180.0, 940.0, &title);
+    let (mut room, leaves) = window(ui, WINDOW, f32::MAX, foot, &title);
     let mut asked = leaves.then_some(Ask::Back);
-    // the numbers of the driving aid mustn't be read among these
-    let radius = ui.px(6.0);
-    ui.canvas.rect(room, radius, colour(palette::PAPER, 0.88));
     let Some(facts) = facts else {
         let words = ui.tr("inspect.gone");
-        ui.paragraph(&mut room, &words, TEXT, palette::FAINT);
+        ui.words(&mut room, Role::TEXT, palette::SOFT, &words);
         return asked;
     };
     if facts.train.len() > 1 {
-        let row = room.cut_top(ui.px(ROW));
+        // its name begins where the title does, and its ground is wider
+        let mut row = room.cut_top(ui.px(ROW));
+        row.min.x -= ui.px(12.0);
         room.cut_top(ui.px(8.0));
         let names: Vec<String> = facts
             .train
@@ -613,8 +581,23 @@ pub fn show(ui: &mut Ui, facts: Option<&VehicleFacts>) -> Option<Ask> {
             asked = Some(Ask::Inspect(*vehicle));
         }
     }
-    let beside = room.cut_right(ui.px(BUTTONS));
-    room.cut_right(ui.px(14.0));
+    let names = ["inspect.values", "inspect.ways"].map(|key| ui.tr(key));
+    let tabs = [
+        (Id::of(("panel part", 0)), names[0].as_str()),
+        (Id::of(("panel part", 1)), names[1].as_str()),
+    ];
+    if let Some(number) = ui.tabs(&mut room, Id::of("panel parts"), &tabs, *part) {
+        *part = number;
+    }
+    room.cut_top(ui.px(12.0));
+    if *part == 1 {
+        // the ground of what is chosen is wider than its words
+        room.min.x -= ui.px(12.0);
+        ui.scroll(Id::of("panel buttons"), room, |ui, room| {
+            buttons(ui, room, facts, &mut asked);
+        });
+        return asked;
+    }
     match &facts.seen {
         Some(now) => {
             let groups = groups(ui, facts, now);
@@ -622,12 +605,9 @@ pub fn show(ui: &mut Ui, facts: Option<&VehicleFacts>) -> Option<Ask> {
         }
         None => {
             let words = ui.tr("inspect.elsewhere");
-            ui.paragraph(&mut room, &words, TEXT, palette::FAINT);
+            ui.words(&mut room, Role::TEXT, palette::SOFT, &words);
         }
     }
-    ui.scroll(Id::of("panel buttons"), beside, |ui, room| {
-        buttons(ui, room, facts, &mut asked);
-    });
     asked
 }
 
@@ -734,7 +714,7 @@ mod tests {
         let mut ui = Ui::default();
         let size = Vec2::new(1920.0, 1080.0);
         ui.begin(size, UiInput::default(), 0.0);
-        show(&mut ui, Some(facts));
+        show(&mut ui, Some(facts), &mut 1, 900.0);
         ui.end();
         ui.focus(id);
         let input = UiInput {
@@ -742,7 +722,7 @@ mod tests {
             ..UiInput::default()
         };
         ui.begin(size, input, 0.0);
-        show(&mut ui, Some(facts))
+        show(&mut ui, Some(facts), &mut 1, 900.0)
     }
 
     #[test]
@@ -763,7 +743,7 @@ mod tests {
             press(&facts, of("inspect.release")),
             tend(Tending::Releasers(true))
         );
-        let forth = Id::of(("panel shift", "+500 m"));
+        let forth = of("inspect.on");
         assert_eq!(press(&facts, forth), tend(Tending::Shift(500.0)));
         let off = Some(Ask::LogPhysics { vehicle, on: false });
         assert_eq!(press(&facts, Id::of("inspect.log")), off);

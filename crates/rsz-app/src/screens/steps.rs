@@ -1,29 +1,35 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): application/driveruipanels.cpp (scenario_panel::render) in the hints
-//! What to do next, with its key: the advice of the assistant before the train moves, the steps of the computer driver afterwards.
-//! What is done is ticked off, and the control which does the next step has a mark in the cab.
+//! What to do now, with its key, for who drives for the first time: the advice of the assistant before the train moves, the steps of the
+//! computer driver afterwards. One line at a time; why comes under it when nothing was done for a while. What is done gets its tick, and
+//! the control which does the next one has a mark in the cab.
 
-use rsz_core::glam::Vec2;
+use rsz_core::glam::{Vec2, Vec4};
 use rsz_launcher_core::text::Message;
 
+use crate::screens::aid::MARGIN;
+use crate::text::say;
 use crate::ui::canvas::{Align, Rect, colour};
-use crate::ui::font::Weight;
-use crate::ui::{SMALL, TEXT, Ui, palette};
+use crate::ui::motion::{GLIDE, MOVE};
+use crate::ui::{Id, Role, Ui, palette};
 use crate::world::running::facts::steps::{Mark, StepFact};
 use crate::world::scene::{AdviceScene, DrivingScene};
 
 /// A step which is done stays, with its tick, seconds.
-const TICKED: f64 = 2.5;
+const TICKED: f64 = 0.9;
 /// Slower than this the assistant speaks, km/h: he leads until the train moves.
 const MOVES: f64 = 5.0;
-/// So many steps are shown at a time.
-const MOST: usize = 4;
+/// Nothing was done for so long: the player may want to know more, seconds.
+const ASKED: f64 = 12.0;
+/// How far they go up when they leave, and come from below, pixels at a scale of 1.
+const PATH: f32 = 8.0;
 
-/// The steps of the last look, and those ticked off since.
+/// The steps of the last look, the one ticked off just now, and for how long the same waits.
 #[derive(Clone, Debug, Default)]
 pub struct State {
     last: Vec<Message>,
-    done: Vec<(Message, f64)>,
+    done: Option<(Message, f64)>,
+    waits: f64,
 }
 
 /// What is to be done now.
@@ -33,16 +39,20 @@ pub enum Now<'s> {
     Advice(&'s AdviceScene),
     /// These steps wait.
     Steps(&'s [StepFact]),
+    /// The glass in front of the driver is wet, and nothing wipes it.
+    Wipers,
     /// Nothing.
     Nothing,
 }
 
-/// Which of the two speaks. What can't wait, as the vigilance device, is always the assistant's.
-pub fn now<'s>(driving: &'s DrivingScene, steps: Option<&'s [StepFact]>) -> Now<'s> {
+/// Which of the two speaks. What can't wait, as the vigilance device, is always the assistant's. `wet` is the glass, with the wipers
+/// off: that is worth a word when there is nothing else.
+pub fn now<'s>(driving: &'s DrivingScene, steps: Option<&'s [StepFact]>, wet: bool) -> Now<'s> {
     match &driving.advice {
         Some(advice) if advice.command.is_some() || driving.speed < MOVES => Now::Advice(advice),
         _ => match steps {
             Some(steps) if !steps.is_empty() => Now::Steps(steps),
+            _ if wet => Now::Wipers,
             _ => Now::Nothing,
         },
     }
@@ -54,7 +64,19 @@ impl Now<'_> {
         match self {
             Now::Advice(advice) => advice.mark,
             Now::Steps(steps) => steps.iter().find_map(|step| step.mark),
-            Now::Nothing => None,
+            Now::Wipers | Now::Nothing => None,
+        }
+    }
+
+    /// What is to be done with the marked control.
+    pub fn marked(&self) -> Option<Message> {
+        match self {
+            Now::Advice(advice) => Some(advice.name.clone()),
+            Now::Steps(steps) => {
+                let marked = steps.iter().find(|step| step.mark.is_some());
+                marked.map(|step| step.name.clone())
+            }
+            Now::Wipers | Now::Nothing => None,
         }
     }
 
@@ -66,6 +88,7 @@ impl Now<'_> {
                 let done = steps.iter().filter(|step| !step.commands.is_empty());
                 done.map(|step| step.name.clone()).collect()
             }
+            Now::Wipers => vec![say("hint.wipers")],
             Now::Nothing => Vec::new(),
         }
     }
@@ -74,21 +97,28 @@ impl Now<'_> {
 impl State {
     /// Follows what is to be done, so that what is gone from it is ticked off. `seconds` have passed.
     pub fn follow(&mut self, now: &Now<'_>, seconds: f64) {
-        for done in &mut self.done {
-            done.1 -= seconds;
+        self.waits += seconds;
+        if let Some((_, left)) = &mut self.done {
+            *left -= seconds;
         }
-        self.done.retain(|done| done.1 > 0.0);
+        self.done.take_if(|done| done.1 <= 0.0);
         let names = now.names();
         if names != self.last {
-            for gone in self.last.iter().filter(|last| !names.contains(last)) {
-                self.done.push((gone.clone(), TICKED));
+            if let Some(gone) = self.last.iter().rfind(|last| !names.contains(last)) {
+                self.done = Some((gone.clone(), TICKED));
             }
             // what comes back wasn't done after all
-            self.done.retain(|done| !names.contains(&done.0));
-            let excess = self.done.len().saturating_sub(MOST);
-            self.done.drain(..excess);
+            self.done.take_if(|done| names.contains(&done.0));
+            if names.first() != self.last.first() {
+                self.waits = 0.0;
+            }
             self.last = names;
         }
+    }
+
+    /// Something else stands where the step will: whoever hasn't seen it doesn't hesitate yet.
+    pub fn hold(&mut self) {
+        self.waits = 0.0;
     }
 
     /// Nobody drives any more.
@@ -96,19 +126,10 @@ impl State {
         *self = Self::default();
     }
 
-    /// Those ticked off just now.
-    pub fn done(&self) -> impl Iterator<Item = &Message> {
-        self.done.iter().map(|done| &done.0)
+    /// The one ticked off just now.
+    pub fn done(&self) -> Option<&Message> {
+        self.done.as_ref().map(|done| &done.0)
     }
-}
-
-/// A tick in a square.
-fn tick(ui: &mut Ui, at: Vec2, size: f32, code: u32) {
-    let point = |x: f32, y: f32| at + Vec2::new(x, y) * size;
-    let ink = colour(code, 1.0);
-    let width = size * 0.16;
-    ui.canvas.line(point(0.12, 0.55), point(0.40, 0.82), width, ink);
-    ui.canvas.line(point(0.40, 0.82), point(0.88, 0.22), width, ink);
 }
 
 /// What the panel says.
@@ -119,166 +140,181 @@ pub struct Shown<'s> {
     pub keys: Vec<Option<String>>,
 }
 
-/// Draws the panel in the upper left corner under `top`. Returns where it ends.
-pub fn show(ui: &mut Ui, state: &State, shown: &Shown<'_>, top: f32) -> f32 {
-    let done: Vec<String> = state.done().map(|name| ui.say(name).to_owned()).collect();
-    if matches!(shown.now, Now::Nothing) && done.is_empty() {
-        return top;
-    }
-    let (margin, pad) = (ui.px(18.0), ui.px(14.0));
-    let (size, small) = (ui.px(TEXT), ui.px(SMALL));
-    let widest = ui.px(330.0);
-    let left = margin + pad;
-    // measured first, drawn afterwards on the ground that fits
-    enum Row {
-        Text(String, f32, Weight, u32),
-        Key(String, String),
-        Tick(String),
-        Room(f32),
-    }
-    let mut rows: Vec<Row> = Vec::new();
-    let write = |ui: &Ui, rows: &mut Vec<Row>, text: &str, size: f32, weight, code| {
-        for part in ui.canvas.fonts.wrap(text, size, weight, widest) {
-            rows.push(Row::Text(part, size, weight, code));
-        }
-    };
-    for name in &done {
-        rows.push(Row::Tick(name.clone()));
-    }
-    if !done.is_empty() && !matches!(shown.now, Now::Nothing) {
-        rows.push(Row::Room(small * 0.5));
-    }
-    let title = ui.tr("drive.next_step");
-    match shown.now {
-        Now::Nothing => {}
+/// The words for one thing to do.
+struct Words {
+    /// What.
+    name: Message,
+    /// Why, or what comes after it.
+    why: Option<String>,
+    /// What stands in its way.
+    obstacles: Vec<String>,
+    /// The key for it.
+    key: Option<String>,
+    /// What is done with the key, where it isn't just pressed.
+    how: Option<&'static str>,
+    /// It has no key: the marked control is clicked.
+    click: bool,
+}
+
+fn words(ui: &Ui, shown: &Shown<'_>) -> Option<Words> {
+    let key = shown.keys.first().cloned().flatten();
+    Some(match shown.now {
+        Now::Nothing => return None,
+        Now::Wipers => Words {
+            name: say("hint.wipers"),
+            why: None,
+            obstacles: Vec::new(),
+            key,
+            how: None,
+            click: false,
+        },
         Now::Advice(advice) => {
-            rows.push(Row::Text(title, small, Weight::Regular, palette::ACCENT));
-            let (name, why) = (ui.say(&advice.name).to_owned(), ui.say(&advice.why).to_owned());
-            write(ui, &mut rows, &name, size, Weight::Bold, palette::INK);
-            write(ui, &mut rows, &why, small, Weight::Regular, palette::INK);
-            for obstacle in &advice.obstacles {
-                let text = ui.say(obstacle).to_owned();
-                write(ui, &mut rows, &text, small, Weight::Regular, palette::CAUTION);
-            }
-            rows.push(Row::Room(small * 0.4));
-            let key = shown.keys.first().cloned().flatten();
-            match (key, advice.command) {
-                (Some(key), Some((_, held))) => {
-                    let what = ui.tr(if held { "drive.hold" } else { "drive.press" });
-                    rows.push(Row::Key(key, what));
-                }
-                (None, Some(_)) => {
-                    // the control has no key of its own: it is worked by the mouse
-                    let text = ui.tr("drive.click");
-                    write(ui, &mut rows, &text, small, Weight::Regular, palette::FAINT);
-                }
-                _ => {
-                    let text = ui.tr("drive.wait");
-                    write(ui, &mut rows, &text, small, Weight::Regular, palette::FAINT);
-                }
+            let is_held = advice.command.is_some_and(|(_, held)| held);
+            // the control has no key of its own: the ring around it shows where, and this says how to who hesitates
+            let is_clicked = key.is_none() && advice.command.is_some();
+            Words {
+                name: advice.name.clone(),
+                why: Some(ui.say(&advice.why).to_owned()),
+                obstacles: advice
+                    .obstacles
+                    .iter()
+                    .map(|one| ui.say(one).to_owned())
+                    .collect(),
+                how: is_held.then_some("drive.hold").filter(|_| key.is_some()),
+                key: key.filter(|_| advice.command.is_some()),
+                click: is_clicked,
             }
         }
         Now::Steps(steps) => {
-            rows.push(Row::Text(title, small, Weight::Regular, palette::ACCENT));
-            for (place, step) in steps.iter().take(MOST).enumerate() {
-                let name = ui.say(&step.name).to_owned();
-                let (size, weight) = if place == 0 {
-                    (size, Weight::Bold)
-                } else {
-                    (small, Weight::Regular)
-                };
-                write(ui, &mut rows, &name, size, weight, palette::INK);
-                if let Some(Some(key)) = shown.keys.get(place)
-                    && place == 0
-                {
-                    let what = ui.tr("drive.press");
-                    rows.push(Row::Key(key.clone(), what));
-                    rows.push(Row::Room(small * 0.4));
-                }
-            }
-            if steps.len() > MOST {
-                let more = format!("+{}", steps.len() - MOST);
-                rows.push(Row::Text(more, small, Weight::Regular, palette::FAINT));
+            let first = steps.first()?;
+            let then = steps
+                .get(1)
+                .map(|next| format!("{}: {}", ui.tr("task.then"), ui.say(&next.name)));
+            Words {
+                name: first.name.clone(),
+                why: then,
+                obstacles: Vec::new(),
+                key,
+                how: None,
+                click: false,
             }
         }
+    })
+}
+
+/// Draws it at the left under `top`, in a column so wide. Returns where it ends.
+pub fn show(ui: &mut Ui, state: &State, shown: &Shown<'_>, top: f32, width: f32) -> f32 {
+    let left = ui.px(MARGIN);
+    let role = Role::CONTROL.strong();
+    let line = ui.px(role.line);
+    if let Some((name, rest)) = &state.done {
+        let part = (rest / f64::from(MOVE)).clamp(0.0, 1.0) as f32;
+        let mut row = Rect::new(left, top, width, line);
+        let sign = row.cut_left(ui.px(22.0));
+        ui.tick(
+            sign.min + Vec2::new(ui.px(7.0), line * 0.5),
+            13.0,
+            palette::CLEAR,
+            part,
+        );
+        // it was read before it was done: its beginning tells which one it is
+        let text = ui
+            .canvas
+            .fonts
+            .fit(ui.say(name), ui.px(role.size), role.face, row.width());
+        ui.write_in(row, role, colour(palette::INK, part), Align::Left, &text);
+        return top + line;
     }
-    let key_row = ui.px(30.0);
-    let height_of = |row: &Row| match row {
-        Row::Text(_, size, ..) => size * 1.38,
-        Row::Key(..) => key_row,
-        Row::Tick(_) => small * 1.5,
-        Row::Room(height) => *height,
+    let Some(words) = words(ui, shown) else {
+        return top;
     };
-    let height = rows.iter().map(height_of).sum::<f32>() + pad * 2.0;
-    let ground = Rect::new(margin, top, widest + pad * 2.0, height);
-    ui.sheet(ground);
-    let mark = Rect::new(margin, top + pad, ui.px(3.0), height - pad * 2.0);
-    ui.canvas.rect(mark, ui.px(1.5), colour(palette::ACCENT, 1.0));
-    let mut y = top + pad;
-    for row in &rows {
-        let room = Rect::new(left, y, widest, height_of(row));
-        match row {
-            Row::Text(text, size, weight, code) => {
-                ui.canvas
-                    .text_in(room, *size, *weight, colour(*code, 1.0), Align::Left, text);
-            }
-            Row::Key(key, what) => {
-                ui.key_hint(Vec2::new(left, y + ui.px(2.0)), key, what);
-            }
-            Row::Tick(text) => {
-                tick(ui, Vec2::new(left, y + small * 0.2), small, palette::CLEAR);
-                let mut room = room;
-                room.cut_left(small * 1.5);
-                ui.canvas.text_in(
-                    room,
-                    small,
-                    Weight::Regular,
-                    colour(palette::CLEAR, 1.0),
-                    Align::Left,
-                    text,
-                );
-            }
-            Row::Room(_) => {}
+    let name = ui.say(&words.name).to_owned();
+    let part = ui.motion.appeared(Id::of(("step", &name)), GLIDE);
+    let down = if ui.motion.is_still() {
+        0.0
+    } else {
+        ui.px(PATH) * (1.0 - part)
+    };
+    let mut room = Rect::new(left, top + down, width, 1e5);
+    let rows = ui.canvas.fonts.wrap(&name, ui.px(role.size), role.face, width);
+    let last = rows.last().map_or(0.0, |row| ui.width(role, row));
+    ui.words_in(&mut room, role, colour(palette::INK, part), &name);
+    if words.key.is_some() {
+        let how = words.how.map(|how| ui.tr(how));
+        let gap = ui.px(8.0);
+        let key = words.key.as_ref().map_or(0.0, |key| ui.key_width(key) + gap);
+        let needs = key + how.as_ref().map_or(0.0, |how| ui.width(Role::CONTROL, how) + 1.0);
+        let high = ui.px(24.0);
+        // behind the words where there is room, else under them
+        let is_beside = last + gap + needs <= width;
+        let mut row = if is_beside {
+            let mut row = Rect::new(left, room.min.y - (line + high) * 0.5, width, high);
+            row.cut_left(last + gap);
+            row
+        } else {
+            room.cut_top(ui.px(3.0));
+            room.cut_top(high)
+        };
+        if let Some(key) = &words.key {
+            ui.key_by(row.min, key, part);
+            row.cut_left(ui.key_width(key) + gap);
         }
-        y += height_of(row);
+        if let Some(how) = how {
+            ui.write_in(row, Role::CONTROL, colour(palette::INK, part), Align::Left, &how);
+        }
     }
-    top + height + ui.px(10.0)
+    // who doesn't get on with it wants to know why, or what is in the way
+    if state.waits >= ASKED {
+        let part = ui.motion.appeared(Id::of(("why", &name)), GLIDE);
+        let click = words.click.then(|| ui.tr("drive.click"));
+        for (text, code) in click
+            .iter()
+            .chain(words.why.iter())
+            .map(|why| (why, palette::INK))
+            .chain(words.obstacles.iter().map(|one| (one, palette::CAUTION)))
+        {
+            room.cut_top(ui.px(3.0));
+            ui.words_in(&mut room, Role::NOTE, colour(code, part), text);
+        }
+    }
+    room.min.y - down
 }
 
-/// Where the left column ends, pixels.
-pub fn right_edge(ui: &Ui) -> f32 {
-    ui.px(18.0 + 330.0 + 14.0 * 2.0)
-}
-
-/// A ring around the control in the picture at `at`, pixels.
-pub fn ring(ui: &mut Ui, at: Vec2) {
-    let beat = (ui.time() * std::f64::consts::TAU * 0.8).sin() as f32 * 0.5 + 0.5;
-    let radius = ui.px(17.0 + 4.0 * beat);
+/// A ring around the control in the picture at `at`, pixels: it closes around it once and stays. `name` is what is to be done with it.
+pub fn ring(ui: &mut Ui, at: Vec2, name: &Message) {
+    let part = ui.motion.appeared(Id::of(("ring", &name.en)), GLIDE);
+    let wide = if ui.motion.is_still() {
+        0.0
+    } else {
+        22.0 * (1.0 - part)
+    };
+    let radius = ui.px(18.0 + wide);
     let around = |radius: f32| Rect {
         min: at - radius,
         max: at + radius,
     };
-    let dark = around(radius + ui.px(1.5));
+    // a dark rim on both sides: the control may be white
+    let rim = ui.px(1.5);
     ui.canvas.outline(
-        dark,
-        radius + ui.px(1.5),
-        ui.px(6.0),
-        rsz_core::glam::Vec4::new(0.0, 0.0, 0.0, 0.45),
+        around(radius + rim),
+        radius + rim,
+        ui.px(5.5),
+        Vec4::new(0.0, 0.0, 0.0, 0.5 * part),
     );
-    ui.canvas.outline(
-        around(radius),
-        radius,
-        ui.px(3.0),
-        colour(palette::ACCENT, 0.75 + 0.25 * beat),
-    );
+    ui.canvas
+        .outline(around(radius), radius, ui.px(2.5), colour(palette::INK, part));
 }
 
 /// An arrow around the middle of the picture, the way to turn to see the control.
-pub fn arrow(ui: &mut Ui, way: Vec2) {
+pub fn arrow(ui: &mut Ui, way: Vec2, name: &Message) {
     let whole = ui.canvas.whole();
-    let beat = (ui.time() * std::f64::consts::TAU * 0.8).sin() as f32 * 0.5 + 0.5;
-    // clear of the columns at the sides
-    let at = whole.centre() + way * (whole.height() * 0.2 + ui.px(5.0) * beat);
+    let part = ui.motion.appeared(Id::of(("arrow", &name.en)), GLIDE);
+    let back = if ui.motion.is_still() {
+        0.0
+    } else {
+        24.0 * (1.0 - part)
+    };
+    let at = whole.centre() + way * (whole.height() * 0.2 - ui.px(back));
     let across = Vec2::new(-way.y, way.x);
     let corners = |size: f32| {
         [
@@ -287,10 +323,9 @@ pub fn arrow(ui: &mut Ui, way: Vec2) {
             at - way * size * 0.9 - across * size * 0.62,
         ]
     };
-    let rim = rsz_core::glam::Vec4::new(0.0, 0.0, 0.0, 0.5);
-    ui.canvas.area(&corners(ui.px(19.0)), rim);
     ui.canvas
-        .area(&corners(ui.px(14.0)), colour(palette::ACCENT, 0.75 + 0.25 * beat));
+        .area(&corners(ui.px(16.5)), Vec4::new(0.0, 0.0, 0.0, 0.5 * part));
+    ui.canvas.area(&corners(ui.px(13.0)), colour(palette::INK, part));
 }
 
 #[cfg(test)]
@@ -325,7 +360,7 @@ mod tests {
     #[test]
     fn what_is_done_is_ticked_off_and_what_is_waited_for_is_not() {
         let mut state = State::default();
-        let done = |state: &State| state.done().map(|name| name.en.clone()).collect::<Vec<_>>();
+        let done = |state: &State| state.done().map(|name| name.en.clone());
         let steps = [
             step(Hint::BatteryOn, "battery"),
             step(Hint::WaitPressure, "air"),
@@ -333,26 +368,66 @@ mod tests {
         ];
         state.follow(&Now::Steps(&steps), 0.1);
         state.follow(&Now::Steps(&steps[2..]), 0.1);
-        assert_eq!(done(&state), ["battery"]);
+        assert_eq!(done(&state).as_deref(), Some("battery"));
         // it has to be done again
         state.follow(&Now::Steps(&steps), 0.1);
-        assert!(done(&state).is_empty());
+        assert_eq!(done(&state), None);
         state.follow(&Now::Nothing, 0.1);
-        assert_eq!(done(&state), ["battery", "radio"]);
+        assert_eq!(done(&state).as_deref(), Some("radio"));
         state.follow(&Now::Nothing, TICKED);
-        assert!(done(&state).is_empty());
+        assert_eq!(done(&state), None);
     }
 
     #[test]
     fn the_assistant_leads_until_the_train_moves_and_when_something_cannot_wait() {
         let steps = [step(Hint::PowerMore, "more")];
         let mut driving = advice("drive", None);
-        assert!(matches!(now(&driving, Some(&steps)), Now::Advice(_)));
+        assert!(matches!(now(&driving, Some(&steps), true), Now::Advice(_)));
         driving.speed = 30.0;
-        assert!(matches!(now(&driving, Some(&steps)), Now::Steps(_)));
-        assert!(matches!(now(&driving, Some(&[])), Now::Nothing));
+        assert!(matches!(now(&driving, Some(&steps), true), Now::Steps(_)));
+        assert!(matches!(now(&driving, Some(&[]), false), Now::Nothing));
+        assert!(matches!(now(&driving, Some(&[]), true), Now::Wipers));
         let mut urgent = advice("answer", Some(Command::AlerterAcknowledge));
         urgent.speed = 30.0;
-        assert!(matches!(now(&urgent, Some(&steps)), Now::Advice(_)));
+        assert!(matches!(now(&urgent, Some(&steps), true), Now::Advice(_)));
+    }
+
+    #[test]
+    fn one_line_is_shown_and_the_reason_only_after_a_while() {
+        let driving = advice("battery", Some(Command::AlerterAcknowledge));
+        let steps = [step(Hint::RadioOn, "radio")];
+        let mut state = State::default();
+        let mut ui = Ui::default();
+        ui.set_look(rsz_launcher_core::text::Language::English, 1.0, 0.65);
+        let mut draw = |state: &State, now: Now<'_>| {
+            ui.begin(Vec2::new(1280.0, 800.0), Default::default(), 0.02);
+            let shown = Shown {
+                now,
+                keys: vec![Some("Shift + B".into())],
+            };
+            let end = show(&mut ui, state, &shown, 28.0, 228.0);
+            ui.end();
+            assert!(ui.canvas.cut.is_empty(), "{:?}", ui.canvas.cut);
+            end - 28.0
+        };
+        let now = now(&driving, None, false);
+        state.follow(&now, 0.02);
+        assert_eq!(draw(&state, now), Role::CONTROL.line);
+        state.follow(&now, ASKED + 1.0);
+        assert!(draw(&state, now) > Role::CONTROL.line, "nobody does it");
+        state.hold();
+        state.follow(&now, ASKED - 1.0);
+        assert_eq!(
+            draw(&state, now),
+            Role::CONTROL.line,
+            "it wasn't there to be seen before"
+        );
+        // the tick stands in the same line
+        state.follow(&Now::Steps(&steps), 0.02);
+        assert_eq!(draw(&state, Now::Steps(&steps)), Role::CONTROL.line);
+        state.follow(&Now::Steps(&steps), TICKED);
+        assert_eq!(draw(&state, Now::Steps(&steps)), Role::CONTROL.line);
+        state.forget();
+        assert_eq!(draw(&state, Now::Nothing), 0.0);
     }
 }

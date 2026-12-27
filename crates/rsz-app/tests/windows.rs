@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use rsz_app::content::files::{mount, own_world};
 use rsz_app::content::footing::{ModelGrid, build, cell_of, chunk_id};
 use rsz_app::content::{Content, Watch, Wish};
+use rsz_app::screens::levers::Moved;
 use rsz_app::screens::panels::{Amount, Panels};
-use rsz_app::screens::{aid, task, timetable};
+use rsz_app::screens::{aid, timetable};
 use rsz_app::ui::Ui;
 use rsz_app::world::runner::{Happened, Order, Runner};
 use rsz_app::world::running::RunningMaker;
@@ -32,6 +33,7 @@ use rsz_sim::{Action, Tending};
 const ENGINE: &str = "TEK4-007";
 const ALL: Wanted = Wanted {
     aid: true,
+    ahead: true,
     steps: true,
     service: true,
     map: true,
@@ -629,10 +631,17 @@ fn what_the_windows_cost() {
             ui.begin(Vec2::new(1920.0, 1080.0), Default::default(), 0.016);
             if shown {
                 let driving = scene.driving.as_deref().expect("the panel");
-                aid::show(&mut ui, &panels, driving, scene.facts.aid.as_deref());
+                let shown = aid::Shown {
+                    panels: &panels,
+                    driving,
+                    facts: &scene.facts,
+                    moment: scene.moment,
+                    moved: &Moved::default(),
+                    right: 1892.0,
+                };
+                aid::show(&mut ui, &shown);
                 let service = scene.facts.service.as_deref();
-                timetable::show(&mut ui, Amount::Full, service, 36_000.0, 18.0, 600.0);
-                task::show(&mut ui, service, &task::Journal::default(), 36_000.0, 18.0, 900.0);
+                timetable::show(&mut ui, Amount::Full, service, 36_000.0, (18.0, 600.0), 340.0);
             }
             ui.end();
         }

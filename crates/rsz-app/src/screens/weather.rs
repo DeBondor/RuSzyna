@@ -2,14 +2,16 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): widgets/time.cpp, widgets/weatherpanel.cpp in what can be set
 //! Time and weather during the game.
 
+use rsz_launcher_core::text::Language;
 use rsz_weather::live::{CREDIT, Status};
 use rsz_weather::{Command, Date, Kind};
 
 use crate::screens::Ask;
+use crate::screens::page::{group, page, scrolled};
 use crate::text::say_with;
-use crate::ui::canvas::Rect;
+use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::widgets::Look;
-use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
+use crate::ui::{Id, ROW, Role, Ui, palette};
 use crate::world::scene::WeatherScene;
 
 /// The changes come within so many seconds of the world.
@@ -27,6 +29,8 @@ const SPEEDS: [f64; 5] = [1.0, 5.0, 10.0, 20.0, 60.0];
 pub struct State {
     /// Which of [`CHANGES`].
     change: usize,
+    /// The weather which was asked for last.
+    kind: Option<Kind>,
     report: String,
     /// The player wants the weather of now, and is asked whether the scenery's place may be told for it.
     pub asks_leave: bool,
@@ -67,40 +71,66 @@ fn days_later(date: Date, days: i32) -> Date {
     Date::of_year_day(year, day as u16)
 }
 
-/// Two buttons beside a value.
-fn stepper(ui: &mut Ui, id: &str, rect: Rect, text: &str, steps: [(&str, i32); 4]) -> i32 {
-    let mut row = rect;
-    let width = ui.px(54.0);
+/// A value with steps back and on around it.
+fn stepper(ui: &mut Ui, id: &str, room: &mut Rect, name: &str, text: &str, steps: [(&str, i32); 4]) -> i32 {
+    let mut row = room.cut_top(ui.px(ROW));
+    room.cut_top(ui.px(2.0));
+    row.cut_left(ui.px(12.0));
+    let (width, middle) = (ui.px(35.0), ui.px(82.0));
     let mut by = 0;
-    let [far_back, back, on, far_on] = steps;
-    for (sign, step) in [far_back, back] {
-        let place = row.cut_left(width);
-        row.cut_left(ui.px(6.0));
-        if ui.button(Id::of((id, step)), place, sign, Look::Plain) {
+    let mut place = row.cut_right(width * 4.0 + middle);
+    ui.write(row, Role::CONTROL, palette::INK, Align::Left, name);
+    for (number, (sign, step)) in steps.into_iter().enumerate() {
+        if number == 2 {
+            let value = place.cut_left(middle);
+            ui.write(value, Role::DATA.strong(), palette::INK, Align::Centre, text);
+        }
+        let own = place.cut_left(width);
+        if ui.button(Id::of((id, step)), own, sign, Look::Quiet) {
             by = step;
         }
     }
-    for (sign, step) in [far_on, on] {
-        let place = row.cut_right(width);
-        row.cut_right(ui.px(6.0));
-        if ui.button(Id::of((id, step)), place, sign, Look::Plain) {
-            by = step;
-        }
-    }
-    let size = ui.px(TEXT * 1.15);
-    let ink = crate::ui::canvas::colour(palette::INK, 1.0);
-    ui.canvas.text_in(
-        row,
-        size,
-        crate::ui::font::Weight::Bold,
-        ink,
-        crate::ui::canvas::Align::Centre,
-        text,
-    );
     by
 }
 
-/// The board. It stands at the side, so that one sees what comes of it.
+/// The kinds of weather in two columns, with the one asked for last on its ground. Returns the one just pressed.
+fn kinds(ui: &mut Ui, room: &mut Rect, chosen: Option<Kind>) -> Option<Kind> {
+    let mut pressed = None;
+    for two in Kind::ALL.chunks(2) {
+        let mut row = room.cut_top(ui.px(32.0));
+        let half = row.width() * 0.5;
+        for kind in two {
+            let place = row.cut_left(half);
+            let touch = ui.touch(Id::of(("weather", kind.name())), place, false);
+            let round = ui.px(6.0);
+            let is_chosen = chosen == Some(*kind);
+            if is_chosen {
+                ui.canvas.rect(place, round, colour(palette::CHOSEN, 1.0));
+            } else if touch.hot {
+                ui.canvas.rect(place, round, colour(palette::HOVER, 1.0));
+            }
+            if touch.focused {
+                ui.focus_ring(place.shrunk(ui.px(2.0)), round);
+            }
+            if touch.clicked {
+                pressed = Some(*kind);
+            }
+            let text = ui.tr(&format!("weather.preset.{}", kind.name()));
+            let role = if is_chosen {
+                Role::CONTROL.strong()
+            } else {
+                Role::CONTROL
+            };
+            let mut words = place;
+            words.cut_left(ui.px(12.0));
+            words.cut_right(ui.px(4.0));
+            ui.write(words, role, palette::INK, Align::Left, &text);
+        }
+    }
+    pressed
+}
+
+/// The page. The game goes on beside it, so that one sees what comes of it.
 pub fn show(
     ui: &mut Ui,
     state: &mut State,
@@ -108,34 +138,23 @@ pub fn show(
     speed: f64,
     live: &Status,
 ) -> Option<Ask> {
-    let whole = ui.canvas.whole();
-    let margin = ui.px(20.0);
-    let width = ui.px(430.0).min(whole.width() - margin * 2.0);
-    let height = ui.px(690.0).min(whole.height() - margin * 2.0);
-    let rect = Rect::new(whole.max.x - margin - width, whole.min.y + margin, width, height);
-    let mut room = ui.panel(rect);
     let title = ui.tr("weather.title");
-    ui.title(&mut room, &title);
-    let foot = room.cut_bottom(ui.px(ROW));
-    room.cut_bottom(ui.px(10.0));
-    let text = ui.tr("menu.back");
-    let mut asked = (ui.button(Id::of("weather back"), foot, &text, Look::Plain)
-        || ui.take_key(NavKey::Escape))
-    .then_some(Ask::Back);
-
-    ui.scroll(Id::of("weather"), room, |ui, room| {
-        let gap = ui.px(8.0);
-        // the time
-        let row = room.cut_top(ui.px(ROW));
+    let id = Id::of("weather");
+    let high = scrolled(ui, id);
+    let (mut room, leaves) = page(ui, 340.0, high, &title);
+    let mut asked = leaves.then_some(Ask::Back);
+    // the rows are wider than their words, which begin where those over them do
+    room.min.x -= ui.px(12.0);
+    ui.scroll(id, room, |ui, room| {
+        let gap = ui.px(2.0);
+        let name = ui.tr("weather.clock");
         let steps = [("−1 h", -60), ("−5", -5), ("+5", 5), ("+1 h", 60)];
-        let by = stepper(ui, "time", row, &clock(weather.seconds), steps);
-        room.cut_top(gap);
-        let row = room.cut_top(ui.px(ROW));
+        let by = stepper(ui, "time", room, &name, &clock(weather.seconds), steps);
         let date = weather.date;
         let day = format!("{}.{:02}.{}", date.day, date.month, date.year);
+        let name = ui.tr("weather.day");
         let steps = [("−30", -30), ("−1", -1), ("+1", 1), ("+30", 30)];
-        let days = stepper(ui, "date", row, &day, steps);
-        room.cut_top(gap);
+        let days = stepper(ui, "date", room, &name, &day, steps);
         if by != 0 || days != 0 {
             let seconds = weather.seconds + f64::from(by) * 60.0;
             let over = seconds.div_euclid(86_400.0) as i32;
@@ -157,9 +176,21 @@ pub fn show(
         ) {
             asked = Some(Ask::Speed(SPEEDS[chosen]));
         }
-        room.cut_top(ui.px(14.0));
 
-        // the kinds
+        let mut head = *room;
+        head.cut_left(ui.px(12.0));
+        let name = ui.tr("weather.kind");
+        group(ui, &mut head, &name);
+        room.cut_top(head.min.y - room.min.y);
+        let seconds = CHANGES.get(state.change).map_or(0.0, |change| change.0);
+        if let Some(kind) = kinds(ui, room, state.kind) {
+            state.kind = Some(kind);
+            asked = Some(Ask::Weather(Command::Preset {
+                kind: Some(kind),
+                seconds,
+            }));
+        }
+        room.cut_top(ui.px(10.0));
         let row = room.cut_top(ui.px(ROW));
         let name = ui.tr("weather.change");
         let names = CHANGES.map(|(_, key)| ui.tr(key));
@@ -170,24 +201,6 @@ pub fn show(
             &mut state.change,
             &names.each_ref().map(String::as_str),
         );
-        let seconds = CHANGES.get(state.change).map_or(0.0, |change| change.0);
-        room.cut_top(gap);
-        for kinds in Kind::ALL.chunks(2) {
-            let mut row = room.cut_top(ui.px(ROW - 4.0));
-            room.cut_top(gap * 0.75);
-            let half = (row.width() - gap) * 0.5;
-            for kind in kinds {
-                let place = row.cut_left(half);
-                row.cut_left(gap);
-                let text = ui.tr(&format!("weather.preset.{}", kind.name()));
-                if ui.button(Id::of(("weather", kind.name())), place, &text, Look::Plain) {
-                    asked = Some(Ask::Weather(Command::Preset {
-                        kind: Some(*kind),
-                        seconds,
-                    }));
-                }
-            }
-        }
         room.cut_top(gap);
 
         // the temperature
@@ -205,15 +218,17 @@ pub fn show(
         ) {
             asked = Some(Ask::Weather(Command::Temperature(degrees as f32)));
         }
-        room.cut_top(gap);
+        room.cut_top(ui.px(18.0));
+        room.cut_left(ui.px(12.0));
+        room.cut_right(ui.px(12.0));
 
         // a report of an airport
         let mut row = room.cut_top(ui.px(ROW));
-        let button = row.cut_right(ui.px(90.0));
-        row.cut_right(gap);
+        let text = ui.tr("weather.set");
+        let button = row.cut_right(ui.button_width(&text));
+        row.cut_right(ui.px(8.0));
         let hint = ui.tr("weather.report");
         ui.text_field(Id::of("weather.report"), row, &hint, &mut state.report, 200);
-        let text = ui.tr("weather.set");
         let set = ui.button(Id::of("weather.set"), button, &text, Look::Plain);
         if set && !state.report.trim().is_empty() {
             asked = Some(Ask::Weather(Command::Text {
@@ -221,12 +236,16 @@ pub fn show(
                 seconds,
             }));
         }
-        room.cut_top(gap);
+        room.cut_top(ui.px(10.0));
         if let Some(allowed) = of_now(ui, state, room, live) {
             asked = Some(Ask::Live(allowed));
         }
-        room.cut_top(gap);
+        room.cut_top(ui.px(14.0));
         let wind = weather.wind.length();
+        let mut sight = format!("{:.1}", weather.visibility / 1000.0);
+        if ui.language() == Language::Polish {
+            sight = sight.replace('.', ",");
+        }
         let now = say_with(
             "weather.now",
             &[
@@ -235,12 +254,12 @@ pub fn show(
                     "clouds",
                     &format!("{:.0}", weather.overcast.clamp(0.0, 1.0) * 100.0),
                 ),
-                ("sight", &format!("{:.1}", weather.visibility / 1000.0)),
+                ("sight", &sight),
                 ("snow", &format!("{:.0}", weather.snow_depth * 100.0)),
             ],
         );
         let now = ui.say(&now).to_owned();
-        ui.paragraph(room, &now, SMALL, palette::FAINT);
+        ui.words(room, Role::NOTE, palette::SOFT, &now);
     });
     asked
 }
@@ -250,15 +269,15 @@ fn of_now(ui: &mut Ui, state: &mut State, room: &mut Rect, live: &Status) -> Opt
     let gap = ui.px(8.0);
     if state.asks_leave {
         let text = ui.tr("weather.live.question");
-        ui.paragraph(room, &text, SMALL, palette::INK);
+        ui.words(room, Role::TEXT, palette::INK, &text);
         room.cut_top(gap);
-        let mut row = room.cut_top(ui.px(ROW));
-        let half = (row.width() - gap) * 0.5;
         let (yes, no) = (ui.tr("weather.live.allow"), ui.tr("weather.live.refuse"));
-        let left = row.cut_left(half);
-        row.cut_left(gap);
-        let allowed = ui.button(Id::of("weather allow"), left, &yes, Look::Plain);
-        let refused = ui.button(Id::of("weather refuse"), row, &no, Look::Plain);
+        let all = [
+            (Id::of("weather allow"), yes.as_str(), Look::Main),
+            (Id::of("weather refuse"), no.as_str(), Look::Quiet),
+        ];
+        let pressed = ui.buttons(room, &all);
+        let (allowed, refused) = (pressed == Some(0), pressed == Some(1));
         state.asks_leave = !(allowed || refused);
         return allowed.then_some(true);
     }
@@ -268,8 +287,9 @@ fn of_now(ui: &mut Ui, state: &mut State, room: &mut Rect, live: &Status) -> Opt
     } else {
         "weather.live.now"
     });
-    let row = room.cut_top(ui.px(ROW));
-    let pressed = ui.button(Id::of("weather live"), row, &text, Look::Plain);
+    let pressed = ui
+        .buttons(room, &[(Id::of("weather live"), &text, Look::Plain)])
+        .is_some();
     if pressed && !on && state.agreed {
         return Some(true);
     }
@@ -286,7 +306,7 @@ fn of_now(ui: &mut Ui, state: &mut State, room: &mut Rect, live: &Status) -> Opt
     };
     if let Some(told) = told {
         room.cut_top(gap);
-        ui.paragraph(room, &told, SMALL, palette::FAINT);
+        ui.words(room, Role::NOTE, palette::SOFT, &told);
     }
     (pressed && on).then_some(false)
 }
@@ -294,7 +314,7 @@ fn of_now(ui: &mut Ui, state: &mut State, room: &mut Rect, live: &Status) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::UiInput;
+    use crate::ui::{NavKey, UiInput};
     use rsz_core::glam::Vec2;
 
     fn press(id: Id, weather: &WeatherScene) -> Option<Ask> {

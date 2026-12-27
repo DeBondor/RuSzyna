@@ -507,17 +507,28 @@ fn the_windows_of_a_drive_by_their_keys_and_the_drive_in_the_log() {
     fixture.press(Key::Escape);
     let before = fixture.picture("pause", true);
     assert!(written().is_none());
-    for key in [Key::Down, Key::Down, Key::Right, Key::Enter] {
+    // past the task and the map to the drive, where the report is the first way
+    for key in [Key::Down, Key::Down, Key::Down, Key::Enter] {
         fixture.press(key);
     }
+    for _ in 0..200 {
+        if scene(&mut fixture).facts.log.is_some() {
+            break;
+        }
+        fixture.frames(1);
+    }
+    fixture.frames(3);
+    fixture.press(Key::Enter);
     fixture.frames(3);
     let page = std::fs::read_to_string(written().expect("a report").path()).expect("a page");
     assert!(page.contains("TEK4-007") || page.contains("tek4-007"), "{page}");
     let after = fixture.picture("pause with a report", true);
     assert!(difference(&before, &after) > 0.0);
     fixture.press(Key::Escape);
+    fixture.press(Key::Escape);
 
-    // the driving aid goes from full to nothing, and nobody works it out any more
+    // the driving aid goes from short over full to nothing, and nobody works it out any more
+    fixture.press(Key::F1);
     fixture.press(Key::F1);
     fixture.frames(5);
     assert!(scene(&mut fixture).facts.aid.is_none());

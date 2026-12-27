@@ -113,6 +113,52 @@ fn a_choice_goes_round() {
 }
 
 #[test]
+fn many_choices_open_as_a_list_which_has_the_keys_and_the_pointer() {
+    let mut ui = Ui::default();
+    let mut chosen = 1;
+    let all = ["none", "one", "two", "three", "four", "five"];
+    let rect = Rect::new(0.0, 0.0, 600.0, 36.0);
+    let below = Rect::new(0.0, 36.0, 600.0, 200.0);
+    let mut others = 0;
+    let mut choose = |ui: &mut Ui| {
+        others += u32::from(ui.button(Id::of("b"), below, "x", Look::Plain));
+        ui.choice(Id::of("c"), rect, "quality", &mut chosen, &all)
+    };
+    picture(&mut ui, UiInput::default(), &mut choose);
+    picture(&mut ui, keys(&[NavKey::Next, NavKey::Next]), &mut choose);
+    picture(&mut ui, keys(&[NavKey::Enter]), &mut choose);
+    assert!(ui.has_list());
+    assert!(picture(
+        &mut ui,
+        keys(&[NavKey::Down, NavKey::Down, NavKey::Enter]),
+        &mut choose
+    ));
+    assert!(!ui.has_list());
+    // the third row of the open list, which lies over the button
+    let press = |x: f32, y: f32| UiInput {
+        pressed: true,
+        held: true,
+        ..at(x, y)
+    };
+    let release = |x: f32, y: f32| UiInput {
+        released: true,
+        ..at(x, y)
+    };
+    picture(&mut ui, press(560.0, 18.0), &mut choose);
+    picture(&mut ui, release(560.0, 18.0), &mut choose);
+    assert!(ui.has_list());
+    picture(&mut ui, press(560.0, 130.0), &mut choose);
+    assert!(picture(&mut ui, release(560.0, 130.0), &mut choose));
+    // away from it nothing is picked, and Escape only closes the list
+    picture(&mut ui, press(560.0, 18.0), &mut choose);
+    picture(&mut ui, release(560.0, 18.0), &mut choose);
+    picture(&mut ui, keys(&[NavKey::Escape]), &mut choose);
+    assert!(!ui.has_list() && !ui.take_key(NavKey::Escape));
+    drop(choose);
+    assert_eq!((chosen, others), (2, 0));
+}
+
+#[test]
 fn a_line_is_written_with_polish_letters_and_mended() {
     let mut ui = Ui::default();
     let mut text = String::new();
@@ -142,7 +188,7 @@ fn a_switch_and_a_scrolled_room() {
     let mut ui = Ui::default();
     let (mut on, mut tops) = (false, Vec::new());
     let window = Rect::new(0.0, 0.0, 300.0, 100.0);
-    for step in 0..3 {
+    for step in 0..30 {
         let input = UiInput {
             wheel: if step == 1 { -1.0 } else { 0.0 },
             ..at(50.0, 50.0)
@@ -157,7 +203,9 @@ fn a_switch_and_a_scrolled_room() {
             });
         });
     }
-    assert_eq!(tops, [0.0, -60.0, -60.0]);
+    // it goes there and doesn't jump
+    assert_eq!((tops[0], tops[29]), (0.0, -60.0));
+    assert!(tops[2] < 0.0 && tops[2] > -60.0, "{tops:?}");
     assert!(!on);
 }
 
@@ -182,7 +230,7 @@ fn the_keyboard_brings_a_row_into_sight() {
     for _ in 0..5 {
         draw(&mut ui, keys(&[NavKey::Next]));
     }
-    let shown = draw(&mut ui, UiInput::default());
+    let shown = (0..30).fold(0.0, |_, _| draw(&mut ui, UiInput::default()));
     assert!((-160.0..=-100.0).contains(&shown), "row 4 ends at 200: {shown}");
 }
 

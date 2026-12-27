@@ -59,7 +59,6 @@ fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static 
 
 /// Key, English, Polish.
 const TEXTS: &[(&str, &str, &str)] = &[
-    ("menu.back", "Back", "Wstecz"),
     // loading
     ("loading.files", "Listing the files", "Przeglądanie plików"),
     ("loading.scenery", "Reading the scenery", "Wczytywanie scenerii"),
@@ -85,38 +84,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Budowanie najbliższej okolicy",
     ),
     ("loading.cancel", "Cancel", "Przerwij"),
-    (
-        "loading.advice_1",
-        "Press E at the door of a coach to open it. A train may be walked through from end to end.",
-        "Naciśnij E przy drzwiach wagonu, żeby je otworzyć. Przez pociąg można przejść od końca do końca.",
-    ),
-    (
-        "loading.advice_2",
-        "F5 goes through the views: your eyes, behind you, around the train, from above, from the trackside.",
-        "F5 zmienia widok: z Twoich oczu, zza pleców, wokół pociągu, z góry i znad toru.",
-    ),
-    (
-        "loading.advice_3",
-        "F6 lets the camera free, F12 takes a picture. With Shift the picture has no interface in it.",
-        "F6 uwalnia kamerę, a F12 robi zdjęcie. Z klawiszem Shift zdjęcie nie ma na sobie interfejsu.",
-    ),
-    (
-        "loading.advice_4",
-        "Hold Space in front of an edge to climb it. Platforms are no obstacle.",
-        "Przytrzymaj spację przed krawędzią, żeby się na nią wspiąć. Peron nie jest przeszkodą.",
-    ),
-    (
-        "loading.advice_5",
-        "F7 opens time and weather: a blizzard in June is a matter of one click.",
-        "F7 otwiera czas i pogodę: śnieżyca w czerwcu to kwestia jednego kliknięcia.",
-    ),
-    (
-        "loading.advice_6",
-        "Never cross the tracks right before a train. In here it only ends with a dark screen.",
-        "Nie przechodź przez tory tuż przed pociągiem. Tutaj skończy się to tylko ciemnym ekranem.",
-    ),
     // pause
-    ("pause.title", "Pause", "Pauza"),
     ("pause.resume", "Back to the game", "Wróć do gry"),
     ("pause.weather", "Time and weather", "Czas i pogoda"),
     ("pause.settings", "Settings", "Ustawienia"),
@@ -133,21 +101,16 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("quit.leave", "Leave", "Wyjdź"),
     // settings
     ("settings.title", "Settings", "Ustawienia"),
-    ("settings.search", "Search the settings", "Szukaj w ustawieniach"),
+    ("settings.search", "Search", "Szukaj"),
     ("settings.reset", "All as at first", "Przywróć domyślne"),
     ("settings.advanced", "Advanced", "Zaawansowane"),
     ("settings.by_quality", "by quality", "wg jakości"),
     ("settings.on", "Yes", "Tak"),
     ("settings.off", "No", "Nie"),
     // keys
-    ("keys.title", "Keys", "Klawisze"),
     ("keys.walking", "On foot", "Pieszo"),
     ("keys.driving", "At the controls", "Za pulpitem"),
-    (
-        "keys.search",
-        "Search for an action or a key",
-        "Szukaj czynności lub klawisza",
-    ),
+    ("keys.search", "Action or key", "Czynność lub klawisz"),
     ("keys.layout", "Layout", "Układ"),
     ("keys.press", "Press a key…", "Naciśnij klawisz…"),
     (
@@ -165,7 +128,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("keys.share", "For both", "Dla obu"),
     ("keys.leave", "Leave it", "Zostaw"),
     // credits
-    ("credits.title", "About the game", "O grze"),
     (
         "credits.what",
         "A free railway simulator. Its source code is under the Mozilla Public License 2.0.",
@@ -201,8 +163,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("credits.font", "Letters", "Czcionka"),
     (
         "credits.font_text",
-        "Fira Sans, SIL Open Font License 1.1. The licence is below.",
-        "Fira Sans, licencja SIL Open Font License 1.1. Treść licencji znajduje się poniżej.",
+        "Instrument Sans, and Sofia Sans for letters it lacks. SIL Open Font License 1.1, the licences are below.",
+        "Instrument Sans, a dla brakujących w niej liter Sofia Sans. SIL Open Font License 1.1, licencje poniżej.",
     ),
     ("credits.libraries", "Libraries", "Biblioteki"),
     (
@@ -212,6 +174,9 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     // time and weather
     ("weather.title", "Time and weather", "Czas i pogoda"),
+    ("weather.clock", "Time", "Godzina"),
+    ("weather.day", "Day", "Dzień"),
+    ("weather.kind", "Weather", "Pogoda"),
     ("weather.speed", "Speed of time", "Szybkość czasu"),
     ("weather.change", "The weather changes", "Zmiana pogody"),
     ("weather.at_once", "at once", "od razu"),
@@ -287,14 +252,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("use.stand", "Stand up", "Wstań"),
     ("use.open", "Open", "Otwórz"),
     ("use.close", "Close", "Zamknij"),
-    ("hint.menu", "Menu", "Menu"),
-    ("hint.view", "View", "Widok"),
-    ("hint.free", "Free camera", "Wolna kamera"),
-    ("hint.torch", "Torch", "Latarka"),
-    ("hint.wipers", "Wipers", "Wycieraczki"),
-    ("hint.vehicle", "Vehicle", "Pojazd"),
-    ("hint.fast", "Fast", "Szybko"),
-    ("hint.picture", "Picture", "Zdjęcie"),
+    ("hint.wipers", "Switch on the wipers", "Włącz wycieraczki"),
     (
         "say.head",
         "This is now the middle of the view.",
@@ -358,6 +316,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("look.type", "Type {type}", "Typ {type}"),
     ("look.measures", "{length} m, {mass} t", "{length} m, {mass} t"),
+    ("look.length", "{length} m", "{length} m"),
     ("look.top_speed", "Up to {speed} km/h", "Do {speed} km/h"),
     ("look.load", "Load: {load}, {count}", "Ładunek: {load}, {count}"),
     (
@@ -403,24 +362,13 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "The report of the drive can't be written.",
         "Nie udało się zapisać raportu z jazdy.",
     ),
-    ("hint.horn", "Horn", "Syrena"),
     ("drive.unit", "km/h", "km/h"),
-    (
-        "drive.stop",
-        "Stop: no leave to go",
-        "Stój: nie ma zgody na jazdę",
-    ),
-    ("drive.forward", "Forwards", "Do przodu"),
-    ("drive.backward", "Backwards", "Do tyłu"),
-    ("drive.neutral", "No direction", "Bez kierunku"),
-    ("drive.next_step", "What to do now", "Co teraz zrobić"),
-    ("drive.press", "press", "naciśnij"),
+    ("drive.stop", "No leave to go", "Brak zgody na jazdę"),
     ("drive.hold", "hold", "przytrzymaj"),
-    ("drive.wait", "Wait a moment", "Poczekaj chwilę"),
     // devices
     ("pause.devices", "Devices", "Urządzenia"),
     ("devices.set", "Set", "Ustaw"),
-    ("devices.title", "Devices", "Urządzenia"),
+    ("devices.kind", "Kind", "Rodzaj"),
     ("devices.mouse", "Mouse", "Mysz"),
     (
         "devices.wheel",
@@ -699,7 +647,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Inny program zatrzymał czas.",
     ),
     ("say.program_goes_on", "The time goes on.", "Czas znów płynie."),
-    ("tip.no_key", "no key", "brak klawisza"),
+    ("tip.no_key", "No key is set for it", "Bez przypisanego klawisza"),
     (
         "tip.drag",
         "Drag it, or turn the wheel",
@@ -945,10 +893,10 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("saves.by_itself", "saved by itself", "zapis samoczynny"),
     ("session.title", "Playing together", "Wspólna gra"),
-    ("session.you", "YOU", "TY"),
-    ("session.door", "THE WAY IN", "JAK DOŁĄCZYĆ"),
-    ("session.players", "WHO IS HERE", "KTO GRA"),
-    ("session.bans", "KEPT OUT", "NIEWPUSZCZANI"),
+    ("session.you", "You", "Ty"),
+    ("session.door", "The way in", "Jak dołączyć"),
+    ("session.players", "Who is here", "Kto gra"),
+    ("session.bans", "Kept out", "Niewpuszczani"),
     ("session.leave", "Leave the session", "Opuść sesję"),
     ("session.end", "End the session", "Zakończ sesję"),
     (
@@ -1049,6 +997,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("session.away", "connection lost", "brak połączenia"),
     ("session.delay", "{ms} ms", "{ms} ms"),
     ("session.muted", "muted", "wyciszony"),
+    ("session.speaks", "speaks", "mówi"),
     ("session.give_train", "Give my train", "Oddaj mój pociąg"),
     ("session.let_couple", "Let couple on", "Pozwól się dopiąć"),
     ("session.mute", "Mute", "Wycisz"),
@@ -1224,7 +1173,7 @@ mod tests {
             assert!(!en.trim().is_empty() && !pl.trim().is_empty(), "{key}");
             assert!(seen.insert(*key, ()).is_none(), "{key} is there twice");
             // some keys are put together of parts
-            let made = ["loading.advice_", "weather.preset.", "lens."]
+            let made = ["weather.preset.", "lens."]
                 .iter()
                 .any(|start| key.starts_with(start));
             assert!(made || all.contains(&format!("\"{key}\"")), "nobody uses {key}");

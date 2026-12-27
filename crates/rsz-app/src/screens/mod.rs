@@ -8,8 +8,11 @@ pub mod drive;
 pub mod hands;
 pub mod hud;
 pub mod keys;
+pub mod levers;
+pub mod line;
 pub mod loading;
 pub mod map;
+pub mod page;
 pub mod pages;
 pub mod panels;
 pub mod pause;
@@ -31,9 +34,6 @@ use rsz_sim::Action;
 use serde_json::Value as Json;
 
 use crate::session::SessionAct;
-use crate::ui::canvas::Rect;
-use crate::ui::widgets::Look;
-use crate::ui::{Id, NavKey, ROW, Ui};
 
 /// A screen over the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +68,8 @@ pub enum Menu {
     Map,
     /// The trains, and the events on keys.
     Trains,
+    /// The whole task, and all that was said.
+    Task,
     /// The panel of a vehicle.
     Vehicle,
     /// What can be done at the vehicle beside the player.
@@ -102,6 +104,8 @@ pub enum Ask {
     Resume,
     /// Another screen on top.
     Open(Menu),
+    /// Another part of the settings in the place of this one.
+    Turn(Menu),
     /// This screen is done with.
     Back,
     /// Out of the program.
@@ -184,41 +188,25 @@ pub enum Ask {
     RetryEffects,
 }
 
-/// A board in the middle of the picture, with a title and a button to leave it by. Returns the room between them, and whether it is to
-/// be left.
-pub fn board(ui: &mut Ui, width: f32, height: f32, title: &str) -> (Rect, bool) {
-    let whole = ui.canvas.whole();
-    let margin = ui.px(24.0);
-    let rect = whole.middle(
-        ui.px(width).min(whole.width() - margin * 2.0),
-        ui.px(height).min(whole.height() - margin * 2.0),
-    );
-    let mut room = ui.panel(rect);
-    ui.title(&mut room, title);
-    let mut foot = room.cut_bottom(ui.px(ROW));
-    room.cut_bottom(ui.px(14.0));
-    let button = foot.cut_right(ui.px(170.0));
-    let text = ui.tr("menu.back");
-    let left = ui.button(Id::of(("back", title)), button, &text, Look::Plain);
-    (room, left || ui.take_key(NavKey::Escape))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::Ui;
     use std::sync::Arc;
 
     use crate::game::scale_for;
     use crate::screens::panels::{Amount, Panels};
-    use crate::text::{say, say_with};
+    use crate::text::say;
     use crate::ui::UiInput;
-    use crate::world::running::facts::aid::{AidFacts, SignalAhead};
+    use crate::world::running::facts::Facts;
+    use crate::world::running::facts::ahead::{AheadFacts, Lamps, Signal, Station, Step};
+    use crate::world::running::facts::aid::AidFacts;
     use crate::world::running::facts::hands::{HandFacts, HandThing};
     use crate::world::running::facts::trains::{DrivenBy, KeyEvent, TrainFact, TrainFacts};
     use crate::world::scene::{DrivingScene, WeatherScene};
     use rsz_core::End;
     use rsz_core::glam::Vec2;
-    use rsz_launcher_core::settings::{Settings, sections};
+    use rsz_launcher_core::settings::Settings;
     use rsz_launcher_core::text::Language;
 
     /// What a screen is drawn by.
@@ -281,7 +269,7 @@ mod tests {
         }
     }
 
-    fn driving() -> (DrivingScene, AidFacts) {
+    fn driving() -> (DrivingScene, Facts) {
         let driving = DrivingScene {
             speed: 118.0,
             limit: Some(120.0),
@@ -292,10 +280,6 @@ mod tests {
         };
         let aid = AidFacts {
             grade: Some(-12.5),
-            signal: Some(SignalAhead {
-                distance: 1480.0,
-                aspect: rsz_map::Aspect::Crossing { speed: Some(20.0) },
-            }),
             obstacle: Some(88.8),
             exchange: Some(120.0),
             voltage: Some(3312.0),
@@ -308,7 +292,36 @@ mod tests {
             slips: true,
             ..AidFacts::default()
         };
-        (driving, aid)
+        let ahead = AheadFacts {
+            reach: 4000.0,
+            limits: vec![
+                Step {
+                    at: 0.0,
+                    speed: Some(120.0),
+                },
+                Step {
+                    at: 1480.0,
+                    speed: Some(40.0),
+                },
+            ],
+            signals: vec![Signal {
+                at: 1480.0,
+                lamps: Lamps::of("SetVelocity", [40.0, 0.0]).expect("it shows something"),
+            }],
+            stations: vec![Station {
+                at: 2900.0,
+                name: "Strzemieszyce Wielkie Towarowe".into(),
+                stops: true,
+            }],
+            vehicle: Some(88.8),
+            ..AheadFacts::default()
+        };
+        let facts = Facts {
+            aid: Some(Arc::new(aid)),
+            ahead: Some(Arc::new(ahead)),
+            ..Facts::default()
+        };
+        (driving, facts)
     }
 
     /// At every size of a screen, every scale and in both languages no word of ours is cut off, and every panel is in the picture.
@@ -316,7 +329,13 @@ mod tests {
     fn nothing_is_cut_off_at_any_size_scale_or_language() {
         let settings = Settings::default();
         let pages: Vec<Box<dyn pages::Page>> = vec![Box::new(Panels::default())];
-        let count = sections(&settings).len() + pages.len();
+        let sections = settings::all_sections(&settings, &pages);
+        let count = sections.len();
+        let part = |ui: &mut Ui, section, menu| {
+            settings::frame(ui, &mut settings::State::at(section), &sections, menu)
+        };
+        let task = say("difficulty.full_help");
+        let service = timetable::example();
         let (driving, aid) = driving();
         let (hands, trains) = (hands_facts(), trains_facts());
         let panel = vehicle::example();
@@ -333,11 +352,11 @@ mod tests {
         });
         let panels = Panels {
             timetable: Amount::Full,
+            aid: Amount::Full,
+            engine: true,
             ..Panels::default()
         };
         let mut faults = std::collections::BTreeMap::new();
-        let file = "testowo_jazda_2026-12-24_22-59-59.html";
-        let written = say_with("say.report_written", &[("file", file)]);
         for size in [[1280.0, 720.0], [1920.0, 1080.0], [2560.0, 1440.0]].map(Vec2::from) {
             for scale in [0.75, 1.0, 1.25, 1.5, 1.75, 2.0] {
                 for language in [Language::Polish, Language::English] {
@@ -349,25 +368,56 @@ mod tests {
                                     drives: true,
                                     session: true,
                                     left_out: &[],
+                                    task: Some(&task),
                                 };
-                                drop(pause::show(ui, "Testowo", Some(&written), more));
+                                let parts = ["15:33", "TMS 552346", "ST43-R004", "118 t"];
+                                let parts = parts.map(str::to_owned);
+                                pause::show(ui, "Macierzewo – Janiszew Towarowy", &parts, more);
                             }),
                         ),
                         (
                             "pause with left_out".into(),
                             Box::new(|ui| {
                                 let more = pause::More {
-                                    drives: false,
-                                    session: false,
                                     left_out: &["sky volume", "windscreen"],
+                                    ..pause::More::default()
                                 };
-                                drop(pause::show(ui, "Testowo", None, more));
+                                pause::show(ui, "Testowo", &["15:33".into()], more);
                             }),
                         ),
                         (
                             "difficulty".into(),
                             Box::new(|ui| {
-                                realism::show(ui, &settings, None);
+                                let (room, _) = part(ui, 0, Menu::Realism);
+                                realism::show(ui, room, &settings, None);
+                            }),
+                        ),
+                        (
+                            "keys".into(),
+                            Box::new(|ui| {
+                                let (room, _) = part(ui, 0, Menu::Keys);
+                                let mut state = keys::State::new(InputConfig::default());
+                                keys::show(ui, room, &mut state, "");
+                            }),
+                        ),
+                        (
+                            "devices".into(),
+                            Box::new(|ui| {
+                                let (room, _) = part(ui, 0, Menu::Devices);
+                                let mut state = crate::devices::screen::State::default();
+                                crate::devices::screen::show(ui, room, &mut state, &InputConfig::default());
+                            }),
+                        ),
+                        (
+                            "task".into(),
+                            Box::new(|ui| {
+                                let mut journal = task::Journal::default();
+                                journal.add(task::Entry {
+                                    at: 0.0,
+                                    text: say("say.effects_retried"),
+                                    spoken: false,
+                                });
+                                task::page(ui, Some(&service), &journal);
                             }),
                         ),
                         (
@@ -380,13 +430,21 @@ mod tests {
                         (
                             "aid".into(),
                             Box::new(|ui| {
-                                aid::show(ui, &panels, &driving, Some(&aid));
+                                let shown = aid::Shown {
+                                    panels: &panels,
+                                    driving: &driving,
+                                    facts: &aid,
+                                    moment: 0.0,
+                                    moved: &levers::Moved::default(),
+                                    right: size.x - 28.0,
+                                };
+                                aid::show(ui, &shown);
                             }),
                         ),
                         (
                             "hands".into(),
                             Box::new(|ui| {
-                                hands::show(ui, Some(&hands));
+                                hands::show(ui, Some(&hands), size.y);
                             }),
                         ),
                         (
@@ -396,17 +454,21 @@ mod tests {
                                     facts: Some(&trains),
                                     eyes: DVec3::ZERO,
                                     keys: std::array::from_fn(|digit| Some(format!("Shift + {digit}"))),
+                                    foot: size.y,
                                 };
                                 trains::show(ui, &shown);
                             }),
                         ),
                     ];
-                    all.push((
-                        "vehicle".into(),
-                        Box::new(|ui| {
-                            vehicle::show(ui, Some(&panel));
-                        }),
-                    ));
+                    for half in 0..2 {
+                        let panel = &panel;
+                        all.push((
+                            format!("vehicle {half}"),
+                            Box::new(move |ui| {
+                                vehicle::show(ui, Some(panel), &mut half.clone(), size.y);
+                            }),
+                        ));
+                    }
                     for (name, draw) in crate::session::screens::examples() {
                         all.push((name.into(), draw));
                     }
@@ -416,6 +478,7 @@ mod tests {
                             format!("drive {leaving}"),
                             Box::new(move |ui| {
                                 let shown = drive::Shown {
+                                    title: "Macierzewo – Janiszew Towarowy",
                                     log: Some(log),
                                     leaving,
                                     saves: true,
@@ -426,19 +489,22 @@ mod tests {
                         ));
                     }
                     for section in 0..count {
-                        let (settings, pages) = (&settings, &pages);
+                        let (settings, sections) = (&settings, &sections);
                         all.push((
                             format!("settings {section}"),
                             Box::new(move |ui| {
                                 let mut state = settings::State::at(section);
-                                settings::show(ui, &mut state, settings, pages, &[]);
+                                let (room, _) = settings::frame(ui, &mut state, sections, Menu::Settings);
+                                settings::show(ui, room, &state, settings, sections, &[]);
                             }),
                         ));
                     }
                     for (name, draw) in &mut all {
                         let mut ui = Ui::default();
                         ui.set_look(language, scale_for(size, scale), 0.65);
+                        // everything is there at once
                         ui.begin(size, UiInput::default(), 0.0);
+                        ui.motion.arrive();
                         draw(&mut ui);
                         let at = format!("{name} at {size} with {scale} in {language:?}");
                         if !ui.canvas.cut.is_empty() {

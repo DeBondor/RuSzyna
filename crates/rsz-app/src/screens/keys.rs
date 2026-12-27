@@ -3,18 +3,18 @@
 
 use rsz_input::{Action, Answer, Context, InputConfig, KeyChange, KeyLayout, KeyMapper, KeyRow, Mapped};
 
-use crate::screens::{Ask, board};
+use crate::screens::Ask;
 use crate::text::{plain, say_with};
-use crate::ui::canvas::{Align, colour};
-use crate::ui::font::Weight;
+use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::widgets::Look;
-use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
+use crate::ui::{Id, NavKey, ROW, Role, Ui, palette};
 
 /// What the screen remembers while it is open.
 pub struct State {
     mapper: KeyMapper,
     context: Context,
-    search: String,
+    /// The question about it is left.
+    left_open: bool,
     /// The key which is taken, and by whom.
     taken: Option<(String, String)>,
     changed: bool,
@@ -49,7 +49,7 @@ impl State {
         Self {
             mapper: KeyMapper::new(config),
             context: Context::Walking,
-            search: String::new(),
+            left_open: false,
             taken: None,
             changed: false,
         }
@@ -58,6 +58,11 @@ impl State {
     /// Whether the next key is one for an action, so that nobody else may have it.
     pub fn waits(&self) -> bool {
         self.mapper.waiting().is_some() && self.taken.is_none()
+    }
+
+    /// Before the page around it is drawn: the question about a key lies on top, so it is the first to be left.
+    pub fn before(&mut self, ui: &mut Ui) {
+        self.left_open = self.taken.is_some() && ui.take_key(NavKey::Escape);
     }
 
     /// A key while [`State::waits`].
@@ -74,29 +79,33 @@ impl State {
 }
 
 /// The question about a key which is taken.
-fn question(ui: &mut Ui, state: &mut State, key: &str, holders: &str, leaves: bool) {
-    ui.dim(0.5);
-    let rect = ui.canvas.whole().middle(ui.px(560.0), ui.px(220.0));
-    let mut room = ui.panel(rect);
+fn question(ui: &mut Ui, page: Rect, state: &mut State, key: &str, holders: &str) {
     let title = ui.tr("keys.taken_title");
-    ui.title(&mut room, &title);
     let text = say_with("keys.taken", &[("key", key), ("actions", holders)]);
     let text = ui.say(&text).to_owned();
-    ui.paragraph(&mut room, &text, TEXT, palette::INK);
-    let mut foot = room.cut_bottom(ui.px(ROW));
-    let width = (foot.width() - ui.px(24.0)) / 3.0;
-    let mut answer = leaves.then_some(Answer::Leave);
-    for (key, own, look) in [
-        ("keys.leave", Answer::Leave, Look::Plain),
-        ("keys.share", Answer::Share, Look::Plain),
+    let width = ui.px(420.0).min(page.width());
+    let inner = width - ui.px(32.0);
+    let high = ui.px(32.0 + Role::HEADING.line + 8.0 + 20.0 + ROW * 2.0 + 8.0)
+        + ui.words_height(Role::TEXT, &text, inner);
+    let mut room = ui.floating(page.middle(width, high));
+    ui.row(&mut room, Role::HEADING, palette::INK, &title);
+    room.cut_top(ui.px(8.0));
+    ui.words(&mut room, Role::TEXT, palette::SOFT, &text);
+    room.cut_top(ui.px(20.0));
+    let mut answer = std::mem::take(&mut state.left_open).then_some(Answer::Leave);
+    let all = [
         ("keys.take", Answer::Take, Look::Main),
-    ] {
-        let rect = foot.cut_left(width);
-        foot.cut_left(ui.px(12.0));
-        let text = ui.tr(key);
-        if ui.button(Id::of(key), rect, &text, look) {
-            answer = Some(own);
-        }
+        ("keys.share", Answer::Share, Look::Plain),
+        ("keys.leave", Answer::Leave, Look::Quiet),
+    ];
+    let names = all.each_ref().map(|(key, ..)| ui.tr(key));
+    let buttons: Vec<(Id, &str, Look)> = all
+        .iter()
+        .zip(&names)
+        .map(|((key, _, look), name)| (Id::of(key), name.as_str(), *look))
+        .collect();
+    if let Some((_, own, _)) = ui.buttons(&mut room, &buttons).and_then(|number| all.get(number)) {
+        answer = Some(*own);
     }
     if let Some(answer) = answer {
         state.changed |= state.mapper.answer(answer).is_some();
@@ -104,39 +113,92 @@ fn question(ui: &mut Ui, state: &mut State, key: &str, holders: &str, leaves: bo
     }
 }
 
-/// The screen.
-pub fn show(ui: &mut Ui, state: &mut State) -> Option<Ask> {
-    ui.dim(0.35);
-    let title = ui.tr("keys.title");
-    let asks = state.taken.clone();
-    // the question lies on top, so it is the first to be left
-    let left_open = asks.is_some() && ui.take_key(NavKey::Escape);
-    let (mut room, leaves) = board(ui, 940.0, 660.0, &title);
-    let own = language(ui);
-
-    let mut top = room.cut_top(ui.px(38.0));
-    for (context, key) in [
-        (Context::Walking, "keys.walking"),
-        (Context::Driving, "keys.driving"),
-    ] {
-        let rect = top.cut_left(ui.px(150.0));
-        top.cut_left(ui.px(10.0));
-        let look = if state.context == context {
-            Look::Chosen
+/// An action with its keys as they lie on the keyboard. Pressed, it waits for another key; the sign at its end takes the keys away.
+fn key_row(ui: &mut Ui, line: Rect, row: &KeyRow, waits: bool, cleared: &mut Option<Action>) -> bool {
+    let mut room = line;
+    let clear = room.cut_right(ui.px(ROW));
+    let touch = ui.touch(Id::of(("key", row.action)), room, false);
+    let round = ui.px(6.0);
+    if waits {
+        ui.canvas.rect(room, round, colour(palette::CHOSEN, 1.0));
+    } else if touch.hot {
+        ui.canvas.rect(room, round, colour(palette::HOVER, 1.0));
+    }
+    if touch.focused {
+        ui.focus_ring(room.shrunk(ui.px(4.0)), round);
+    }
+    let mut words = room;
+    words.cut_left(ui.px(12.0));
+    words.cut_right(ui.px(12.0));
+    if waits || row.keys.is_empty() {
+        let text = if waits {
+            ui.tr("keys.press")
         } else {
-            Look::Plain
+            "–".to_owned()
         };
-        let text = ui.tr(key);
-        if ui.button(Id::of(key), rect, &text, look) {
-            state.context = context;
-            ui.scroll_to_top(Id::of("keys"));
+        let place = words.cut_right(ui.width(Role::CONTROL, &text) + 1.0);
+        ui.write(place, Role::CONTROL, palette::SOFT, Align::Right, &text);
+    } else {
+        // those which don't fit any more are left out from the end
+        let own = language(ui);
+        let most = words.width() * 0.6;
+        let mut keys: Vec<String> = row.chords.iter().map(|chord| chord.label(own)).collect();
+        let gap = ui.px(6.0);
+        let wide = |ui: &Ui, keys: &[String]| -> f32 { keys.iter().map(|key| ui.key_width(key) + gap).sum() };
+        while keys.len() > 1 && wide(ui, &keys) > most {
+            keys.pop();
+        }
+        for key in keys.iter().rev() {
+            let place = words.cut_right(ui.key_width(key));
+            let top = place.centre().y - ui.px(12.0);
+            ui.key(rsz_core::glam::Vec2::new(place.min.x, top), key);
+            words.cut_right(gap);
         }
     }
-    let hint = ui.tr("keys.search");
-    if ui.text_field(Id::of("keys.search"), top, &hint, &mut state.search, 40) {
+    words.cut_right(ui.px(12.0));
+    let mut code = palette::INK;
+    if !row.clashes.is_empty() {
+        code = palette::CAUTION;
+    }
+    ui.name(words, row.name, code);
+    let id = Id::of(("no key", row.action));
+    // a cross in every row says nothing: it comes to the row the player is at
+    let is_near = touch.focused || ui.is_focused(id) || ui.input.pointer.is_some_and(|at| line.contains(at));
+    if is_near && !row.keys.is_empty() && ui.cross(id, clear) {
+        *cleared = Some(row.action);
+    }
+    touch.clicked
+}
+
+/// The part of the settings. `search` is what is looked for.
+pub fn show(ui: &mut Ui, room: Rect, state: &mut State, search: &str) -> Option<Ask> {
+    let asks = state.taken.clone();
+    let page = room;
+    let mut room = room;
+    let own = language(ui);
+
+    let contexts = [
+        (Context::Walking, "keys.walking"),
+        (Context::Driving, "keys.driving"),
+    ];
+    let names = contexts.map(|(_, key)| ui.tr(key));
+    let tabs: Vec<(Id, &str)> = contexts
+        .iter()
+        .zip(&names)
+        .map(|((_, key), name)| (Id::of(key), name.as_str()))
+        .collect();
+    let chosen = contexts.iter().position(|(context, _)| *context == state.context);
+    let mut top = room.cut_top(ui.px(ROW));
+    if let Some((context, _)) = ui
+        .tabs(&mut top, Id::of("keys contexts"), &tabs, chosen.unwrap_or(0))
+        .and_then(|number| contexts.get(number))
+    {
+        state.context = *context;
         ui.scroll_to_top(Id::of("keys"));
     }
-    room.cut_top(ui.px(8.0));
+    room.cut_top(ui.px(10.0));
+    // the rows are wider than their words, which begin where those over them do
+    room.min.x -= ui.px(12.0);
     let row = room.cut_top(ui.px(ROW));
     let layouts = KeyLayout::ALL;
     let names: Vec<&str> = layouts.iter().map(|layout| layout.text(own).name).collect();
@@ -151,7 +213,7 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Option<Ask> {
     }
     room.cut_top(ui.px(8.0));
 
-    let words = bare(&state.search);
+    let words = bare(search);
     let fits = |row: &KeyRow| {
         let all = bare(&format!("{} {} {}", row.name, row.group, row.keys));
         words.split_whitespace().all(|word| all.contains(word))
@@ -170,58 +232,21 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Option<Ask> {
         for row in &rows {
             if row.group != group {
                 group = row.group;
-                room.cut_top(ui.px(8.0));
-                let size = ui.px(TEXT);
-                let line = room.cut_top(size * 1.7);
-                ui.canvas.text_in(
-                    line,
-                    size,
-                    Weight::Bold,
-                    colour(palette::ACCENT, 1.0),
-                    Align::Left,
-                    group,
-                );
+                let mut head = *room;
+                head.cut_left(ui.px(12.0));
+                crate::screens::page::group(ui, &mut head, group);
+                room.cut_top(head.min.y - room.min.y);
             }
-            let mut line = room.cut_top(ui.px(ROW - 4.0));
-            room.cut_top(ui.px(4.0));
-            let clear = line.cut_right(ui.px(36.0));
-            line.cut_right(ui.px(6.0));
-            let button = line.cut_right(ui.px(250.0));
-            line.cut_right(ui.px(12.0));
-            line.cut_left(ui.px(8.0));
-            let size = ui.px(TEXT);
-            let ink = if row.clashes.is_empty() {
-                palette::INK
-            } else {
-                palette::CAUTION
-            };
-            ui.canvas.text_in(
-                line,
-                size,
-                Weight::Regular,
-                colour(ink, 1.0),
-                Align::Left,
-                row.name,
-            );
+            let line = room.cut_top(ui.px(ROW));
             let waits = waiting == Some(row.action);
-            let text = if waits {
-                ui.tr("keys.press")
-            } else if row.keys.is_empty() {
-                "—".to_owned()
-            } else {
-                row.keys.clone()
-            };
-            let look = if waits { Look::Chosen } else { Look::Plain };
-            if ui.button(Id::of(("key", row.action)), button, &text, look) {
+            if key_row(ui, line, row, waits, &mut cleared) {
                 started = Some(row.action);
-            }
-            if !row.keys.is_empty() && ui.button(Id::of(("no key", row.action)), clear, "×", Look::Plain) {
-                cleared = Some(row.action);
             }
         }
         if rows.is_empty() {
             let text = ui.tr("keys.nothing");
-            ui.paragraph(room, &text, SMALL, palette::FAINT);
+            room.cut_left(ui.px(12.0));
+            ui.words(room, Role::TEXT, palette::SOFT, &text);
         }
     });
     if let Some(action) = started
@@ -233,12 +258,12 @@ pub fn show(ui: &mut Ui, state: &mut State) -> Option<Ask> {
         state.changed |= state.mapper.clear(state.context, action).is_ok();
     }
     if let Some((key, holders)) = asks {
-        question(ui, state, &key, &holders, left_open);
+        question(ui, page, state, &key, &holders);
     }
     if std::mem::take(&mut state.changed) {
         return Some(Ask::Keys(Box::new(state.mapper.config().clone())));
     }
-    leaves.then_some(Ask::Back)
+    None
 }
 
 #[cfg(test)]
@@ -254,7 +279,8 @@ mod tests {
             ..UiInput::default()
         };
         ui.begin(Vec2::new(1280.0, 720.0), input, 0.016);
-        let asked = show(ui, state);
+        state.before(ui);
+        let asked = show(ui, Rect::new(28.0, 28.0, 484.0, 600.0), state, "");
         ui.end();
         asked
     }

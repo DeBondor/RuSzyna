@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The kit the interface is made of: panels, buttons, switches, sliders, lists and lines to write in. It is drawn anew for every
-//! picture: a function says what there is, and gets back what the player did to it.
+//! The kit the interface is made of: words, buttons, switches, slides, lists and lines to write in. It is drawn anew for every
+//! picture: a function says what there is, and gets back what the player did to it. `docs/DESIGN.md` says how it looks.
 //!
-//! Everything works with the keyboard alone: Tab and the arrows go from one thing to the next, Enter presses, left and right change
-//! a value. What the keyboard is at has a frame.
+//! Everything works with the keyboard and a pad alone: Tab and the arrows go from one thing to the next, Enter presses, left and
+//! right change a value. What the keyboard is at has a ring.
 
 pub mod canvas;
 pub mod font;
+pub mod list;
+pub mod motion;
 pub mod paint;
+pub mod theme;
 pub mod widgets;
 
 use std::collections::HashMap;
@@ -17,48 +20,18 @@ use rsz_core::glam::{Vec2, Vec4};
 use rsz_launcher_core::text::{Language, Message};
 
 use canvas::{Align, Canvas, Rect, colour};
-use font::Weight;
+use font::CAPITALS;
+use motion::{Along, Motion};
+pub use theme::{Role, glass, palette};
 
-/// The colours: dusk at a station, as in the launcher. One accent, the yellow of the poster with departures.
-pub mod palette {
-    /// What panels lie on.
-    pub const PAPER: u32 = 0x11_151a;
-    /// A panel.
-    pub const CARD: u32 = 0x1a_2029;
-    /// Under the pointer.
-    pub const RAISED: u32 = 0x25_2d38;
-    /// Text.
-    pub const INK: u32 = 0xf3_edde;
-    /// Text which matters less.
-    pub const FAINT: u32 = 0xb6_b2a7;
-    /// Thin lines.
-    pub const RULE: u32 = 0x33_3d49;
-    /// The edge of what can be used.
-    pub const EDGE: u32 = 0x75_818f;
-    /// The enamel of signs.
-    pub const SIGN: u32 = 0x15_2a41;
-    /// "Go here".
-    pub const ACCENT: u32 = 0xf4_c430;
-    /// The accent under the pointer.
-    pub const ACCENT_RAISED: u32 = 0xff_d75e;
-    /// Text on the accent.
-    pub const ON_ACCENT: u32 = 0x1a_1d21;
-    /// A fault.
-    pub const STOP: u32 = 0xff_8f80;
-    /// A warning.
-    pub const CAUTION: u32 = 0xff_b45c;
-    /// All is well.
-    pub const CLEAR: u32 = 0x83_d79c;
-}
+/// The height of a row with something to use in it, pixels at a scale of 1.
+pub const ROW: f32 = 36.0;
 
-/// The size of plain text at a scale of 1, pixels.
-pub const TEXT: f32 = 17.0;
-/// Of titles.
-pub const TITLE: f32 = 30.0;
-/// Of small print.
-pub const SMALL: f32 = 14.0;
-/// The height of a row with something to use in it.
-pub const ROW: f32 = 40.0;
+/// The room between the edge of a window and what is in it, pixels at a scale of 1.
+pub const INSIDE: f32 = 20.0;
+
+/// The room beside the words of a button, pixels at a scale of 1.
+pub const PAD: f32 = 16.0;
 
 /// A thing of the interface, the same from picture to picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -152,8 +125,14 @@ pub struct Ui {
     pub input: UiInput,
     language: Language,
     scale: f32,
-    /// How dark the ground of the panels is, 0 to 1.
+    /// How dark the ground under words over the picture is, 0 to 1.
     ground: f32,
+    /// How much darker the picture is while a menu lies over it, 0 to 1: not at all where the world goes on.
+    pub dim: f32,
+    /// What is on its way.
+    pub motion: Motion,
+    /// The list which is open over everything.
+    list: Option<list::List>,
     focus: Option<Id>,
     /// The frame of the focus is only shown once the keyboard was used.
     by_keyboard: bool,
@@ -165,7 +144,11 @@ pub struct Ui {
     panels: [Vec<Rect>; 2],
     spots: Vec<Spot>,
     last_spots: Vec<Spot>,
+    /// The focus of the last picture.
+    last_focus: Option<Id>,
+    /// Where scrolled rooms are to be, and where they are.
     scrolls: HashMap<Id, f32>,
+    shown: HashMap<Id, f32>,
     heights: HashMap<Id, f32>,
     carets: HashMap<Id, usize>,
     sounds: Vec<UiSound>,
@@ -178,10 +161,13 @@ impl Default for Ui {
     fn default() -> Self {
         Self {
             canvas: Canvas::default(),
+            dim: 0.0,
             input: UiInput::default(),
             language: Language::Polish,
             scale: 1.0,
             ground: 0.65,
+            motion: Motion::default(),
+            list: None,
             focus: None,
             by_keyboard: false,
             held: None,
@@ -190,7 +176,9 @@ impl Default for Ui {
             panels: [Vec::new(), Vec::new()],
             spots: Vec::new(),
             last_spots: Vec::new(),
+            last_focus: None,
             scrolls: HashMap::new(),
+            shown: HashMap::new(),
             heights: HashMap::new(),
             carets: HashMap::new(),
             sounds: Vec::new(),
@@ -232,6 +220,7 @@ impl Ui {
     /// Begins a picture of so many pixels, some seconds after the last one.
     pub fn begin(&mut self, size: Vec2, input: UiInput, seconds: f64) {
         self.canvas.begin(size);
+        self.motion.begin(seconds);
         self.time += seconds;
         self.input = input;
         self.last_spots = std::mem::take(&mut self.spots);
@@ -242,11 +231,14 @@ impl Ui {
         if !self.input.held && !self.input.released {
             self.held = None;
         }
+        self.go_by_list();
         self.go_by_keys();
     }
 
     /// Ends the picture.
     pub fn end(&mut self) {
+        self.draw_list();
+        self.last_focus = self.focus;
         if self.input.released {
             self.held = None;
         }
@@ -338,6 +330,11 @@ impl Ui {
         self.scale
     }
 
+    /// How high what is in a room which is scrolled was in the last picture, pixels.
+    pub fn height_of(&self, id: Id) -> Option<f32> {
+        self.heights.get(&id).copied()
+    }
+
     /// A text in the player's language.
     pub fn say<'m>(&self, message: &'m Message) -> &'m str {
         message.text(self.language)
@@ -386,7 +383,7 @@ impl Ui {
 
     /// Whether the pointer is over a panel, so that a click isn't meant for the world.
     pub fn is_hot(&self) -> bool {
-        self.hot.is_some() || self.held.is_some()
+        self.hot.is_some() || self.held.is_some() || self.list.is_some()
     }
 
     /// The seconds since the interface began.
@@ -472,91 +469,156 @@ impl Ui {
         }
     }
 
-    /// The frame of what the keyboard is at.
-    pub fn focus_frame(&mut self, rect: Rect, radius: f32) {
-        let grow = self.px(3.0);
+    /// The ring of what the keyboard is at: two pixels wide and two away.
+    pub fn focus_ring(&mut self, rect: Rect, radius: f32) {
+        let grow = self.px(4.0);
         let around = Rect {
             min: rect.min - grow,
             max: rect.max + grow,
         };
         let thickness = self.px(2.0);
         self.canvas
-            .outline(around, radius + grow, thickness, colour(palette::ACCENT, 1.0));
+            .outline(around, radius + grow, thickness, colour(palette::INK, 1.0));
     }
 
-    /// The ground of numbers and words beside the picture, which are read and not worked.
-    pub fn sheet(&mut self, rect: Rect) {
-        let (radius, ground) = (self.px(8.0), self.ground);
-        self.canvas
-            .rect(rect, radius, colour(palette::PAPER, 0.58 + 0.38 * ground));
-        self.canvas
-            .outline(rect, radius, self.px(1.0).max(1.0), colour(palette::RULE, 0.55));
+    /// The words which follow lie over the picture: they get a tight dark rim, wide enough for snow and a white sky. Until
+    /// [`Ui::on_ground`].
+    pub fn over_picture(&mut self) {
+        let dark = 0.5 + 0.77 * self.ground;
+        self.canvas.set_halo(self.px(2.0).max(1.4), dark);
     }
 
-    /// A panel over the picture. Returns the room inside of its edge.
-    pub fn panel(&mut self, rect: Rect) -> Rect {
+    /// The words which follow lie on a ground again.
+    pub fn on_ground(&mut self) {
+        self.canvas.set_halo(0.0, 0.0);
+    }
+
+    /// Ends a page of the menu: what follows is cut off nowhere, and there at once.
+    pub fn end_page(&mut self) {
+        self.canvas.uncut();
+        self.canvas.set_fade(1.0);
+    }
+
+    /// A ground over the picture for what floats: a list, words at a control. Returns the room inside of its edge.
+    pub fn floating(&mut self, rect: Rect) -> Rect {
         self.panels[0].push(rect);
         let radius = self.px(10.0);
-        let soft = self.px(18.0);
-        let ground = self.ground;
+        let below = Rect {
+            min: rect.min + Vec2::new(0.0, self.px(4.0)),
+            max: rect.max + Vec2::new(0.0, self.px(4.0)),
+        };
         self.canvas
-            .shadow(rect, radius, soft, Vec4::new(0.0, 0.0, 0.0, 0.35 + 0.25 * ground));
-        // even the clearest ground leaves the text readable over a bright sky
-        self.canvas
-            .rect(rect, radius, colour(palette::PAPER, 0.64 + 0.34 * ground));
-        self.canvas
-            .outline(rect, radius, self.px(1.0).max(1.0), colour(palette::RULE, 0.9));
-        rect.shrunk(self.px(20.0))
+            .shadow(below, radius, self.px(16.0), Vec4::new(0.0, 0.0, 0.0, 0.5));
+        self.canvas.rect(rect, radius, colour(palette::RAISED, 1.0));
+        rect.shrunk(self.px(16.0))
     }
 
-    /// Covers the whole picture, for a menu.
-    pub fn dim(&mut self, opacity: f32) {
-        let whole = self.canvas.whole();
+    /// The plain ground of a window or of the panel of the menu, which lets through what `ground` leaves of the picture. Returns the room
+    /// inside of its edge.
+    pub fn window(&mut self, rect: Rect, ground: f32) -> Rect {
+        self.panels[0].push(rect);
         self.canvas
-            .rect(whole, 0.0, Vec4::new(0.02, 0.03, 0.045, opacity));
+            .rect(rect, self.px(8.0), colour(palette::GROUND, ground));
+        rect.shrunk(self.px(INSIDE))
     }
 
-    /// A row of text at the top of a room, which it cuts off.
-    pub fn title(&mut self, room: &mut Rect, text: &str) {
-        let size = self.px(TITLE);
-        let row = room.cut_top(size * 1.3);
-        self.canvas.text_in(
-            row,
-            size,
-            Weight::Bold,
-            colour(palette::INK, 1.0),
-            Align::Left,
-            text,
-        );
-        // a line under it, as on the signs at a platform
-        let line = room.cut_top(self.px(3.0));
-        let mark = Rect::new(line.min.x, line.min.y, self.px(56.0), line.height());
-        self.canvas
-            .rect(mark, line.height() * 0.5, colour(palette::ACCENT, 1.0));
-        room.cut_top(self.px(16.0));
+    /// Says that a place is a page or a window of ours: a click there isn't meant for the world.
+    pub fn cover(&mut self, rect: Rect) {
+        self.panels[0].push(rect);
     }
 
-    /// A row of plain text, cut off the top of a room.
-    pub fn label(&mut self, room: &mut Rect, text: &str, code: u32) {
-        let size = self.px(TEXT);
-        let row = room.cut_top(size * 1.5);
-        self.canvas
-            .text_in(row, size, Weight::Regular, colour(code, 1.0), Align::Left, text);
+    /// Words in the middle of the height of a rectangle.
+    pub fn write(&mut self, rect: Rect, role: Role, code: u32, align: Align, text: &str) {
+        self.write_in(rect, role, colour(code, 1.0), align, text);
     }
 
-    /// Text over as many rows as it takes. Returns its height.
-    pub fn paragraph(&mut self, room: &mut Rect, text: &str, size: f32, code: u32) -> f32 {
-        let size = self.px(size);
-        let rows = self.canvas.fonts.wrap(text, size, Weight::Regular, room.width());
-        let line = self.canvas.fonts.line(size) * 1.1;
+    /// The same in any colour.
+    pub fn write_in(&mut self, rect: Rect, role: Role, colour: Vec4, align: Align, text: &str) {
+        let size = self.px(role.size);
+        self.canvas.text_in(rect, size, role.face, colour, align, text);
+    }
+
+    /// Words whose foot is at a place. Returns their width.
+    pub fn write_at(&mut self, at: Vec2, role: Role, code: u32, align: Align, text: &str) -> f32 {
+        let size = self.px(role.size);
+        self.canvas
+            .text(at, size, role.face, colour(code, 1.0), align, text)
+    }
+
+    /// How wide words are, pixels.
+    pub fn width(&self, role: Role, text: &str) -> f32 {
+        self.canvas.fonts.width(text, self.px(role.size), role.face)
+    }
+
+    /// How high the capitals of a role are, pixels.
+    pub fn capitals(&self, role: Role) -> f32 {
+        self.px(role.size) * CAPITALS
+    }
+
+    /// A row of words, cut off the top of a room.
+    pub fn row(&mut self, room: &mut Rect, role: Role, code: u32, text: &str) {
+        let row = room.cut_top(self.px(role.line));
+        self.write(row, role, code, Align::Left, text);
+    }
+
+    /// Words over as many rows as they take, cut off the top of a room. Returns their height.
+    pub fn words(&mut self, room: &mut Rect, role: Role, code: u32, text: &str) -> f32 {
+        self.words_in(room, role, colour(code, 1.0), text)
+    }
+
+    /// The same in any colour.
+    pub fn words_in(&mut self, room: &mut Rect, role: Role, colour: Vec4, text: &str) -> f32 {
+        let size = self.px(role.size);
+        let rows = self.canvas.fonts.wrap(text, size, role.face, room.width());
+        let line = self.px(role.line).round();
         let before = room.min.y;
         for row in rows {
-            let place = Vec2::new(room.min.x, room.min.y + size * 0.95);
+            let foot = room.min.y + line * 0.5 + size * CAPITALS * 0.5;
+            let place = Vec2::new(room.min.x, foot);
             self.canvas
-                .text(place, size, Weight::Regular, colour(code, 1.0), Align::Left, &row);
+                .text(place, size, role.face, colour, Align::Left, &row);
             room.min.y += line;
         }
         room.min.y - before
+    }
+
+    /// How high words are over as many rows as they take, pixels.
+    pub fn words_height(&self, role: Role, text: &str, width: f32) -> f32 {
+        let rows = self.canvas.fonts.wrap(text, self.px(role.size), role.face, width);
+        self.px(role.line).round() * rows.len() as f32
+    }
+
+    /// The ground of what is chosen among things below each other, on its way from the last one. To be drawn before them.
+    pub fn mark(&mut self, id: Id, room: Rect) {
+        let round = self.px(6.0);
+        if let Some(mark) = self.motion.mark(id, room, Along::Column) {
+            self.canvas.rect(mark, round, colour(palette::CHOSEN, 1.0));
+        }
+    }
+
+    /// A lamp, burning or not: `lit` from 0 to 1. Only a burning one shines.
+    pub fn lamp(&mut self, centre: Vec2, radius: f32, code: u32, lit: f32) {
+        if self.canvas.has_halo() {
+            // over the picture it needs a rim as the letters do
+            let rim = radius + self.px(1.5).max(1.0);
+            self.canvas
+                .disc(centre, rim, Vec4::new(0.0, 0.004, 0.01, 0.6 * lit));
+        }
+        if lit > 0.02 {
+            let glow = Rect {
+                min: centre - radius,
+                max: centre + radius,
+            };
+            self.canvas
+                .shadow(glow, radius, radius * 1.1, colour(code, 0.6 * lit));
+        }
+        self.canvas
+            .disc(centre, radius, theme::between(glass::DARK, code, lit));
+    }
+
+    /// Whether a lamp which blinks burns now: once a second, as on the line. For who wants less movement it burns on.
+    pub fn blink(&self) -> bool {
+        self.motion.is_still() || self.time.fract() < 0.5
     }
 }
 

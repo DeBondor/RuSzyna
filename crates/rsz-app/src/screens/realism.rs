@@ -4,13 +4,12 @@
 
 use rsz_launcher_core::settings::{Realism, Rules, Settings, realism, sections};
 
+use crate::screens::Ask;
 use crate::screens::settings::entry;
-use crate::screens::{Ask, board};
 use crate::text::say;
-use crate::ui::canvas::{Align, colour};
-use crate::ui::font::Weight;
+use crate::ui::canvas::Rect;
 use crate::ui::widgets::Look;
-use crate::ui::{Id, ROW, SMALL, TEXT, Ui, palette};
+use crate::ui::{Id, Role, Ui, palette};
 use crate::world::running::facts::rules::RulesFacts;
 
 /// The sets with the keys of their names and explanations.
@@ -33,11 +32,9 @@ fn note(settings: &Settings, in_force: Option<&RulesFacts>) -> Option<&'static s
     }
 }
 
-/// The screen. `in_force` are the rules the world runs by now.
-pub fn show(ui: &mut Ui, settings: &Settings, in_force: Option<&RulesFacts>) -> Option<Ask> {
-    ui.dim(0.35);
-    let title = ui.tr("difficulty.title");
-    let (mut room, leaves) = board(ui, 860.0, 660.0, &title);
+/// The part of the settings. `in_force` are the rules the world runs by now.
+pub fn show(ui: &mut Ui, room: Rect, settings: &Settings, in_force: Option<&RulesFacts>) -> Option<Ask> {
+    let mut room = room;
     let mut asked = None;
     let locked = in_force.is_some_and(|rules| rules.locked);
     // what the host has chosen is shown in the place of one's own choice
@@ -50,43 +47,47 @@ pub fn show(ui: &mut Ui, settings: &Settings, in_force: Option<&RulesFacts>) -> 
         ..settings.clone()
     };
     let now = realism(&shown);
-    let gap = ui.px(8.0);
-    let mut row = room.cut_top(ui.px(ROW));
-    let wide = (row.width() - gap * (SETS.len() as f32 - 1.0)) / SETS.len() as f32;
-    for (set, key, _) in SETS {
-        let place = row.cut_left(wide);
-        row.cut_left(gap);
-        let text = ui.tr(key);
-        let look = if set == now { Look::Chosen } else { Look::Plain };
-        if ui.button(Id::of(key), place, &text, look) && !locked && set != now && set != Realism::Own {
-            asked = Some(Ask::Realism(set));
-        }
+    let names = SETS.map(|(_, key, _)| ui.tr(key));
+    let sets: Vec<(Id, &str)> = SETS
+        .iter()
+        .zip(&names)
+        .map(|((_, key, _), name)| (Id::of(key), name.as_str()))
+        .collect();
+    let chosen = SETS.iter().position(|(set, ..)| *set == now).unwrap_or(0);
+    if let Some(number) = ui.tabs(&mut room, Id::of("difficulty sets"), &sets, chosen)
+        && let Some((set, ..)) = SETS.get(number)
+        && !locked
+        && *set != now
+        && *set != Realism::Own
+    {
+        asked = Some(Ask::Realism(*set));
     }
-    room.cut_top(ui.px(10.0));
+    room.cut_top(ui.px(12.0));
     if let Some((_, _, help)) = SETS.iter().find(|(set, ..)| *set == now) {
         let text = ui.tr(help);
-        ui.paragraph(&mut room, &text, TEXT, palette::FAINT);
+        ui.words(&mut room, Role::TEXT, palette::INK, &text);
     }
-    room.cut_top(ui.px(8.0));
     if let Some(key) = note(settings, in_force) {
+        room.cut_top(ui.px(6.0));
         let text = ui.tr(key);
         let code = if key == "difficulty.at_once" {
-            palette::FAINT
+            palette::SOFT
         } else {
             palette::CAUTION
         };
-        ui.paragraph(&mut room, &text, TEXT, code);
-        room.cut_top(ui.px(8.0));
+        ui.words(&mut room, Role::TEXT, code, &text);
         if key == "difficulty.other_drive" {
-            let mut row = room.cut_top(ui.px(ROW));
-            room.cut_top(ui.px(8.0));
+            room.cut_top(ui.px(10.0));
             let text = ui.tr("difficulty.use_now");
-            let place = row.cut_left(ui.px(200.0));
-            if ui.button(Id::of("difficulty.use_now"), place, &text, Look::Main) {
+            let all = [(Id::of("difficulty.use_now"), text.as_str(), Look::Main)];
+            if ui.buttons(&mut room, &all).is_some() {
                 asked = Some(Ask::UseRules);
             }
         }
     }
+    room.cut_top(ui.px(18.0));
+    // the rows are wider than their words, which begin where those over them do
+    room.min.x -= ui.px(12.0);
     let all = sections(&shown);
     let own = all.iter().find(|section| section.id == "realism");
     ui.scroll(Id::of("realism"), room, |ui, room| {
@@ -101,19 +102,11 @@ pub fn show(ui: &mut Ui, settings: &Settings, in_force: Option<&RulesFacts>) -> 
         if let Some(hints) = hints {
             entry(ui, room, hints, false, &mut asked);
         }
-        let small = ui.px(SMALL);
-        let line = room.cut_top(small * 1.6);
         let text = ui.say(&say("difficulty.saved")).to_owned();
-        ui.canvas.text_in(
-            line,
-            small,
-            Weight::Regular,
-            colour(palette::FAINT, 0.9),
-            Align::Left,
-            &text,
-        );
+        room.cut_left(ui.px(12.0));
+        ui.words(room, Role::NOTE, palette::SOFT, &text);
     });
-    asked.or(leaves.then_some(Ask::Back))
+    asked
 }
 
 #[cfg(test)]
@@ -130,8 +123,9 @@ mod tests {
         };
         let mut ui = Ui::default();
         let size = Vec2::new(1920.0, 1080.0);
+        let room = Rect::new(28.0, 28.0, 500.0, 1000.0);
         ui.begin(size, UiInput::default(), 0.0);
-        show(&mut ui, &settings, Some(&rules));
+        show(&mut ui, room, &settings, Some(&rules));
         ui.end();
         ui.focus(id);
         let input = UiInput {
@@ -139,7 +133,7 @@ mod tests {
             ..UiInput::default()
         };
         ui.begin(size, input, 0.0);
-        show(&mut ui, &settings, Some(&rules))
+        show(&mut ui, room, &settings, Some(&rules))
     }
 
     #[test]

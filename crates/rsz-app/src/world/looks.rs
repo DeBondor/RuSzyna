@@ -73,13 +73,20 @@ pub fn start(content: &Content, vehicles: &[Stand<'_>], vehicle: Option<&str>, o
 /// What there is to say of a kind of vehicles.
 pub fn vehicle(kind: &VehicleKind, load: Option<(&str, f32)>) -> Vec<Message> {
     let body = &kind.def.fiz.body;
-    let mut facts = vec![say_with("look.type", &[("type", &kind.type_name.to_uppercase())])];
-    let measures = [
-        ("length", format!("{:.1}", kind.length())),
-        ("mass", format!("{:.0}", body.empty_mass / 1000.0)),
-    ];
-    let measures = measures.each_ref().map(|(name, value)| (*name, value.as_str()));
-    facts.push(say_with("look.measures", &measures));
+    let mut facts = vec![say_with(
+        "look.type",
+        &[("type", &kind.type_name.to_uppercase().replace('_', " "))],
+    )];
+    let length = format!("{:.1}", kind.length());
+    let mass = format!("{:.0}", body.empty_mass / 1000.0);
+    let mut measures = if mass == "0" {
+        // a definition may not say it
+        say_with("look.length", &[("length", &length)])
+    } else {
+        say_with("look.measures", &[("length", &length), ("mass", &mass)])
+    };
+    measures.pl = measures.pl.replace(&length, &length.replace('.', ","));
+    facts.push(measures);
     if body.max_speed > 0.0 {
         facts.push(say_with(
             "look.top_speed",

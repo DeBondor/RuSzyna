@@ -5,7 +5,7 @@ use rsz_core::glam::Vec2;
 use rsz_render::{Gpu, Target};
 use wgpu::util::DeviceExt;
 
-use crate::ui::canvas::{Canvas, Quad};
+use crate::ui::canvas::{Canvas, Quad, Slot};
 use crate::ui::font::ATLAS;
 
 const SHADER: &str = include_str!("paint.wgsl");
@@ -18,8 +18,8 @@ pub struct Painter {
     sampler: wgpu::Sampler,
     letters: wgpu::Texture,
     version: u64,
-    picture: wgpu::Texture,
-    aspect: Option<f32>,
+    /// By [`Slot`], with the width by the height of each which is there.
+    pictures: [(wgpu::Texture, Option<f32>); 2],
 }
 
 /// Whether a format turns linear light into sRGB by itself.
@@ -113,6 +113,7 @@ impl Painter {
                     entry(1, sampled),
                     entry(2, sampled),
                     entry(3, sampler),
+                    entry(4, sampled),
                 ],
             }),
             pipelines: Vec::new(),
@@ -124,37 +125,37 @@ impl Painter {
                 label: Some("interface"),
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
                 ..wgpu::SamplerDescriptor::default()
             }),
             letters: texture(gpu, (ATLAS, ATLAS), wgpu::TextureFormat::R8Unorm, "letters"),
             version: 0,
-            picture: texture(gpu, (1, 1), wgpu::TextureFormat::Rgba8UnormSrgb, "no picture"),
-            aspect: None,
+            pictures: ["no photo", "no train"].map(|label| {
+                let none = texture(gpu, (1, 1), wgpu::TextureFormat::Rgba8UnormSrgb, label);
+                (none, None)
+            }),
         }
     }
 
-    /// The picture [`Canvas::picture`] draws: sRGB with opacity, the top row first.
-    pub fn set_picture(&mut self, gpu: &Gpu, image: Option<&rsz_texture::Image>) {
+    /// A picture [`Canvas::photo`] or [`Canvas::train`] draws: sRGB with opacity, the top row first.
+    pub fn set_picture(&mut self, gpu: &Gpu, slot: Slot, image: Option<&rsz_texture::Image>) {
         let most = gpu.device.limits().max_texture_dimension_2d;
         let sound = image.filter(|image| {
             let texels = image.width as usize * image.height as usize;
             texels > 0 && image.width <= most && image.height <= most && image.rgba.len() == texels * 4
         });
-        self.aspect = sound.map(|image| image.width as f32 / image.height as f32);
+        let own = &mut self.pictures[slot as usize];
+        own.1 = sound.map(|image| image.width as f32 / image.height as f32);
         if let Some(image) = sound {
-            self.picture = texture(
-                gpu,
-                (image.width, image.height),
-                wgpu::TextureFormat::Rgba8UnormSrgb,
-                "picture",
-            );
-            fill(gpu, &self.picture, &image.rgba, 4);
+            let size = (image.width, image.height);
+            own.0 = texture(gpu, size, wgpu::TextureFormat::Rgba8UnormSrgb, "picture");
+            fill(gpu, &own.0, &image.rgba, 4);
         }
     }
 
-    /// The width of the picture by its height, if there is one.
-    pub fn aspect(&self) -> Option<f32> {
-        self.aspect
+    /// The width of a picture by its height, if there is one.
+    pub fn aspect(&self, slot: Slot) -> Option<f32> {
+        self.pictures[slot as usize].1
     }
 
     fn pipeline(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) -> usize {
@@ -246,7 +247,8 @@ impl Painter {
             usage: wgpu::BufferUsages::VERTEX,
         });
         let view = |texture: &wgpu::Texture| texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let (letters, picture) = (view(&self.letters), view(&self.picture));
+        let letters = view(&self.letters);
+        let [photo, train] = [Slot::Photo, Slot::Train].map(|slot| view(&self.pictures[slot as usize].0));
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("interface"),
             layout: &self.layout,
@@ -261,11 +263,15 @@ impl Painter {
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&picture),
+                    resource: wgpu::BindingResource::TextureView(&photo),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
                     resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&train),
                 },
             ],
         });

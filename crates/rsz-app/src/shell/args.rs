@@ -153,7 +153,8 @@ impl FromStr for InputArg {
             Some((number(one)?, number(other)?))
         };
         let read = match what {
-            "key" if value.contains('+') => value
+            // the plus of the keypad is in the name of its key
+            "key" if value.contains('+') && !value.ends_with('+') => value
                 .split('+')
                 .map(|name| rsz_input::Key::from_name(&name.trim().to_ascii_lowercase()))
                 .collect::<Option<_>>()
@@ -264,6 +265,7 @@ pub enum ScreenArg {
     Vehicle,
     Hands,
     Conductor,
+    Task,
     Realism,
     Drive,
     /// That of the loading, before it is over.
@@ -291,6 +293,7 @@ impl ScreenArg {
             ScreenArg::Vehicle => Menu::Vehicle,
             ScreenArg::Hands => Menu::Hands,
             ScreenArg::Conductor => Menu::Conductor,
+            ScreenArg::Task => Menu::Task,
             ScreenArg::Realism => Menu::Realism,
             ScreenArg::Drive => Menu::Drive,
             ScreenArg::Loading => return None,

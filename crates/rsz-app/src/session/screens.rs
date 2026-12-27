@@ -13,12 +13,14 @@ use rsz_net::talk::TalkState;
 
 use super::lead::{role_name, way_name};
 use super::{ChatLine, LineState, PlayerLine, SessionAct, SessionScene};
-use crate::screens::{Ask, Menu, board};
+use crate::screens::aid::number;
+use crate::screens::page::{Entry, group, inset, page, question, scrolled, ways, ways_height, words_width};
+use crate::screens::{Ask, Menu};
 use crate::text::{say, say_with};
 use crate::ui::canvas::{Align, Rect, colour};
-use crate::ui::font::Weight;
+use crate::ui::motion::MOVE;
 use crate::ui::widgets::Look;
-use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
+use crate::ui::{Id, NavKey, ROW, Role as Letters, Ui, palette};
 
 /// A line of the chat stays over the picture so long \[s\].
 const LINE_STAYS: f64 = 9.0;
@@ -66,63 +68,33 @@ fn role_key(role: Role) -> Message {
     role_name(role)
 }
 
-fn text(ui: &mut Ui, rect: Rect, weight: Weight, code: u32, align: Align, words: &str) {
-    let size = ui.px(TEXT);
-    ui.canvas
-        .text_in(rect, size, weight, colour(code, 1.0), align, words);
-}
-
 /// A small heading over a part of a window.
 fn heading(ui: &mut Ui, room: &mut Rect, key: &str) {
-    room.cut_top(ui.px(10.0));
-    let row = room.cut_top(ui.px(26.0));
     let words = ui.tr(key);
-    let size = ui.px(SMALL);
-    ui.canvas.text_in(
-        row,
-        size,
-        Weight::Bold,
-        colour(palette::FAINT, 1.0),
-        Align::Left,
-        &words,
-    );
-}
-
-/// Buttons beside each other, all as wide. Gives the number of the one which was pressed.
-fn buttons(ui: &mut Ui, room: &mut Rect, id: &str, names: &[String], look: Look) -> Option<usize> {
-    let mut row = room.cut_top(ui.px(ROW - 4.0));
-    room.cut_top(ui.px(8.0));
-    let gap = ui.px(8.0);
-    let width = (row.width() - gap * (names.len().max(1) - 1) as f32) / names.len().max(1) as f32;
-    let mut pressed = None;
-    for (number, name) in names.iter().enumerate() {
-        let place = row.cut_left(width);
-        row.cut_left(gap);
-        if ui.button(Id::of((id, number)), place, name, look) {
-            pressed = Some(number);
-        }
-    }
-    pressed
+    inset(ui, room, |ui, room| group(ui, room, &words));
 }
 
 /// The window of the session: the ways in, who is there, and what one may do with them.
 pub fn session(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<Ask> {
-    ui.dim(0.45);
     let title = ui.tr("session.title");
-    let (mut room, back) = board(ui, 760.0, 800.0, &title);
+    let id = Id::of("session");
+    let high = scrolled(ui, id) + ui.px(ROW + 14.0);
+    let (mut room, back) = page(ui, 480.0, high, &title);
     let mut asked = back.then_some(Ask::Back);
     let mut foot = room.cut_bottom(ui.px(ROW));
-    room.cut_bottom(ui.px(10.0));
-    let leave = foot.cut_right(ui.px(230.0));
+    room.cut_bottom(ui.px(14.0));
     let words = ui.tr(if scene.leads {
         "session.end"
     } else {
         "session.leave"
     });
-    if ui.button(Id::of("session.leave"), leave, &words, Look::Plain) {
+    let leave = [(Id::of("session.leave"), words.as_str(), Look::Plain)];
+    if ui.buttons(&mut foot, &leave).is_some() {
         asked = Some(Ask::Open(Menu::Quit));
     }
-    ui.scroll(Id::of("session"), room, |ui, room| {
+    // the rows are wider than their words, which begin where those over them do
+    room.min.x -= ui.px(12.0);
+    ui.scroll(id, room, |ui, room| {
         if let Some(act) = requests(ui, room, scene)
             .or(own(ui, room, scene))
             .or(door(ui, room, state, scene))
@@ -139,18 +111,20 @@ pub fn session(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<A
 fn requests(ui: &mut Ui, room: &mut Rect, scene: &SessionScene) -> Option<SessionAct> {
     let mut asked = None;
     let question = |ui: &mut Ui, room: &mut Rect, words: Message, id: &str, keys: [&str; 2]| {
-        let mut row = room.cut_top(ui.px(ROW));
-        room.cut_top(ui.px(6.0));
-        let (no, yes) = (ui.tr(keys[1]), ui.tr(keys[0]));
-        let place = row.cut_right(ui.px(130.0));
-        row.cut_right(ui.px(8.0));
-        let refused = ui.button(Id::of((id, "no")), place, &no, Look::Plain);
-        let place = row.cut_right(ui.px(130.0));
-        row.cut_right(ui.px(8.0));
-        let granted = ui.button(Id::of((id, "yes")), place, &yes, Look::Main);
+        let (yes, no) = (ui.tr(keys[0]), ui.tr(keys[1]));
         let words = ui.say(&words).to_owned();
-        text(ui, row, Weight::Regular, palette::INK, Align::Left, &words);
-        (granted || refused).then_some(granted)
+        let entry = Entry {
+            name: &words,
+            note: "",
+            code: palette::SOFT,
+            quiet: false,
+            shy: None,
+            all: &[
+                (Id::of((id, "yes")), &yes, Look::Main),
+                (Id::of((id, "no")), &no, Look::Plain),
+            ],
+        };
+        inset(ui, room, |ui, room| entry.show(ui, room)).map(|pressed| pressed == 0)
     };
     for (number, name) in &scene.requests {
         let words = say_with("session.asks_in", &[("name", name)]);
@@ -215,7 +189,9 @@ fn own(ui: &mut Ui, room: &mut Rect, scene: &SessionScene) -> Option<SessionAct>
         }
     } else if scene.paused {
         let words = ui.tr("session.paused");
-        ui.label(room, &words, palette::CAUTION);
+        inset(ui, room, |ui, room| {
+            ui.words(room, Letters::CONTROL, palette::CAUTION, &words);
+        });
     }
     // on foot there is a radio in the pocket
     if scene.radio.kind == rsz_net::radio::RadioKind::Handheld || !scene.radio.on {
@@ -259,10 +235,12 @@ fn own(ui: &mut Ui, room: &mut Rect, scene: &SessionScene) -> Option<SessionAct>
             asked = Some(SessionAct::AskRole(ROLES[chosen.min(4)]));
         }
     }
-    let row = room.cut_top(ui.px(28.0));
     let way = way_name(scene.voice_way);
     let way = ui.say(&way).to_owned();
-    text(ui, row, Weight::Regular, palette::FAINT, Align::Left, &way);
+    inset(ui, room, |ui, room| {
+        room.cut_top(ui.px(4.0));
+        ui.words(room, Letters::NOTE, palette::SOFT, &way);
+    });
     asked
 }
 
@@ -271,32 +249,26 @@ fn door(ui: &mut Ui, room: &mut Rect, state: &mut State, scene: &SessionScene) -
     let door = scene.door.as_ref()?;
     let mut asked = None;
     heading(ui, room, "session.door");
-    match &door.code {
-        Some(code) => {
-            let mut row = room.cut_top(ui.px(ROW));
-            let place = row.cut_left(ui.px(200.0));
-            let name = ui.tr("session.code");
-            text(ui, place, Weight::Regular, palette::INK, Align::Left, &name);
-            let size = ui.px(TEXT * 1.3);
-            ui.canvas.text_in(
-                row,
-                size,
-                Weight::Bold,
-                colour(palette::ACCENT, 1.0),
-                Align::Right,
-                code,
-            );
+    inset(ui, room, |ui, room| {
+        match &door.code {
+            Some(code) => {
+                let name = ui.tr("session.code");
+                let mut row = room.cut_top(ui.px(ROW));
+                let place = row.cut_left(ui.width(Letters::CONTROL, &name) + ui.px(16.0));
+                ui.write(place, Letters::CONTROL, palette::SOFT, Align::Left, &name);
+                ui.write(row, Letters::HEADING, palette::INK, Align::Left, code);
+            }
+            None if door.code_failed => {
+                let words = ui.tr("session.code_failed");
+                ui.words(room, Letters::TEXT, palette::CAUTION, &words);
+            }
+            None => {}
         }
-        None if door.code_failed => {
-            let words = ui.tr("session.code_failed");
-            ui.paragraph(room, &words, SMALL, palette::CAUTION);
-        }
-        None => {}
-    }
-    let name = ui.tr("session.link");
-    ui.label(room, &name, palette::INK);
-    ui.paragraph(room, &door.link, SMALL, palette::FAINT);
-    room.cut_top(ui.px(8.0));
+        let name = ui.tr("session.link");
+        let link = format!("{name} {}", door.link);
+        ui.words(room, Letters::NOTE, palette::SOFT, &link);
+        room.cut_top(ui.px(8.0));
+    });
     let switches = [
         ("session.ask_first", door.asks),
         ("session.findable", door.findable),
@@ -314,8 +286,15 @@ fn door(ui: &mut Ui, room: &mut Rect, state: &mut State, scene: &SessionScene) -
             });
         }
     }
+    room.cut_top(ui.px(8.0));
+    let words = ui.tr(if state.password.trim().is_empty() && door.has_password {
+        "session.password_off"
+    } else {
+        "session.set"
+    });
     let mut row = room.cut_top(ui.px(ROW));
-    let set = row.cut_right(ui.px(130.0));
+    row.cut_left(ui.px(12.0));
+    let set = row.cut_right(ui.button_width(&words));
     row.cut_right(ui.px(8.0));
     let hint = ui.tr(if door.has_password {
         "session.password_set"
@@ -323,11 +302,6 @@ fn door(ui: &mut Ui, room: &mut Rect, state: &mut State, scene: &SessionScene) -
         "session.password"
     });
     ui.text_field(Id::of("session.password"), row, &hint, &mut state.password, 60);
-    let words = ui.tr(if state.password.trim().is_empty() && door.has_password {
-        "session.password_off"
-    } else {
-        "session.set"
-    });
     if ui.button(Id::of("session.password.set"), set, &words, Look::Plain) {
         let password = std::mem::take(&mut state.password);
         asked = Some(SessionAct::Password(
@@ -337,14 +311,15 @@ fn door(ui: &mut Ui, room: &mut Rect, state: &mut State, scene: &SessionScene) -
     asked
 }
 
-fn presence(player: &PlayerLine) -> (Message, u32) {
+/// How the line to a player is, and its lamp.
+fn presence(player: &PlayerLine) -> (Message, Option<u32>) {
     match player.presence {
-        Presence::Loading => (say("session.loads"), palette::FAINT),
-        Presence::Faltering => (say("session.falters"), palette::CAUTION),
-        Presence::Away => (say("session.away"), palette::STOP),
+        Presence::Loading => (say("session.loads"), None),
+        Presence::Faltering => (say("session.falters"), Some(palette::CAUTION)),
+        Presence::Away => (say("session.away"), Some(palette::STOP)),
         Presence::Playing => (
             say_with("session.delay", &[("ms", &player.ping.to_string())]),
-            palette::FAINT,
+            Some(palette::CLEAR),
         ),
     }
 }
@@ -353,38 +328,48 @@ fn players(ui: &mut Ui, room: &mut Rect, state: &mut State, scene: &SessionScene
     let mut asked = None;
     heading(ui, room, "session.players");
     for player in &scene.players {
-        let mut row = room.cut_top(ui.px(ROW));
-        room.cut_top(ui.px(4.0));
         let is_me = player.id == scene.me;
         let open = state.chosen == Some(player.id);
-        let place = row.cut_left(row.width() * 0.36);
-        row.cut_left(ui.px(12.0));
-        let mark = if player.speaks { "• " } else { "" };
-        let name = format!("{mark}{}", player.name);
-        if is_me {
-            text(ui, place, Weight::Bold, palette::INK, Align::Left, &name);
-        } else {
-            let look = if open { Look::Chosen } else { Look::Plain };
-            if ui.button(Id::of(("player", player.id.0)), place, &name, look) {
+        let row = room.cut_top(ui.px(52.0));
+        if !is_me {
+            let touch = ui.touch(Id::of(("player", player.id.0)), row, false);
+            let round = ui.px(6.0);
+            if open {
+                ui.canvas.rect(row, round, colour(palette::CHOSEN, 1.0));
+            } else if touch.hot {
+                ui.canvas.rect(row, round, colour(palette::HOVER, 1.0));
+            }
+            if touch.focused {
+                ui.focus_ring(row.shrunk(ui.px(4.0)), round);
+            }
+            if touch.clicked {
                 state.chosen = (!open).then_some(player.id);
             }
         }
-        let (line, code) = presence(player);
+        let mut words = row;
+        words.cut_left(ui.px(12.0));
+        words.cut_right(ui.px(12.0));
+        let (line, lamp) = presence(player);
         let line = ui.say(&line).to_owned();
-        let place = row.cut_right(row.width() * 0.3);
-        text(ui, place, Weight::Regular, code, Align::Right, &line);
-        let role = ui.say(&role_key(player.role)).to_owned();
+        let place = words.cut_right(ui.width(Letters::DATA, &line) + 1.0);
+        ui.write(place, Letters::DATA, palette::SOFT, Align::Right, &line);
+        words.cut_right(ui.px(24.0));
+        if let Some(code) = lamp {
+            let at = Vec2::new(place.min.x - ui.px(12.0), place.centre().y);
+            ui.lamp(at, ui.px(4.5), code, 1.0);
+        }
+        let mut facts = vec![ui.say(&role_key(player.role)).to_owned()];
+        if player.speaks {
+            facts.push(ui.tr("session.speaks"));
+        }
+        if player.muted {
+            facts.push(ui.tr("session.muted"));
+        }
         let train = scene.trains.iter().find(|train| train.crew.contains(&player.id));
-        let muted = if player.muted {
-            format!(", {}", ui.tr("session.muted"))
-        } else {
-            String::new()
-        };
-        let words = match train {
-            Some(train) => format!("{role}{muted}, {}", train.name.to_uppercase()),
-            None => format!("{role}{muted}"),
-        };
-        text(ui, row, Weight::Regular, palette::INK, Align::Left, &words);
+        facts.extend(train.map(|train| train.name.to_uppercase()));
+        words.cut_top(ui.px(6.0));
+        ui.row(&mut words, Letters::CONTROL.strong(), palette::INK, &player.name);
+        ui.row(&mut words, Letters::NOTE, palette::SOFT, &facts.join(", "));
         if open && !is_me {
             asked = asked.or(with_player(ui, room, scene, player));
         }
@@ -424,12 +409,19 @@ fn with_player(
     if scene.may(Permission::Ban) && !is_host {
         acts.push(("session.ban", SessionAct::Ban(player.id, String::new())));
     }
-    for some in acts.chunks(3) {
-        let names: Vec<String> = some.iter().map(|(key, _)| ui.tr(key)).collect();
-        let id = some.first().map_or("", |(key, _)| key);
-        if let Some(number) = buttons(ui, room, id, &names, Look::Plain) {
-            asked = some.get(number).map(|(_, act)| act.clone());
-        }
+    if !acts.is_empty() {
+        let names: Vec<String> = acts.iter().map(|(key, _)| ui.tr(key)).collect();
+        let buttons: Vec<(Id, &str, Look)> = acts
+            .iter()
+            .zip(&names)
+            .map(|((key, _), name)| (Id::of(("with", key)), name.as_str(), Look::Plain))
+            .collect();
+        room.cut_top(ui.px(8.0));
+        let pressed = inset(ui, room, |ui, room| ui.buttons(room, &buttons));
+        asked = pressed
+            .and_then(|number| acts.get(number))
+            .map(|(_, act)| act.clone());
+        room.cut_top(ui.px(8.0));
     }
     if scene.may(Permission::Roles) && !is_host {
         let row = room.cut_top(ui.px(ROW));
@@ -457,14 +449,18 @@ fn bans(ui: &mut Ui, room: &mut Rect, scene: &SessionScene) -> Option<SessionAct
     let mut asked = None;
     heading(ui, room, "session.bans");
     for (identity, name) in &scene.bans {
-        let mut row = room.cut_top(ui.px(ROW));
-        room.cut_top(ui.px(4.0));
-        let place = row.cut_right(ui.px(170.0));
         let words = ui.tr("session.unban");
-        if ui.button(Id::of(("unban", identity)), place, &words, Look::Plain) {
+        let entry = Entry {
+            name,
+            note: "",
+            code: palette::SOFT,
+            quiet: false,
+            shy: None,
+            all: &[(Id::of(("unban", identity)), &words, Look::Plain)],
+        };
+        if inset(ui, room, |ui, room| entry.show(ui, room)).is_some() {
             asked = Some(SessionAct::Unban(*identity));
         }
-        text(ui, row, Weight::Regular, palette::INK, Align::Left, name);
     }
     asked
 }
@@ -482,7 +478,7 @@ fn scope_key(scope: ChatScope) -> &'static str {
 fn line_of(ui: &Ui, line: &ChatLine) -> (String, u32) {
     let words = ui.say(&line.text);
     match &line.from {
-        None => (words.to_owned(), palette::FAINT),
+        None => (words.to_owned(), palette::SOFT),
         Some((_, name)) if line.scope == ChatScope::Everybody => (format!("{name}: {words}"), palette::INK),
         Some((_, name)) => (
             format!("{name} ({}): {words}", ui.tr(scope_key(line.scope))),
@@ -493,53 +489,52 @@ fn line_of(ui: &Ui, line: &ChatLine) -> (String, u32) {
 
 /// Lines of the chat, the last one at the foot of the room.
 fn lines(ui: &mut Ui, room: Rect, shown: &[(&ChatLine, f32)]) {
-    let size = ui.px(SMALL * 1.1);
-    let height = ui.canvas.fonts.line(size) * 1.1;
-    let mut foot = room.max.y - height * 0.3;
+    let role = Letters::CONTROL;
+    let mut foot = room.max.y;
+    let mut rows: Vec<(f32, Vec<String>, u32, f32)> = Vec::new();
     for (line, opacity) in shown.iter().rev() {
         let (words, code) = line_of(ui, line);
-        let rows = ui
+        let own = ui
             .canvas
             .fonts
-            .wrap(&words, size, Weight::Regular, room.width() - ui.px(16.0));
-        let top = foot - height * rows.len() as f32;
+            .wrap(&words, ui.px(role.size), role.face, room.width());
+        let top = foot - ui.px(role.line) * own.len() as f32;
         if top < room.min.y {
             break;
         }
-        let ground = Rect::new(room.min.x, top + height * 0.25, room.width(), foot - top);
-        ui.canvas
-            .rect(ground, ui.px(4.0), colour(palette::PAPER, 0.5 * opacity));
-        for (number, row) in rows.iter().enumerate() {
-            let at = Vec2::new(room.min.x + ui.px(8.0), top + height * (number + 1) as f32);
-            ui.canvas.text(
-                at,
-                size,
-                Weight::Regular,
-                colour(code, *opacity),
-                Align::Left,
-                row,
-            );
-        }
-        foot = top;
+        rows.push((top, own, code, *opacity));
+        foot = top - ui.px(4.0);
     }
+    ui.over_picture();
+    for (top, own, code, opacity) in rows {
+        for (number, row) in own.iter().enumerate() {
+            let high = ui.px(role.line);
+            let place = Rect::new(room.min.x, top + high * number as f32, room.width(), high);
+            ui.write_in(place, role, colour(code, opacity), Align::Left, row);
+        }
+    }
+    ui.on_ground();
 }
 
+/// In the lower left corner, across from what a driver goes by.
 fn chat_room(ui: &Ui) -> Rect {
     let whole = ui.canvas.whole();
-    let margin = ui.px(18.0);
-    let width = ui.px(520.0).min(whole.width() - margin * 2.0);
-    let foot = whole.max.y - ui.px(64.0);
-    let height = ui.px(420.0).min(foot - margin);
-    Rect::new(whole.min.x + margin, foot - height, width, height)
+    let margin = ui.px(crate::screens::aid::MARGIN);
+    let width = ui.px(380.0).min(whole.width() - margin * 2.0);
+    let height = ui.px(380.0).min(whole.height() * 0.6);
+    Rect::new(whole.min.x + margin, whole.max.y - margin - height, width, height)
 }
 
 /// The line for writing to the others, with what was said before.
 pub fn chat(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<Ask> {
     let mut room = chat_room(ui);
-    let mut row = room.cut_bottom(ui.px(ROW));
-    room.cut_bottom(ui.px(6.0));
-    let to = room.cut_bottom(ui.px(ROW));
-    room.cut_bottom(ui.px(6.0));
+    let ground = room.cut_bottom(ui.px(ROW * 2.0 + 6.0 + 24.0));
+    room.cut_bottom(ui.px(14.0));
+    ui.floating(ground);
+    let mut inner = ground.shrunk(ui.px(12.0));
+    let to = inner.cut_top(ui.px(ROW));
+    inner.cut_top(ui.px(6.0));
+    let mut row = inner;
     let last: Vec<(&ChatLine, f32)> = scene
         .chat
         .iter()
@@ -549,24 +544,23 @@ pub fn chat(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<Ask>
         .collect();
     let last: Vec<_> = last.into_iter().rev().collect();
     lines(ui, room, &last);
-    let ground = Rect::new(to.min.x, to.min.y, to.width(), to.height());
-    ui.canvas.rect(ground, ui.px(6.0), colour(palette::PAPER, 0.75));
     let names = SCOPES.map(|scope| ui.tr(scope_key(scope)));
     let name = ui.tr("session.chat.to");
     ui.choice(
         Id::of("session.chat.to"),
-        to.shrunk(ui.px(2.0)),
+        to,
         &name,
         &mut state.scope,
         &names.each_ref().map(String::as_str),
     );
     if !scene.may(Permission::Chat) {
         let words = ui.tr("session.chat.not_allowed");
-        ui.canvas.rect(row, ui.px(6.0), colour(palette::PAPER, 0.75));
-        text(ui, row, Weight::Regular, palette::CAUTION, Align::Centre, &words);
+        row.cut_left(ui.px(12.0));
+        ui.write(row, Letters::CONTROL, palette::SOFT, Align::Left, &words);
         return ui.take_key(NavKey::Escape).then_some(Ask::Back);
     }
-    let send = row.cut_right(ui.px(110.0));
+    let words = ui.tr("session.chat.send");
+    let send = row.cut_right(ui.button_width(&words));
     row.cut_right(ui.px(8.0));
     let field = Id::of("session.chat.line");
     if !ui.has_focus() {
@@ -577,7 +571,6 @@ pub fn chat(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<Ask>
     let leaves = ui.take_key(NavKey::Escape);
     let hint = ui.tr("session.chat.hint");
     ui.text_field(field, row, &hint, &mut state.line, LONGEST);
-    let words = ui.tr("session.chat.send");
     let sends = ui.button(Id::of("session.chat.send"), send, &words, Look::Main) || done;
     if leaves {
         return Some(Ask::Back);
@@ -608,44 +601,23 @@ pub struct Label {
 }
 
 /// What of the session lies over the picture while one plays.
-pub fn over(
-    ui: &mut Ui,
-    state: &mut State,
-    scene: &SessionScene,
-    labels: &[Label],
-    talk: TalkState,
-    writes: bool,
-) {
+pub fn over(ui: &mut Ui, state: &mut State, scene: &SessionScene, labels: &[Label], writes: bool) {
+    ui.over_picture();
     for label in labels {
-        let size = ui.px(SMALL);
-        let words = if label.speaks {
-            format!("• {}", label.name)
-        } else {
-            label.name.clone()
-        };
-        let width = ui.canvas.fonts.width(&words, size, Weight::Bold) + ui.px(12.0);
-        let ground = Rect::new(
-            label.at.x - width * 0.5,
-            label.at.y - size * 1.4,
-            width,
-            size * 1.5,
-        );
-        ui.canvas
-            .rect(ground, ui.px(4.0), colour(palette::PAPER, 0.55 * label.opacity));
-        let code = if label.speaks {
-            palette::ACCENT
-        } else {
-            palette::INK
-        };
-        ui.canvas.text_in(
-            ground,
-            size,
-            Weight::Bold,
-            colour(code, label.opacity),
-            Align::Centre,
-            &words,
-        );
+        let role = Letters::NOTE.strong();
+        let lamp = if label.speaks { ui.px(14.0) } else { 0.0 };
+        let width = ui.width(role, &label.name) + 1.0 + lamp;
+        let high = ui.px(role.line);
+        let mut place = Rect::new(label.at.x - width * 0.5, label.at.y - high, width, high);
+        if label.speaks {
+            let at = Vec2::new(place.min.x + ui.px(4.0), place.centre().y);
+            ui.lamp(at, ui.px(3.5), palette::CLEAR, label.opacity);
+            place.cut_left(lamp);
+        }
+        let ink = colour(palette::INK, label.opacity);
+        ui.write_in(place, role, ink, Align::Left, &label.name);
     }
+    ui.on_ground();
     let now = ui.time();
     let last = scene.chat.last().map_or(0, |line| line.number);
     if state.seen.last().map_or(0, |seen| seen.0) < last {
@@ -664,20 +636,35 @@ pub fn over(
             })
             .collect();
         let first = fresh.len().saturating_sub(LINES);
-        let mut room = chat_room(ui);
-        room.cut_bottom(ui.px(ROW));
+        let room = chat_room(ui);
         lines(ui, room, &fresh[first..]);
     }
-    let whole = ui.canvas.whole();
-    let mut y = whole.min.y + ui.px(70.0);
-    let mut banner = |ui: &mut Ui, words: &str, code: u32| {
-        let size = ui.px(TEXT);
-        let width = ui.canvas.fonts.width(words, size, Weight::Bold) + ui.px(32.0);
-        let rect = Rect::new(whole.centre().x - width * 0.5, y, width, size * 1.9);
-        ui.canvas.rect(rect, ui.px(6.0), colour(palette::PAPER, 0.75));
-        ui.canvas
-            .text_in(rect, size, Weight::Bold, colour(code, 1.0), Align::Centre, words);
-        y += size * 2.2;
+}
+
+/// How the session is now, as far as somebody has to know: the line, who waits for an answer, whether one is heard. Right-aligned under
+/// each other from `at` on, in rows `width` wide.
+pub fn notes(ui: &mut Ui, scene: &SessionScene, talk: TalkState, writes: bool, at: Vec2, width: f32) {
+    ui.over_picture();
+    let mut y = at.y;
+    // one below the other, each with the lamp of its state
+    let mut note = |ui: &mut Ui, words: &str, lamp: Option<u32>| {
+        let role = Letters::CONTROL.strong();
+        let part = ui.motion.appeared(Id::of(("note", words)), MOVE);
+        let line = ui.px(role.line);
+        let rows = ui
+            .canvas
+            .fonts
+            .wrap(words, ui.px(role.size), role.face, width - ui.px(18.0));
+        for (number, row) in rows.iter().enumerate() {
+            let place = Rect::new(at.x - width, y, width, line);
+            ui.write_in(place, role, colour(palette::INK, part), Align::Right, row);
+            if let Some(code) = lamp.filter(|_| number == 0) {
+                let left = at.x - ui.width(role, row) - ui.px(11.0);
+                ui.lamp(Vec2::new(left, place.centre().y), ui.px(4.5), code, part);
+            }
+            y += line;
+        }
+        y += ui.px(4.0);
     };
     let line = match scene.line {
         LineState::Good => None,
@@ -687,11 +674,11 @@ pub fn over(
     };
     if let Some(line) = line {
         let words = ui.say(&line).to_owned();
-        banner(ui, &words, palette::CAUTION);
+        note(ui, &words, Some(palette::CAUTION));
     }
     if scene.paused {
         let words = ui.tr("session.paused");
-        banner(ui, &words, palette::INK);
+        note(ui, &words, None);
     }
     let waiting = scene.requests.len()
         + scene.role_wishes.len()
@@ -700,47 +687,42 @@ pub fn over(
     if waiting > 0 && !writes {
         let words = say_with("session.waiting", &[("count", &waiting.to_string())]);
         let words = ui.say(&words).to_owned();
-        banner(ui, &words, palette::ACCENT);
+        note(ui, &words, None);
     }
     let talk = match talk {
         TalkState::Idle => None,
-        TalkState::Sending => Some((way_name(scene.voice_way), palette::CLEAR)),
-        TalkState::OpeningMicrophone => Some((say("session.talk.opens"), palette::FAINT)),
-        TalkState::NoWay => Some((say("session.talk.no_way"), palette::CAUTION)),
-        TalkState::NotAllowed => Some((say("session.talk.not_allowed"), palette::CAUTION)),
-        TalkState::NoMicrophone => Some((say("session.talk.no_microphone"), palette::CAUTION)),
-        TalkState::TooLong => Some((say("session.talk.too_long"), palette::CAUTION)),
+        TalkState::Sending => Some((way_name(scene.voice_way), Some(palette::CLEAR))),
+        TalkState::OpeningMicrophone => Some((say("session.talk.opens"), None)),
+        TalkState::NoWay => Some((say("session.talk.no_way"), Some(palette::CAUTION))),
+        TalkState::NotAllowed => Some((say("session.talk.not_allowed"), Some(palette::CAUTION))),
+        TalkState::NoMicrophone => Some((say("session.talk.no_microphone"), Some(palette::CAUTION))),
+        TalkState::TooLong => Some((say("session.talk.too_long"), Some(palette::CAUTION))),
     };
     if let Some((words, code)) = talk {
         let words = ui.say(&words).to_owned();
-        banner(ui, &words, code);
+        note(ui, &words, code);
     }
+    ui.on_ground();
 }
 
 /// The session is over, or the way into it: why, and back again.
 pub fn ended(ui: &mut Ui, state: &mut State, reason: &Message, covers: bool) -> Option<Ask> {
-    let whole = ui.canvas.whole();
     if covers {
-        ui.canvas.rect(whole, 0.0, colour(palette::PAPER, 1.0));
-    } else {
-        ui.dim(0.6);
+        let whole = ui.canvas.whole();
+        ui.canvas.rect(whole, 0.0, colour(palette::GROUND, 1.0));
     }
-    let rect = whole.middle(ui.px(620.0).min(whole.width() * 0.9), ui.px(320.0));
-    let mut room = ui.panel(rect);
-    let title = ui.tr("session.over");
-    ui.title(&mut room, &title);
-    let mut foot = room.cut_bottom(ui.px(ROW));
-    room.cut_bottom(ui.px(12.0));
-    let words = ui.say(reason).to_owned();
-    ui.paragraph(&mut room, &words, TEXT, palette::INK);
-    room.cut_top(ui.px(12.0));
+    let (title, words) = (ui.tr("session.over"), ui.say(reason).to_owned());
     let needs_password = matches!(
         reason.key.as_str(),
         "net.refused.password" | "net.refused.password_needed"
     );
+    let field = if needs_password { ui.px(ROW + 14.0) } else { 0.0 };
+    let below = field + ways_height(ui, 2);
+    let mut room = question(ui, &title, &words, below);
     let mut again = false;
     if needs_password {
         let row = room.cut_top(ui.px(ROW));
+        room.cut_top(ui.px(14.0));
         let field = Id::of("session.their_password");
         if !ui.has_focus() {
             ui.focus(field);
@@ -749,12 +731,14 @@ pub fn ended(ui: &mut Ui, state: &mut State, reason: &Message, covers: bool) -> 
         let hint = ui.tr("session.their_password");
         ui.text_field(field, row, &hint, &mut state.password, 60);
     }
-    let half = (foot.width() - ui.px(12.0)) * 0.5;
-    let leave = foot.cut_left(half);
-    let join = foot.cut_right(half);
-    let (leave_words, join_words) = (ui.tr("session.close"), ui.tr("session.join_again"));
-    let leaves = ui.button(Id::of("session.close"), leave, &leave_words, Look::Plain);
-    again |= ui.button(Id::of("session.join_again"), join, &join_words, Look::Main);
+    let (join, close) = (ui.tr("session.join_again"), ui.tr("session.close"));
+    let all = [
+        (Id::of("session.join_again"), join.as_str()),
+        (Id::of("session.close"), close.as_str()),
+    ];
+    let pressed = ways(ui, &mut room, &all);
+    again |= pressed == Some(0);
+    let leaves = pressed == Some(1);
     if again {
         let password = std::mem::take(&mut state.password);
         return Some(Ask::JoinAgain(
@@ -766,27 +750,23 @@ pub fn ended(ui: &mut Ui, state: &mut State, reason: &Message, covers: bool) -> 
 
 /// Whether the others may hear the player.
 pub fn microphone(ui: &mut Ui) -> Option<Ask> {
-    ui.dim(0.55);
-    let rect = ui.canvas.whole().middle(ui.px(560.0), ui.px(270.0));
-    let mut room = ui.panel(rect);
-    let title = ui.tr("session.microphone");
-    ui.title(&mut room, &title);
-    let words = ui.tr("session.microphone.text");
-    ui.paragraph(&mut room, &words, TEXT, palette::FAINT);
-    let mut foot = room.cut_bottom(ui.px(ROW));
-    let half = (foot.width() - ui.px(12.0)) * 0.5;
-    let no = foot.cut_left(half);
-    let yes = foot.cut_right(half);
-    let (no_words, yes_words) = (ui.tr("session.microphone.no"), ui.tr("session.microphone.yes"));
-    let refuses = ui.button(Id::of("session.microphone.no"), no, &no_words, Look::Plain);
-    let agrees = ui.button(Id::of("session.microphone.yes"), yes, &yes_words, Look::Main);
+    let (title, words) = (ui.tr("session.microphone"), ui.tr("session.microphone.text"));
+    let below = ways_height(ui, 2);
+    let mut room = question(ui, &title, &words, below);
+    let refuse = Id::of("session.microphone.no");
+    // whoever only presses a key on doesn't open their microphone by it
     if !ui.has_focus() {
-        ui.focus(Id::of("session.microphone.no"));
+        ui.focus(refuse);
     }
-    if agrees {
-        Some(Ask::Microphone)
-    } else {
-        (refuses || ui.take_key(NavKey::Escape)).then_some(Ask::Back)
+    let (yes, no) = (ui.tr("session.microphone.yes"), ui.tr("session.microphone.no"));
+    let all = [
+        (Id::of("session.microphone.yes"), yes.as_str()),
+        (refuse, no.as_str()),
+    ];
+    match ways(ui, &mut room, &all) {
+        Some(0) => Some(Ask::Microphone),
+        Some(_) => Some(Ask::Back),
+        None => ui.take_key(NavKey::Escape).then_some(Ask::Back),
     }
 }
 
@@ -806,114 +786,91 @@ pub enum Leaving {
 
 /// Whether the player means it, and whether the drive is to be saved before.
 pub fn quit(ui: &mut Ui, how: Leaving) -> Option<Ask> {
-    ui.dim(0.55);
-    let rect = ui.canvas.whole().middle(ui.px(640.0), ui.px(240.0));
-    let mut room = ui.panel(rect);
     let title = ui.tr("quit.title");
-    ui.title(&mut room, &title);
     let words = ui.tr(match how {
         Leaving::Drive { saves: true } => "quit.unsaved",
         Leaving::Drive { saves: false } => "quit.text",
         Leaving::Lead => "quit.lead",
         Leaving::Visit => "quit.visit",
     });
-    ui.paragraph(&mut room, &words, TEXT, palette::FAINT);
-    let mut foot = room.cut_bottom(ui.px(ROW));
     let mut entries = vec![("quit.stay", Ask::Back)];
     if matches!(how, Leaving::Drive { saves: true } | Leaving::Lead) {
         entries.push(("quit.save", Ask::SaveAndQuit));
     }
     entries.push(("quit.leave", Ask::Quit));
-    let gap = ui.px(12.0);
-    let width = (foot.width() - gap * (entries.len() - 1) as f32) / entries.len() as f32;
-    let last = entries.len() - 1;
-    let mut asked = None;
-    for (number, (key, ask)) in entries.into_iter().enumerate() {
-        let place = foot.cut_left(width);
-        foot.cut_left(gap);
-        let words = ui.tr(key);
-        let look = if number == last { Look::Main } else { Look::Plain };
-        if ui.button(Id::of(key), place, &words, look) {
-            asked = Some(ask);
-        }
-    }
-    if !ui.has_focus() {
-        ui.focus(Id::of("quit.stay"));
-    }
-    asked.or(ui.take_key(NavKey::Escape).then_some(Ask::Back))
+    let below = ways_height(ui, entries.len());
+    let mut room = question(ui, &title, &words, below);
+    let names: Vec<String> = entries.iter().map(|(key, _)| ui.tr(key)).collect();
+    let all: Vec<(Id, &str)> = entries
+        .iter()
+        .zip(&names)
+        .map(|((key, _), name)| (Id::of(key), name.as_str()))
+        .collect();
+    let gone = ways(ui, &mut room, &all);
+    let asked = gone.and_then(|number| entries.into_iter().nth(number));
+    let leaves = ui.take_key(NavKey::Escape).then_some(Ask::Back);
+    asked.map(|(_, ask)| ask).or(leaves)
 }
 
 /// The saved drives, and saving this one. `can_save`: it is the player's own.
 pub fn drives(ui: &mut Ui, state: &mut State, can_save: bool) -> Option<Ask> {
-    ui.dim(0.45);
     let title = ui.tr("saves.title");
-    let (mut room, back) = board(ui, 860.0, 760.0, &title);
+    let id = Id::of("saves");
+    let words = ui.tr("saves.none");
+    let mut high = if can_save { ui.px(ROW + 18.0) } else { 0.0 };
+    high += if state.drives.is_empty() {
+        ui.words_height(Letters::TEXT, &words, words_width(ui, 420.0))
+    } else {
+        scrolled(ui, id)
+    };
+    let (mut room, back) = page(ui, 420.0, high, &title);
     let mut asked = back.then_some(Ask::Back);
     if can_save {
         let mut row = room.cut_top(ui.px(ROW));
-        room.cut_top(ui.px(14.0));
-        let place = row.cut_right(ui.px(170.0));
+        room.cut_top(ui.px(18.0));
+        let words = ui.tr("saves.save");
+        let place = row.cut_right(ui.button_width(&words));
         row.cut_right(ui.px(8.0));
         let hint = ui.tr("saves.name");
         ui.text_field(Id::of("saves.name"), row, &hint, &mut state.name, 80);
-        let words = ui.tr("saves.save");
         if ui.button(Id::of("saves.save"), place, &words, Look::Main) {
             asked = Some(Ask::Save(std::mem::take(&mut state.name).trim().to_owned()));
         }
     }
     if state.drives.is_empty() {
-        let words = ui.tr("saves.none");
-        ui.paragraph(&mut room, &words, TEXT, palette::FAINT);
+        ui.words(&mut room, Letters::TEXT, palette::SOFT, &words);
         return asked;
     }
     let all = state.drives.clone();
-    ui.scroll(Id::of("saves"), room, |ui, room| {
+    ui.scroll(id, room, |ui, room| {
         for drive in &all {
-            let mut row = room.cut_top(ui.px(64.0));
-            room.cut_top(ui.px(8.0));
-            ui.canvas.rect(row, ui.px(6.0), colour(palette::PAPER, 0.45));
-            row = Rect::new(
-                row.min.x + ui.px(12.0),
-                row.min.y,
-                row.width() - ui.px(24.0),
-                row.height(),
-            );
-            let middle = |ui: &Ui, place: Rect| place.middle(place.width(), ui.px(ROW - 4.0));
-            let place = row.cut_right(ui.px(120.0));
-            row.cut_right(ui.px(8.0));
             let sure = state.deletes.as_ref() == Some(&drive.id);
-            let words = ui.tr(if sure { "saves.really" } else { "saves.delete" });
-            let place = middle(ui, place);
-            if ui.button(Id::of(("delete", &drive.id)), place, &words, Look::Plain) {
-                if sure {
+            let go_on = ui.tr("saves.go_on");
+            let delete = ui.tr(if sure { "saves.really" } else { "saves.delete" });
+            let mut all = Vec::new();
+            if drive.fault.is_none() {
+                all.push((Id::of(("go on", &drive.id)), go_on.as_str(), Look::Plain));
+            }
+            let look = if sure { Look::Plain } else { Look::Quiet };
+            all.push((Id::of(("delete", &drive.id)), delete.as_str(), look));
+            let (name, note, code) = drive_lines(ui, drive);
+            let entry = Entry {
+                name: &name,
+                note: &note,
+                code,
+                quiet: drive.fault.is_some(),
+                shy: None,
+                all: &all,
+            };
+            match entry.show(ui, room) {
+                Some(0) if drive.fault.is_none() => asked = Some(Ask::GoOn(drive.id.clone())),
+                Some(_) if sure => {
                     asked = Some(Ask::DeleteDrive(drive.id.clone()));
                     state.deletes = None;
-                } else {
-                    state.deletes = Some(drive.id.clone());
                 }
+                Some(_) => state.deletes = Some(drive.id.clone()),
+                None => {}
             }
-            if drive.fault.is_none() {
-                let place = row.cut_right(ui.px(130.0));
-                row.cut_right(ui.px(8.0));
-                let place = middle(ui, place);
-                let words = ui.tr("saves.go_on");
-                if ui.button(Id::of(("go on", &drive.id)), place, &words, Look::Main) {
-                    asked = Some(Ask::GoOn(drive.id.clone()));
-                }
-            }
-            let mut upper = row;
-            let lower = upper.cut_bottom(row.height() * 0.5);
-            let (first, second, code) = drive_lines(ui, drive);
-            text(ui, upper, Weight::Bold, palette::INK, Align::Left, &first);
-            let size = ui.px(SMALL);
-            ui.canvas.text_in(
-                lower,
-                size,
-                Weight::Regular,
-                colour(code, 1.0),
-                Align::Left,
-                &second,
-            );
         }
     });
     asked
@@ -923,12 +880,13 @@ pub fn drives(ui: &mut Ui, state: &mut State, can_save: bool) -> Option<Ask> {
 fn drive_lines(ui: &Ui, drive: &SavedDrive) -> (String, String, u32) {
     let header = &drive.header;
     let stamp = rsz_launcher_core::date::stamp(header.saved);
+    let scenery = header
+        .scenery
+        .trim_start_matches('$')
+        .trim_end_matches(".scn")
+        .to_owned();
     let name = if header.name.is_empty() {
-        header
-            .scenery
-            .trim_start_matches('$')
-            .trim_end_matches(".scn")
-            .to_owned()
+        scenery.clone()
     } else {
         header.name.clone()
     };
@@ -941,13 +899,17 @@ fn drive_lines(ui: &Ui, drive: &SavedDrive) -> (String, String, u32) {
     if let Some(fault) = &drive.fault {
         return (first, ui.say(&fault.message).to_owned(), palette::CAUTION);
     }
-    let mut parts = vec![stamp, header.scenery.clone()];
+    let mut parts = vec![stamp];
+    if !header.name.is_empty() {
+        // what it is called says nothing of where it is
+        parts.push(scenery);
+    }
     parts.extend(header.vehicle_name.as_ref().map(|name| name.to_uppercase()));
     parts.extend(header.time.map(|time| time.to_string()));
     if header.kilometres >= 0.1 {
-        parts.push(format!("{:.1} km", header.kilometres));
+        parts.push(format!("{} km", number(ui.language(), header.kilometres, 1)));
     }
-    (first, parts.join("  ·  "), palette::FAINT)
+    (first, parts.join(" · "), palette::SOFT)
 }
 
 /// The picture of a drive, for whoever draws one.
@@ -955,7 +917,6 @@ pub fn picture_of(drive: &SavedDrive) -> Option<&PathBuf> {
     drive.picture.as_ref()
 }
 
-/// Nothing is written over by a colour which can't be seen.
 /// A window which is drawn for a test, by its name.
 #[cfg(test)]
 type Example = (&'static str, Box<dyn FnMut(&mut Ui)>);

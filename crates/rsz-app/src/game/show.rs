@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rsz_core::Frame;
 use rsz_core::glam::Vec2;
-use rsz_input::{Action, Command, PlayerAction};
+use rsz_input::{Action, PlayerAction};
 use rsz_render::capture::Offscreen;
 use rsz_render::{Renderer, Target};
 
@@ -15,10 +15,12 @@ use crate::devices::{screen, tooltip};
 use crate::play::Play;
 use crate::screens::{
     Ask, Menu, conductor, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps,
-    trains, vehicle, weather,
+    task, timetable, trains, vehicle, weather,
 };
 use crate::session::screens as session;
-use crate::ui::canvas::Rect;
+use crate::ui::canvas::{Rect, Slot};
+use crate::world::running::facts::rules::RulesFacts;
+use crate::world::running::facts::service::AtStation;
 use crate::world::scene::{Scene, Usable};
 
 impl Game {
@@ -36,14 +38,21 @@ impl Game {
             scale_for(size, interface.scale as f32),
             interface.background as f32,
         );
+        self.ui.motion.set_still(self.windows.panels.still);
         self.ui.begin(size, input, seconds);
+        let pictures = loading::Pictures {
+            photo: self.painter.aspect(Slot::Photo),
+            train: self.painter.aspect(Slot::Train).is_some(),
+        };
+        if self.opens && !loading::opens(&mut self.ui, &self.preview, pictures) {
+            // nobody sees them any more
+            (self.opens, self.preview.photo, self.preview.train) = (false, None, None);
+            self.show_preview();
+        }
         let asked = match &self.state {
-            State::Loading(loader) | State::Surroundings(loader, _) => loading::show(
-                &mut self.ui,
-                &self.preview,
-                &loader.progress(),
-                self.painter.aspect(),
-            ),
+            State::Loading(loader) | State::Surroundings(loader, _) => {
+                loading::show(&mut self.ui, &self.preview, &loader.progress(), pictures)
+            }
             State::Failed(message) if self.ways.visits && self.ways.again.is_some() => {
                 session::ended(&mut self.ui, &mut self.session_state, message, true)
             }
@@ -78,23 +87,23 @@ impl Game {
         let menu = self.menus.last().copied();
         let size = self.ui.canvas.whole().max;
         let is_window = menu.is_some_and(Menu::is_window);
+        // in a session the world goes on beside every page, and the train wants to be watched
+        let goes_on = scene.session.is_some();
         let is_free = is_window || matches!(menu, None | Some(Menu::Weather | Menu::Chat));
-        if is_free && let Some(session) = &scene.session {
+        self.ui.dim = if goes_on || is_free { 0.0 } else { DIM };
+        let is_over = menu == Some(Menu::Over);
+        let shows = (is_free || goes_on && !is_over) && !self.windows.hidden;
+        if is_free
+            && shows
+            && let Some(session) = &scene.session
+        {
             let fov = (self.settings.graphics.field_of_view as f32).to_radians();
             let labels = play.labels(size, fov);
             let writes = menu == Some(Menu::Chat);
-            let talk = self.speech.state();
-            session::over(
-                &mut self.ui,
-                &mut self.session_state,
-                session,
-                &labels,
-                talk,
-                writes,
-            );
+            session::over(&mut self.ui, &mut self.session_state, session, &labels, writes);
         }
         let mut free = None;
-        if is_free {
+        if shows {
             let view = play.camera.view();
             let key = |action: Action| self.key_of(action);
             let usable = scene
@@ -102,34 +111,35 @@ impl Game {
                 .and_then(|player| player.usable)
                 // the way up from the seat of a driver is among the keys below, and who sits elsewhere got there by the same key
                 .filter(|usable| view.walks() && !scene.drives && *usable != Usable::StandUp);
-            let speaks = self.settings.interface.hints && (scene.drives || scene.stands);
+            let speaks = self.wants_steps() && (scene.drives || scene.stands);
             let steps = scene.facts.steps.as_ref().map(|steps| steps.as_slice());
             let now = match scene.driving.as_deref().filter(|_| speaks) {
-                Some(driving) => steps::now(driving, steps),
+                Some(driving) => steps::now(driving, steps, wants_wipers(&scene)),
                 None => steps::Now::Nothing,
             };
+            let aboard = scene.player.is_some_and(|player| player.frame != Frame::World);
             let marked = play.marked().filter(|_| menu.is_none());
+            // who drives looks at the line and not for something to do
+            let dot = view == View::Eyes && !scene.drives && menu.is_none() && !self.input.is_cursor_shown();
+            let service = scene.facts.service.as_deref();
+            let has_duty = self.windows.duty > 0.0 && self.windows.duty < hud::DUTY;
+            let duty_name = self.duty(service);
+            let duty_line = service.map_or_else(String::new, |service| {
+                self.ui.say(&timetable::departs(service)).to_owned()
+            });
             let hud = hud::Hud {
-                view,
-                pointer: self.input.is_cursor_shown(),
+                dot,
                 usable: usable
                     .map(hud::Use::Thing)
                     .or(play.is_beside_vehicle().then_some(hud::Use::Vehicle))
                     .filter(|_| menu.is_none())
                     .and_then(|usable| Some((usable, key(PlayerAction::Use.into())?))),
                 // a control of the cab has its words beside the pointer
-                looked: play.looked().filter(|_| menu.is_none() && marked.is_none()),
+                // who drives looks at the line, and a name in the middle would lie over it
+                looked: play
+                    .looked()
+                    .filter(|_| menu.is_none() && marked.is_none() && !scene.drives),
                 marks: marked.is_some(),
-                hints: if self.settings.interface.hints && menu.is_none() {
-                    let place = Place {
-                        drives: scene.drives,
-                        aboard: scene.player.is_some_and(|player| player.frame != Frame::World),
-                        wet: wants_wipers(&scene) && play.stage.effects().has_wipers(),
-                    };
-                    hints(view, place, &key)
-                } else {
-                    Vec::new()
-                },
                 numbers: if self.numbers {
                     numbers(play, &self.renderer, &self.stats, &self.meter)
                 } else {
@@ -140,18 +150,34 @@ impl Game {
                     driving: scene.driving.as_deref(),
                     facts: &scene.facts,
                     steps: &self.windows.steps,
-                    shown: speaks.then(|| steps::Shown {
+                    // one thing after another: the step comes where the name of the duty was
+                    shown: (speaks && !has_duty).then(|| steps::Shown {
                         keys: self.keys_for(&now),
                         now,
                     }),
+                    aboard,
+                    // a train at a platform is where its crew has something to do
+                    conducts: (aboard && !scene.drives && !scene.stands && menu.is_none())
+                        .then(|| scene.facts.service.as_deref())
+                        .flatten()
+                        .filter(|service| service.at != AtStation::Coming)
+                        .and_then(|_| key(PlayerAction::Conductor.into())),
+                    moment: scene.moment,
                     mark: self.mark_of(play, &now, size),
-                    journal: &self.windows.journal,
+                    moved: &self.windows.moved,
+                    duty: has_duty.then_some((duty_name.as_str(), duty_line.as_str(), self.windows.duty)),
                     now: scene.weather.seconds,
                     // a window or the board of the weather takes the place of the columns
                     covered: menu,
                 },
             };
-            free = Some(hud::show(&mut self.ui, &hud));
+            let left = hud::show(&mut self.ui, &hud);
+            free = Some(left);
+            if let Some(session) = &scene.session {
+                let writes = menu == Some(Menu::Chat);
+                let (at, width) = (left.notes, hud::column(&self.ui));
+                session::notes(&mut self.ui, session, self.speech.state(), writes, at, width);
+            }
             if let Some((label, corners)) = marked {
                 let whole = self.ui.canvas.whole().max;
                 let [low, high] = corners.map(|at| (Vec2::new(at.x, -at.y) + 1.0) * 0.5 * whole);
@@ -178,10 +204,23 @@ impl Game {
             }
         }
         let asked = menu.and_then(|menu| self.menu(menu, free));
+        self.ui.end_page();
         if let Some(free) = &free {
             hud::words(&mut self.ui, &self.toasts, free);
         }
         asked
+    }
+
+    /// The name of what is driven: from where to where, or the title of the scenery.
+    fn duty(&self, service: Option<&crate::world::running::facts::service::ServiceFacts>) -> String {
+        service
+            .and_then(timetable::way)
+            .unwrap_or_else(|| self.preview.title.clone())
+    }
+
+    /// Where what stands in the lower corner begins.
+    fn foot_of(&self, free: Option<hud::Free>) -> f32 {
+        free.map_or(self.ui.canvas.whole().max.y, |free| free.foot)
     }
 
     /// The screen on top.
@@ -190,39 +229,31 @@ impl Game {
             return None;
         };
         let scene = Arc::clone(play.scene());
+        let foot = self.foot_of(free);
         match menu {
             Menu::Pause => {
-                let report = self.windows.report.as_ref();
                 let more = pause::More {
                     drives: self.ways.saves.is_some(),
                     session: scene.session.is_some(),
                     left_out: self.renderer.left_out(),
+                    task: scene
+                        .facts
+                        .service
+                        .as_ref()
+                        .and_then(|service| service.task.as_ref()),
                 };
-                pause::show(&mut self.ui, &self.preview.title, report, more)
+                let service = scene.facts.service.as_deref();
+                let name = self.duty(service);
+                let parts = timetable::parts(service, scene.weather.seconds, self.ui.language());
+                pause::show(&mut self.ui, &name, &parts, more)
             }
-            Menu::Settings => {
-                // the panels and the wishes for the picture are pages as any other, kept where the game needs them
-                self.pages.insert(0, Box::new(self.wishes.clone()));
-                self.pages.insert(0, Box::new(self.windows.panels.clone()));
-                let state = &mut self.settings_state;
-                let asked = settings::show(
-                    &mut self.ui,
-                    state,
-                    &self.setup.settings,
-                    &self.pages,
-                    self.renderer.left_out(),
-                );
-                self.pages.drain(..2);
-                asked
+            Menu::Task => {
+                let service = scene.facts.service.as_deref();
+                task::page(&mut self.ui, service, &self.windows.journal)
             }
-            Menu::Keys => {
-                let config = self.input.config();
-                let state = self
-                    .keys_state
-                    .get_or_insert_with(|| keys::State::new(config.clone()));
-                keys::show(&mut self.ui, state)
+            Menu::Settings | Menu::Realism | Menu::Keys | Menu::Devices | Menu::Credits => {
+                self.settings_part(menu, scene.facts.rules.as_deref())
             }
-            Menu::Credits => credits::show(&mut self.ui),
             Menu::Weather => {
                 self.weather_state.agreed = self.settings.general.live_weather;
                 weather::show(
@@ -233,7 +264,6 @@ impl Game {
                     self.live.status(),
                 )
             }
-            Menu::Devices => screen::show(&mut self.ui, &mut self.devices_state, self.input.config()),
             Menu::Layout => screen::layout(&mut self.ui),
             Menu::Quit | Menu::Drive => {
                 let log = scene.facts.log.as_ref();
@@ -250,7 +280,9 @@ impl Game {
                 if leaving && !(alone && log.is_some_and(|log| drive::is_worth_telling(log))) {
                     return session::quit(&mut self.ui, how);
                 }
+                let title = self.duty(scene.facts.service.as_deref());
                 let shown = drive::Shown {
+                    title: &title,
                     log,
                     leaving,
                     saves: how == session::Leaving::Drive { saves: true },
@@ -278,22 +310,13 @@ impl Game {
                 let own = scene.session.as_ref().is_none_or(|session| session.leads);
                 session::drives(&mut self.ui, &mut self.session_state, own)
             }
-            Menu::Realism => {
-                let rules = scene.facts.rules.as_deref();
-                realism::show(&mut self.ui, &self.setup.settings, rules)
-            }
             Menu::Map => {
-                let margin = self.ui.px(18.0);
-                let whole = self.ui.canvas.whole();
-                let right = free.and_then(|free| free.aside).unwrap_or(whole.max.x - margin);
                 let shown = map::Shown {
                     facts: scene.facts.map.as_ref(),
                     panels: &self.windows.panels,
                     on_foot: play.is_on_foot(),
-                    room: Rect {
-                        min: whole.min + margin,
-                        max: Vec2::new(right, whole.max.y - margin),
-                    },
+                    // what a driver goes by stays at the foot of the left column
+                    foot: self.foot_of(free),
                 };
                 map::show(&mut self.ui, &mut self.windows.map, &shown)
             }
@@ -302,17 +325,57 @@ impl Game {
                     facts: scene.facts.trains.as_deref(),
                     eyes: play.shot().position,
                     keys: self.event_keys(),
+                    foot,
                 };
                 trains::show(&mut self.ui, &shown)
             }
-            Menu::Vehicle => vehicle::show(&mut self.ui, scene.facts.vehicle.as_deref()),
-            Menu::Hands => hands::show(&mut self.ui, scene.facts.hands.as_deref()),
+            Menu::Vehicle => {
+                let part = &mut self.windows.vehicle_part;
+                vehicle::show(&mut self.ui, scene.facts.vehicle.as_deref(), part, foot)
+            }
+            Menu::Hands => hands::show(&mut self.ui, scene.facts.hands.as_deref(), foot),
             Menu::Conductor => conductor::show(
                 &mut self.ui,
                 scene.facts.conductor.as_deref(),
                 scene.facts.service.as_deref(),
+                foot,
             ),
         }
+    }
+
+    /// The settings with the part of them which is open.
+    fn settings_part(&mut self, menu: Menu, rules: Option<&RulesFacts>) -> Option<Ask> {
+        // the panels and the wishes for the picture are pages as any other, kept where the game needs them
+        self.pages.insert(0, Box::new(self.wishes.clone()));
+        self.pages.insert(0, Box::new(self.windows.panels.clone()));
+        let settings = &self.setup.settings;
+        let sections = settings::all_sections(settings, &self.pages);
+        self.pages.drain(..2);
+        if let Some(state) = self.keys_state.as_mut().filter(|_| menu == Menu::Keys) {
+            state.before(&mut self.ui);
+        }
+        let state = &mut self.settings_state;
+        let (room, asked) = settings::frame(&mut self.ui, state, &sections, menu);
+        let own = match menu {
+            Menu::Realism => realism::show(&mut self.ui, room, settings, rules),
+            Menu::Keys => {
+                let config = self.input.config();
+                let keys = self
+                    .keys_state
+                    .get_or_insert_with(|| keys::State::new(config.clone()));
+                keys::show(&mut self.ui, room, keys, state.search())
+            }
+            Menu::Devices => screen::show(&mut self.ui, room, &mut self.devices_state, self.input.config()),
+            Menu::Credits => {
+                credits::show(&mut self.ui, room);
+                None
+            }
+            _ => {
+                let left_out = self.renderer.left_out();
+                settings::show(&mut self.ui, room, state, settings, &sections, left_out)
+            }
+        };
+        own.or(asked)
     }
 
     pub(super) fn draw(&mut self, target: &Target<'_>, seconds: f64) {
@@ -407,19 +470,23 @@ impl Game {
     }
 }
 
-/// The least room the panels are made for, pixels at a scale of 1.
+/// The picture behind the menu is darker by this share of its light, all of it alike: to the eye it is a quarter.
+const DIM: f32 = 0.47;
+/// The picture the sizes of the design count for, pixels.
+const DESIGNED: Vec2 = Vec2::new(1280.0, 800.0);
+/// The least room the interface is made for, pixels at a scale of 1.
 const LEAST: Vec2 = Vec2::new(960.0, 540.0);
 
-/// The scale of the interface for a picture and the choice of the player. The sizes count for a height of 1080; on smaller screens
-/// letters shrink less than the picture does, to be read still. It never gets so large that the panels have no room beside each other.
+/// The scale of the interface for a picture and the choice of the player. On smaller screens letters shrink less than the picture does,
+/// to be read still, and on larger ones they grow less. It never gets so large that the panels have no room beside each other.
 pub fn scale_for(size: Vec2, chosen: f32) -> f32 {
-    let fit = (size.y / 1080.0).powf(0.7).clamp(0.6, 2.5);
+    let fit = (size / DESIGNED).min_element().powf(0.7).clamp(0.75, 2.5);
     let most = (size / LEAST).min_element().max(0.5);
     (chosen * fit).min(most)
 }
 
 /// Something falls on the glass of the driver, and the wipers he could switch on stand.
-fn wants_wipers(scene: &Scene) -> bool {
+pub(super) fn wants_wipers(scene: &Scene) -> bool {
     let riding = match scene.player.map(|player| player.frame) {
         Some(Frame::Vehicle(id)) => scene.vehicle(id),
         _ => None,
@@ -428,51 +495,6 @@ fn wants_wipers(scene: &Scene) -> bool {
     scene.drives
         && falls
         && riding.is_some_and(|vehicle| vehicle.works.wipers_stand && !vehicle.works.in_tunnel)
-}
-
-/// Where the player is, for the keys which matter there.
-#[derive(Clone, Copy)]
-struct Place {
-    /// At the controls.
-    drives: bool,
-    /// In a vehicle.
-    aboard: bool,
-    /// Behind a wet glass, with the wipers off.
-    wet: bool,
-}
-
-fn hints(
-    view: View,
-    Place { drives, aboard, wet }: Place,
-    key: &dyn Fn(Action) -> Option<String>,
-) -> Vec<(String, &'static str)> {
-    let mut hints = Vec::new();
-    let mut add = |key: Option<String>, text: &'static str| hints.extend(key.map(|key| (key, text)));
-    add(key(Command::PauseToggle.into()), "hint.menu");
-    add(key(PlayerAction::Map.into()), "map.title");
-    if wet {
-        add(key(Command::WiperSwitchIncrease.into()), "hint.wipers");
-    }
-    if drives {
-        add(key(PlayerAction::Sit.into()), "use.stand");
-        add(key(Command::HornLowActivate.into()), "hint.horn");
-    } else if aboard {
-        add(key(PlayerAction::Conductor.into()), "conductor.title");
-    }
-    add(key(PlayerAction::ChangeView.into()), "hint.view");
-    add(Some("F6".into()), "hint.free");
-    match view {
-        View::Eyes | View::Behind => add(key(Command::FlashlightToggle.into()), "hint.torch"),
-        // at the controls the camera is quicker with Shift, whatever makes one run on foot
-        View::Free => add(
-            key(PlayerAction::Run.into()).or(drives.then(|| "Shift".into())),
-            "hint.fast",
-        ),
-        View::Front | View::Rear | View::Bogie => {}
-        _ => add(Some("[ ]".into()), "hint.vehicle"),
-    }
-    add(Some("F12".into()), "hint.picture");
-    hints
 }
 
 /// The lines in the corner.

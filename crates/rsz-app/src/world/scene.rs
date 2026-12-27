@@ -105,6 +105,10 @@ pub struct DrivingScene {
     pub independent_brake: Option<f64>,
     /// 1 forwards, -1 backwards, 0 neither.
     pub direction: i32,
+    /// How many positions the controller has, and the shunting beside it. One with a demand has 100: per cents.
+    pub throttle_positions: [i32; 2],
+    /// Where the handle of the train brake goes from and to, and where it stands while nothing is braked. Nothing without a handle.
+    pub brake_positions: Option<[f64; 3]>,
     /// What to do next to get moving.
     pub advice: Option<AdviceScene>,
 }

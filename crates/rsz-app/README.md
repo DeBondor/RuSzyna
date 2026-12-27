@@ -37,7 +37,7 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | --- | --- |
 | Esc | the menu |
 | F1, F2 | the driving aid, the timetable: off, short, full |
-| F3 | the task and the messages |
+| F3 | hides all of the interface, and shows it again |
 | Tab | the map |
 | F10 | the trains, and the events the scenery has on keys |
 | E at a vehicle | what can be done there by hand |
@@ -62,10 +62,10 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 
 | window | file | what |
 | --- | --- | --- |
-| driving aid | `screens/aid.rs` | speed and limit, the next limit and signal in words, gradient, levers, pressures, voltage, current, force, the vehicle ahead, vigilance, SHP, slip. Each part can be switched off |
-| next step | `screens/steps.rs` | the assistant of `rsz-cab` until the train moves, the steps of `rsz-ai` afterwards, with the key and a ring on the control, or an arrow towards it when it is out of sight; ticked off when done |
-| timetable | `screens/timetable.rs` | planned and real times, delay, mass, length, radio; or the card of a SKSRJ timetable |
-| task | `screens/task.rs` | the assignment, the orders, what was said last |
+| driving aid | `screens/aid.rs`, `line.rs`, `levers.rs` | in the lower right corner: speed and limit, over them the next signal or limit in words, what is wrong, and the handle moved last for 2.5 s. When it is full (F1), slim rows besides: up to three things ahead, levers, pressures, gradient, and the engine for who wants it. Each part can be switched off |
+| next step | `screens/steps.rs` | the assistant of `rsz-cab` until the train moves, the steps of `rsz-ai` afterwards, for who has "first time" as their experience: one line with the key, why after 12 s, and a ring on the control, or an arrow towards it when it is out of sight; ticked off when done |
+| timetable | `screens/timetable.rs` | in the upper right corner the time and the next stop; as a column (F2) planned and real times, delay, mass, length, radio; or the card of a SKSRJ timetable |
+| task | `screens/task.rs` | a page of the pause: the assignment, the orders, what was said last |
 | conductor | `screens/conductor.rs` | going on duty, the doors by their sides with the platform marked, the signal to go with the time until it may be given, the next stops |
 | map | `screens/map.rs` | `rsz-map` from above and as a schematic, stations with a search, orders by the rights of the player, "go there" on foot |
 | trains | `screens/trains.rs` | look at one, take one over within 50 m of the camera, give one's own to the computer |
@@ -73,6 +73,9 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | at the vehicle | `screens/hands.rs` | coupler, hoses, adapter, hand brake, releaser, cock, setting, with why not |
 | difficulty | `screens/realism.rs` | sets and single rules, which hold at once in the drive which runs (`Act::Rules`); locked when the host chose them |
 | the drive | `screens/drive.rs` | mark, points lost, numbers, stops, events. On leaving it goes into `profile::Drives`. The report is a page in the folder `reports`, written by the world for `Act::Report`, from here or from the pause |
+
+How much of the picture the interface may cover is in `docs/DESIGN.md` ("In the game"), and `screens::hud::tests::at_rest_the_window_stays_free` keeps it so. The pause and its
+pages are one panel at the left edge (`screens/page.rs`), the windows of a drive stand at the right one.
 
 The map, the trains, the panel of a vehicle and the list at one are windows (`Menu::is_window`): the world goes on, and the keys of the vehicle work beside them.
 A key the player or the layout has given to something else isn't taken by the game (`game::hands::is_given`). The panels are kept in `panels.json` beside the settings. **A page of the settings for another part of the game**: implement
@@ -91,7 +94,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `camera` | eyes, behind the person, along the train from its front and its rear, at its wheels, around the train, from above, beside a coupling, at the track, free. |
 | `play`, `game` | one scenery played; the whole program without its window. |
 | `portrait` | side views of vehicles for the launcher, see [Pictures for the launcher](#pictures-for-the-launcher). |
-| `ui`, `screens` | our own kit, drawn after the picture: text (Fira Sans, SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
+| `ui`, `screens` | our own kit, drawn after the picture: text (Instrument Sans, with Sofia Sans for letters it lacks, both SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, computed at the start, and the running scenery (see [Sounds](#sounds)). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
 | `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, a console closed under the game (`console`), `--headless-frames`. |
@@ -420,4 +423,5 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.
+- **Of the interface**: saved drives have no picture of theirs. A handle the computer moves is told of as one of the player's.
 - Later: panels for authors, extra monitors, status in Discord, the diagnostic channel, macOS.

@@ -40,6 +40,7 @@ use crate::settings::wishes::Wishes;
 use crate::shell::guard::CardGuard;
 use crate::sound::{Mixing, Sound};
 use crate::text::{say, say_with, say_with_message};
+use crate::ui::canvas::Slot;
 use crate::ui::paint::Painter;
 use crate::ui::{Ui, UiInput};
 use crate::world::{Act, News, WorldMaker};
@@ -171,6 +172,8 @@ pub struct Game {
     pages: Vec<Box<dyn Page>>,
     toasts: hud::Toasts,
     preview: Preview,
+    /// The picture of the loading still goes over into the world.
+    opens: bool,
     pending: UiInput,
     pointer: Option<Vec2>,
     modifiers: rsz_input::Modifiers,
@@ -248,6 +251,7 @@ impl Game {
                 title: scenery,
                 ..Preview::default()
             },
+            opens: false,
             pending: UiInput::default(),
             pointer: None,
             modifiers: rsz_input::Modifiers::NONE,
@@ -337,7 +341,6 @@ impl Game {
         let gpu = self.renderer.gpu.clone();
         self.renderer = Renderer::new(&gpu, self.of_renderer());
         self.renderer.measure(self.numbers);
-        self.painter.set_picture(&gpu, None);
         (self.over, self.leaves, self.unsaved, self.speed) = (None, false, 0.0, 1.0);
         self.session_state = session::State::default();
         self.windows = windows::Windows::new(self.setup.settings_dir.as_ref());
@@ -352,6 +355,7 @@ impl Game {
                 title: begin.wish.scenery.clone(),
                 ..Preview::default()
             };
+            self.show_preview();
             Loader::start(begin.files, begin.wish, begin.maker).map_err(|error| {
                 tracing::error!(%error, "no thread for the loading");
                 say("fault.broken")
@@ -498,7 +502,7 @@ impl Game {
     pub fn rebuild(&mut self, gpu: &Gpu) {
         self.renderer = Renderer::new(gpu, self.of_renderer());
         self.painter = Painter::new(gpu);
-        self.painter.set_picture(gpu, self.preview.picture.as_deref());
+        self.show_preview();
         self.renderer.measure(self.numbers);
         let reach = crate::settings::reach(&self.settings);
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
@@ -788,6 +792,8 @@ impl Game {
                 }
                 if (done || self.postcard.is_taken()) && !self.waits_for_postcard(&mut play) {
                     play.begin(self.setup.threaded);
+                    // pictures which are to come out the same begin with the world
+                    self.opens = self.setup.threaded;
                     play.let_in(self.devices.board());
                     tracing::info!("one can play");
                     self.tell_left_out();
@@ -831,9 +837,8 @@ impl Game {
 
     fn load(&mut self, loader: Loader) -> State {
         if let Some(preview) = loader.take_preview() {
-            let gpu = self.renderer.gpu.clone();
-            self.painter.set_picture(&gpu, preview.picture.as_deref());
             self.preview = preview;
+            self.show_preview();
         }
         match loader.result() {
             None => State::Loading(loader),
@@ -862,6 +867,15 @@ impl Game {
         }
     }
 
+    /// Gives the pictures of the loading to the card, or takes them away.
+    fn show_preview(&mut self) {
+        let gpu = self.renderer.gpu.clone();
+        let photo = self.preview.photo.as_ref().map(|photo| &*photo.image);
+        self.painter.set_picture(&gpu, Slot::Photo, photo);
+        let train = self.preview.train.as_ref().map(|train| &*train.image);
+        self.painter.set_picture(&gpu, Slot::Train, train);
+    }
+
     fn renew_sound(&mut self, files: &rsz_vfs::Vfs) {
         let was_open = self.sound.as_ref().is_some_and(Sound::is_open);
         let mut sound = Sound::new(Some(files.clone()));
@@ -888,7 +902,10 @@ impl Game {
                     if message.key.is_empty() {
                         self.note(play, message.clone(), false);
                     }
-                    self.toasts.say(message);
+                    // at the beginning the name of the duty says it
+                    if message.key != "say.cab_taken" || self.windows.duty <= 0.0 {
+                        self.toasts.say(message);
+                    }
                 }
                 Told::News(News::Caption(text)) => {
                     self.note(play, Self::spoken(&text), true);
@@ -927,6 +944,16 @@ impl Game {
                 self.leave_windows();
             }
             Ask::Open(menu) => self.open(menu),
+            Ask::Turn(menu) => {
+                match menu {
+                    Menu::Keys => self.keys_state = Some(keys::State::new(self.input.config().clone())),
+                    Menu::Devices => self.look_for_ports(),
+                    _ => {}
+                }
+                if let Some(top) = self.menus.last_mut() {
+                    *top = menu;
+                }
+            }
             Ask::Back => self.close_menu(),
             Ask::Quit | Ask::StopLoading => self.quit(),
             Ask::Set(id, value) if id.starts_with("devices.") => self.set_device(&id, &value),

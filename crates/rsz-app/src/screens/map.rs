@@ -14,13 +14,14 @@ use crate::screens::Ask;
 use crate::screens::aid::label;
 use crate::screens::panels::Panels;
 use crate::ui::canvas::{Align, Canvas, Rect, colour};
-use crate::ui::font::Weight;
+use crate::ui::font::Face;
+use crate::ui::motion::MOVE;
 use crate::ui::widgets::Look;
-use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
+use crate::ui::{Id, NavKey, ROW, Role, Ui, palette};
 use crate::world::running::facts::map::MapFacts;
 
 /// The width of the list of stations and of the card of what was picked, at a scale of 1.
-const SIDE: f32 = 250.0;
+const SIDE: f32 = 236.0;
 const CARD: f32 = 300.0;
 /// The mouse picks what is this near, pixels at a scale of 1.
 const REACH: f32 = 14.0;
@@ -83,8 +84,8 @@ pub struct Shown<'s> {
     pub panels: &'s Panels,
     /// The player walks, and so may be put somewhere else.
     pub on_foot: bool,
-    /// The room for the window.
-    pub room: Rect,
+    /// Under this what a driver goes by stands at the foot of the left column.
+    pub foot: f32,
 }
 
 fn language(ui: &Ui) -> rsz_map::Language {
@@ -176,9 +177,9 @@ fn paint(canvas: &mut Canvas, shapes: &[Shape], origin: Vec2) {
                     Vec2::new(0.0, 1.0),
                     Vec2::new(0.0, -1.0),
                 ] {
-                    canvas.text(at + shift, size, Weight::Regular, rim, align, text);
+                    canvas.text(at + shift, size, Face::Sans, rim, align, text);
                 }
-                canvas.text(at, size, Weight::Regular, role(*own), align, text);
+                canvas.text(at, size, Face::Sans, role(*own), align, text);
             }
         }
     }
@@ -234,47 +235,49 @@ fn meant(found: &[Found]) -> Option<&Found> {
     worked.or(found.first())
 }
 
-/// The window. `None` as long as the player asks for nothing.
+/// The map takes the whole picture: the stations stand on the ground at its left, and it goes on to the edge at the right and
+/// below. `None` as long as the player asks for nothing.
 pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
-    let mut room = ui.panel(shown.room);
+    let part = ui.motion.appeared(Id::of("map window"), MOVE);
+    ui.canvas.set_fade(part);
+    let mut room = ui.canvas.whole();
+    ui.cover(room);
+    let mut left = room;
+    let mut rest = room;
+    rest.min.x += ui.px(28.0 + SIDE);
+    left.max.x = rest.min.x;
+    // what stands at the foot of the left column was drawn already, on the same ground
+    left.max.y = shown.foot.min(room.max.y);
+    for ground in [left, rest] {
+        ui.canvas.rect(ground, 0.0, colour(palette::GROUND, 1.0));
+    }
+    room.cut_left(ui.px(28.0));
+    room.cut_top(ui.px(20.0));
+    let mut side = room.cut_left(ui.px(SIDE));
+    side.max.y = left.max.y;
+    room.cut_left(ui.px(20.0));
     let title = ui.tr("map.title");
-    let mut head = room.cut_top(ui.px(ROW));
-    room.cut_top(ui.px(10.0));
+    ui.row(&mut side, Role::TITLE, palette::INK, &title);
+    side.cut_top(ui.px(12.0));
+    side.cut_bottom(ui.px(16.0));
+
+    let mut head = room.cut_top(ui.px(Role::TITLE.line));
+    room.cut_top(ui.px(12.0));
+    head.cut_right(ui.px(22.0));
+    let place = head.cut_right(ui.px(ROW));
+    head.cut_right(ui.px(12.0));
     let mut asked = None;
-    let close = head.cut_right(ui.px(110.0));
-    let text = ui.tr("menu.close");
-    if ui.button(Id::of("map close"), close, &text, Look::Plain) || ui.take_key(NavKey::Escape) {
+    if ui.cross(Id::of("map close"), place) || ui.take_key(NavKey::Escape) {
         asked = Some(Ask::Back);
-    }
-    let size = ui.px(TEXT * 1.35);
-    // on a small screen the buttons have a row of their own
-    let mut tools_row = head;
-    let is_narrow = head.width() < ui.px(900.0);
-    if is_narrow {
-        tools_row = room.cut_top(ui.px(ROW - 4.0));
-        room.cut_top(ui.px(8.0));
-    }
-    let wide = ui.canvas.fonts.width(&title, size, Weight::Bold) + ui.px(24.0);
-    let place = head.cut_left(wide);
-    let ink = colour(palette::INK, 1.0);
-    ui.canvas
-        .text_in(place, size, Weight::Bold, ink, Align::Left, &title);
-    if !is_narrow {
-        tools_row = head;
     }
     let Some(facts) = shown.facts else {
         let text = ui.tr("map.making");
-        let size = ui.px(TEXT);
-        let faint = colour(palette::FAINT, 1.0);
-        ui.canvas
-            .text_in(room, size, Weight::Regular, faint, Align::Centre, &text);
+        ui.words(&mut side, Role::TEXT, palette::SOFT, &text);
         return asked;
     };
-    let mut side = room.cut_left(ui.px(SIDE).min(room.width() * 0.32));
-    room.cut_left(ui.px(14.0));
     let area = room;
     let size = [area.width(), area.height()];
-    tools(ui, state, tools_row, facts, size);
+    tools(ui, state, head, facts, size);
     if let Some(ask) = stations(ui, state, &mut side, facts, size, shown.on_foot) {
         asked = asked.or(Some(ask));
     }
@@ -285,50 +288,69 @@ pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
     asked
 }
 
-/// The buttons over the map.
+/// What changes the map, in one row over it.
 fn tools(ui: &mut Ui, state: &mut State, mut head: Rect, facts: &MapFacts, size: [f32; 2]) {
-    let mut button = |ui: &mut Ui, key: &str, look: Look| {
+    let names = ["map.view_plan", "map.view_schematic"].map(|key| ui.tr(key));
+    let views = [
+        (Id::of(("map", "map.view_plan")), names[0].as_str()),
+        (Id::of(("map", "map.view_schematic")), names[1].as_str()),
+    ];
+    let chosen = usize::from(state.is_schematic);
+    let mut row = head;
+    let picked = ui.tabs(&mut row, Id::of("map views"), &views, chosen);
+    let taken: f32 = names
+        .iter()
+        .map(|name| ui.width(Role::CONTROL.strong(), name).ceil() + ui.px(28.0))
+        .sum();
+    head.cut_left(taken + ui.px(4.0 + 12.0));
+    match picked {
+        Some(0) => state.is_schematic = false,
+        Some(_) => {
+            state.is_schematic = true;
+            if state.station.is_none() {
+                state.station = nearest_station(state, facts);
+            }
+        }
+        None => {}
+    }
+    let mut button = |ui: &mut Ui, key: &str, is_on: bool| {
+        // a sign says itself
         let text = if key.len() <= 3 {
             key.to_owned()
         } else {
             ui.tr(key)
         };
-        let wide = ui.canvas.fonts.width(&text, ui.px(TEXT), Weight::Regular) + ui.px(28.0);
-        let place = head.cut_left(wide.max(ui.px(ROW)));
-        head.cut_left(ui.px(8.0));
-        place.width() + 0.5 >= wide.max(ui.px(ROW)) && ui.button(Id::of(("map", key)), place, &text, look)
-    };
-    let chosen = |on: bool| if on { Look::Chosen } else { Look::Plain };
-    if button(ui, "map.view_plan", chosen(!state.is_schematic)) {
-        state.is_schematic = false;
-    }
-    if button(ui, "map.view_schematic", chosen(state.is_schematic)) {
-        state.is_schematic = true;
-        if state.station.is_none() {
-            state.station = nearest_station(state, facts);
+        let wide = (ui.width(Role::CONTROL.strong(), &text) + ui.px(24.0)).max(ui.px(ROW));
+        if head.width() < wide {
+            return false;
         }
-    }
+        let place = head.cut_left(wide);
+        head.cut_left(ui.px(4.0));
+        let place = place.middle(place.width(), ui.px(ROW));
+        let look = if is_on { Look::Chosen } else { Look::Quiet };
+        ui.button(Id::of(("map", key)), place, &text, look)
+    };
     let middle = [size[0] * 0.5, size[1] * 0.5];
     if !state.is_schematic {
         for (sign, factor) in [("+", 1.6), ("−", 1.0 / 1.6)] {
-            if button(ui, sign, Look::Plain)
+            if button(ui, sign, false)
                 && let Some(view) = &mut state.view
             {
                 view.zoom(middle, factor);
             }
         }
-        if button(ui, "map.whole", Look::Plain) {
+        if button(ui, "map.whole", false) {
             state.follows = false;
             state.view = Some(View::of(facts.book.map.bounds(), size, 30.0));
         }
-        if facts.me.is_some() && button(ui, "map.follow", chosen(state.follows)) {
+        if facts.me.is_some() && button(ui, "map.follow", state.follows) {
             state.follows = !state.follows;
             if let (Some(view), true) = (&mut state.view, state.follows) {
                 view.scale = view.scale.min(OWN_SCALE);
             }
         }
     }
-    if button(ui, "map.legend", chosen(state.shows_legend)) {
+    if button(ui, "map.legend", state.shows_legend) {
         state.shows_legend = !state.shows_legend;
     }
 }
@@ -353,8 +375,8 @@ fn stations(
     on_foot: bool,
 ) -> Option<Ask> {
     let map = &facts.book.map;
-    let field = side.cut_top(ui.px(38.0));
-    side.cut_top(ui.px(8.0));
+    let field = side.cut_top(ui.px(ROW));
+    side.cut_top(ui.px(10.0));
     let hint = ui.tr("map.search");
     if ui.text_field(Id::of("map.search"), field, &hint, &mut state.search, 40) {
         ui.scroll_to_top(Id::of("map stations"));
@@ -362,12 +384,13 @@ fn stations(
     let mut asked = None;
     let chosen = state.station.and_then(|place| map.stations().get(place));
     if let Some(station) = chosen {
-        let foot = side.cut_bottom(ui.px(ROW));
-        side.cut_bottom(ui.px(8.0));
         match station.standing.filter(|_| on_foot) {
             Some(standing) => {
+                let mut foot = side.cut_bottom(ui.px(ROW));
+                side.cut_bottom(ui.px(10.0));
                 let text = ui.tr("map.go_there");
-                if ui.button(Id::of("map.go_there"), foot, &text, Look::Main) {
+                let button = [(Id::of("map.go_there"), text.as_str(), Look::Main)];
+                if ui.buttons(&mut foot, &button).is_some() {
                     asked = Some(Ask::GoTo {
                         // somewhat over a guess, since the feet look for the ground below them
                         position: standing.feet
@@ -378,10 +401,10 @@ fn stations(
             }
             None => {
                 let text = ui.tr(if on_foot { "map.no_place" } else { "map.go_on_foot" });
-                let small = ui.px(SMALL);
-                let faint = colour(palette::FAINT, 1.0);
-                ui.canvas
-                    .text_in(foot, small, Weight::Regular, faint, Align::Left, &text);
+                let high = ui.words_height(Role::NOTE, &text, side.width());
+                let mut foot = side.cut_bottom(high);
+                side.cut_bottom(ui.px(10.0));
+                ui.words(&mut foot, Role::NOTE, palette::SOFT, &text);
             }
         }
     }
@@ -391,24 +414,26 @@ fn stations(
         .find_stations(&state.search)
         .filter_map(|station| all.iter().position(|one| std::ptr::eq(one, station)))
         .collect();
+    let names: Vec<(Id, &str)> = found
+        .iter()
+        .filter_map(|place| Some((Id::of(("station", *place)), all.get(*place)?.caption.as_str())))
+        .collect();
+    let chosen = found.iter().position(|place| state.station == Some(*place));
     let mut go_to = None;
-    ui.scroll(Id::of("map stations"), *side, |ui, room| {
-        if found.is_empty() {
+    let mut list = *side;
+    // the ground of the chosen one is wider than the names, which begin where the title does
+    list.min.x -= ui.px(12.0);
+    ui.scroll(Id::of("map stations"), list, |ui, room| {
+        if names.is_empty() {
             let text = ui.tr("map.no_station");
-            ui.paragraph(room, &text, SMALL, palette::FAINT);
+            room.cut_left(ui.px(12.0));
+            ui.words(room, Role::NOTE, palette::SOFT, &text);
         }
-        for place in found {
-            let Some(station) = all.get(place) else { continue };
-            let row = room.cut_top(ui.px(ROW - 6.0));
-            room.cut_top(ui.px(4.0));
-            let look = if state.station == Some(place) {
-                Look::Chosen
-            } else {
-                Look::Plain
-            };
-            if ui.button(Id::of(("station", place)), row, &station.caption, look) {
-                go_to = Some((place, plan(station.middle())));
-            }
+        let of = Id::of("map station");
+        if let Some(number) = ui.side_list(room, of, &names, chosen) {
+            go_to = found
+                .get(number)
+                .and_then(|place| Some((*place, plan(all.get(*place)?.middle()))));
         }
     });
     if let Some((place, at)) = go_to {
@@ -549,7 +574,7 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
         };
         state.kept = Some((made, shapes));
     }
-    ui.canvas.rect(area, ui.px(4.0), role(rsz_map::Role::Paper));
+    ui.canvas.rect(area, 0.0, role(rsz_map::Role::Paper));
     ui.canvas.push(area);
     if let Some((_, shapes)) = &state.kept {
         paint(&mut ui.canvas, shapes, area.min);
@@ -560,10 +585,7 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
         } else {
             "map.choose_station"
         });
-        let size = ui.px(TEXT);
-        let faint = colour(palette::FAINT, 1.0);
-        ui.canvas
-            .text_in(area, size, Weight::Regular, faint, Align::Centre, &text);
+        ui.write(area, Role::TEXT, palette::SOFT, Align::Centre, &text);
     }
     if !state.is_schematic {
         if let Some((_, at)) = state.picked {
@@ -592,11 +614,8 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
         legend(ui, area);
     }
     ui.canvas.pop();
-    let edge = ui.px(1.0).max(1.0);
-    ui.canvas
-        .outline(area, ui.px(4.0), edge, colour(palette::RULE, 1.0));
     if touch.focused {
-        ui.focus_frame(area, ui.px(4.0));
+        ui.focus_ring(area.shrunk(ui.px(5.0)), ui.px(4.0));
     }
 }
 
@@ -613,7 +632,7 @@ fn place_of(facts: &MapFacts, thing: Thing) -> Option<DVec2> {
 /// The player on the map: an arrow the way their vehicle points, or a disc.
 fn me_mark(ui: &mut Ui, at: Vec2, front: Option<rsz_core::glam::DVec3>, view: &View) {
     let size = ui.px(8.0);
-    let ink = colour(palette::ACCENT, 1.0);
+    let ink = colour(palette::INK, 1.0);
     let rim = Vec4::new(0.05, 0.06, 0.08, 1.0);
     let way = front.map(|front| {
         let ahead = view.to_picture(view.centre + plan(front) * view.scale * 100.0);
@@ -667,24 +686,20 @@ fn scale_bar(ui: &mut Ui, area: Rect, scale: f64) {
         format!("{metres:.0} m")
     };
     let at = Vec2::new(foot.x - long * 0.5, foot.y - ui.px(8.0));
-    let small = ui.px(SMALL);
-    ui.canvas
-        .text(at, small, Weight::Regular, ink, Align::Centre, &text);
+    ui.write_at(at, Role::NOTE, palette::INK, Align::Centre, &text);
 }
 
 fn legend(ui: &mut Ui, area: Rect) {
     let (shapes, size) = rsz_map::legend(language(ui), ui.px(21.0));
-    let pad = ui.px(10.0);
-    let height = (size[1] + pad * 2.0).min(area.height());
+    let pad = ui.px(16.0);
+    let height = (size[1] + pad * 2.0).min(area.height() - pad * 2.0);
     let rect = Rect::new(
         area.min.x + pad,
         area.max.y - height - pad,
         size[0] + pad * 2.0,
         height,
     );
-    ui.canvas.rect(rect, ui.px(5.0), role(rsz_map::Role::Paper));
-    ui.canvas
-        .outline(rect, ui.px(5.0), 1.0, colour(palette::EDGE, 0.8));
+    ui.floating(rect);
     ui.canvas.push(rect);
     paint(&mut ui.canvas, &shapes, rect.min + pad);
     ui.canvas.pop();
@@ -706,24 +721,16 @@ fn card(ui: &mut Ui, state: &mut State, area: Rect, facts: &MapFacts) -> Option<
     }
     let found = found.into_iter().find(|found| found.thing == thing)?;
     let orders = offered(&found);
-    let (pad, gap) = (ui.px(12.0), ui.px(6.0));
+    let (pad, gap) = (ui.px(16.0), ui.px(6.0));
     let width = ui.px(CARD).min(area.width() * 0.6);
     let inner = width - pad * 2.0;
     let say = |ui: &Ui, text: &rsz_map::Label| ui.say(&label(text)).to_owned();
     let title = say(ui, &found.title);
-    let (size, small) = (ui.px(TEXT), ui.px(SMALL));
-    let titles = ui.canvas.fonts.wrap(&title, size, Weight::Bold, inner);
-    let mut notes: Vec<(String, u32)> = Vec::new();
-    for detail in &found.details {
-        let text = say(ui, detail);
-        let rows = ui.canvas.fonts.wrap(&text, small, Weight::Regular, inner);
-        notes.extend(rows.into_iter().map(|row| (row, palette::INK)));
-    }
+    let details = found.details.iter();
+    let mut notes: Vec<(String, u32)> = details.map(|one| (say(ui, one), palette::SOFT)).collect();
     let may = orders.iter().any(|order| order.is_allowed(facts.may));
     if !orders.is_empty() && !may {
-        let text = ui.tr("map.not_allowed");
-        let rows = ui.canvas.fonts.wrap(&text, small, Weight::Regular, inner);
-        notes.extend(rows.into_iter().map(|row| (row, palette::FAINT)));
+        notes.push((ui.tr("map.not_allowed"), palette::SOFT));
     }
     let warning = orders
         .iter()
@@ -731,41 +738,35 @@ fn card(ui: &mut Ui, state: &mut State, area: Rect, facts: &MapFacts) -> Option<
         .and_then(|order| order.warning.as_ref());
     if let Some(warning) = warning {
         let text = format!("{} {}", say(ui, warning), ui.tr("map.press_again"));
-        let rows = ui.canvas.fonts.wrap(&text, small, Weight::Regular, inner);
-        notes.extend(rows.into_iter().map(|row| (row, palette::CAUTION)));
+        notes.push((text, palette::CAUTION));
     }
     let shown = if may { orders.as_slice() } else { &[] };
-    let button = ui.px(34.0);
+    let button = ui.px(ROW);
     let wide = shown
         .iter()
-        .map(|order| {
-            let text = say(ui, &order.label);
-            ui.canvas.fonts.width(&text, size, Weight::Regular)
-        })
-        .fold(0.0, f32::max)
-        + ui.px(16.0);
+        .map(|order| ui.button_width(&say(ui, &order.label)))
+        .fold(0.0, f32::max);
     let columns = if wide * 2.0 + gap <= inner { 2 } else { 1 };
-    let head = titles.len() as f32 * size * 1.35 + notes.len() as f32 * small * 1.4 + gap;
-    let buttons = (button + gap) * shown.len().div_ceil(columns) as f32;
+    let mut head = ui.words_height(Role::HEADING, &title, inner);
+    for (text, _) in &notes {
+        head += ui.px(2.0) + ui.words_height(Role::NOTE, text, inner);
+    }
+    let rows = shown.len().div_ceil(columns) as f32;
+    let buttons = if rows > 0.0 {
+        ui.px(12.0) + (button + gap) * rows - gap
+    } else {
+        0.0
+    };
     let height = (head + buttons + pad * 2.0).min(area.height() - pad * 2.0);
     let rect = Rect::new(area.max.x - width - pad, area.min.y + pad, width, height);
-    ui.canvas.rect(rect, ui.px(6.0), colour(palette::CARD, 0.97));
-    ui.canvas
-        .outline(rect, ui.px(6.0), 1.0, colour(palette::EDGE, 0.9));
+    ui.floating(rect);
     let mut room = rect.shrunk(pad);
-    for row in &titles {
-        let place = room.cut_top(size * 1.35);
-        let ink = colour(palette::INK, 1.0);
-        ui.canvas
-            .text_in(place, size, Weight::Bold, ink, Align::Left, row);
+    ui.words(&mut room, Role::HEADING, palette::INK, &title);
+    for (text, code) in &notes {
+        room.cut_top(ui.px(2.0));
+        ui.words(&mut room, Role::NOTE, *code, text);
     }
-    for (row, code) in &notes {
-        let place = room.cut_top(small * 1.4);
-        let ink = colour(*code, 1.0);
-        ui.canvas
-            .text_in(place, small, Weight::Regular, ink, Align::Left, row);
-    }
-    room.cut_top(gap);
+    room.cut_top(ui.px(12.0));
     let mut asked = None;
     let mut warned = None;
     ui.scroll(Id::of("map orders"), room, |ui, room| {
@@ -828,7 +829,7 @@ mod tests {
             facts: None,
             panels: &Panels::default(),
             on_foot: true,
-            room: Rect::new(10.0, 10.0, 900.0, 700.0),
+            foot: 720.0,
         };
         assert_eq!(show(&mut ui, &mut State::default(), &shown), Some(Ask::Back));
         assert!(!ui.canvas.quads.is_empty());

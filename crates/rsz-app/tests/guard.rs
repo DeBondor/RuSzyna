@@ -9,6 +9,7 @@ use rsz_app::game::{Begin, Game, Progress, Setup};
 use rsz_app::screens::{Ask, Menu, pause, settings};
 use rsz_app::shell::guard::{CardGuard, DriverInfo, driver_id};
 use rsz_app::shell::start::BUILD;
+use rsz_app::ui::canvas::Rect;
 use rsz_app::ui::{Id, NavKey, Ui, UiInput};
 use rsz_app::world::running::RunningMaker;
 use rsz_core::glam::Vec2;
@@ -244,7 +245,7 @@ fn stand_in_guard_dies_in_one_effect_and_next_start_runs_without_it() {
     let _ = pause::show(
         &mut ui,
         "Testowo",
-        None,
+        &["15:33".to_owned()],
         pause::More {
             left_out: game.left_out(),
             ..pause::More::default()
@@ -263,7 +264,7 @@ fn stand_in_guard_dies_in_one_effect_and_next_start_runs_without_it() {
     let asked = pause::show(
         &mut ui,
         "Testowo",
-        None,
+        &["15:33".to_owned()],
         pause::More {
             left_out: game.left_out(),
             ..pause::More::default()
@@ -274,9 +275,18 @@ fn stand_in_guard_dies_in_one_effect_and_next_start_runs_without_it() {
 
     // Also verify Settings screen exposes the same one-press button when effects are left out.
     let mut s_ui = Ui::default();
-    let mut s_state = settings::State::default();
+    let s_state = settings::State::default();
+    let sections = settings::all_sections(game.settings(), &[]);
+    let room = Rect::new(228.0, 100.0, 484.0, 580.0);
     s_ui.begin(Vec2::new(1280.0, 720.0), UiInput::default(), 0.016);
-    let _ = settings::show(&mut s_ui, &mut s_state, game.settings(), &[], game.left_out());
+    let _ = settings::show(
+        &mut s_ui,
+        room,
+        &s_state,
+        game.settings(),
+        &sections,
+        game.left_out(),
+    );
     s_ui.end();
     s_ui.focus(Id::of("guard.retry"));
     s_ui.begin(
@@ -287,7 +297,14 @@ fn stand_in_guard_dies_in_one_effect_and_next_start_runs_without_it() {
         },
         0.016,
     );
-    let asked = settings::show(&mut s_ui, &mut s_state, game.settings(), &[], game.left_out());
+    let asked = settings::show(
+        &mut s_ui,
+        room,
+        &s_state,
+        game.settings(),
+        &sections,
+        game.left_out(),
+    );
     s_ui.end();
     assert_eq!(asked, Some(Ask::RetryEffects));
 

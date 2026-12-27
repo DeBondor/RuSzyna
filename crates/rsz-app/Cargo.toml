@@ -48,6 +48,8 @@ rsz-addon.workspace = true
 rsz-pyhost.workspace = true
 rsz-script = { path = "../rsz-script" }
 ab_glyph = "0.2.33"
+# the figures of one width and the kerning of the letters, which ab_glyph does not read
+ttf-parser = "0.25.1"
 # the door for other programs: WebSockets, and a word nobody guesses
 getrandom = "0.4.4"
 tungstenite = "0.30.0"

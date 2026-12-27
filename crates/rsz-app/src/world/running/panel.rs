@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What a driver has to know beside the picture: the numbers, the next thing to do, and what their own desk shows.
 
+use rsz_brakes::HandlePosition;
 use rsz_cab::guide::{Act, Advice};
 use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
 use rsz_input::MotionState;
 use rsz_sim::Simulation;
+use rsz_vehicle_def::fiz::EimController;
 
 use super::outside::desk_time;
 use crate::world::looks::in_both;
@@ -53,6 +55,15 @@ pub fn driving(
         .filter(|speeds| speeds.next >= 0.0 && limit.is_none_or(|limit| speeds.next < limit))
         .map(|speeds| (speeds.next, speeds.distance))
         .filter(|(_, distance)| (0.0..AHEAD).contains(distance));
+    // the controller may be in another vehicle of a unit than the driver
+    let controlled = simulation
+        .driver(vehicle)
+        .and_then(|driver| fleet.vehicle(driver.controlling))
+        .unwrap_or(fleet.vehicle(vehicle)?);
+    let (own, other) = (fleet.vehicle(vehicle)?.definition(), controlled.definition());
+    let has_demand = own.fiz.control.eim_controller != EimController::Direct;
+    let handle = &state.air.brakes.handle;
+    let has_handle = own.fiz.brakes.handle_positions > 0;
     Some(DrivingScene {
         speed: state.body.velocity.abs() * 3.6,
         limit,
@@ -66,6 +77,20 @@ pub fn driving(
         brake: aid.brake,
         independent_brake: aid.independent_brake,
         direction: state.controllers.direction,
+        throttle_positions: if has_demand {
+            [100, 0]
+        } else {
+            [
+                other.fiz.control.main_positions,
+                other.fiz.control.second_positions,
+            ]
+        },
+        brake_positions: if own.fiz.control.universal.integrated_brake {
+            Some([0.0, 100.0, 0.0])
+        } else {
+            let places = [HandlePosition::Min, HandlePosition::Max, HandlePosition::Running];
+            has_handle.then(|| places.map(|place| handle.position(place)))
+        },
         advice,
     })
 }

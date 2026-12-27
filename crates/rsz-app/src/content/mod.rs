@@ -60,6 +60,8 @@ const FAULTS_LOGGED: usize = 200;
 pub struct Wish {
     /// The file in `scenery/`.
     pub scenery: String,
+    /// The vehicle the player drives, if it is known before: its train is seen while the rest is read.
+    pub vehicle: Option<String>,
     /// Where files which only serve this run may go.
     pub cache: Option<PathBuf>,
     /// Where sceneries are kept, so that the next start is quicker.

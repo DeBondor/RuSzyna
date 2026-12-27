@@ -9,13 +9,12 @@ use rsz_record::drive::{DriveLog, Outcome, Stop};
 
 use crate::screens::Ask;
 use crate::screens::aid::number;
+use crate::screens::page::{group, page, scrolled, table_row, ways, ways_height, words_width};
 use crate::screens::task::minute;
 use crate::screens::timetable::lateness;
 use crate::text::say;
-use crate::ui::canvas::{Align, Rect, colour};
-use crate::ui::font::Weight;
-use crate::ui::widgets::Look;
-use crate::ui::{Id, NavKey, ROW, SMALL, TEXT, Ui, palette};
+use crate::ui::canvas::{Align, Rect};
+use crate::ui::{Id, Role, Ui, palette};
 
 /// Less than this isn't a drive one has to be told of, km.
 const SHORTEST: f64 = 0.05;
@@ -45,46 +44,40 @@ fn mark_colour(score: f64) -> u32 {
     }
 }
 
-/// The numbers of the drive, name and value.
-fn numbers(ui: &Ui, log: &DriveLog) -> Vec<(Message, String, u32)> {
+/// The numbers of the drive, each with what it is.
+fn numbers(ui: &Ui, log: &DriveLog) -> Vec<(String, String)> {
     let language = ui.language();
     let num = |value: f64, digits| number(language, value, digits);
-    let mut rows = Vec::new();
-    let mut add = |key: &str, value: String, code: u32| rows.push((say(key), value, code));
-    add("log.way", format!("{} km", num(log.kilometres, 1)), palette::INK);
-    if log.computer_kilometres >= SHORTEST {
-        add(
-            "log.computer_way",
-            format!("{} km", num(log.computer_kilometres, 1)),
-            palette::FAINT,
-        );
-    }
-    add("log.time", span(log.moving_seconds), palette::INK);
-    add(
-        "log.top_speed",
-        format!("{} km/h", num(f64::from(log.top_speed_kmh), 0)),
-        palette::INK,
-    );
+    let mut all = Vec::new();
+    let mut add = |key: &str, value: String| all.push((value, ui.tr(key)));
+    add("log.way", format!("{} km", num(log.kilometres, 1)));
+    add("log.time", span(log.moving_seconds));
+    let top = num(f64::from(log.top_speed_kmh), 0);
+    add("log.top_speed", format!("{top} km/h"));
     let (stops, on_time) = log.punctuality();
     if stops > 0 {
-        let code = if on_time == stops {
-            palette::CLEAR
-        } else {
-            palette::CAUTION
-        };
-        add("log.on_time", format!("{on_time} / {stops}"), code);
+        add("log.on_time", format!("{on_time} / {stops}"));
     }
     if let Some(energy) = log.energy_kwh {
-        add("log.energy", format!("{} kWh", num(energy, 0)), palette::INK);
+        add("log.energy", format!("{} kWh", num(energy, 0)));
     }
     if log.braking_kwh >= 0.5 {
-        add(
-            "log.energy_back",
-            format!("{} kWh", num(log.braking_kwh, 0)),
-            palette::INK,
-        );
+        add("log.energy_back", format!("{} kWh", num(log.braking_kwh, 0)));
     }
-    let faults = [
+    if log.computer_kilometres >= SHORTEST {
+        let way = num(log.computer_kilometres, 1);
+        add("log.computer_way", format!("{way} km"));
+    }
+    all
+}
+
+/// What went wrong, and how often. What didn't happen isn't told.
+fn faults(ui: &Ui, log: &DriveLog) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    if log.derailed {
+        all.push((ui.tr("log.derailed"), String::new()));
+    }
+    let counts = [
         ("log.signals_passed", log.signals_passed),
         ("log.emergency_brakings", log.emergency_brakings),
         ("log.protection_brakings", log.protection_brakings),
@@ -93,28 +86,20 @@ fn numbers(ui: &Ui, log: &DriveLog) -> Vec<(Message, String, u32)> {
         ("log.hard_couplings", log.hard_couplings),
         ("log.horns_missed", log.horns_missed),
     ];
-    for (key, count) in faults {
-        let code = if count == 0 { palette::CLEAR } else { palette::STOP };
-        add(key, count.to_string(), code);
+    for (key, count) in counts.into_iter().filter(|(_, count)| *count > 0) {
+        all.push((ui.tr(key), count.to_string()));
     }
-    let code = if log.speeding_seconds < 1.0 {
-        palette::CLEAR
-    } else {
-        palette::STOP
-    };
-    add(
-        "log.speeding",
-        format!("{} s", num(log.speeding_seconds, 0)),
-        code,
-    );
-    if log.derailed {
-        rows.push((say("log.derailed"), String::new(), palette::STOP));
+    if log.speeding_seconds >= 1.0 {
+        let seconds = number(ui.language(), log.speeding_seconds, 0);
+        all.push((ui.tr("log.speeding"), format!("{seconds} s")));
     }
-    rows
+    all
 }
 
 /// Everything the board is given.
 pub struct Shown<'s> {
+    /// The name of the duty.
+    pub title: &'s str,
     /// The drive. Nothing where none is recorded.
     pub log: Option<&'s std::sync::Arc<DriveLog>>,
     /// The player is about to leave the game.
@@ -125,64 +110,65 @@ pub struct Shown<'s> {
     pub saved: Option<&'s Message>,
 }
 
-/// The board.
+/// The page.
 pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
-    ui.dim(if shown.leaving { 0.55 } else { 0.35 });
-    let whole = ui.canvas.whole();
-    let margin = ui.px(24.0);
-    let rect = whole.middle(
-        ui.px(940.0).min(whole.width() - margin * 2.0),
-        ui.px(690.0).min(whole.height() - margin * 2.0),
-    );
-    let mut room = ui.panel(rect);
     let title = ui.tr(if shown.leaving {
         "log.title_end"
     } else {
         "log.title"
     });
-    ui.title(&mut room, &title);
-    let mut foot = room.cut_bottom(ui.px(ROW));
-    room.cut_bottom(ui.px(12.0));
-    let mut asked = None;
-    let gap = ui.px(12.0);
-    let button = |ui: &mut Ui, foot: &mut Rect, key: &str, look, wide: f32| {
-        let place = foot.cut_right(ui.px(wide));
-        foot.cut_right(gap);
-        let text = ui.tr(key);
-        ui.button(Id::of(key), place, &text, look)
-    };
+    const WIDTH: f32 = 420.0;
+    let mut all: Vec<(&str, Ask)> = Vec::new();
     if shown.leaving {
-        if button(ui, &mut foot, "quit.leave", Look::Main, 170.0) {
-            asked = Some(Ask::Quit);
+        all.push(("quit.stay", Ask::Back));
+        if shown.saves {
+            all.push(("quit.save", Ask::SaveAndQuit));
         }
-        if shown.saves && button(ui, &mut foot, "quit.save", Look::Plain, 200.0) {
-            asked = Some(Ask::SaveAndQuit);
-        }
-        if button(ui, &mut foot, "quit.stay", Look::Plain, 150.0) {
-            asked = Some(Ask::Back);
-        }
-        if !ui.has_focus() {
-            ui.focus(Id::of("quit.stay"));
-        }
-    } else if button(ui, &mut foot, "menu.back", Look::Plain, 170.0) {
-        asked = Some(Ask::Back);
+        all.push(("quit.leave", Ask::Quit));
     }
-    if shown.log.is_some() && button(ui, &mut foot, "log.save_report", Look::Plain, 210.0) {
-        asked = Some(Ask::Report);
+    if shown.log.is_some() {
+        all.push(("log.save_report", Ask::Report));
     }
-    if ui.take_key(NavKey::Escape) {
-        asked = Some(Ask::Back);
-    }
-    let small = ui.px(SMALL);
-    if let Some(saved) = shown.saved {
+    let width = words_width(ui, WIDTH);
+    let saved = shown.saved.map(|saved| {
         let text = ui.say(saved).to_owned();
-        let faint = colour(palette::FAINT, 1.0);
-        ui.canvas
-            .text_in(foot, small, Weight::Regular, faint, Align::Left, &text);
+        let high = ui.words_height(Role::NOTE, &text, width);
+        (text, high)
+    });
+    let ways_high = ways_height(ui, all.len());
+    let mut foot = ways_high + ui.px(14.0);
+    if let Some((_, high)) = &saved {
+        foot += high + ui.px(8.0);
     }
+    let id = Id::of("log.events");
+    let none = ui.tr("log.none");
+    let own = if shown.log.is_some() {
+        scrolled(ui, id)
+    } else {
+        ui.words_height(Role::TEXT, &none, width)
+    };
+    let (mut room, back) = page(ui, WIDTH, own + foot, &title);
+    let mut asked = back.then_some(Ask::Back);
+    if !all.is_empty() {
+        let mut place = room.cut_bottom(ways_high);
+        let names: Vec<String> = all.iter().map(|(key, _)| ui.tr(key)).collect();
+        let rows: Vec<(Id, &str)> = all
+            .iter()
+            .zip(&names)
+            .map(|((key, _), name)| (Id::of(key), name.as_str()))
+            .collect();
+        if let Some((_, ask)) = ways(ui, &mut place, &rows).and_then(|number| all.get(number)) {
+            asked = Some(ask.clone());
+        }
+    }
+    if let Some((text, high)) = &saved {
+        room.cut_bottom(ui.px(8.0));
+        let mut place = room.cut_bottom(*high);
+        ui.words(&mut place, Role::NOTE, palette::SOFT, text);
+    }
+    room.cut_bottom(ui.px(14.0));
     let Some(log) = shown.log else {
-        let text = ui.tr("log.none");
-        ui.paragraph(&mut room, &text, TEXT, palette::FAINT);
+        ui.words(&mut room, Role::TEXT, palette::SOFT, &none);
         return asked;
     };
     let key = std::sync::Arc::as_ptr(log) as usize;
@@ -192,131 +178,100 @@ pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
     let Some((_, details)) = &state.kept else {
         return asked;
     };
-    head(ui, &mut room, details);
-    let left = room.cut_left(room.width() * 0.44);
-    room.cut_left(ui.px(26.0));
-    let right = room;
-    let rows = numbers(ui, &details.log);
-    ui.scroll(Id::of("log numbers"), left, |ui, room| {
-        for (name, value, code) in &rows {
-            let name = ui.say(name).to_owned();
-            value_row(ui, room, &name, value, *code);
-        }
-    });
-    let events = Id::of("log.events");
-    let stops: Vec<&Stop> = details.log.stops.iter().collect();
-    ui.scroll(events, right, |ui, room| {
-        if !details.lost.is_empty() {
-            let text = ui.tr("log.lost");
-            ui.label(room, &text, palette::ACCENT);
-            for lost in &details.lost {
-                let points = format!("−{}", number(ui.language(), lost.points, 0));
-                let name = ui.say(&lost.rule).to_owned();
-                value_row(ui, room, &name, &points, palette::STOP);
-            }
-            room.cut_top(ui.px(10.0));
-        }
-        if !stops.is_empty() {
-            let text = ui.tr("log.stops");
-            ui.label(room, &text, palette::ACCENT);
-            for stop in &stops {
-                stop_row(ui, room, stop);
-            }
-            room.cut_top(ui.px(10.0));
-        }
-        if !details.events.is_empty() {
-            let text = ui.tr("log.events");
-            ui.label(room, &text, palette::ACCENT);
-            for event in &details.events {
-                let text = format!(
-                    "{}  {} km  {}",
-                    minute(event.second_of_day),
-                    number(ui.language(), event.km, 1),
-                    ui.say(&event.text)
-                );
-                ui.paragraph(room, &text, SMALL, palette::INK);
-            }
-        }
-        if details.lost.is_empty() && stops.is_empty() && details.events.is_empty() {
-            let text = ui.tr("log.nothing");
-            ui.paragraph(room, &text, TEXT, palette::FAINT);
-        }
+    ui.scroll(id, room, |ui, room| {
+        head(ui, room, shown.title, details);
+        let all = numbers(ui, &details.log);
+        crate::screens::page::numbers(ui, room, &all);
+        what_happened(ui, room, details);
     });
     asked
 }
 
-/// The mark in large letters, with the train and the scenery beside it.
-fn head(ui: &mut Ui, room: &mut Rect, details: &DriveDetails) {
-    let log = &details.log;
-    let mut row = room.cut_top(ui.px(72.0));
-    room.cut_top(ui.px(12.0));
-    let big = ui.px(52.0);
-    let (mark, code) = match details.score {
-        Some(score) => (format!("{score:.0}"), mark_colour(score)),
-        None => ("–".to_owned(), palette::FAINT),
-    };
-    let foot = row.min.y + big * 0.86;
-    let wide = ui.canvas.text(
-        Vec2::new(row.min.x, foot),
-        big,
-        Weight::Bold,
-        colour(code, 1.0),
-        Align::Left,
-        &mark,
-    );
-    let small = ui.px(SMALL);
-    let unit = "/ 100";
-    let faint = colour(palette::FAINT, 1.0);
-    let at = Vec2::new(row.min.x + wide + ui.px(8.0), foot);
-    let unit = ui
-        .canvas
-        .text(at, small, Weight::Regular, faint, Align::Left, unit);
-    row.cut_left(wide + unit + ui.px(34.0));
-    let trains = log.trains.join(", ");
-    let name = if trains.is_empty() {
-        log.vehicle.to_uppercase()
-    } else {
-        format!("{trains} · {}", log.vehicle.to_uppercase())
-    };
-    let size = ui.px(TEXT);
-    let line = row.cut_top(size * 1.6);
-    let ink = colour(palette::INK, 1.0);
-    ui.canvas
-        .text_in(line, size, Weight::Bold, ink, Align::Left, &name);
-    let line = row.cut_top(small * 1.6);
-    let when = format!(
-        "{}, {}–{}",
-        log.scenery,
-        minute(log.began),
-        minute(log.began + log.duration)
-    );
-    ui.canvas
-        .text_in(line, small, Weight::Regular, faint, Align::Left, &when);
-    if details.score.is_none() {
-        let line = row.cut_top(small * 1.6);
-        let text = ui.tr("log.too_short");
-        ui.canvas
-            .text_in(line, small, Weight::Regular, faint, Align::Left, &text);
+fn what_happened(ui: &mut Ui, room: &mut Rect, details: &DriveDetails) {
+    let faults = faults(ui, &details.log);
+    if !details.lost.is_empty() {
+        let text = ui.tr("log.lost");
+        group(ui, room, &text);
+        for lost in &details.lost {
+            let points = format!("−{}", number(ui.language(), lost.points, 0));
+            let name = ui.say(&lost.rule).to_owned();
+            table_row(ui, room, &name, &points, None);
+        }
+    }
+    if !faults.is_empty() {
+        let text = ui.tr("log.faults");
+        group(ui, room, &text);
+        for (name, count) in &faults {
+            table_row(ui, room, name, count, None);
+        }
+    }
+    let stops = &details.log.stops;
+    if !stops.is_empty() {
+        let text = ui.tr("log.stops");
+        group(ui, room, &text);
+        for stop in stops {
+            stop_row(ui, room, stop);
+        }
+    }
+    if !details.events.is_empty() {
+        let text = ui.tr("log.events");
+        group(ui, room, &text);
+        for event in &details.events {
+            let mut line = *room;
+            for (width, text) in [
+                (54.0, minute(event.second_of_day)),
+                (80.0, format!("{} km", number(ui.language(), event.km, 1))),
+            ] {
+                let mut place = line.cut_left(ui.px(width));
+                ui.row(&mut place, Role::DATA, palette::SOFT, &text);
+            }
+            let text = ui.say(&event.text).to_owned();
+            let high = ui.words(&mut line, Role::CONTROL, palette::INK, &text);
+            room.cut_top(high + ui.px(6.0));
+        }
+    }
+    if details.lost.is_empty() && faults.is_empty() && stops.is_empty() && details.events.is_empty() {
+        room.cut_top(ui.px(18.0));
+        let text = ui.tr("log.nothing");
+        ui.words(room, Role::TEXT, palette::SOFT, &text);
     }
 }
 
-fn value_row(ui: &mut Ui, room: &mut Rect, name: &str, value: &str, code: u32) {
-    let size = ui.px(SMALL * 1.07);
-    let taken = ui.canvas.fonts.width(value, size, Weight::Bold) + ui.px(14.0);
-    let rows = ui
-        .canvas
-        .fonts
-        .wrap(name, size, Weight::Regular, room.width() - taken);
-    for (number, text) in rows.iter().enumerate() {
-        let row = room.cut_top(size * 1.5);
-        let ink = colour(palette::INK, 0.9);
-        ui.canvas
-            .text_in(row, size, Weight::Regular, ink, Align::Left, text);
-        if number == 0 {
-            ui.canvas
-                .text_in(row, size, Weight::Bold, colour(code, 1.0), Align::Right, value);
-        }
+/// The mark in large letters, with the train and the scenery beside it.
+fn head(ui: &mut Ui, room: &mut Rect, title: &str, details: &DriveDetails) {
+    let log = &details.log;
+    // where the log knows of several it doesn't say which was driven: they would be a list of the whole line
+    let train = match &log.trains[..] {
+        [one] => Some(one.to_uppercase()),
+        _ => None,
+    };
+    let vehicle = Some(log.vehicle.to_uppercase()).filter(|name| !name.is_empty());
+    let times = format!("{}–{}", minute(log.began), minute(log.began + log.duration));
+    let parts: Vec<String> = [train, vehicle, Some(times)].into_iter().flatten().collect();
+    let when = parts.join(" · ");
+    let mut words = *room;
+    let mut high = 0.0_f32;
+    if let Some(score) = details.score {
+        let mark = format!("{score:.0}");
+        let role = Role::BOARD;
+        let foot = Vec2::new(room.min.x, room.min.y + ui.px(role.line - 10.0));
+        let wide = ui.write_at(foot, role, palette::INK, Align::Left, &mark);
+        let after = foot + Vec2::new(wide + ui.px(8.0), 0.0);
+        let unit = ui.write_at(after, Role::NOTE, palette::SOFT, Align::Left, "/ 100");
+        let lamp = after + Vec2::new(ui.px(6.0), -ui.px(30.0));
+        ui.lamp(lamp, ui.px(5.0), mark_colour(score), 1.0);
+        words.cut_left(wide + unit + ui.px(40.0));
+        high = ui.px(role.line);
     }
+    let before = words.min.y;
+    words.cut_top(ui.px(4.0));
+    ui.words(&mut words, Role::HEADING, palette::INK, title);
+    ui.words(&mut words, Role::NOTE, palette::SOFT, &when);
+    if details.score.is_none() {
+        let text = ui.tr("log.too_short");
+        ui.words(&mut words, Role::NOTE, palette::SOFT, &text);
+    }
+    room.cut_top(high.max(words.min.y - before) + ui.px(18.0));
 }
 
 fn stop_row(ui: &mut Ui, room: &mut Rect, stop: &Stop) {
@@ -325,11 +280,12 @@ fn stop_row(ui: &mut Ui, room: &mut Rect, stop: &Stop) {
         (_, Some(late)) => lateness(late / 60.0),
         (_, None) => match stop.late_departure() {
             Some(late) => lateness(late / 60.0),
-            None => (say("log.passed"), palette::FAINT),
+            None => (say("log.passed"), palette::SOFT),
         },
     };
     let text = ui.say(&text).to_owned();
-    value_row(ui, room, &stop.station, &text, code);
+    let name = rsz_scenery::timetable::station_caption(&stop.station);
+    table_row(ui, room, &name, &text, Some(code));
 }
 
 /// Whether a word of the world is its answer to [`Ask::Report`].
@@ -366,10 +322,13 @@ mod tests {
         let mut ui = Ui::default();
         ui.begin(Vec2::new(1920.0, 1080.0), Default::default(), 0.0);
         let rows = numbers(&ui, &log);
-        assert!(rows.iter().any(|row| row.0.key == "log.derailed"));
-        assert!(rows.iter().any(|row| row.1 == "12 kWh"));
+        assert!(rows.iter().any(|(value, _)| value == "12 kWh"));
+        let wrong: Vec<String> = faults(&ui, &log).into_iter().map(|(_, count)| count).collect();
+        // the rails and the signal, and nothing of what didn't happen
+        assert_eq!(wrong, ["", "1"]);
         let mut state = State::default();
         let shown = Shown {
+            title: "Testowo – Próbowice",
             log: Some(&log),
             leaving: true,
             saves: true,
@@ -379,7 +338,7 @@ mod tests {
         ui.end();
         ui.focus(Id::of("quit.leave"));
         let input = crate::ui::UiInput {
-            keys: vec![NavKey::Enter],
+            keys: vec![crate::ui::NavKey::Enter],
             ..Default::default()
         };
         ui.begin(Vec2::new(1920.0, 1080.0), input, 0.0);

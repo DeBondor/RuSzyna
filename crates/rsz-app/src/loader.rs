@@ -6,25 +6,27 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rsz_launcher_core::text::Message;
 use rsz_text::Diagnostics;
-use rsz_texture::Image;
 use rsz_vfs::Vfs;
 
 use crate::content::{Content, LoadFailure, Progress, Stage, Watch, Wish};
 use crate::text::say;
 use crate::world::{Made, WorldMaker};
 
-/// The longer side of the picture on the loading screen, pixels.
-const PICTURE: u32 = 1600;
+mod stage;
 
-/// What the player reads while they wait.
+pub use stage::{Photo, Strip};
+
+/// What the player sees while they wait.
 #[derive(Clone, Debug, Default)]
 pub struct Preview {
     /// The title of the scenery.
     pub title: String,
-    /// What it is about, in the languages it has.
-    pub description: Vec<String>,
-    /// Its picture.
-    pub picture: Option<Arc<Image>>,
+    /// The train and when it begins, in one line.
+    pub about: String,
+    /// The photograph of the kind of train which is driven, or the picture of the scenery.
+    pub photo: Option<Photo>,
+    /// The train itself.
+    pub train: Option<Strip>,
 }
 
 /// A scenery with the world made of it.
@@ -116,15 +118,14 @@ fn load(
     wish: &Wish,
     mut maker: Box<dyn WorldMaker>,
     watch: &Watch,
-    preview: &Mutex<Option<Preview>>,
+    preview: &Arc<Mutex<Option<Preview>>>,
 ) -> Result<Loaded, LoadFailure> {
     // which files are needed is known once somebody else has said what they play
     let wish = &maker.prepare(wish.clone(), watch)?;
     watch.at(Stage::Files, 0.0);
     let files = files().map_err(LoadFailure::Failed)?;
     watch.at(Stage::Files, 1.0);
-    let shown = preview_of(&files, &wish.scenery);
-    *preview.lock().unwrap_or_else(PoisonError::into_inner) = Some(shown);
+    prepare_preview(&files, wish, preview);
     let content = Arc::new(Content::load(files, wish, watch)?);
     watch.at(Stage::World, 0.0);
     let start = std::time::Instant::now();
@@ -140,19 +141,56 @@ fn load(
     Ok(Loaded { content, made })
 }
 
-fn preview_of(files: &Vfs, scenery: &str) -> Preview {
-    let path = format!("scenery/{scenery}");
+/// Finds the title at once, and the pictures on a thread of their own: nothing waits for them.
+fn prepare_preview(files: &Vfs, wish: &Wish, preview: &Arc<Mutex<Option<Preview>>>) {
+    let path = format!("scenery/{}", wish.scenery);
     let bytes = files
         .find(&path)
         .and_then(|file| file.read_limited(256 << 20).ok());
     let header = rsz_scenery::read_header(&bytes.unwrap_or_default(), &path, &Diagnostics::default());
-    let picture = header.image.as_ref().and_then(|name| {
-        let file = files.find(&format!("scenery/images/{name}"))?;
-        rsz_texture::thumbnail_file(&file.disk_path(), PICTURE, &rsz_texture::Options::default()).ok()
-    });
-    Preview {
-        title: header.title_or(scenery).to_owned(),
-        description: header.description.clone(),
-        picture: picture.map(Arc::new),
+    let told = Preview {
+        title: header.title_or(&wish.scenery).to_owned(),
+        ..Preview::default()
+    };
+    *preview.lock().unwrap_or_else(PoisonError::into_inner) = Some(told.clone());
+    let (files, wish, preview) = (files.clone(), wish.clone(), Arc::clone(preview));
+    let work = move || {
+        let start = std::time::Instant::now();
+        let driven = stage::driven(&files, &wish.scenery, wish.vehicle.as_deref());
+        let begins = wish.time.or(header.time.map(|time| (time.hour, time.minute)));
+        let parts = [
+            driven
+                .as_ref()
+                .and_then(|driven| Some(driven.name.as_ref()?.to_uppercase())),
+            wish.vehicle.as_ref().map(|name| name.to_uppercase()),
+            begins.map(|(hour, minute)| format!("{hour}:{minute:02}")),
+        ];
+        let about: Vec<String> = parts.into_iter().flatten().collect();
+        let photo = stage::photo(&files, &wish.scenery, driven.as_ref());
+        let shown = Preview {
+            about: about.join(" · "),
+            photo: photo.or_else(|| stage::picture(&files, header.image.as_deref()?)),
+            ..told
+        };
+        *preview.lock().unwrap_or_else(PoisonError::into_inner) = Some(shown.clone());
+        let train = wish
+            .kept
+            .as_ref()
+            .zip(driven.as_ref())
+            .and_then(|(cache, driven)| stage::strip(&files, cache, driven));
+        tracing::info!(
+            photo = shown.photo.is_some(),
+            train = train.is_some(),
+            "the pictures of the loading took {:.2} s",
+            start.elapsed().as_secs_f64()
+        );
+        if train.is_some() {
+            let whole = Preview { train, ..shown };
+            *preview.lock().unwrap_or_else(PoisonError::into_inner) = Some(whole);
+        }
+    };
+    // without a thread there are no pictures, and that is no fault of the scenery
+    if let Err(error) = std::thread::Builder::new().name("rsz-preview".into()).spawn(work) {
+        tracing::warn!(%error, "no thread for the pictures of the loading");
     }
 }

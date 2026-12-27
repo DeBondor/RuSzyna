@@ -3,6 +3,8 @@
 
 /// Key, English, Polish.
 pub(super) const TEXTS: &[(&str, &str, &str)] = &[
+    ("inspect.values", "Values", "Wartości"),
+    ("inspect.ways", "What can be done", "Czynności"),
     ("inspect.title", "Vehicle", "Pojazd"),
     (
         "inspect.gone",
@@ -33,6 +35,8 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
         "Rozerwij przewód główny",
     ),
     ("inspect.release", "Pull the releasers", "Pociągnij odluźniacze"),
+    ("inspect.back", "500 m back", "500 m w tył"),
+    ("inspect.on", "500 m on", "500 m w przód"),
     ("inspect.release_end", "Let the releasers go", "Puść odluźniacze"),
     (
         "inspect.not_allowed",

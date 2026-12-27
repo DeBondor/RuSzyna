@@ -8,12 +8,12 @@ use rsz_launcher_core::settings::SettingKind;
 use rsz_launcher_core::text::Language;
 
 use crate::devices::page;
-use crate::screens::{Ask, board, settings::row};
+use crate::screens::page as frame;
+use crate::screens::{Ask, settings::row};
 use crate::text::say_with;
-use crate::ui::canvas::{Align, Rect, colour};
-use crate::ui::font::Weight;
+use crate::ui::canvas::{Align, Rect};
 use crate::ui::widgets::Look;
-use crate::ui::{Id, ROW, SMALL, TEXT, Ui, palette};
+use crate::ui::{Id, ROW, Role, Ui, palette};
 
 /// What the page shows beside the settings.
 #[derive(Clone, Debug, Default)]
@@ -36,34 +36,24 @@ pub struct State {
     pub(crate) typed: BTreeMap<String, String>,
 }
 
-/// The page.
-pub fn show(ui: &mut Ui, state: &mut State, config: &InputConfig) -> Option<Ask> {
-    ui.dim(0.35);
-    let title = ui.tr("devices.title");
-    let (mut room, leaves) = board(ui, 940.0, 660.0, &title);
+/// The part of the settings.
+pub fn show(ui: &mut Ui, room: Rect, state: &mut State, config: &InputConfig) -> Option<Ask> {
     let groups = page::groups(config, &state.ports);
     let mut asked = None;
-
-    let mut side = room.cut_left(ui.px(210.0));
-    room.cut_left(ui.px(18.0));
-    for (number, (name, _)) in groups.iter().enumerate() {
-        let rect = side.cut_top(ui.px(ROW));
-        side.cut_top(ui.px(6.0));
-        let look = if number == state.group {
-            Look::Chosen
-        } else {
-            Look::Plain
-        };
-        let text = ui.tr(name);
-        if ui.button(Id::of(name), rect, &text, look) {
-            state.group = number;
-            ui.scroll_to_top(Id::of("devices"));
-        }
+    let mut room = room;
+    // the rows are wider than their words, which begin where those over them do
+    room.min.x -= ui.px(12.0);
+    let names: Vec<String> = groups.iter().map(|(name, _)| ui.tr(name)).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let line = room.cut_top(ui.px(ROW));
+    room.cut_top(ui.px(12.0));
+    let word = ui.tr("devices.kind");
+    let mut chosen = state.group.min(groups.len().saturating_sub(1));
+    if ui.choice(Id::of("devices group"), line, &word, &mut chosen, &names) {
+        state.group = chosen;
+        ui.scroll_to_top(Id::of("devices"));
     }
-
-    let Some((name, settings)) = groups.get(state.group).or(groups.first()) else {
-        return leaves.then_some(Ask::Back);
-    };
+    let (name, settings) = groups.get(state.group).or(groups.first())?;
     let (name, address) = (*name, config.motion.address.clone());
     let mut typed = std::mem::take(&mut state.typed);
     let lines = lines(ui, name, state);
@@ -96,13 +86,13 @@ pub fn show(ui: &mut Ui, state: &mut State, config: &InputConfig) -> Option<Ask>
         }
         for line in &lines {
             let mut text = *room;
-            text.cut_left(ui.px(10.0));
-            let height = ui.paragraph(&mut text, line, SMALL, palette::INK);
+            text.cut_left(ui.px(12.0));
+            let height = ui.words(&mut text, Role::TEXT, palette::SOFT, line);
             room.cut_top(height + ui.px(6.0));
         }
     });
     state.typed = typed;
-    asked.or(leaves.then_some(Ask::Back))
+    asked
 }
 
 /// Something to be typed, which counts once the button beside it is pressed: half an address is another one.
@@ -117,11 +107,8 @@ fn field(
     let mut line = room.cut_top(ui.px(ROW));
     room.cut_top(ui.px(14.0));
     let mut label = line.cut_left(line.width() * 0.42);
-    label.cut_left(ui.px(10.0));
-    let size = ui.px(TEXT);
-    let ink = colour(palette::INK, 1.0);
-    ui.canvas
-        .text_in(label, size, Weight::Regular, ink, Align::Left, name);
+    label.cut_left(ui.px(12.0));
+    ui.write(label, Role::CONTROL, palette::INK, Align::Left, name);
     let set = line.cut_right(ui.px(100.0));
     line.cut_right(ui.px(10.0));
     let mut text = typed.get(id).cloned().unwrap_or_else(|| now.to_owned());
@@ -171,70 +158,56 @@ fn is_wheel(key: Key) -> bool {
 
 /// Which keys to begin with, asked once.
 pub fn layout(ui: &mut Ui) -> Option<Ask> {
-    ui.dim(0.5);
-    let whole = ui.canvas.whole();
-    let rect = whole.middle(
-        ui.px(860.0).min(whole.width() - ui.px(24.0)),
-        ui.px(560.0).min(whole.height() - ui.px(24.0)),
-    );
-    let mut room = ui.panel(rect);
     let title = ui.tr("layout.title");
-    ui.title(&mut room, &title);
     let text = ui.tr("layout.text");
-    ui.paragraph(&mut room, &text, TEXT, palette::FAINT);
-    room.cut_top(ui.px(12.0));
     let own = match ui.language() {
         Language::Polish => Own::Polish,
         Language::English => Own::English,
     };
-    let gap = ui.px(16.0);
+    // the keys one drives with most, after those which are the same with both
+    const FIRST: usize = 6;
+    let rows = KeyLayout::ALL.map(|layout| layout.main_keys(own).len().saturating_sub(FIRST));
+    let rows = rows.into_iter().max().unwrap_or(0) as f32;
+    let below = ui.px(ROW + 12.0 + Role::NOTE.line * 4.0 + 10.0 + 30.0 * rows);
+    let mut room = frame::question_wide(ui, 680.0, &title, &text, below);
+    let gap = ui.px(32.0);
     let count = KeyLayout::ALL.len() as f32;
     let width = (room.width() - gap * (count - 1.0)) / count;
     let mut asked = None;
     for layout in KeyLayout::ALL {
-        let mut card = room.cut_left(width);
+        let mut part = room.cut_left(width);
         room.cut_left(gap);
-        let foot = card.cut_bottom(ui.px(ROW));
-        card.cut_bottom(ui.px(10.0));
         let key = if layout.needs_number_pad() {
             "layout.with_pad"
         } else {
             "layout.without_pad"
         };
         let text = ui.tr(key);
-        if ui.button(Id::of(("layout", layout.name())), foot, &text, Look::Main) {
+        let button = [(Id::of(("layout", layout.name())), text.as_str(), Look::Plain)];
+        if ui.buttons(&mut part, &button).is_some() {
             asked = Some(Ask::Layout(layout));
         }
-        ui.paragraph(&mut card, layout.text(own).description, SMALL, palette::INK);
-        card.cut_top(ui.px(8.0));
-        let size = ui.px(SMALL);
+        part.cut_top(ui.px(12.0));
+        ui.words(&mut part, Role::NOTE, palette::SOFT, layout.text(own).description);
+        part.cut_top(ui.px(10.0));
         let map = layout.keys(Context::Driving);
-        for (action, _) in layout.main_keys(own).into_iter().skip(6) {
+        for (action, _) in layout.main_keys(own).into_iter().skip(FIRST) {
             // the wheel is the same with both
             let chord = map.chords(action).iter().find(|chord| !is_wheel(chord.key));
             let keys = chord.map(|chord| chord.label(own)).unwrap_or_default();
-            if card.height() < size * 1.5 {
-                break;
+            if part.height() < ui.px(30.0) || keys.is_empty() {
+                continue;
             }
-            let mut line = card.cut_top(size * 1.5);
-            let cap = line.cut_right(ui.px(96.0));
-            for (rect, text, code, weight, align) in [
-                (
-                    line,
-                    action.text(own).name,
-                    palette::FAINT,
-                    Weight::Regular,
-                    Align::Left,
-                ),
-                (cap, keys.as_str(), palette::ACCENT, Weight::Bold, Align::Right),
-            ] {
-                ui.canvas
-                    .text_in(rect, size, weight, colour(code, 1.0), align, text);
-            }
+            let mut line = part.cut_top(ui.px(30.0));
+            let place = line.cut_right(ui.key_width(&keys));
+            ui.key(place.min + rsz_core::glam::Vec2::new(0.0, ui.px(3.0)), &keys);
+            line.cut_right(ui.px(8.0));
+            ui.write(line, Role::NOTE, palette::INK, Align::Left, action.text(own).name);
         }
     }
     if !ui.has_focus() {
-        ui.focus(Id::of(("layout", KeyLayout::default().name())));
+        // as at every question, the keyboard is at the first way
+        ui.focus(Id::of(("layout", KeyLayout::ALL[0].name())));
     }
     asked
 }
@@ -254,7 +227,7 @@ mod tests {
         };
         let mut frame = |ui: &mut Ui, input: UiInput| {
             ui.begin(Vec2::new(1280.0, 720.0), input, 0.016);
-            let asked = show(ui, &mut state, &config);
+            let asked = show(ui, Rect::new(28.0, 28.0, 484.0, 640.0), &mut state, &config);
             ui.end();
             asked
         };

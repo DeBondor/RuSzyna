@@ -4,14 +4,17 @@
 use rsz_core::VehicleId;
 use rsz_core::glam::Vec2;
 use rsz_input::{Command, InputEvent, Key, Phase, PlayerAction};
+use rsz_launcher_core::settings::Experience;
 use rsz_launcher_core::text::Message;
 
+use super::show::wants_wipers;
 use super::{Game, State};
 use crate::play::{Play, Seen};
+use crate::screens::levers::Moved;
 use crate::screens::pages::Page;
 use crate::screens::panels::{Amount, Panels};
-use crate::screens::task::Entry;
-use crate::screens::{Ask, Menu, drive, map, steps};
+use crate::screens::task::{self, Entry};
+use crate::screens::{Ask, Menu, drive, hud, map, steps};
 use crate::settings::wishes::Wishes;
 use crate::text::plain;
 use crate::world::running::facts::Wanted;
@@ -24,7 +27,17 @@ pub(super) struct Windows {
     pub panels: Panels,
     pub map: map::State,
     pub steps: steps::State,
-    pub journal: crate::screens::task::Journal,
+    pub journal: task::Journal,
+    /// The handle which was moved last.
+    pub moved: Moved,
+    /// How long the name of the duty is still shown, seconds.
+    pub duty: f64,
+    /// What the dispatcher or the scenery wanted last.
+    order: Option<Message>,
+    /// The player wants to see nothing but the picture.
+    pub hidden: bool,
+    /// Which half of the panel of a vehicle is in front.
+    pub vehicle_part: usize,
     pub drive: drive::State,
     /// What became of the report asked for in the menu which is open.
     pub report: Option<Message>,
@@ -40,18 +53,32 @@ impl Windows {
     pub fn new(dir: Option<&rsz_vfs::UserDir>) -> Self {
         Self {
             panels: Panels::load(dir),
+            duty: hud::DUTY,
             ..Self::default()
         }
     }
 }
 
-/// What has to be known of the world for what is shown.
-fn wanted(panels: &Panels, hints: bool, scene: &Scene, menus: &[Menu], vehicle: Option<VehicleId>) -> Wanted {
+/// What has to be known of the world for what is shown. `hints` is whether the player wants to be told what to do, `begins` whether the
+/// name of the duty is still to be shown.
+fn wanted(
+    panels: &Panels,
+    (hints, begins): (bool, bool),
+    scene: &Scene,
+    menus: &[Menu],
+    vehicle: Option<VehicleId>,
+) -> Wanted {
     let drives = scene.drives || scene.stands;
     Wanted {
         aid: drives && panels.aid != Amount::Off,
+        ahead: drives && panels.aid != Amount::Off && panels.ahead,
         steps: drives && hints,
-        service: panels.timetable != Amount::Off || panels.task || menus.contains(&Menu::Conductor),
+        service: panels.timetable != Amount::Off
+            || begins
+            || drives
+            || menus
+                .iter()
+                .any(|menu| matches!(menu, Menu::Conductor | Menu::Pause | Menu::Task)),
         map: menus.contains(&Menu::Map),
         trains: menus.contains(&Menu::Trains),
         hands: menus.contains(&Menu::Hands),
@@ -85,7 +112,10 @@ impl Game {
             Key::F1 | Key::F2 | Key::F3 if !pressed => return true,
             Key::F1 => panels.aid = panels.aid.next(),
             Key::F2 => panels.timetable = panels.timetable.next(),
-            Key::F3 => panels.task = !panels.task,
+            Key::F3 => {
+                self.windows.hidden = !self.windows.hidden;
+                return true;
+            }
             Key::F10 => {
                 if pressed {
                     self.toggle_window(Menu::Trains);
@@ -145,10 +175,38 @@ impl Game {
     /// Asks the world for what is shown, and follows what is done.
     pub(super) fn follow_windows(&mut self, play: &mut Play, seconds: f64) {
         let scene = std::sync::Arc::clone(play.scene());
-        let hints = self.settings.interface.hints;
+        let hints = self.wants_steps();
+        let passed = if scene.pace.paused { 0.0 } else { seconds };
+        // it waits for the timetable, but not for ever: a train may have none
+        let is_seen = !self.opens && self.menus.is_empty();
+        if is_seen && self.windows.duty > 0.0 {
+            let knows = scene.facts.service.is_some() || self.windows.duty < hud::DUTY;
+            if knows || !(scene.drives || scene.stands) {
+                self.windows.duty -= seconds;
+            }
+        }
+        let drives = scene.drives || scene.stands;
+        match scene.driving.as_deref().filter(|_| drives) {
+            Some(driving) => self
+                .windows
+                .moved
+                .follow(driving, scene.facts.aid.as_deref(), passed),
+            None => self.windows.moved.forget(),
+        }
+        // one thing after another: what the dispatcher wants comes after the name of the duty
+        let has_time = drives && self.windows.duty <= 0.0;
+        if let Some(service) = scene.facts.service.as_deref().filter(|_| has_time) {
+            let order = service.orders.first();
+            if order != self.windows.order.as_ref() {
+                self.windows.order = order.cloned();
+                if let Some(order) = order {
+                    self.toasts.say(order.clone());
+                }
+            }
+        }
         let wanted = wanted(
             &self.windows.panels,
-            hints,
+            (hints, self.windows.duty > 0.0),
             &scene,
             &self.menus,
             self.windows.vehicle,
@@ -160,9 +218,11 @@ impl Game {
         match scene.driving.as_deref().filter(|_| hints) {
             Some(driving) => {
                 let steps = scene.facts.steps.as_ref().map(|steps| steps.as_slice());
-                let now = steps::now(driving, steps);
-                let passed = if scene.pace.paused { 0.0 } else { seconds };
+                let now = steps::now(driving, steps, wants_wipers(&scene));
                 self.windows.steps.follow(&now, passed);
+                if self.windows.duty > 0.0 {
+                    self.windows.steps.hold();
+                }
             }
             None => self.windows.steps.forget(),
         }
@@ -177,7 +237,12 @@ impl Game {
         }
     }
 
-    /// Notes something which was told, for the panel of the task.
+    /// Whether the player is told what to do and with which key: who drives for the first time, unless they switched it off.
+    pub(super) fn wants_steps(&self) -> bool {
+        self.settings.interface.hints && self.settings.general.experience == Experience::FirstTime
+    }
+
+    /// Notes something which was told, for the page of the task.
     pub(super) fn note(&mut self, play: &Play, text: Message, spoken: bool) {
         let at = play.scene().weather.seconds;
         self.windows.journal.add(Entry { at, text, spoken });
@@ -299,6 +364,7 @@ impl Game {
                 ]
             }
             steps::Now::Steps(steps) => steps.iter().map(|step| first(step.commands)).collect(),
+            steps::Now::Wipers => vec![self.key_of(Command::WiperSwitchIncrease.into())],
             steps::Now::Nothing => Vec::new(),
         }
     }
@@ -326,18 +392,22 @@ mod tests {
     fn only_what_is_shown_is_worked_out() {
         let mut scene = Scene::default();
         let panels = Panels::default();
-        let on_foot = wanted(&panels, true, &scene, &[], None);
+        let on_foot = wanted(&panels, (true, false), &scene, &[], None);
         assert!(!on_foot.aid && !on_foot.steps && !on_foot.map && on_foot.service);
         scene.drives = true;
-        let driving = wanted(&panels, true, &scene, &[Menu::Map], None);
+        let driving = wanted(&panels, (true, false), &scene, &[Menu::Map], None);
         assert!(driving.aid && driving.steps && driving.map && !driving.trains && !driving.log);
-        let mut nothing = Panels {
+        let nothing = Panels {
             aid: Amount::Off,
             timetable: Amount::Off,
             ..Panels::default()
         };
-        nothing.task = false;
-        assert_eq!(wanted(&nothing, false, &scene, &[], None), Wanted::default());
-        assert!(wanted(&nothing, false, &scene, &[Menu::Quit], None).log);
+        // the orders of the dispatcher are told whatever is shown
+        let orders = Wanted {
+            service: true,
+            ..Wanted::default()
+        };
+        assert_eq!(wanted(&nothing, (false, false), &scene, &[], None), orders);
+        assert!(wanted(&nothing, (false, false), &scene, &[Menu::Quit], None).log);
     }
 }

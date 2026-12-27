@@ -114,6 +114,7 @@ fn weather(choice: Weather) -> Option<Choice> {
 pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
     Wish {
         scenery,
+        vehicle: args.vehicle.clone(),
         cache: cache.map(|cache| cache.root().to_owned()),
         kept: cache.cloned(),
         simulated: true,

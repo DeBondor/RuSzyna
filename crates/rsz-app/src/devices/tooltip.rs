@@ -7,9 +7,8 @@ use rsz_input::{
     Action, CabState, Command, DragDirection, InputConfig, KeyMap, Language, Response, steps_of,
 };
 
-use crate::ui::canvas::{Align, Rect, colour};
-use crate::ui::font::Weight;
-use crate::ui::{SMALL, TEXT, Ui, palette};
+use crate::ui::canvas::{Rect, colour};
+use crate::ui::{Role, Ui, palette};
 use crate::world::scene::Looked;
 
 /// A control narrower than this has its mark a little away from it, points.
@@ -66,70 +65,62 @@ pub fn mark(ui: &mut Ui, rect: Rect) {
     );
     let (radius, line) = (ui.px(6.0), ui.px(2.0).max(1.5));
     ui.canvas
-        .outline(grown.shrunk(-line), radius, line, colour(palette::PAPER, 0.55));
-    ui.canvas
-        .outline(grown, radius, line, colour(palette::ACCENT, 0.95));
+        .outline(grown.shrunk(-line), radius, line, colour(palette::GROUND, 0.55));
+    ui.canvas.outline(grown, radius, line, colour(palette::INK, 0.95));
 }
 
-/// Draws the words beside a place of the picture, wherever there is room.
+/// Draws the words beside a place of the picture, wherever there is room: the name, how it is, its keys, and what the mouse does.
 pub fn show(ui: &mut Ui, at: Vec2, looked: &Looked, tip: &Tip) {
     let whole = ui.canvas.whole();
-    let (size, small) = (ui.px(TEXT), ui.px(SMALL));
-    let (pad, gap) = (ui.px(12.0), ui.px(10.0));
-    let widest = ui.px(340.0).min(whole.width() * 0.5);
-    // letters are put on whole pixels, so a text which just fits would be cut off
-    let slack = ui.px(3.0);
+    let (pad, gap) = (ui.px(14.0), ui.px(10.0));
+    let widest = ui.px(320.0).min(whole.width() * 0.5);
     let name = ui.say(&looked.name).to_owned();
-    let names = ui.canvas.fonts.wrap(&name, size, Weight::Bold, widest);
     let facts: Vec<String> = looked.facts.iter().map(|fact| ui.say(fact).to_owned()).collect();
-    let no_key = ui.tr("tip.no_key");
     let mut mouse: Vec<String> = tip.mouse.map(|key| ui.tr(key)).into_iter().collect();
     if let Some(right) = tip.right {
         let text = crate::text::say_with("tip.right", &[("action", right)]);
         mouse.push(ui.say(&text).to_owned());
     }
+    // without any key one sentence is enough, however many things the control does
+    if !tip.keys.is_empty() && tip.keys.iter().all(|(key, _)| key.is_none()) {
+        mouse.push(ui.tr("tip.no_key"));
+    }
+    let keys: Vec<(&str, &str)> = tip
+        .keys
+        .iter()
+        .filter_map(|(key, does)| Some((key.as_deref()?, *does)))
+        .collect();
+    let caps = keys.iter().map(|(key, _)| ui.key_width(key));
+    let cap = caps.fold(0.0, f32::max);
+    let beside = (widest - cap - gap).max(widest * 0.4);
 
-    let fonts = &ui.canvas.fonts;
-    let caps: Vec<f32> = tip
-        .keys
-        .iter()
-        .map(|(key, _)| {
-            let key = key.as_deref().unwrap_or(&no_key);
-            fonts.width(key, small, Weight::Bold) + ui.px(14.0)
-        })
-        .collect();
-    let cap = caps.iter().copied().fold(0.0, f32::max);
-    let rows: Vec<Vec<String>> = tip
-        .keys
-        .iter()
-        .map(|(_, does)| {
-            fonts.wrap(
-                does,
-                small,
-                Weight::Regular,
-                (widest - cap - gap).max(widest * 0.4),
-            )
-        })
-        .collect();
-    let plain = |rows: &[String], size, weight| {
-        let widths = rows.iter().map(|row| fonts.width(row, size, weight));
-        widths.fold(0.0, f32::max)
+    // as wide as its longest row, and no wider than it may be
+    let row = |ui: &Ui, role: Role, text: &str, most: f32| ui.width(role, text).ceil().min(most) + 1.0;
+    let mut width = row(ui, Role::HEADING, &name, widest);
+    let mut high = ui.words_height(Role::HEADING, &name, widest);
+    for text in &facts {
+        width = width.max(row(ui, Role::TEXT, text, widest));
+        high += ui.words_height(Role::TEXT, text, widest);
+    }
+    let of_key = |ui: &Ui, does: &str| {
+        let words = ui.words_height(Role::CONTROL, does, beside) + ui.px(4.0);
+        words.max(ui.px(24.0)) + ui.px(6.0)
     };
-    let mouse: Vec<String> = mouse
-        .iter()
-        .flat_map(|text| fonts.wrap(text, small, Weight::Regular, widest))
-        .collect();
-    let width = rows
-        .iter()
-        .map(|rows| cap + gap + plain(rows, small, Weight::Regular))
-        .fold(0.0, f32::max)
-        .max(plain(&names, size, Weight::Bold))
-        .max(plain(&facts, small, Weight::Regular))
-        .max(plain(&mouse, small, Weight::Regular));
-    let (step, row) = (size * 1.3, small * 1.5);
-    let keys: f32 = rows.iter().map(|rows| row * rows.len() as f32 + ui.px(5.0)).sum();
-    let height = step * names.len() as f32 + row * (facts.len() + mouse.len()) as f32 + keys;
-    let outer = Vec2::new(width + slack, height) + Vec2::splat(pad * 2.0);
+    if !keys.is_empty() {
+        high += ui.px(8.0);
+    }
+    for (_, does) in &keys {
+        width = width.max(cap + gap + row(ui, Role::CONTROL, does, beside));
+        high += of_key(ui, does);
+    }
+    if !mouse.is_empty() {
+        high += ui.px(4.0);
+    }
+    for text in &mouse {
+        width = width.max(row(ui, Role::NOTE, text, widest));
+        high += ui.words_height(Role::NOTE, text, widest);
+    }
+    let outer = Vec2::new(width, high) + Vec2::splat(pad * 2.0);
 
     // below and to the right of the pointer, or on its other side
     let away = ui.px(24.0);
@@ -146,61 +137,31 @@ pub fn show(ui: &mut Ui, at: Vec2, looked: &Looked, tip: &Tip) {
         place(at.y, outer.y, whole.max.y),
     );
     let ground = Rect::new(corner.x, corner.y, outer.x, outer.y);
-    ui.canvas.rect(ground, ui.px(8.0), colour(palette::PAPER, 0.86));
-    ui.canvas.outline(
-        ground,
-        ui.px(8.0),
-        ui.px(1.0).max(1.0),
-        colour(palette::RULE, 0.9),
-    );
+    let round = ui.px(10.0);
+    ui.canvas.rect(ground, round, colour(palette::RAISED, 0.96));
     let mut room = ground.shrunk(pad);
-    let mut write = |ui: &mut Ui, high: f32, size: f32, weight, code, text: &str| {
-        let line = room.cut_top(high);
-        ui.canvas
-            .text_in(line, size, weight, colour(code, 1.0), Align::Left, text);
-    };
-    for text in &names {
-        write(ui, step, size, Weight::Bold, palette::INK, text);
-    }
+    // what was measured for the widest row is wrapped the same way
+    room.max.x = room.min.x + widest;
+    ui.words(&mut room, Role::HEADING, palette::INK, &name);
     for text in &facts {
-        write(ui, row, small, Weight::Regular, palette::ACCENT, text);
+        ui.words(&mut room, Role::TEXT, palette::SOFT, text);
     }
-    for ((key, _), rows) in tip.keys.iter().zip(&rows) {
-        let mut line = room.cut_top(row * rows.len() as f32);
-        room.cut_top(ui.px(5.0));
-        let mut own = line.cut_left(cap);
-        own = own.cut_top(row);
-        line.cut_left(gap);
-        let (text, code) = match key {
-            Some(key) => (key.as_str(), palette::ACCENT),
-            None => (no_key.as_str(), palette::FAINT),
-        };
-        ui.canvas
-            .outline(own, ui.px(4.0), ui.px(1.0).max(1.0), colour(palette::EDGE, 1.0));
-        ui.canvas
-            .text_in(own, small, Weight::Bold, colour(code, 1.0), Align::Centre, text);
-        for text in rows {
-            let part = line.cut_top(row);
-            ui.canvas.text_in(
-                part,
-                small,
-                Weight::Regular,
-                colour(palette::INK, 1.0),
-                Align::Left,
-                text,
-            );
-        }
+    if !keys.is_empty() {
+        room.cut_top(ui.px(8.0));
+    }
+    for (key, does) in &keys {
+        let mut line = room.cut_top(of_key(ui, does));
+        ui.key(line.min, key);
+        line.cut_left(cap + gap);
+        line.cut_top(ui.px(2.0));
+        line.max.x = line.min.x + beside;
+        ui.words(&mut line, Role::CONTROL, palette::INK, does);
+    }
+    if !mouse.is_empty() {
+        room.cut_top(ui.px(4.0));
     }
     for text in &mouse {
-        let line = room.cut_top(row);
-        ui.canvas.text_in(
-            line,
-            small,
-            Weight::Regular,
-            colour(palette::FAINT, 1.0),
-            Align::Left,
-            text,
-        );
+        ui.words(&mut room, Role::NOTE, palette::SOFT, text);
     }
 }
 

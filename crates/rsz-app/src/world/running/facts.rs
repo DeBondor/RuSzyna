@@ -2,6 +2,7 @@
 //! What the windows of the player show of the simulation: plain data behind an `Arc`, worked out only while a window asks for it by
 //! [`Wanted`], and only now and then. An unchanged `Arc` says that nothing changed.
 
+pub mod ahead;
 pub mod aid;
 pub mod conductor;
 pub mod hands;
@@ -22,6 +23,7 @@ use rsz_sim::record::Ended;
 use rsz_sim::{Simulation, walker_of};
 
 use crate::content::Content;
+use ahead::AheadFacts;
 use aid::AidFacts;
 use conductor::ConductorFacts;
 use hands::HandFacts;
@@ -46,6 +48,8 @@ const NEARBY: f64 = 20.0;
 pub struct Wanted {
     /// Those of the driving aid.
     pub aid: bool,
+    /// The line ahead.
+    pub ahead: bool,
     /// The steps of the driver still to be done.
     pub steps: bool,
     /// The timetable and the task.
@@ -69,6 +73,8 @@ pub struct Wanted {
 pub struct Facts {
     /// For the driving aid.
     pub aid: Option<Arc<AidFacts>>,
+    /// The line ahead of who drives.
+    pub ahead: Option<Arc<AheadFacts>>,
     /// The steps of the driver, the oldest first.
     pub steps: Option<Arc<Vec<StepFact>>>,
     /// The timetable and the task of the train one drives, rides in or stands beside.
@@ -184,6 +190,14 @@ impl Reporter {
             put(
                 &mut facts.aid,
                 driven.and_then(|vehicle| aid::aid(simulation, vehicle)),
+            );
+        }
+        if !wanted.ahead {
+            facts.ahead = None;
+        } else if due(NUMBERS) {
+            put(
+                &mut facts.ahead,
+                driven.and_then(|vehicle| ahead::ahead(simulation, vehicle)),
             );
         }
         if !wanted.steps {

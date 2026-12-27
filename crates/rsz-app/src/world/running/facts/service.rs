@@ -188,12 +188,33 @@ fn task(simulation: &Simulation, train: &[VehicleId]) -> Option<Message> {
         .map(|mark| mark.text.trim().to_owned())
         .filter(|text| !text.is_empty())
         .collect();
-    let of = |polish| crate::screens::loading::in_language(&texts, polish).join("\n");
+    let of = |polish| in_language(&texts, polish).join("\n");
     (!texts.is_empty()).then(|| Message {
         key: String::new(),
         pl: of(true),
         en: of(false),
     })
+}
+
+/// Which of the paragraphs of a description are in a language. The files don't say: Polish letters and words tell.
+fn in_language(description: &[String], polish: bool) -> Vec<&str> {
+    let is_polish = |text: &str| {
+        const WORDS: [&str; 8] = [
+            " się ", " na ", " do ", " jest ", " nie ", " po ", " przez ", " oraz ",
+        ];
+        text.contains(|letter| "ąćęłńśźżĄĆĘŁŃŚŹŻ".contains(letter))
+            || WORDS.iter().any(|word| text.contains(word))
+    };
+    let own: Vec<&str> = description
+        .iter()
+        .map(String::as_str)
+        .filter(|text| !text.trim().is_empty() && is_polish(text) == polish)
+        .collect();
+    if own.is_empty() {
+        description.iter().map(String::as_str).collect()
+    } else {
+        own
+    }
 }
 
 /// What the original shows as the weight of the train: without the driver's vehicle and what is one with it, but for multiple units.
@@ -329,4 +350,22 @@ pub fn service(
         orders: orders(driver),
         timetable,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_language;
+
+    #[test]
+    fn a_description_is_shown_in_the_language_of_the_player() {
+        let description = ["Pociąg odjeżdża o 10:15.", "The train leaves at 10:15.", ""].map(str::to_owned);
+        assert_eq!(in_language(&description, true), ["Pociąg odjeżdża o 10:15."]);
+        assert_eq!(in_language(&description, false), ["The train leaves at 10:15."]);
+        let only = ["Jazda po torach".to_owned()];
+        assert_eq!(
+            in_language(&only, false).len(),
+            1,
+            "better the other language than none"
+        );
+    }
 }

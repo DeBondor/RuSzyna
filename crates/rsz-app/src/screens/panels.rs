@@ -15,6 +15,9 @@ const FILE: &str = "panels.json";
 /// It never gets larger than this, bytes.
 const LARGEST: u64 = 64 << 10;
 
+/// The version of the file. Before the first one the driving aid was full for everybody.
+const VERSION: u8 = 1;
+
 /// How much of a panel there is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -22,9 +25,9 @@ pub enum Amount {
     /// Nothing.
     Off,
     /// The most important part.
+    #[default]
     Short,
     /// All of it.
-    #[default]
     Full,
 }
 
@@ -53,12 +56,13 @@ impl Amount {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Panels {
+    /// The version of the file it was read from.
+    #[serde(default)]
+    pub version: u8,
     /// The driving aid.
     pub aid: Amount,
     /// The timetable.
     pub timetable: Amount,
-    /// The task and the messages of the scenario.
-    pub task: bool,
     /// In the driving aid: the limits and the next signal.
     pub ahead: bool,
     /// The gradient.
@@ -79,24 +83,27 @@ pub struct Panels {
     pub map_surroundings: bool,
     /// The names of switches and signals.
     pub map_names: bool,
+    /// Nothing of the interface goes from place to place, only fades stay.
+    pub still: bool,
 }
 
 impl Default for Panels {
     fn default() -> Self {
         Self {
-            aid: Amount::Full,
-            timetable: Amount::Off,
-            task: true,
+            version: VERSION,
+            aid: Amount::Short,
+            timetable: Amount::Short,
             ahead: true,
             grade: true,
             levers: true,
             pressures: true,
-            engine: true,
+            engine: false,
             obstacle: true,
             alarms: true,
             map_wires: true,
             map_surroundings: true,
             map_names: true,
+            still: false,
         }
     }
 }
@@ -105,7 +112,6 @@ impl Default for Panels {
 type Row = (&'static str, &'static str, &'static str);
 
 const SWITCHES: [Row; 11] = [
-    ("panels.task", "panels.task", "panels.task_help"),
     ("panels.ahead", "panels.ahead", "panels.ahead_help"),
     ("panels.grade", "panels.grade", "panels.grade_help"),
     ("panels.levers", "panels.levers", "panels.levers_help"),
@@ -120,6 +126,7 @@ const SWITCHES: [Row; 11] = [
         "panels.map_surroundings_help",
     ),
     ("panels.map_names", "panels.map_names", "panels.map_names_help"),
+    ("panels.still", "panels.still", "panels.still_help"),
 ];
 
 impl Panels {
@@ -127,7 +134,15 @@ impl Panels {
     pub fn load(dir: Option<&UserDir>) -> Self {
         let bytes = dir.and_then(|dir| dir.read(FILE, LARGEST).ok());
         let read = bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok());
-        read.unwrap_or_default()
+        let mut read: Self = read.unwrap_or_default();
+        if read.version < VERSION {
+            // nobody chose the full one: it was what everybody had
+            if read.aid == Amount::Full {
+                read.aid = Amount::Short;
+            }
+            read.version = VERSION;
+        }
+        read
     }
 
     /// Keeps them.
@@ -143,7 +158,6 @@ impl Panels {
 
     fn switch(&mut self, id: &str) -> Option<&mut bool> {
         Some(match id {
-            "panels.task" => &mut self.task,
             "panels.ahead" => &mut self.ahead,
             "panels.grade" => &mut self.grade,
             "panels.levers" => &mut self.levers,
@@ -154,6 +168,7 @@ impl Panels {
             "panels.map_wires" => &mut self.map_wires,
             "panels.map_surroundings" => &mut self.map_surroundings,
             "panels.map_names" => &mut self.map_names,
+            "panels.still" => &mut self.still,
             _ => return None,
         })
     }
@@ -161,7 +176,8 @@ impl Panels {
 
 impl Page for Panels {
     fn section(&self) -> Section {
-        let amount = |id: &str, name, help, now: Amount| Setting {
+        let mut usual = Self::default();
+        let amount = |id: &str, name, help, now: Amount, usual: Amount| Setting {
             id: id.to_owned(),
             name: say(name),
             help: say(help),
@@ -181,15 +197,16 @@ impl Page for Panels {
             by_quality: false,
             advanced: false,
             value: now.word().into(),
-            usual: Amount::default().word().into(),
+            usual: usual.word().into(),
         };
         let mut settings = vec![
-            amount("panels.aid", "panels.aid", "panels.aid_help", self.aid),
+            amount("panels.aid", "panels.aid", "panels.aid_help", self.aid, usual.aid),
             amount(
                 "panels.timetable",
                 "panels.timetable",
                 "panels.timetable_help",
                 self.timetable,
+                usual.timetable,
             ),
         ];
         let mut own = self.clone();
@@ -201,7 +218,7 @@ impl Page for Panels {
             by_quality: false,
             advanced: false,
             value: own.switch(id).is_some_and(|on| *on).into(),
-            usual: true.into(),
+            usual: usual.switch(id).is_some_and(|on| *on).into(),
         }));
         Section {
             id: "panels".to_owned(),
@@ -240,8 +257,8 @@ mod tests {
         let mut panels = Panels::default();
         for setting in panels.section().settings {
             let other: Json = match &setting.kind {
-                SettingKind::Switch => false.into(),
-                _ => "short".into(),
+                SettingKind::Switch => (!setting.value.as_bool().expect("yes or no")).into(),
+                _ => "off".into(),
             };
             assert!(panels.set(&setting.id, &other), "{}", setting.id);
             let now = panels.section().settings;
@@ -256,6 +273,14 @@ mod tests {
         dir.write(FILE, b"{ nonsense").expect("a damaged file");
         assert_eq!(Panels::load(Some(&dir)), Panels::default());
         assert_eq!(Panels::load(None), Panels::default());
+        // the full aid which everybody had goes away once, and stays when it is chosen
+        dir.write(FILE, br#"{ "aid": "full", "grade": false }"#)
+            .expect("an old file");
+        let mut old = Panels::load(Some(&dir));
+        assert_eq!((old.aid, old.grade), (Amount::Short, false));
+        old.aid = Amount::Full;
+        old.save(Some(&dir));
+        assert_eq!(Panels::load(Some(&dir)).aid, Amount::Full);
     }
 
     #[test]

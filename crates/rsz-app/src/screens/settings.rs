@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The settings. They come from `rsz-launcher-core` with their names, kinds and limits, and every change holds at once.
+//! The settings. They come from `rsz-launcher-core` with their names, kinds and limits, and every change holds at once. The difficulty,
+//! the keys, the devices and what there is to say about the game are parts of them, as in the launcher: [`frame`] is around all.
 
 use rsz_launcher_core::run::effects_message;
 use rsz_launcher_core::settings::{self, Section, Setting, SettingKind, Settings};
 use serde_json::Value as Json;
 
 use crate::screens::keys::bare;
+use crate::screens::page::{page, tall};
 use crate::screens::pages::Page;
-use crate::screens::{Ask, Menu, board};
+use crate::screens::{Ask, Menu};
 use crate::text::say_with_message;
 use crate::ui::canvas::Rect;
+use crate::ui::motion::PAGE;
 use crate::ui::widgets::Look;
-use crate::ui::{Id, ROW, SMALL, Ui, palette};
+use crate::ui::{Id, PAD, ROW, Role, Ui, palette};
 
 /// What the screen remembers.
 #[derive(Clone, Debug, Default)]
@@ -22,6 +25,11 @@ pub struct State {
 }
 
 impl State {
+    /// What is looked for.
+    pub fn search(&self) -> &str {
+        &self.search
+    }
+
     /// At a section by its number, with everything there is in it.
     #[cfg(test)]
     pub(super) fn at(section: usize) -> Self {
@@ -45,6 +53,8 @@ fn shown(setting: &Setting, value: f64, whole: bool, most: f64, polish: bool) ->
     let text = if polish { text.replace('.', ",") } else { text };
     if setting.id == "graphics.field_of_view" {
         format!("{value:.0}°")
+    } else if setting.id == "general.autosave_minutes" && value > 0.0 {
+        format!("{text} min")
     } else {
         text
     }
@@ -132,12 +142,34 @@ pub(crate) fn row(
             }
         }
     }
-    let help = ui.say(&setting.help).to_owned();
-    let mut lines = *room;
-    lines.cut_left(ui.px(10.0));
-    lines.cut_right(ui.px(10.0));
-    let height = ui.paragraph(&mut lines, &help, SMALL, palette::FAINT);
-    room.cut_top(height + ui.px(10.0));
+    if !says_all(&setting.id) {
+        let help = ui.say(&setting.help).to_owned();
+        let mut lines = *room;
+        lines.cut_left(ui.px(12.0));
+        // it belongs to the name and not to what is changed at the right
+        lines.cut_right((lines.width() * 0.34).max(ui.px(12.0)));
+        let height = ui.words(&mut lines, Role::NOTE, palette::SOFT, &help);
+        room.cut_top(height);
+    }
+    room.cut_top(ui.px(12.0));
+}
+
+/// Whether the name of a setting says all there is to say, as in the launcher: a sentence would only repeat it.
+fn says_all(id: &str) -> bool {
+    matches!(
+        id,
+        "general.language"
+            | "graphics.window"
+            | "graphics.field_of_view"
+            | "graphics.lamp_shadows"
+            | "sound.enabled"
+            | "sound.master"
+            | "sound.voice"
+            | "interface.scale"
+            | "interface.background"
+            | "general.autosave_minutes"
+            | "general.recordings_size"
+    )
 }
 
 /// The entries of the pages of others which have all words of a search in their names or explanations, in either language.
@@ -158,63 +190,127 @@ fn found_in(pages: &[Section], search: &str) -> Vec<Setting> {
     all.filter(fits).cloned().collect()
 }
 
-/// The screen. `pages` are those other parts of the game give; they come after the usual ones.
+/// All sections with entries: the usual ones, and those other parts of the game give.
+pub fn all_sections(settings: &Settings, pages: &[Box<dyn Page>]) -> Vec<Section> {
+    let mut sections = settings::sections(settings);
+    sections.extend(pages.iter().map(|page| page.section()));
+    sections
+}
+
+/// The width of the list of the parts, at a scale of 1.
+const SIDE: f32 = 196.0;
+/// The parts which aren't lists of entries, in their order after those which are.
+const PARTS: [(Menu, &str); 3] = [
+    (Menu::Keys, "pause.keys"),
+    (Menu::Devices, "pause.devices"),
+    (Menu::Credits, "pause.credits"),
+];
+
+/// The page around every part of the settings: the search and the list of the parts at its left. `now` is the part which is open.
+/// Returns the room for it, and what was asked for.
+pub fn frame(ui: &mut Ui, state: &mut State, sections: &[Section], now: Menu) -> (Rect, Option<Ask>) {
+    let title = ui.tr("settings.title");
+    let high = tall(ui);
+    let (mut room, leaves) = page(ui, 720.0, high, &title);
+    let mut asked = leaves.then_some(Ask::Back);
+    let mut side = room.cut_left(ui.px(SIDE).min(room.width() * 0.3));
+    room.cut_left(ui.px(26.0));
+    let mut search = side.cut_top(ui.px(ROW));
+    // as wide as the list below it, beside which there is room for a bar
+    search.cut_right(ui.px(12.0));
+    side.cut_top(ui.px(14.0));
+    // among the keys it looks for a key
+    let hint = ui.tr(if now == Menu::Keys {
+        "keys.search"
+    } else {
+        "settings.search"
+    });
+    if ui.text_field(Id::of("settings.search"), search, &hint, &mut state.search, 40) {
+        ui.scroll_to_top(Id::of("settings"));
+        ui.scroll_to_top(Id::of("keys"));
+        if !matches!(now, Menu::Settings | Menu::Keys) {
+            asked = Some(Ask::Turn(Menu::Settings));
+        }
+    }
+    if now == Menu::Settings {
+        let reset = side.cut_bottom(ui.px(ROW));
+        let text = ui.tr("settings.reset");
+        // the words begin where those of the list do
+        let place = Rect::new(
+            reset.min.x - ui.px(PAD - 12.0),
+            reset.min.y,
+            ui.button_width(&text).min(reset.width()),
+            reset.height(),
+        );
+        if ui.button(Id::of("settings.reset"), place, &text, Look::Quiet) {
+            asked = Some(Ask::ResetSettings);
+        }
+        let foot = side.cut_bottom(ui.px(ROW));
+        side.cut_bottom(ui.px(12.0));
+        let name = ui.tr("settings.advanced");
+        ui.switch(Id::of("settings.advanced"), foot, &name, &mut state.advanced);
+    }
+    // the rules have a part of their own, with the named sets of them
+    let of_section = |id: &str| {
+        if id == "realism" {
+            Menu::Realism
+        } else {
+            Menu::Settings
+        }
+    };
+    let mut parts: Vec<(Id, String, Menu)> = sections
+        .iter()
+        .map(|one| {
+            let menu = of_section(&one.id);
+            let name = if menu == Menu::Realism {
+                ui.tr("pause.realism")
+            } else {
+                ui.say(&one.name).to_owned()
+            };
+            (Id::of(("section", &one.id)), name, menu)
+        })
+        .collect();
+    parts.extend(PARTS.map(|(menu, key)| (Id::of(("section", key)), ui.tr(key), menu)));
+    let names: Vec<(Id, &str)> = parts.iter().map(|(id, name, _)| (*id, name.as_str())).collect();
+    let is_searched = now != Menu::Keys && !state.search.trim().is_empty();
+    let chosen = if now == Menu::Settings {
+        Some(state.section)
+    } else {
+        parts.iter().position(|part| part.2 == now)
+    };
+    let mut pressed = None;
+    ui.scroll(Id::of("settings sections"), side, |ui, side| {
+        let chosen = chosen.filter(|_| !is_searched);
+        pressed = ui.side_list(side, Id::of("settings section"), &names, chosen);
+    });
+    if let Some((number, (_, _, menu))) = pressed.and_then(|number| Some((number, parts.get(number)?))) {
+        state.search.clear();
+        if *menu == Menu::Settings {
+            state.section = number;
+            ui.scroll_to_top(Id::of("settings"));
+        }
+        if *menu != now {
+            asked = Some(Ask::Turn(*menu));
+        }
+    }
+    let shown = if is_searched { None } else { chosen };
+    let part = ui.motion.appeared(Id::of(("settings part", shown)), PAGE);
+    ui.canvas.set_fade(part);
+    (room, asked)
+}
+
+/// The part with entries: those of the section which is chosen, or those found by the search.
 pub fn show(
     ui: &mut Ui,
-    state: &mut State,
+    room: Rect,
+    state: &State,
     settings: &Settings,
-    pages: &[Box<dyn Page>],
+    sections: &[Section],
     left_out: &[&'static str],
 ) -> Option<Ask> {
-    ui.dim(0.35);
-    let title = ui.tr("settings.title");
-    let (mut room, leaves) = board(ui, 940.0, 660.0, &title);
     let mut asked = None;
-    let others: Vec<Section> = pages.iter().map(|page| page.section()).collect();
-    let mut sections = settings::sections(settings);
-    sections.extend(others.iter().cloned());
-
-    let mut top = room.cut_top(ui.px(38.0));
-    let reset = top.cut_right(ui.px(170.0));
-    top.cut_right(ui.px(12.0));
-    let hint = ui.tr("settings.search");
-    if ui.text_field(Id::of("settings.search"), top, &hint, &mut state.search, 40) {
-        ui.scroll_to_top(Id::of("settings"));
-    }
-    let text = ui.tr("settings.reset");
-    if ui.button(Id::of("settings.reset"), reset, &text, Look::Plain) {
-        asked = Some(Ask::ResetSettings);
-    }
-    room.cut_top(ui.px(14.0));
-
-    let mut side = room.cut_left(ui.px(200.0));
-    room.cut_left(ui.px(18.0));
-    let foot = side.cut_bottom(ui.px(ROW));
-    side.cut_bottom(ui.px(8.0));
-    let name = ui.tr("settings.advanced");
-    ui.switch(Id::of("settings.advanced"), foot, &name, &mut state.advanced);
-    let mut chosen = None;
-    ui.scroll(Id::of("settings sections"), side, |ui, side| {
-        for (number, section) in sections.iter().enumerate() {
-            let rect = side.cut_top(ui.px(ROW));
-            side.cut_top(ui.px(6.0));
-            let look = if number == state.section && state.search.is_empty() {
-                Look::Chosen
-            } else {
-                Look::Plain
-            };
-            let name = ui.say(&section.name).to_owned();
-            if ui.button(Id::of(("section", &section.id)), rect, &name, look) {
-                chosen = Some(number);
-            }
-        }
-    });
-    if let Some(number) = chosen {
-        state.section = number;
-        state.search.clear();
-        ui.scroll_to_top(Id::of("settings"));
-    }
-
+    let usual = settings::sections(settings).len();
+    let others = sections.get(usual..).unwrap_or_default();
     let found;
     let list: Vec<&Setting> = if state.search.trim().is_empty() {
         let section = sections.get(state.section).or(sections.first());
@@ -224,7 +320,7 @@ pub fn show(
     } else {
         found = [
             settings::search(settings, &state.search),
-            found_in(&others, &state.search),
+            found_in(others, &state.search),
         ]
         .concat();
         found.iter().collect()
@@ -240,21 +336,29 @@ pub fn show(
             let names = effects_message(left_out);
             let note = say_with_message("guard.left_out", "names", &names);
             let text = ui.say(&note).to_owned();
-            ui.paragraph(room, &text, SMALL, palette::CAUTION);
-            room.cut_top(ui.px(6.0));
-            let rect = room.cut_top(ui.px(ROW));
+            let mut lines = *room;
+            lines.cut_left(ui.px(12.0));
+            let height = ui.words(&mut lines, Role::NOTE, palette::CAUTION, &text);
+            room.cut_top(height + ui.px(8.0));
             let retry = ui.tr("guard.retry");
-            if ui.button(Id::of("guard.retry"), rect, &retry, Look::Plain) {
+            let mut row = *room;
+            row.cut_left(ui.px(12.0));
+            let pressed = ui.buttons(&mut row, &[(Id::of("guard.retry"), &retry, Look::Plain)]);
+            room.cut_top(row.min.y - room.min.y);
+            if pressed.is_some() {
                 asked = Some(Ask::RetryEffects);
             }
             room.cut_top(ui.px(12.0));
         }
         if has_rules {
             // the named sets have a screen of their own
-            let rect = room.cut_top(ui.px(ROW));
             let text = ui.tr("difficulty.open");
-            if ui.button(Id::of("difficulty.open"), rect, &text, Look::Plain) {
-                asked = Some(Ask::Open(Menu::Realism));
+            let mut row = *room;
+            row.cut_left(ui.px(12.0));
+            let pressed = ui.buttons(&mut row, &[(Id::of("difficulty.open"), &text, Look::Plain)]);
+            room.cut_top(row.min.y - room.min.y);
+            if pressed.is_some() {
+                asked = Some(Ask::Turn(Menu::Realism));
             }
             room.cut_top(ui.px(10.0));
         }
@@ -262,7 +366,7 @@ pub fn show(
             entry(ui, room, setting, false, &mut asked);
         }
     });
-    asked.or(leaves.then_some(Ask::Back))
+    asked
 }
 
 #[cfg(test)]
@@ -274,7 +378,9 @@ mod tests {
     fn frame(ui: &mut Ui, state: &mut State, settings: &Settings, input: UiInput) -> Option<Ask> {
         ui.begin(Vec2::new(1280.0, 720.0), input, 0.016);
         let pages: Vec<Box<dyn Page>> = vec![Box::new(crate::screens::panels::Panels::default())];
-        let asked = show(ui, state, settings, &pages, &[]);
+        let sections = all_sections(settings, &pages);
+        let (room, asked) = super::frame(ui, state, &sections, Menu::Settings);
+        let asked = show(ui, room, state, settings, &sections, &[]).or(asked);
         ui.end();
         asked
     }
@@ -329,5 +435,39 @@ mod tests {
             asked,
             Some(Ask::Set("graphics.shadow_distance".into(), Json::Null))
         );
+    }
+
+    #[test]
+    fn the_keys_are_a_part_of_it_and_a_search_leads_back() {
+        let (mut ui, mut state, settings) = (Ui::default(), State::default(), Settings::default());
+        let sections = all_sections(&settings, &[]);
+        let mut press = |state: &mut State, now: Menu, id: Id, input: UiInput| {
+            for input in [UiInput::default(), input] {
+                ui.begin(Vec2::new(1280.0, 720.0), input, 0.016);
+                let (_, asked) = super::frame(&mut ui, state, &sections, now);
+                ui.end();
+                if asked.is_some() {
+                    return asked;
+                }
+                ui.focus(id);
+            }
+            None
+        };
+        let enter = UiInput {
+            keys: vec![NavKey::Enter],
+            ..UiInput::default()
+        };
+        let keys = Id::of(("section", "pause.keys"));
+        let asked = press(&mut state, Menu::Settings, keys, enter);
+        assert_eq!(asked, Some(Ask::Turn(Menu::Keys)));
+        let typed = || UiInput {
+            typed: "w".into(),
+            ..UiInput::default()
+        };
+        let search = Id::of("settings.search");
+        assert_eq!(press(&mut state, Menu::Keys, search, typed()), None);
+        assert_eq!(state.search, "w", "it looks for a key there");
+        let asked = press(&mut state, Menu::Credits, search, typed());
+        assert_eq!(asked, Some(Ask::Turn(Menu::Settings)));
     }
 }
