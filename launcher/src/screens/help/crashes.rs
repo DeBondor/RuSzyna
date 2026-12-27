@@ -2,26 +2,34 @@
 //! The reports of games which ended badly. They stay on this computer until the player gives one to somebody.
 
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Div, FontWeight, div};
-use rsz_launcher_core::date::Date;
+use gpui_kit::{Context, Div, SharedString, Window, div};
 use rsz_launcher_core::launcher::{RecordRequest, RecordResponse};
-use rsz_launcher_core::run::CrashReport;
-use rsz_launcher_core::text::Level;
+use rsz_launcher_core::run::{CrashReport, Phase};
 
-use super::Help;
+use super::rows::{Line, Which};
+use super::troubles::prose;
+use super::{Help, fault};
 use crate::answer;
 use crate::ask::ask_records;
-use crate::assets::Icon;
 use crate::desk::Dialog;
 use crate::format;
 use crate::load::Load;
+use crate::logic::log::scenery_name;
 use crate::screens::together::{home, tell_written};
-use crate::text::tr;
-use crate::theme::{ink, look, u};
-use crate::ui::old::MONO;
-use crate::ui::old::title;
-use crate::ui::states::notice;
-use crate::ui::{Kind, button, faint, icon_button, text, wrap};
+use crate::text::{tr, trf};
+use crate::theme::{look, u};
+use crate::ui::{Kind, any, button, faint, heading, wrap};
+
+/// How far the game had come when it ended.
+fn phase(of: Phase) -> &'static str {
+    match of {
+        Phase::Startup => "help.crashes.startup",
+        Phase::Graphics => "help.crashes.graphics",
+        Phase::Loading => "help.crashes.loading",
+        Phase::FirstFrame => "help.crashes.first",
+        Phase::Running => "help.crashes.running",
+    }
+}
 
 impl Help {
     /// Asks which reports there are.
@@ -109,104 +117,114 @@ impl Help {
         .detach();
     }
 
-    fn crash(&self, place: usize, report: &CrashReport, cx: &mut Context<Self>) -> gpui_kit::Stateful<Div> {
-        let look = look(cx);
-        let p = look.palette;
-        // a report without a word of the program has at least the number it ended with
-        let what = [
-            report.note.as_ref().map(|note| note.message.clone()),
-            Some(report.meaning.clone()),
-            report.code.map(|code| code.to_string()),
-        ];
-        let what = what.into_iter().flatten().find(|words| !words.trim().is_empty());
-        let mut facts = vec![format::date(Date::of(report.at), look.language)];
-        facts.extend([&report.mark.scenery, &report.mark.build].into_iter().cloned());
-        facts.retain(|fact| !fact.is_empty());
+    fn crash(&self, place: usize, report: &CrashReport, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let language = look(cx).language;
+        let day = format::day(
+            report.at,
+            format::now(),
+            language,
+            &tr(cx, "today"),
+            &tr(cx, "yesterday"),
+        );
+        let mut about = Vec::new();
+        if !report.mark.scenery.is_empty() {
+            let board = self.desk.read(cx).board.ready();
+            about.push(scenery_name(
+                &report.mark.scenery,
+                board.map(|board| &**board),
+                language,
+            ));
+        }
+        if !report.mark.build.is_empty() {
+            let version = [("version", report.mark.build.as_str())];
+            about.push(trf(cx, "help.version", &version).to_string());
+        }
+        // what the system calls it is in the report. Here it is told what the player saw
+        let mut what = tr(cx, phase(report.mark.phase)).to_string();
+        if let Some(seconds) = report.seconds.filter(|seconds| *seconds >= 60) {
+            let time = format::duration(seconds);
+            what.push(' ');
+            what.push_str(&trf(cx, "help.crashes.after", &[("time", &time)]));
+        }
         let (read, save, gone) = (report.id.clone(), report.id.clone(), report.id.clone());
-        div()
-            .id(("crash-report", place))
+        let deeds = wrap(8.0)
+            .child(
+                button(
+                    ("crash-read", place),
+                    Kind::Plain,
+                    None,
+                    tr(cx, "help.report.read"),
+                    cx,
+                )
+                .on_click(cx.listener(move |help, _, _, cx| help.read_crash(read.clone(), cx))),
+            )
+            .child(
+                button(
+                    ("crash-save", place),
+                    Kind::Plain,
+                    None,
+                    tr(cx, "help.report.save"),
+                    cx,
+                )
+                .on_click(cx.listener(move |help, _, _, cx| help.save_crash(save.clone(), cx))),
+            )
+            .child(
+                button(
+                    ("crash-remove", place),
+                    Kind::Grave,
+                    None,
+                    tr(cx, "help.crashes.remove"),
+                    cx,
+                )
+                .on_click(cx.listener(move |help, _, _, cx| help.remove_crash(Some(gone.clone()), cx))),
+            );
+        let more = div()
             .flex()
             .flex_col()
-            .gap(u(4.0))
-            .py(u(8.0))
-            .border_b_1()
-            .border_color(ink(p.line))
-            .child(
-                div()
-                    .font_family(MONO)
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(u(14.5))
-                    .line_height(u(20.0))
-                    .child(text(report.id.clone())),
-            )
-            .child(faint(facts.join(" · "), cx))
-            .children(what.map(|what| div().text_size(u(14.5)).line_height(u(20.0)).child(text(what))))
-            .child(
-                wrap(8.0)
-                    .child(
-                        button(
-                            ("crash-read", place),
-                            Kind::Plain,
-                            Some(Icon::Document),
-                            tr(cx, "help.report.read"),
-                            cx,
-                        )
-                        .on_click(cx.listener(move |help, _, _, cx| help.read_crash(read.clone(), cx))),
-                    )
-                    .child(
-                        button(
-                            ("crash-save", place),
-                            Kind::Plain,
-                            Some(Icon::Folder),
-                            tr(cx, "help.report.save"),
-                            cx,
-                        )
-                        .on_click(cx.listener(move |help, _, _, cx| help.save_crash(save.clone(), cx))),
-                    )
-                    .child(
-                        icon_button(
-                            ("crash-remove", place),
-                            Icon::Bin,
-                            tr(cx, "help.crashes.remove"),
-                            cx,
-                        )
-                        .on_click(
-                            cx.listener(move |help, _, _, cx| help.remove_crash(Some(gone.clone()), cx)),
-                        ),
-                    ),
-            )
+            .items_start()
+            .gap(u(12.0))
+            .child(prose(what))
+            .child(deeds)
+            .child(faint(report.id.clone(), cx));
+        let line = Line {
+            which: Which::Crash(report.id.clone()),
+            id: ("crash-report", place).into(),
+            sign: None,
+            name: day.into(),
+            about: (!about.is_empty()).then(|| SharedString::from(about.join(" · "))),
+        };
+        // the newest is the one somebody came for
+        self.opening(line, place == 0, Some(any(more)), window, cx)
     }
 
     /// The reports, if there are any.
-    pub(super) fn crash_reports(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn crash_reports(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let part = div()
             .flex()
             .flex_col()
-            .gap(u(6.0))
-            .child(title(tr(cx, "help.crashes"), cx))
-            .child(faint(tr(cx, "help.crashes.about"), cx));
+            .items_stretch()
+            .child(heading(tr(cx, "help.crashes")).pb(u(8.0)));
         match &self.crashes {
             // most have none, so nothing is said of looking for them
             Load::Waiting => None,
-            Load::Failed(message) => {
-                let words = message.text(look(cx).language).to_owned();
-                Some(part.child(notice(Level::Fault, words, cx)))
-            }
+            // the same trouble with the disk is told once
+            Load::Failed(_) if matches!(self.diagnosis, Load::Failed(_)) => None,
+            Load::Failed(message) => Some(part.child(fault(message, cx))),
             Load::Ready(all) if all.is_empty() => None,
             Load::Ready(all) => {
                 let rows: Vec<_> = all
                     .iter()
                     .enumerate()
-                    .map(|(place, report)| self.crash(place, report, cx))
+                    .map(|(place, report)| self.crash(place, report, window, cx))
                     .collect();
                 let several = all.len() > 1;
                 Some(part.children(rows).when(several, |this| {
                     this.child(
-                        div().flex().child(
+                        div().flex().ml(u(-10.0)).child(
                             button(
                                 "crashes-remove",
                                 Kind::Quiet,
-                                Some(Icon::Bin),
+                                None,
                                 tr(cx, "help.crashes.remove_all"),
                                 cx,
                             )

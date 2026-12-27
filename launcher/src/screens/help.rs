@@ -1,30 +1,39 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Help: what is wrong and how to repair it, what is in the computer, and a report for whoever helps.
+//! Help: what was found wrong, what goes wrong most and what to do, and a report for whoever helps.
 
 mod crashes;
+mod rows;
+mod troubles;
+
+use std::collections::HashMap;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, Context, Div, Entity, ScrollHandle, SharedString, Subscription, Window, div};
+use rsz_launcher_core::date::Date;
 use rsz_launcher_core::diagnosis::{Diagnosis, Finding, Repair};
 use rsz_launcher_core::launcher::{HardwareView, Request, Response};
-use rsz_launcher_core::run::{CrashReport, SafeMode};
-use rsz_launcher_core::text::Level;
+use rsz_launcher_core::run::{CrashNote, CrashReport};
+use rsz_launcher_core::text::{Level, Message};
 
 use crate::answer;
 use crate::ask::ask;
-use crate::assets::Icon;
 use crate::desk::{Desk, Dialog, News, Screen};
 use crate::format;
 use crate::load::Load;
-use crate::screens::drive::{SAFE_MODES, safe_mode_name};
-use crate::screens::settings::quality_name;
 use crate::screens::together::{home, tell_written};
 use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u};
-use crate::ui::choice::select;
-use crate::ui::old::{card, head, title};
-use crate::ui::states::{bar, notice, notices};
-use crate::ui::{Kind, any, button, faint, icon, room, scroll, text, wrap};
+use crate::ui::letters::Letters as _;
+use crate::ui::page::work;
+use crate::ui::states::{bar, level, notice, notices};
+use crate::ui::{Kind, any, button, faint, heading, icon, lamp, room, scroll, text, wrap};
+use rows::{Line, Which, first_sentence};
+use troubles::prose;
+
+/// With so much room the report and the computer stand beside the rows.
+const TWO: f32 = 1060.0;
+/// With so much what goes wrong most stands beside what was found, too.
+const THREE: f32 = 1600.0;
 
 /// Help.
 pub struct Help {
@@ -34,6 +43,8 @@ pub struct Help {
     crashes: Load<Vec<CrashReport>>,
     /// Something is being repaired.
     repairing: bool,
+    /// The rows the player has opened or shut. The others are as they come.
+    turned: HashMap<Which, bool>,
     scroll: ScrollHandle,
     _watching: Vec<Subscription>,
 }
@@ -56,6 +67,7 @@ impl Help {
             hardware: Load::Waiting,
             crashes: Load::Waiting,
             repairing: false,
+            turned: HashMap::new(),
             scroll: ScrollHandle::new(),
             _watching: watching,
         };
@@ -212,361 +224,256 @@ impl Help {
         );
     }
 
-    fn finding(&self, place: usize, finding: &Finding, cx: &mut Context<Self>) -> AnyElement {
+    /// Something which was found: its first sentence, and below it the rest and what can be done.
+    fn finding(
+        &self,
+        place: usize,
+        finding: &Finding,
+        first: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let language = look(cx).language;
-        let words = finding.notice.message.text(language).to_owned();
+        let words = finding.notice.message.text(language);
+        let (name, rest) = first_sentence(words);
+        let rest = rest.map(|rest| prose(rest.to_owned()));
         let deed = finding.repair.clone().map(|offer| {
-            let about = offer.text.text(language).to_owned();
             let repair = offer.repair;
-            div()
+            button(
+                ("fix", place),
+                Kind::Plain,
+                None,
+                offer.text.text(language).to_owned(),
+                cx,
+            )
+            .disabled(self.repairing)
+            .on_click(cx.listener(move |help, _, _, cx| help.repair(repair.clone(), cx)))
+        });
+        let more = (rest.is_some() || deed.is_some()).then(|| {
+            any(div()
                 .flex()
                 .flex_col()
                 .items_start()
-                .gap(u(5.0))
-                .pl(u(26.0))
-                .child(faint(about, cx))
-                .child(
-                    button(
-                        ("fix", place),
-                        Kind::Plain,
-                        Some(Icon::Tools),
-                        tr(cx, "help.fix"),
-                        cx,
-                    )
-                    .disabled(self.repairing)
-                    .on_click(cx.listener(move |help, _, _, cx| help.repair(repair.clone(), cx))),
-                )
+                .gap(u(12.0))
+                .children(rest)
+                .children(deed))
         });
-        any(div()
-            .id(("finding", place))
-            .flex()
-            .flex_col()
-            .gap(u(6.0))
-            .py(u(10.0))
-            .border_b_1()
-            .border_color(ink(palette(cx).line))
-            .child(notice(finding.notice.level, words, cx))
-            .children(deed))
+        let line = Line {
+            which: Which::Finding(words.to_owned()),
+            id: ("finding", place).into(),
+            sign: Some(sign(finding.notice.level, cx)),
+            name: name.trim_end_matches('.').to_owned().into(),
+            about: None,
+        };
+        self.opening(line, first, more, window, cx)
     }
 
-    fn problems(&self, cx: &mut Context<Self>) -> Div {
-        let p = palette(cx);
-        let part = div().flex().flex_col().gap(u(8.0)).child(
+    /// What the game wrote down when it stopped, where there is no report of the same.
+    fn note(&self, crash: &CrashNote, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        let reports = self.crashes.ready().map_or(&[][..], Vec::as_slice);
+        let told = |report: &CrashReport| report.note.as_ref().is_some_and(|note| note.at == crash.at);
+        if reports.iter().any(told) {
+            return None;
+        }
+        let day = format::date(Date::of(crash.at), look(cx).language);
+        let trace = SharedString::from(format!("{}\n{}\n{}", crash.message, crash.place, crash.trace));
+        let read = button("crash", Kind::Plain, None, tr(cx, "help.crash.read"), cx).on_click(cx.listener(
+            move |help, _, _, cx| {
+                let text = trace.clone();
+                help.desk.update(cx, |desk, cx| {
+                    let title = tr(cx, "help.crash.read");
+                    let dialog = Dialog::Read {
+                        title,
+                        text,
+                        file: None,
+                    };
+                    desk.show(dialog, cx);
+                });
+            },
+        ));
+        let line = Line {
+            which: Which::Note,
+            id: "crash-note".into(),
+            sign: Some(sign(Level::Warning, cx)),
+            name: trf(cx, "help.crash", &[("day", &day), ("version", &crash.build)]),
+            about: None,
+        };
+        let more = div().flex().flex_col().items_start().gap(u(12.0)).child(read);
+        Some(self.opening(line, true, Some(any(more)), window, cx))
+    }
+
+    /// What was found on this computer. Where that is nothing, one line says so.
+    fn found(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let part = div().flex().flex_col();
+        let diagnosis = match &self.diagnosis {
+            Load::Waiting => {
+                let looking = bar(tr(cx, "help.looking"), None, cx);
+                return part.child(looking.max_w(u(420.0)).min_h(u(52.0)));
+            }
+            Load::Failed(message) => return part.child(fault(message, cx)),
+            Load::Ready(diagnosis) => diagnosis,
+        };
+        let crash = diagnosis.crash.as_ref();
+        let crash = crash.and_then(|crash| self.note(crash, window, cx));
+        let grave = |finding: &Finding| finding.notice.level != Level::Note;
+        let good = crash.is_none() && !diagnosis.findings.iter().any(grave);
+        let mendable = diagnosis.findings.iter().position(|one| one.repair.is_some());
+        let rows: Vec<_> = diagnosis
+            .findings
+            .iter()
+            .enumerate()
+            .map(|(place, finding)| self.finding(place, finding, mendable == Some(place), window, cx))
+            .collect();
+        let state = if good {
             div()
                 .flex()
                 .items_center()
-                .justify_between()
-                .gap(u(10.0))
-                .child(title(tr(cx, "help.problems"), cx).flex_1())
-                .child(
-                    button(
-                        "look-again",
-                        Kind::Quiet,
-                        Some(Icon::Reload),
-                        tr(cx, "help.look_again"),
-                        cx,
-                    )
-                    .disabled(self.diagnosis.is_waiting())
-                    .on_click(cx.listener(|help, _, _, cx| help.diagnose(cx))),
-                ),
-        );
-        match &self.diagnosis {
-            Load::Waiting => part.child(bar(tr(cx, "help.looking"), None, cx)),
-            Load::Failed(message) => part.child(notice(
-                Level::Fault,
-                message.text(look(cx).language).to_owned(),
-                cx,
-            )),
-            Load::Ready(diagnosis) => {
-                let crash = diagnosis.crash.as_ref().map(|crash| {
-                    let at = rsz_launcher_core::date::Date::of(crash.at);
-                    let day = format::date(at, look(cx).language);
-                    let words = trf(cx, "help.crash", &[("day", &day), ("version", &crash.build)]);
-                    let trace =
-                        SharedString::from(format!("{}\n{}\n{}", crash.message, crash.place, crash.trace));
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap(u(6.0))
-                        .child(notice(Level::Warning, words, cx))
-                        .child(
-                            button(
-                                "crash",
-                                Kind::Plain,
-                                Some(Icon::Document),
-                                tr(cx, "help.crash.read"),
-                                cx,
-                            )
-                            .on_click(cx.listener(move |help, _, _, cx| {
-                                let text = trace.clone();
-                                help.desk.update(cx, |desk, cx| {
-                                    let title = tr(cx, "help.crash.read");
-                                    desk.show(
-                                        Dialog::Read {
-                                            title,
-                                            text,
-                                            file: None,
-                                        },
-                                        cx,
-                                    );
-                                });
-                            })),
-                        )
-                });
-                let good = diagnosis
-                    .findings
-                    .iter()
-                    .all(|finding| finding.notice.level == Level::Note)
-                    && crash.is_none();
-                let rows: Vec<_> = diagnosis
-                    .findings
-                    .iter()
-                    .enumerate()
-                    .map(|(place, finding)| self.finding(place, finding, cx))
-                    .collect();
-                part.when(good, |this| {
-                    this.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(u(8.0))
-                            .py(u(6.0))
-                            .child(icon(Icon::Check, 20.0).text_color(ink(p.clear)))
-                            .child(text(tr(cx, "help.good"))),
-                    )
-                })
-                .children(crash)
-                .children(rows)
-            }
-        }
-    }
-
-    fn start(&self, cx: &mut Context<Self>) -> Div {
-        let of = self.desk.clone();
-        let mode = self.desk.read(cx).choice.safe_mode;
-        let about = match mode {
-            SafeMode::Off => "safe.off.about",
-            SafeMode::Low => "safe.low.about",
-            SafeMode::Lowest => "safe.lowest.about",
-            SafeMode::WithoutAddons => "safe.without_addons.about",
+                .gap(u(12.0))
+                .min_h(u(36.0))
+                .child(lamp(palette(cx).clear, 1.0))
+                .child(div().lead().child(text(tr(cx, "help.good"))))
+        } else {
+            heading(tr(cx, "help.found"))
         };
-        div()
-            .flex()
-            .flex_col()
-            .gap(u(8.0))
-            .child(title(tr(cx, "help.safe"), cx))
-            .child(faint(tr(cx, "help.safe.about"), cx))
-            .child(select(
-                "safe-mode",
-                tr(cx, "help.safe"),
-                SAFE_MODES
-                    .into_iter()
-                    .map(|mode| (mode, tr(cx, safe_mode_name(mode))))
-                    .collect(),
-                &mode,
-                move |mode, _, cx| {
-                    of.update(cx, |desk, cx| {
-                        desk.choice.safe_mode = *mode;
-                        cx.notify();
-                    });
-                },
-                cx,
-            ))
-            .child(faint(tr(cx, about), cx))
+        part.child(state.pb(u(8.0))).children(crash).children(rows)
     }
 
-    fn tell(&self, cx: &mut Context<Self>) -> Div {
-        let classic = self
-            .desk
-            .read(cx)
-            .state
-            .ready()
-            .and_then(|state| state.game.as_ref());
-        let classic = classic.is_some_and(|game| game.found.check.has_program);
+    /// The report for whoever helps.
+    fn ask_for_help(&self, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
             .flex_col()
-            .gap(u(8.0))
-            .child(title(tr(cx, "help.report"), cx))
-            .child(faint(tr(cx, "help.report.about"), cx))
+            .items_start()
+            .gap(u(12.0))
+            .child(heading(tr(cx, "help.report")))
+            .child(prose(tr(cx, "help.report.about")))
             .child(
                 wrap(8.0)
                     .child(
-                        button(
-                            "report",
-                            Kind::Plain,
-                            Some(Icon::Document),
-                            tr(cx, "help.report.read"),
-                            cx,
-                        )
-                        .on_click(cx.listener(|help, _, _, cx| help.report(cx))),
+                        button("report-copy", Kind::Plain, None, tr(cx, "help.report.copy"), cx)
+                            .on_click(cx.listener(|help, _, _, cx| help.copy_report(cx))),
                     )
                     .child(
-                        button(
-                            "report-copy",
-                            Kind::Plain,
-                            Some(Icon::Copy),
-                            tr(cx, "help.report.copy"),
-                            cx,
-                        )
-                        .on_click(cx.listener(|help, _, _, cx| help.copy_report(cx))),
+                        button("report-save", Kind::Plain, None, tr(cx, "help.report.save"), cx)
+                            .on_click(cx.listener(|help, _, _, cx| help.save_report(cx))),
                     )
                     .child(
-                        button(
-                            "report-save",
-                            Kind::Plain,
-                            Some(Icon::Folder),
-                            tr(cx, "help.report.save"),
-                            cx,
-                        )
-                        .on_click(cx.listener(|help, _, _, cx| help.save_report(cx))),
+                        button("report", Kind::Quiet, None, tr(cx, "help.report.read"), cx)
+                            .on_click(cx.listener(|help, _, _, cx| help.report(cx))),
                     ),
             )
-            .child(
-                wrap(8.0)
-                    .child(
-                        button("log", Kind::Plain, Some(Icon::Log), tr(cx, "help.log"), cx)
-                            .on_click(cx.listener(|help, _, _, cx| help.last_log(false, cx))),
-                    )
-                    .when(classic, |this| {
-                        this.child(
-                            button(
-                                "classic-log",
-                                Kind::Plain,
-                                Some(Icon::Log),
-                                tr(cx, "help.log.classic"),
-                                cx,
-                            )
-                            .on_click(cx.listener(|help, _, _, cx| help.last_log(true, cx))),
-                        )
-                    }),
-            )
     }
 
+    /// What is in the computer, in a few lines which need no captions, and what may trouble the game.
     fn computer(&self, cx: &mut Context<Self>) -> Div {
-        div()
+        let part = div()
             .flex()
             .flex_col()
-            .gap(u(8.0))
-            .child(title(tr(cx, "help.computer"), cx))
-            .child(computer(&self.hardware, cx))
+            .gap(u(4.0))
+            .child(heading(tr(cx, "help.computer")).pb(u(8.0)));
+        let language = look(cx).language;
+        let view = match &self.hardware {
+            Load::Waiting => return part.child(bar(tr(cx, "help.computer.looking"), None, cx)),
+            Load::Failed(message) => return part.child(fault(message, cx)),
+            Load::Ready(view) => view,
+        };
+        let of = &view.hardware;
+        let memory = format::memory(of.memory, language);
+        let mut lines: Vec<SharedString> = Vec::new();
+        for card in &of.cards {
+            let memory = card.memory.map(|memory| format::memory(memory, language));
+            let all = [Some(card.name.clone()), memory];
+            lines.push(all.into_iter().flatten().collect::<Vec<_>>().join(", ").into());
+            if let Some(driver) = &card.driver {
+                lines.push(trf(cx, "help.driver", &[("driver", driver)]));
+            }
+        }
+        let threads = [
+            ("name", of.processor.as_str()),
+            ("count", &of.threads.to_string()),
+        ];
+        lines.push(trf(cx, "help.threads", &threads));
+        lines.push(trf(cx, "help.memory", &[("size", &memory)]));
+        lines.push(of.system.clone().into());
+        let lines = lines.into_iter().filter(|line| !line.trim().is_empty());
+        let lines = lines.enumerate().map(|(place, line)| {
+            div()
+                .id(("part", place))
+                .prose()
+                .text_color(ink(palette(cx).soft))
+                .child(text(line))
+        });
+        let lines: Vec<_> = lines.collect();
+        let all = notices("hardware-notices", &view.notices, cx);
+        part.children(lines).children(all.map(|all| all.pt(u(12.0))))
     }
 }
 
-/// What is in the computer, what may trouble the game, and which quality suits it.
-pub fn computer(hardware: &Load<Box<HardwareView>>, cx: &gpui_kit::App) -> Div {
-    let language = look(cx).language;
-    let view = match hardware {
-        Load::Waiting => return bar(tr(cx, "help.computer.looking"), None, cx),
-        Load::Failed(message) => {
-            return div().child(notice(Level::Fault, message.text(language).to_owned(), cx));
-        }
-        Load::Ready(view) => view,
-    };
-    let of = &view.hardware;
-    let mut lines = vec![
-        ("help.system", of.system.clone()),
-        (
-            "help.processor",
-            trf(
-                cx,
-                "help.threads",
-                &[("name", &of.processor), ("count", &of.threads.to_string())],
-            )
-            .to_string(),
-        ),
-        ("help.memory", format::memory(of.memory, language)),
-    ];
-    for card in &of.cards {
-        let memory = card.memory.map(|memory| format::memory(memory, language));
-        let all = [Some(card.name.clone()), memory, card.driver.clone()];
-        lines.push((
-            "help.card",
-            all.into_iter().flatten().collect::<Vec<_>>().join(" · "),
-        ));
-    }
-    let rows = lines.into_iter().enumerate().map(|(place, (key, value))| {
-        div()
-            .id(("part", place))
-            .flex()
-            .gap(u(12.0))
-            .py(u(3.0))
-            .child(faint(tr(cx, key), cx).flex_none().w(u(120.0)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(u(14.5))
-                    .line_height(u(20.0))
-                    .child(text(value)),
-            )
-    });
-    let quality = tr(cx, quality_name(view.suggested));
-    div()
+/// The sign of a level, whose shape tells as much as its colour.
+fn sign(of: Level, cx: &gpui_kit::App) -> AnyElement {
+    let (sign, colour, name) = level(of, cx);
+    any(div()
+        .id("level")
+        .role(gpui_kit::Role::Image)
+        .aria_label(name)
         .flex()
-        .flex_col()
-        .gap(u(4.0))
-        .children(rows)
-        .child(
-            div()
-                .pt(u(6.0))
-                .text_size(u(14.5))
-                .line_height(u(20.0))
-                .child(text(trf(cx, "settings.suggested", &[("quality", &quality)]))),
-        )
-        .child(faint(view.reason.text(language).to_owned(), cx))
-        .children(notices("hardware-notices", &view.notices, cx))
+        .child(icon(sign, 18.0).text_color(ink(colour))))
+}
+
+fn fault(message: &Message, cx: &gpui_kit::App) -> Div {
+    notice(Level::Fault, message.text(look(cx).language).to_owned(), cx)
 }
 
 impl Render for Help {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let wide = room(window, cx) >= 1000.0;
-        let version = self
-            .desk
-            .read(cx)
-            .state
-            .ready()
-            .map(|state| state.version.clone())
-            .unwrap_or_default();
-        let left = div()
-            .flex()
-            .flex_col()
-            .gap(u(22.0))
-            .flex_1()
-            .min_w_0()
-            .child(self.problems(cx))
-            .children(self.crash_reports(cx))
-            .child(self.start(cx));
-        let right = div()
-            .flex()
-            .flex_col()
-            .gap(u(22.0))
-            .child(self.tell(cx))
-            .child(self.computer(cx))
-            .child(faint(trf(cx, "app.version", &[("version", &version)]), cx));
-        let columns = if wide {
+        let wide = room(window, cx) >= TWO;
+        let state = self.desk.read(cx).state.ready();
+        let version = state.map(|state| state.version.clone()).unwrap_or_default();
+        let column = || div().flex().flex_col().gap(u(40.0));
+        let found = self.found(window, cx);
+        let crashes = self.crash_reports(window, cx);
+        let troubles = self.troubles(window, cx);
+        let left = column().flex_1().min_w_0().child(found).children(crashes);
+        let left = if room(window, cx) >= THREE {
             div()
                 .flex()
                 .items_start()
-                .gap(u(34.0))
+                .flex_1()
+                .min_w_0()
+                .gap(u(72.0))
                 .child(left)
-                .child(right.flex_1().min_w_0())
+                .child(troubles.flex_1().min_w_0())
         } else {
-            div().flex().flex_col().gap(u(22.0)).child(left).child(right)
+            left.child(troubles)
         };
-        div()
+        let right = column()
+            .child(self.ask_for_help(cx))
+            .child(self.computer(cx))
+            .child(faint(trf(cx, "app.version", &[("version", &version)]), cx));
+        let content = if wide {
+            div()
+                .flex()
+                .items_start()
+                .gap(u(72.0))
+                .child(left)
+                .child(right.flex_none().w(u(380.0)))
+        } else {
+            div().flex().flex_col().gap(u(40.0)).child(left).child(right)
+        };
+        let again = button("look-again", Kind::Plain, None, tr(cx, "help.look_again"), cx)
+            .disabled(self.diagnosis.is_waiting())
+            .on_click(cx.listener(|help, _, _, cx| {
+                help.diagnose(cx);
+                help.ask_crashes(cx);
+            }));
+        let content = div()
             .flex()
-            .flex_col()
-            .size_full()
-            .gap(u(14.0))
-            .p(u(18.0))
-            .child(head(tr(cx, "nav.help"), tr(cx, "help.about"), cx))
-            .child(
-                card(cx)
-                    .flex_1()
-                    .min_h_0()
-                    .child(scroll("help", &self.scroll, columns.p(u(12.0)))),
-            )
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            // with the room a scrolled place keeps for frames and its bar this is under the title
+            .pl(u(23.0))
+            .child(scroll("help", &self.scroll, content.px(u(12.0)).pb(u(40.0))));
+        work(tr(cx, "nav.help"), Some(any(again)), content)
     }
 }

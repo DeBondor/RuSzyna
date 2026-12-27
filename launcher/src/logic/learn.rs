@@ -3,8 +3,11 @@
 
 use std::collections::BTreeSet;
 
+use rsz_launcher_core::launcher::DutyKind;
 use rsz_launcher_core::settings::keys::{KeyRow, Keys};
 use rsz_launcher_core::text::Language;
+
+use crate::logic::board::Board;
 
 /// The lights of a signal, from the top.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +47,21 @@ pub enum Part {
     Keys(&'static [&'static str]),
 }
 
+/// With what a lesson is tried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trial {
+    /// A locomotive under the wire, which can be woken from the battery up.
+    Electric,
+    /// A train with people, and with a timetable.
+    Passenger,
+    /// A train with goods.
+    Freight,
+    /// Shunting, or a locomotive alone.
+    Light,
+    /// A session with somebody else.
+    Together,
+}
+
 /// A lesson.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lesson {
@@ -57,6 +75,10 @@ pub struct Lesson {
     pub minutes: u32,
     /// What is in it.
     pub parts: &'static [Part],
+    /// With what it is tried.
+    pub trial: Trial,
+    /// The series on its picture.
+    pub series: &'static str,
 }
 
 use Light::{Blue, Dark, Green, GreenBlinking, Orange, OrangeBlinking, Red, White, WhiteBlinking};
@@ -91,6 +113,8 @@ pub const LESSONS: &[Lesson] = &[
             ]),
             Part::Remember("lesson.first.remember"),
         ],
+        trial: Trial::Electric,
+        series: "EP07",
     },
     Lesson {
         id: "signals",
@@ -127,6 +151,8 @@ pub const LESSONS: &[Lesson] = &[
             Part::Text("lesson.signals.speed"),
             Part::Remember("lesson.signals.remember"),
         ],
+        trial: Trial::Passenger,
+        series: "EP09",
     },
     Lesson {
         id: "brakes",
@@ -152,6 +178,8 @@ pub const LESSONS: &[Lesson] = &[
             ]),
             Part::Remember("lesson.brakes.remember"),
         ],
+        trial: Trial::Freight,
+        series: "ET41",
     },
     Lesson {
         id: "vigilance",
@@ -164,6 +192,8 @@ pub const LESSONS: &[Lesson] = &[
             Part::Keys(&["alerteracknowledge"]),
             Part::Remember("lesson.vigilance.remember"),
         ],
+        trial: Trial::Passenger,
+        series: "EP05",
     },
     Lesson {
         id: "timetable",
@@ -180,6 +210,8 @@ pub const LESSONS: &[Lesson] = &[
             ]),
             Part::Remember("lesson.timetable.remember"),
         ],
+        trial: Trial::Passenger,
+        series: "EN76",
     },
     Lesson {
         id: "passengers",
@@ -202,6 +234,8 @@ pub const LESSONS: &[Lesson] = &[
             ]),
             Part::Remember("lesson.passengers.remember"),
         ],
+        trial: Trial::Passenger,
+        series: "EN57",
     },
     Lesson {
         id: "shunting",
@@ -232,6 +266,8 @@ pub const LESSONS: &[Lesson] = &[
             ]),
             Part::Remember("lesson.shunting.remember"),
         ],
+        trial: Trial::Light,
+        series: "SM42",
     },
     Lesson {
         id: "together",
@@ -250,22 +286,61 @@ pub const LESSONS: &[Lesson] = &[
             ]),
             Part::Remember("lesson.together.remember"),
         ],
+        trial: Trial::Together,
+        series: "Vectron",
     },
 ];
-
-/// A lesson by its name.
-pub fn lesson(id: &str) -> Option<&'static Lesson> {
-    LESSONS.iter().find(|lesson| lesson.id == id)
-}
 
 /// The first lesson which wasn't read.
 pub fn next(read: &BTreeSet<String>) -> Option<&'static Lesson> {
     LESSONS.iter().find(|lesson| !read.contains(lesson.id))
 }
 
-/// How many of the lessons were read.
-pub fn done(read: &BTreeSet<String>) -> usize {
-    LESSONS.iter().filter(|lesson| read.contains(lesson.id)).count()
+/// The place of a lesson in their order.
+pub fn place(lesson: &Lesson) -> usize {
+    LESSONS
+        .iter()
+        .position(|known| known.id == lesson.id)
+        .unwrap_or_default()
+}
+
+/// The lesson behind another one.
+pub fn after(lesson: &Lesson) -> Option<&'static Lesson> {
+    LESSONS.get(place(lesson) + 1)
+}
+
+/// The duty a lesson is tried with: a short one of its kind, and not the same for each lesson.
+pub fn duty(lesson: &Lesson, board: &Board) -> Option<usize> {
+    /// Among so many of the shortest each lesson has its own.
+    const SHORTEST: usize = 5;
+
+    let fits = |entry: &crate::logic::board::Entry| {
+        let duty = &entry.duty;
+        match lesson.trial {
+            Trial::Electric => duty.wires && !entry.is_unit() && duty.kind != DutyKind::Light,
+            Trial::Passenger => duty.kind == DutyKind::Passenger && duty.timetable.is_some(),
+            Trial::Freight => duty.kind == DutyKind::Freight,
+            Trial::Light => duty.kind == DutyKind::Light,
+            Trial::Together => false,
+        }
+    };
+    let mut fitting: Vec<_> = board
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| !entry.duty.automatic && fits(entry))
+        .collect();
+    // a way nobody knows comes behind all which are known
+    let way = |distance: Option<f32>| distance.filter(|way| *way >= 1.0).unwrap_or(f32::MAX);
+    fitting.sort_by(|(_, one), (_, other)| way(one.duty.distance).total_cmp(&way(other.duty.distance)));
+    fitting.truncate(SHORTEST);
+    let own = place(lesson) % fitting.len().max(1);
+    fitting.get(own).map(|(place, _)| *place)
+}
+
+/// The keys of a combination, each by itself: `Shift + B` is two of them.
+pub fn caps(chord: &str) -> Vec<&str> {
+    chord.split(" + ").filter(|key| !key.is_empty()).collect()
 }
 
 /// The actions of a lesson with the keys the player has for them. One without a key is there too, with none.
@@ -327,11 +402,45 @@ mod tests {
         read.insert("first".to_owned());
         read.insert("a lesson of an older version".to_owned());
         assert_eq!(next(&read).map(|lesson| lesson.id), Some("signals"));
-        assert_eq!(done(&read), 1);
         read.extend(LESSONS.iter().map(|lesson| lesson.id.to_owned()));
         assert_eq!(next(&read), None);
-        assert_eq!(done(&read), LESSONS.len());
-        assert!(lesson("brakes").is_some());
-        assert!(lesson("none").is_none());
+        assert_eq!(after(&LESSONS[0]).map(|lesson| lesson.id), Some("signals"));
+        assert_eq!(LESSONS.last().and_then(after), None);
+    }
+
+    #[test]
+    fn a_lesson_is_tried_with_a_short_drive_of_its_kind() {
+        use rsz_launcher_core::launcher::Duty;
+
+        let duty = |kind, distance, automatic| Duty {
+            kind,
+            distance,
+            automatic,
+            timetable: Some("a".to_owned()),
+            ..Duty::default()
+        };
+        let duties = vec![
+            duty(DutyKind::Freight, Some(3.0), true),
+            duty(DutyKind::Freight, None, false),
+            duty(DutyKind::Freight, Some(40.0), false),
+            duty(DutyKind::Light, None, false),
+        ];
+        let board = Board::new(duties, Vec::new(), Language::Polish);
+        let tried = |trial| {
+            let lesson = Lesson { trial, ..LESSONS[0] };
+            super::duty(&lesson, &board).map(|place| board.entries[place].duty.clone())
+        };
+        assert_eq!(tried(Trial::Freight).and_then(|duty| duty.distance), Some(40.0));
+        assert_eq!(tried(Trial::Light).map(|duty| duty.kind), Some(DutyKind::Light));
+        assert_eq!(tried(Trial::Passenger), None);
+        assert_eq!(tried(Trial::Together), None);
+    }
+
+    #[test]
+    fn a_combination_is_pressed_key_by_key() {
+        assert_eq!(caps("Ctrl + Shift + B"), ["Ctrl", "Shift", "B"]);
+        assert_eq!(caps("Num +"), ["Num +"]);
+        assert_eq!(caps("Shift + Num +"), ["Shift", "Num +"]);
+        assert!(caps("").is_empty());
     }
 }

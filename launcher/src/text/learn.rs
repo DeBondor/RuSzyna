@@ -3,30 +3,27 @@
 
 pub(super) const TEXTS: super::Table = &[
     (
-        "learn.about",
-        "Short pages to read before a drive. Your own keys stand in them.",
-        "Krótkie strony do przeczytania przed jazdą. Klawisze w nich są Twoje.",
+        "learn.facts",
+        "Lesson {number} of {all} · {count} min of reading",
+        "Lekcja {number} z {all} · {count} min czytania",
     ),
-    ("learn.minutes", "{count} min of reading", "{count} min czytania"),
     ("learn.read", "read", "przeczytana"),
+    ("learn.unread", "not read yet", "jeszcze nieczytana"),
     ("learn.back", "All lessons", "Wszystkie lekcje"),
-    ("learn.keys", "Your keys for it", "Twoje klawisze"),
+    ("learn.keys", "Keys", "Klawisze"),
+    ("learn.try", "Try it", "Wypróbuj"),
+    (
+        "learn.try.about",
+        "A short drive on which you will need it.",
+        "Krótka jazda, na której się to przyda.",
+    ),
+    (
+        "learn.try.together",
+        "Two people and one line are enough.",
+        "Wystarczą dwie osoby i jedna linia.",
+    ),
+    ("learn.try.session", "Open a session", "Otwórz sesję"),
     ("learn.finish", "I have read it", "Przeczytane"),
-    ("learn.next", "Next lesson", "Następna lekcja"),
-    (
-        "learn.done",
-        "{done} of {all} lessons read",
-        "Przeczytane lekcje: {done} z {all}",
-    ),
-    (
-        "learn.all",
-        "You have read all lessons",
-        "Znasz już wszystkie lekcje",
-    ),
-    (
-        "learn.all.about",
-        "They stay here if you want to look something up.",
-        "Zostają tutaj, gdyby trzeba było coś sprawdzić.",
-    ),
+    ("learn.next", "Next: {lesson}", "Dalej: {lesson}"),
     ("learn.to_drive", "Choose a drive", "Wybierz jazdę"),
 ];

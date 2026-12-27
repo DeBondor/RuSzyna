@@ -1,71 +1,88 @@
 // SPDX-License-Identifier: MPL-2.0
-//! One drive: what was driven, where the points went, the stops, what happened, and its report.
+//! One drive: the speed along its way, the stops, the mark and where its points went, what happened, and its report.
+
+use std::rc::Rc;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Div, SharedString, div};
-use rsz_launcher_core::date::Date;
-use rsz_launcher_core::launcher::{DriveRow, ProfileView, RecordRequest, RecordResponse};
+use gpui_kit::{Context, Div, SharedString, Window, div};
+use rsz_launcher_core::launcher::{DriveRow, RecordRequest, RecordResponse};
 use rsz_launcher_core::profile::{DriveDetails, Program, ReportForm};
 use rsz_launcher_core::text::Level;
+use rsz_record::drive::station_name;
 
-use super::{Log, Shown, chart, scenery_name};
+use super::chart::{self, Fault, Picture};
+use super::{Log, Shown};
 use crate::answer;
 use crate::ask::ask_records;
-use crate::assets::Icon;
-use crate::desk::Dialog;
+use crate::desk::{Dialog, Screen};
 use crate::format;
 use crate::load::Load;
 use crate::logic::log as logic;
 use crate::logic::log::{FORMS, Made, StopLine, report_file};
+use crate::logic::prose::station;
 use crate::screens::together::{home, tell_written};
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{select, switch};
-use crate::ui::old::MONO;
-use crate::ui::old::{card, title};
+use crate::ui::letters::Letters as _;
+use crate::ui::motion::{MOVE, appeared};
 use crate::ui::states::{bar, notice};
-use crate::ui::{Kind, button, fact, faint, icon, scroll, text, wrap};
+use crate::ui::{Kind, button, faint, heading, lamp, page, room, text, wrap};
 
 /// So many lines of what happened are shown. The report has all of them.
 const MOST_EVENTS: usize = 80;
+/// With so much room beside the board the stops and the mark stand side by side.
+const BESIDE: f32 = 760.0;
+/// What a scrolled place keeps at its sides, with the room before the words.
+const SIDES: f32 = 50.0;
+/// The widest a table is, so that its two ends are read as one line.
+const TABLE: f32 = 560.0;
+/// The height of a line of a table.
+const LINE: f32 = 28.0;
 
 impl Log {
-    /// Shows a drive or a recording, and asks for all that is known of it.
+    /// Tells of a drive, a recording or the driver, and asks for all that is known of it.
     pub(super) fn open(&mut self, what: Shown, cx: &mut Context<Self>) {
-        if self.shown.as_ref() == Some(&what) {
-            return;
+        cx.notify();
+        if self.shown == what && (what == Shown::Driver || self.reading.is_some()) {
+            return self.show_sight(cx);
         }
-        self.shut(cx);
+        if let Some(reading) = self.reading.take() {
+            reading.cancel();
+        }
         self.side.set_offset(gpui_kit::Point::default());
+        (self.details, self.chart, self.places) = (Load::Waiting, None, Vec::new());
+        self.pointed = None;
+        self.shown = what.clone();
+        self.show_sight(cx);
         let request = match &what {
+            Shown::Driver => return,
             Shown::Drive(id) => RecordRequest::Drive { id: id.clone() },
             Shown::Recording(name) => RecordRequest::Recording { name: name.clone() },
         };
-        self.shown = Some(what.clone());
         let backend = self.desk.read(cx).backend();
         self.reading = Some(ask_records(&backend, request, cx, move |log, result, cx| {
             // meanwhile another one may have been chosen
-            if log.shown.as_ref() == Some(&what) {
+            if log.shown == what {
                 log.details = answer!(result, RecordResponse::Drive(view) => view).into();
+                if let Some(view) = log.details.ready() {
+                    let of = &view.details.log;
+                    log.chart = logic::chart(of.trace.points()).map(Rc::new);
+                    log.places = logic::places(of);
+                }
+                if matches!(what, Shown::Recording(_)) {
+                    log.show_sight(cx);
+                }
                 cx.notify();
             }
         }));
     }
 
-    /// Shows neither.
-    pub(super) fn shut(&mut self, cx: &mut Context<Self>) {
-        if let Some(reading) = self.reading.take() {
-            reading.cancel();
-        }
-        (self.shown, self.details) = (None, Load::Waiting);
-        cx.notify();
-    }
-
     fn write_report(&mut self, scenery: &str, cx: &mut Context<Self>) {
         let (id, recording) = match self.shown.clone() {
-            Some(Shown::Drive(id)) => (Some(id), None),
-            Some(Shown::Recording(name)) => (None, Some(name)),
-            None => return,
+            Shown::Drive(id) => (Some(id), None),
+            Shown::Recording(name) => (None, Some(name)),
+            Shown::Driver => return,
         };
         let (form, signature_lines) = (self.form, self.signatures);
         let asked = cx.prompt_for_new_path(&home(), Some(&report_file(scenery, form)));
@@ -115,149 +132,249 @@ impl Log {
         });
     }
 
-    /// The side: what is chosen, with a way back when it has the whole place.
-    pub(super) fn side(&self, profile: &ProfileView, whole: bool, cx: &mut Context<Self>) -> Option<Div> {
-        let back = whole.then(|| {
-            let words = match self.shown {
-                Some(Shown::Recording(_)) => "log.recordings.back",
-                _ => "log.back",
+    /// What is told on the picture: the name, and in one line the day, the train, the way and the mark.
+    fn words(&self, row: Option<&DriveRow>, cx: &Context<Self>) -> (SharedString, SharedString) {
+        let language = look(cx).language;
+        let details = self.details.ready().map(|view| &view.details);
+        let Some(row) = row else {
+            let Shown::Recording(name) = &self.shown else {
+                return Default::default();
             };
-            div().flex().child(
-                button("back", Kind::Quiet, Some(Icon::Left), tr(cx, words), cx)
-                    .on_click(cx.listener(|log, _, _, cx| log.shut(cx))),
-            )
-        });
-        let content = match self.shown.as_ref()? {
-            Shown::Drive(id) => {
-                let row = profile.drives.iter().find(|row| row.drive.id == *id)?;
-                self.drive(row, cx)
+            let file = self.recording(name);
+            let scenery = file.map(|one| one.scenery.as_str()).unwrap_or_default();
+            let mut facts: Vec<String> = file
+                .map(|one| format::moment(&one.began, language))
+                .into_iter()
+                .collect();
+            if let Some(details) = details {
+                let log = &details.log;
+                facts.push(log.vehicle_kind.to_uppercase());
+                facts.push(
+                    log.trains
+                        .iter()
+                        .map(|train| logic::train_name(train))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                );
+                facts.push(format::kilometres(log.kilometres, language));
+                facts.push(format::duration(log.duration.max(0.0) as u64));
+                facts.extend(details.score.map(|score| self.mark(score, cx)));
             }
-            Shown::Recording(name) => self.recording(name, cx),
+            facts.retain(|fact| !fact.is_empty());
+            let stops = details.map(|details| &*details.log.stops).unwrap_or_default();
+            let title = logic::between(stops.iter().map(|stop| &*stop.station))
+                .unwrap_or_else(|| self.scenery(scenery, cx));
+            return (title.into(), facts.join(" · ").into());
         };
-        let all = div().flex().flex_col().gap(u(10.0)).children(back).child(content);
-        Some(
-            card(cx)
-                .size_full()
-                .child(scroll("drive-side", &self.side, all.p(u(10.0)))),
-        )
+        let drive = &row.drive;
+        let board = self.desk.read(cx).board.ready();
+        let title = logic::title(row, board.map(|board| &**board), language);
+        let day = format::day(
+            drive.began,
+            format::now(),
+            language,
+            &tr(cx, "today"),
+            &tr(cx, "yesterday"),
+        );
+        let mut facts = vec![day];
+        facts.extend(drive.vehicle.as_ref().map(|vehicle| {
+            // some have no series, but every one has a name
+            if vehicle.series.is_empty() {
+                vehicle.skin.clone().unwrap_or_else(|| vehicle.model.clone())
+            } else {
+                vehicle.series.clone()
+            }
+        }));
+        facts.push(logic::train_name(&drive.train).to_owned());
+        facts.extend(drive.kilometres.map(|way| format::kilometres(way, language)));
+        facts.push(format::duration(drive.seconds));
+        facts.extend(row.score.map(|score| self.mark(score, cx)));
+        facts.extend(logic::mode(row).map(|key| tr(cx, key).to_string()));
+        facts.retain(|fact| !fact.is_empty());
+        (title.into(), facts.join(" · ").into())
     }
 
-    fn drive(&self, row: &DriveRow, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        let drive = &row.drive;
-        let id = drive.id.clone();
-        let vehicle = drive.vehicle.as_ref().map(|vehicle| {
-            let skin = vehicle.skin.as_deref().unwrap_or(&vehicle.model);
-            if vehicle.series.is_empty() {
-                skin.to_owned()
-            } else {
-                format!("{} · {skin}", vehicle.series)
-            }
-        });
-        let mut facts = vec![
-            fact(
-                tr(cx, "log.day"),
-                format::date(Date::of(drive.began), language),
-                cx,
-            ),
-            fact(tr(cx, "log.time"), format::duration(drive.seconds), cx),
-        ];
-        facts.extend(
-            drive
-                .kilometres
-                .map(|way| fact(tr(cx, "log.distance"), format::kilometres(way, language), cx)),
-        );
-        facts.extend(
-            row.score
-                .map(|score| fact(tr(cx, "log.score"), format::decimal(score, 0, language), cx)),
-        );
-        let details = self.details.ready().map(|view| &view.details);
-        facts.extend(
-            details
-                .map(|details| self.further(details, cx))
-                .unwrap_or_default(),
-        );
-        let classic = drive.program == Program::Classic;
-        let known: Vec<StopLine> = drive
-            .stops
-            .iter()
-            .map(|stop| StopLine {
-                station: stop.station.clone(),
-                planned: None,
-                actual: None,
-                made: logic::late(stop.late.into()),
-            })
-            .collect();
-        let frame = div()
+    /// The part beside the board, about a drive or a recording.
+    pub(super) fn drive(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let row = match (&self.shown, self.profile.ready()) {
+            (Shown::Drive(id), Some(profile)) => profile.drives.iter().find(|row| row.drive.id == *id),
+            _ => None,
+        }
+        .cloned();
+        let (title, facts) = self.words(row.as_ref(), cx);
+        let hero = div()
             .flex()
             .flex_col()
-            .gap(u(12.0))
-            .child(title(scenery_name(&drive.scenery), cx))
-            .when(!drive.train.is_empty(), |this| {
-                this.child(faint(drive.train.clone(), cx))
-            })
-            .children(vehicle.map(|vehicle| faint(vehicle, cx)))
-            .child(wrap(24.0).children(facts))
-            .when(classic, |this| this.child(faint(tr(cx, "log.classic.about"), cx)));
-        let frame = match (&self.details, details) {
-            (Load::Ready(_), Some(details)) => frame
-                .children(self.picture(details, cx))
-                .child(self.points(details, cx))
-                .children(self.stops(details.log.stops.iter().map(logic::stop_line).collect(), cx))
-                .children(self.events(details, cx))
-                .child(self.report(&drive.scenery, cx)),
-            // the older ones and those of the original have no more than their line
-            _ => frame
-                .children(self.mistakes(row, cx))
-                .children(self.stops(known, cx))
-                .when(self.details.is_waiting(), |this| {
-                    this.child(bar(tr(cx, "log.details.reading"), None, cx))
-                })
-                .when(!self.details.is_waiting() && !classic, |this| {
-                    this.child(faint(tr(cx, "log.details.none"), cx))
-                }),
+            .items_start()
+            .children(self.back(window, cx))
+            .child(page::name_on_picture(title, Some(facts), window, cx));
+        let name = match &self.shown {
+            Shown::Drive(name) | Shown::Recording(name) => name.clone(),
+            Shown::Driver => String::new(),
         };
-        frame.child(
-            div().flex().child(
-                button(
-                    "forget",
-                    Kind::Grave,
-                    Some(Icon::Bin),
-                    tr(cx, "log.forget.yes"),
+        let here = if cx.reduce_motion() {
+            1.0
+        } else {
+            appeared(SharedString::from(format!("told-{name}")), MOVE, window, cx)
+        };
+        let width = page::beside(window, cx) - SIDES;
+        let below = div()
+            .id("told")
+            .flex()
+            .flex_col()
+            .gap(u(28.0))
+            .opacity(here)
+            .pb(u(24.0));
+        let below = match &self.details {
+            Load::Ready(view) => {
+                let details = &view.details;
+                let scenery = match &row {
+                    Some(row) => row.drive.scenery.clone(),
+                    None => details.log.scenery.clone(),
+                };
+                let stops = self.stops(details.log.stops.iter().map(logic::stop_line).collect(), cx);
+                let mark = div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(28.0))
+                    .min_w_0()
+                    .child(self.points(details, cx))
+                    .children(self.events(details, cx));
+                let picture = self.speed(&name, details, width, window, cx);
+                let two = width + SIDES >= BESIDE && stops.is_some();
+                below
+                    .when(!details.log.complete, |this| {
+                        this.child(notice(Level::Note, tr(cx, "log.recording.cut"), cx))
+                    })
+                    .children(picture)
+                    .map(|this| {
+                        if two {
+                            this.child(
+                                div()
+                                    .flex()
+                                    .items_start()
+                                    .gap(u(48.0))
+                                    .children(stops.map(|stops| stops.flex_1().max_w(u(TABLE))))
+                                    .child(mark.flex_1().max_w(u(TABLE))),
+                            )
+                        } else {
+                            this.children(stops).child(mark)
+                        }
+                    })
+                    .child(self.report(&scenery, cx))
+            }
+            Load::Waiting => {
+                let words = if row.is_some() {
+                    "log.details.reading"
+                } else {
+                    "log.recording.reading"
+                };
+                below.child(div().max_w(u(420.0)).child(bar(tr(cx, words), None, cx)))
+            }
+            Load::Failed(message) => match &row {
+                // the older ones and those of the original have no more than their line
+                Some(row) => below
+                    .child(self.little(row, cx))
+                    .children(self.mistakes(row, cx))
+                    .children(
+                        self.stops(known_stops(row), cx)
+                            .map(|stops| stops.max_w(u(420.0))),
+                    ),
+                None => below.child(notice(
+                    Level::Fault,
+                    message.text(look(cx).language).to_owned(),
                     cx,
-                )
-                .on_click(cx.listener(move |log, _, _, cx| log.forget(Some(id.clone()), cx))),
-            ),
-        )
-    }
-
-    /// The numbers only the black box knows.
-    pub(super) fn further(&self, details: &DriveDetails, cx: &Context<Self>) -> Vec<gpui_kit::Stateful<Div>> {
-        let language = look(cx).language;
-        let log = &details.log;
-        let speed = |speed: f32| format::with_unit(speed.into(), 0, "km/h", language);
-        let mut facts = vec![fact(tr(cx, "log.top_speed"), speed(log.top_speed_kmh), cx)];
-        facts.extend(log.energy_kwh.map(|energy| {
-            fact(
-                tr(cx, "log.energy"),
-                format::with_unit(energy, 0, "kWh", language),
-                cx,
-            )
-        }));
-        facts
+                )),
+            },
+        };
+        let below = below.child(self.deeds(row.as_ref(), cx));
+        let size = (room(window, cx), crate::ui::height(window, cx));
+        let shares = page::shares(size, false, 0.0);
+        page::told("drive-side", shares, hero, None, below, &self.side)
     }
 
     /// The speed along the way.
-    pub(super) fn picture(&self, details: &DriveDetails, cx: &Context<Self>) -> Option<Div> {
-        logic::chart(details.log.trace.points()).map(|drawn| chart::show(drawn, cx))
+    fn speed(
+        &self,
+        name: &str,
+        details: &DriveDetails,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let chart = self.chart.clone()?;
+        let language = look(cx).language;
+        let log = &details.log;
+        let stops = log.stops.iter().zip(&self.places).filter_map(|(stop, km)| {
+            let at = chart.along((*km)?);
+            Some((at, station(&station_name(&stop.station))))
+        });
+        let faults = log
+            .events
+            .iter()
+            .zip(&details.events)
+            .filter(|(event, _)| event.km.is_finite())
+            .map(|(event, told)| Fault {
+                at: chart.along(event.km),
+                grave: logic::is_grave(&event.what),
+                words: told.text.text(language).to_owned().into(),
+            });
+        let speed = format::decimal(log.top_speed_kmh.into(), 0, language);
+        let mut about = vec![trf(cx, "log.top_speed", &[("speed", &speed)]).to_string()];
+        about.extend(log.energy_kwh.map(|energy| {
+            let energy = format::with_unit(energy, 0, "kWh", language);
+            trf(cx, "log.energy", &[("energy", &energy)]).to_string()
+        }));
+        let picture = Picture {
+            name: name.to_owned().into(),
+            stops: stops.collect(),
+            faults: faults.collect(),
+            pointed: self.pointed,
+            about: about.join(" · ").into(),
+            width,
+            chart,
+        };
+        let this = cx.entity().downgrade();
+        Some(chart::show(
+            picture,
+            &self.picture,
+            move |at, _, cx| {
+                let _gone = this.update(cx, |log, cx| log.point(at, cx));
+            },
+            window,
+            cx,
+        ))
+    }
+
+    fn point(&mut self, at: Option<f32>, cx: &mut Context<Self>) {
+        if self.pointed != at {
+            self.pointed = at;
+            cx.notify();
+        }
+    }
+
+    /// Why there is no more to tell.
+    fn little(&self, row: &DriveRow, cx: &Context<Self>) -> Div {
+        let key = if row.drive.program == Program::Classic {
+            "log.classic.about"
+        } else {
+            "log.details.none"
+        };
+        div()
+            .prose()
+            .max_w(u(640.0))
+            .text_color(ink(palette(cx).soft))
+            .child(text(tr(cx, key)))
     }
 
     fn clean(&self, cx: &Context<Self>) -> Div {
         div()
             .flex()
             .items_center()
-            .gap(u(8.0))
-            .child(icon(Icon::Check, 18.0).text_color(ink(palette(cx).clear)))
+            .gap(u(12.0))
+            .h(u(LINE))
+            .control()
+            .child(lamp(palette(cx).clear, 1.0))
             .child(text(tr(cx, "log.clean")))
     }
 
@@ -267,157 +384,185 @@ impl Log {
             .into_iter()
             .enumerate()
             .map(|(place, (key, times))| {
-                let words = trn(cx, key, times as usize);
                 div()
                     .id(("mistake", place))
-                    .child(notice(Level::Warning, words, cx))
+                    .control()
+                    .child(text(trn(cx, key, times as usize)))
             })
             .collect();
-        if mistakes.is_empty() {
-            // the original tells nothing of how one drove
-            return row.score.map(|_| self.clean(cx));
-        }
-        let part = div().flex().flex_col().gap(u(8.0));
-        Some(part.child(title(tr(cx, "log.mistakes"), cx)).children(mistakes))
+        row.score?;
+        let part = div().flex().flex_col().gap(u(8.0)).child(heading(tr(
+            cx,
+            if mistakes.is_empty() {
+                "log.mark.clean"
+            } else {
+                "log.mark"
+            },
+        )));
+        Some(if mistakes.is_empty() {
+            part.child(self.clean(cx))
+        } else {
+            part.children(mistakes)
+        })
     }
 
-    /// Where the points of the mark went.
-    pub(super) fn points(&self, details: &DriveDetails, cx: &mut Context<Self>) -> Div {
+    /// The mark, and where its points went.
+    fn points(&self, details: &DriveDetails, cx: &mut Context<Self>) -> Div {
         let look = look(cx);
         let lost = details.lost.iter().enumerate().map(|(place, lost)| {
-            let points = format!("−{}", format::decimal(lost.points, 1, look.language));
-            line(
-                ("lost", place),
-                lost.rule.text(look.language).to_owned(),
-                points,
-                cx,
-            )
+            let points = format!("−{}", format::decimal(lost.points, 0, look.language));
+            div()
+                .id(("lost", place))
+                .flex()
+                .items_start()
+                .gap(u(12.0))
+                .min_h(u(LINE))
+                .py(u(4.0))
+                .child(div().flex_none().w(u(32.0)).data().strong().child(text(points)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .control()
+                        .child(text(lost.rule.text(look.language).to_owned())),
+                )
         });
         let lost: Vec<_> = lost.collect();
-        let rules = button("rules", Kind::Quiet, Some(Icon::Help), tr(cx, "log.rules"), cx)
+        let rules = button("rules", Kind::Quiet, None, tr(cx, "log.rules"), cx)
             .on_click(cx.listener(|log, _, _, cx| log.rules(cx)));
-        let part = div().flex().flex_col().gap(u(4.0)).child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(u(10.0))
-                .child(title(tr(cx, "log.lost"), cx).flex_1())
-                .child(rules),
-        );
-        match details.score {
+        let title = match details.score {
+            Some(_) if lost.is_empty() => tr(cx, "log.mark.clean"),
+            Some(_) => tr(cx, "log.mark"),
+            None => tr(cx, "log.no_mark"),
+        };
+        let part = div().flex().flex_col().child(heading(title).pb(u(8.0)));
+        let part = match details.score {
             None => part.child(faint(tr(cx, "log.too_short"), cx)),
             Some(_) if lost.is_empty() => part.child(self.clean(cx)),
             Some(_) => part.children(lost),
-        }
+        };
+        part.child(div().flex().ml(u(-10.0)).pt(u(4.0)).child(rules))
     }
 
     /// The stops, with the times by the timetable where they are known.
-    pub(super) fn stops(&self, stops: Vec<StopLine>, cx: &Context<Self>) -> Option<Div> {
+    fn stops(&self, stops: Vec<StopLine>, cx: &Context<Self>) -> Option<Div> {
         if stops.is_empty() {
             return None;
         }
         let p = palette(cx);
         let lines = stops.into_iter().enumerate().map(|(place, stop)| {
             let (words, colour) = match stop.made {
-                Made::OnTime => (tr(cx, "log.stop.on_time"), p.clear),
+                Made::OnTime => (tr(cx, "log.stop.on_time"), p.soft),
                 Made::Late(minutes) => {
                     let sign = if minutes > 0 { '+' } else { '−' };
-                    let words = format!("{sign}{} min", minutes.abs());
-                    (words.into(), if minutes > 0 { p.caution } else { p.ink })
+                    (format!("{sign}{} min", minutes.abs()).into(), p.ink)
                 }
-                Made::Stopped => (tr(cx, "log.stop.made"), p.ink),
+                Made::Stopped => (tr(cx, "log.stop.made"), p.soft),
                 Made::LeftEarly => (tr(cx, "log.stop.left_early"), p.stop),
                 Made::Missed => (tr(cx, "log.stop.missed"), p.stop),
             };
-            let time = |time: Option<String>, colour| {
+            let late = matches!(stop.made, Made::Late(_));
+            let time = |id: &'static str, time: Option<String>, colour| {
                 div()
+                    .id(id)
                     .flex_none()
-                    .w(u(42.0))
+                    .w(u(48.0))
                     .text_color(ink(colour))
-                    .child(text(time.unwrap_or_else(|| "–".to_owned())))
+                    .child(text(time.unwrap_or_default()))
             };
             let has_times = stop.planned.is_some() || stop.actual.is_some();
             div()
                 .id(("stop", place))
                 .flex()
                 .items_center()
-                .gap(u(10.0))
-                .py(u(3.0))
-                .border_b_1()
-                .border_color(ink(p.line))
-                .text_size(u(14.5))
-                .line_height(u(20.0))
-                .child(div().flex_1().min_w_0().truncate().child(text(stop.station)))
+                .h(u(LINE))
+                .data()
                 .when(has_times, |this| {
-                    this.child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .gap(u(6.0))
-                            .font_family(MONO)
-                            .child(time(stop.planned, p.soft))
-                            .child(time(stop.actual, p.ink)),
-                    )
+                    this.child(time("planned", stop.planned, p.quiet)).child(time(
+                        "actual",
+                        stop.actual,
+                        p.ink,
+                    ))
                 })
                 .child(
                     div()
+                        .flex_1()
+                        .min_w_0()
+                        .pr(u(12.0))
+                        .truncate()
+                        .child(text(station(&stop.station))),
+                )
+                .child(
+                    div()
                         .flex_none()
-                        .min_w(u(72.0))
-                        .text_right()
                         .text_color(ink(colour))
+                        .when(late, |this| this.strong())
                         .child(text(words)),
                 )
         });
         let lines: Vec<_> = lines.collect();
-        let part = div().flex().flex_col().gap(u(4.0));
-        Some(part.child(title(tr(cx, "log.stops"), cx)).children(lines))
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .child(heading(tr(cx, "log.stops")).pb(u(8.0)))
+                .children(lines),
+        )
     }
 
-    /// What happened, in its order.
-    pub(super) fn events(&self, details: &DriveDetails, cx: &Context<Self>) -> Option<Div> {
+    /// What happened, in its order. Whoever points at a line sees its place in the picture.
+    fn events(&self, details: &DriveDetails, cx: &mut Context<Self>) -> Option<Div> {
         if details.events.is_empty() {
             return None;
         }
         let look = look(cx);
         let p = look.palette;
-        let lines = details
-            .events
-            .iter()
-            .take(MOST_EVENTS)
-            .enumerate()
+        let shown = details.events.iter().take(MOST_EVENTS).enumerate();
+        let lines: Vec<_> = shown
             .map(|(place, event)| {
                 let time = logic::time_of_day(event.second_of_day).unwrap_or_default();
+                let at = self.chart.as_ref().map(|chart| chart.along(event.km));
                 div()
                     .id(("event", place))
                     .flex()
-                    .gap(u(10.0))
-                    .py(u(3.0))
-                    .border_b_1()
-                    .border_color(ink(p.line))
-                    .text_size(u(14.5))
-                    .line_height(u(20.0))
-                    .child(div().flex_none().w(u(42.0)).font_family(MONO).child(text(time)))
+                    .items_start()
+                    .min_h(u(LINE))
+                    .py(u(4.0))
+                    .on_hover(cx.listener(move |log, over: &bool, _, cx| {
+                        log.point(at.filter(|_| *over), cx);
+                    }))
                     .child(
                         div()
                             .flex_none()
-                            .w(u(66.0))
-                            .text_right()
+                            .w(u(48.0))
+                            .data()
                             .text_color(ink(p.soft))
-                            .child(text(format::kilometres(event.km, look.language))),
+                            .child(text(time)),
                     )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
+                            .control()
                             .child(text(event.text.text(look.language).to_owned())),
                     )
-            });
-        let lines: Vec<_> = lines.collect();
+                    .child(
+                        div()
+                            .flex_none()
+                            .pl(u(12.0))
+                            .data()
+                            .text_color(ink(p.soft))
+                            .child(text(format::with_unit(event.km, 1, "km", look.language))),
+                    )
+            })
+            .collect();
         let left = details.events.len().saturating_sub(MOST_EVENTS) + details.log.events_left_out as usize;
-        let part = div().flex().flex_col().gap(u(4.0));
         Some(
-            part.child(title(tr(cx, "log.events"), cx))
+            div()
+                .flex()
+                .flex_col()
+                .child(heading(tr(cx, "log.events")).pb(u(8.0)))
                 .children(lines)
                 .when(left > 0, |this| {
                     this.child(faint(
@@ -429,7 +574,7 @@ impl Log {
     }
 
     /// Writing the report.
-    pub(super) fn report(&self, scenery: &str, cx: &mut Context<Self>) -> Div {
+    fn report(&self, scenery: &str, cx: &mut Context<Self>) -> Div {
         let (of_form, of_lines) = (cx.entity(), cx.entity());
         let forms: Vec<(ReportForm, SharedString)> =
             FORMS.iter().map(|(form, key, _)| (*form, tr(cx, key))).collect();
@@ -437,12 +582,12 @@ impl Log {
         div()
             .flex()
             .flex_col()
+            .items_start()
             .gap(u(8.0))
-            .child(title(tr(cx, "log.report"), cx))
-            .child(faint(tr(cx, "log.report.about"), cx))
+            .child(heading(tr(cx, "log.report")).pb(u(4.0)))
             .child(
                 wrap(8.0)
-                    .child(select(
+                    .child(div().w(u(232.0)).child(select(
                         "report-form",
                         tr(cx, "log.report"),
                         forms,
@@ -454,16 +599,10 @@ impl Log {
                             });
                         },
                         cx,
-                    ))
+                    )))
                     .child(
-                        button(
-                            "drive-report",
-                            Kind::Plain,
-                            Some(Icon::Document),
-                            tr(cx, "log.report.write"),
-                            cx,
-                        )
-                        .on_click(cx.listener(move |log, _, _, cx| log.write_report(&scenery, cx))),
+                        button("drive-report", Kind::Plain, None, tr(cx, "log.report.write"), cx)
+                            .on_click(cx.listener(move |log, _, _, cx| log.write_report(&scenery, cx))),
                     ),
             )
             .when(self.form == ReportForm::Page, |this| {
@@ -481,25 +620,57 @@ impl Log {
                 ))
             })
     }
+
+    /// Driving it once more, and doing away with it.
+    fn deeds(&self, row: Option<&DriveRow>, cx: &mut Context<Self>) -> Div {
+        let board = self.desk.read(cx).board.ready().cloned();
+        let duty = row
+            .zip(board.as_ref())
+            .and_then(|(row, board)| logic::duty_of(row, board))
+            .map(|(place, _)| place);
+        let again = duty.map(|place| {
+            button("drive-again", Kind::Plain, None, tr(cx, "log.again"), cx).on_click(cx.listener(
+                move |log, _, _, cx| {
+                    log.desk.update(cx, |desk, cx| {
+                        desk.take_duty(place, cx);
+                        desk.go(Screen::Drive, cx);
+                    });
+                },
+            ))
+        });
+        let file = match (&self.shown, row) {
+            (Shown::Recording(name), _) => self.recording(name),
+            (_, Some(row)) => (row.drive.recording.as_deref()).and_then(|name| self.recording(name)),
+            _ => None,
+        };
+        let recording = file.map(|one| {
+            let size = format::size(one.bytes, look(cx).language);
+            let name = one.name.clone();
+            button(
+                "remove-recording",
+                Kind::Grave,
+                None,
+                trf(cx, "log.recording.away", &[("size", &size)]),
+                cx,
+            )
+            .on_click(cx.listener(move |log, _, _, cx| log.remove_recording(name.clone(), cx)))
+        });
+        let forget = row.map(|row| {
+            let id = row.drive.id.clone();
+            button("forget", Kind::Grave, None, tr(cx, "log.forget.yes"), cx)
+                .on_click(cx.listener(move |log, _, _, cx| log.forget(Some(id.clone()), cx)))
+        });
+        wrap(8.0).children(again).children(recording).children(forget)
+    }
 }
 
-/// A line of a form: a name, and a value at its end.
-fn line(
-    id: (&'static str, usize),
-    name: String,
-    value: String,
-    cx: &Context<Log>,
-) -> gpui_kit::Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .justify_between()
-        .gap(u(10.0))
-        .py(u(3.0))
-        .border_b_1()
-        .border_color(ink(palette(cx).line))
-        .text_size(u(14.5))
-        .line_height(u(20.0))
-        .child(div().flex_1().min_w_0().child(text(name)))
-        .child(div().flex_none().font_family(MONO).child(text(value)))
+/// The stops as the line of the log has them, without their times.
+fn known_stops(row: &DriveRow) -> Vec<StopLine> {
+    let stops = row.drive.stops.iter().map(|stop| StopLine {
+        station: station_name(&stop.station),
+        planned: None,
+        actual: None,
+        made: logic::late(stop.late.into()),
+    });
+    stops.collect()
 }

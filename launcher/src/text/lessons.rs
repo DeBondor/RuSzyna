@@ -139,8 +139,8 @@ pub(super) const TEXTS: super::Table = &[
     ("lesson.brakes", "Braking a train", "Hamowanie pociągu"),
     (
         "lesson.brakes.about",
-        "Air, patience, and stopping where you want to",
-        "Powietrze, cierpliwość i zatrzymanie tam, gdzie chcesz",
+        "Air, patience and the right spot",
+        "Powietrze, cierpliwość i miejsce postoju",
     ),
     (
         "lesson.brakes.start",
