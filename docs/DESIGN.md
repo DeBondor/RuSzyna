@@ -145,37 +145,35 @@ and as wide as the window for things to look at.
 
 ## In the game
 
-The game is the picture. While driving there are no panels: letters lie on the picture over a soft dark ground which ends in nothing. At the edges, never in
-the middle. What isn't needed now isn't there.
+The game is the picture, and the player looks through the window of the cab. All that the interface shows by itself covers **less than 5 %** of
+the picture and lies at its edges; a test counts it. Nothing darkens the picture while one drives: no gradients, no dark patches. Letters
+over it have a tight dark edge of their own, enough on snow and a white sky.
 
 **While driving**
 
-- *Bottom left, the speed*: the largest figure (Extra Condensed, 84), `km/h` small beside it. When it is above the limit the figure has the colour
-  `stop`, when the brakes will have to be used soon `caution`.
-- *Bottom, from the speed to the middle, the line ahead*: distance to the right, 0 to 4 km on a scale which is finer near the train. The limit of the line is a
-  step line, the signals stand on it as lamps in the colours they show, stations are written over it, a vehicle ahead is a block. The current speed is
-  a thin line across, so that one sees where it meets a step. This is the one thing a player looks at, and it replaces rows of words.
-- *Bottom right, the handles*: reverser, controller, train brake, locomotive brake, each as a short column of notches with the current one filled and its
-  sign beside it; next to them the pressures of the brake pipe and the cylinders as thin columns with their figure. Current, force and voltage come
-  only when they are switched on in the settings.
-- *Top right*: the clock, and the next stop: its name, when one should be there, how late one is.
-- *Top left, what to do now*: one sentence as a heading, one line which explains it, the key as a key. When it is done it gets its tick and goes away
-  upwards; the next one comes from below. The task of the scenery comes at the beginning and with F3, and not by itself afterwards.
-- *What is said* (radio, dispatcher, the game) comes at the top in the middle for as long as it takes to read, one below the other, at most three.
-- Rows of keys along the edge don't exist. A key is shown with what it does, where it is needed.
+- *Bottom right, the speed*: figures of 40, the limit which holds now beside them. Above the limit they have the colour `stop`, when the
+  brakes will have to be used soon `caution`. Over them one line for what comes next: its lamp, what it is, how far. What is wrong is one more
+  line, only while it is wrong.
+- *The handles* are in the cab, so they aren't on the picture. When one is moved, its name and position are there for a moment. Whoever wants
+  handles and pressures all the time switches the aid to "Full": slim rows over the speed, 230 wide, never a strip along the window.
+- *Top right*: the time, and the next stop with its time and how late one is. The timetable comes with its key.
+- *Top left*: one line of what to do and its key, for beginners only; it explains itself when nothing happens for a while.
+- The task of the scenery is told in the pause, not over the window. At the beginning the name of the duty shows for a few seconds.
+- *What is said* (radio, dispatcher, the game) comes at the top in the middle, one at a time, for as long as it takes to read.
+- Rows of keys along the edge don't exist. One key hides everything.
 
-**Menus** lie on the left over the picture, which gets darker towards them and stays visible on the right. The pause is the name of the duty as a board, one line of
-facts, and below them the ways to go, as words in the size of a heading, with the mark going from one to the other. A page opened from there takes the
-place of the words and has the way back at its top.
+**The pause** is a panel of 280 at the left edge, as high as what is in it: the duty, one line of facts, the ways to go as rows of 32. The
+picture around it is a quarter darker and stays whole. What is opened from it stands in the same panel, which grows as wide as the page
+needs and never takes more than 60 % of the window.
 
-**Windows** (map, trains, vehicle, timetable) lie on the plain ground with a little of the picture around them; the world goes on. The map takes the whole
-window; the train, the stations and the signals are on it as on the schemes railwaymen use.
+**Panels for the curious** (trains, a vehicle) stand at the right edge, 420 wide at most, on an opaque ground: nothing shines through and nothing is
+written over them. The map takes the whole window; the train, the stations and the signals are on it as on the schemes railwaymen use.
 
 **Loading** continues the launcher: the same picture, the same name, the train on the rail with the rail running under it. How far it is stands as a line
 under the rail with one short sentence about what is being read. When the world is there the picture opens into it.
 
 - The same letters, sizes, colours and times as in the launcher. Sizes are at 1280x800; they grow with the window and with the setting of the player.
-- Each part of what is seen while driving can be switched off, as before.
+- Each part of what is seen while driving can be switched off.
 - Everything works with the keyboard and a pad, and nothing takes keys of the vehicle.
 
 ## Before anything is shown to the player

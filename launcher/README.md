@@ -1,8 +1,9 @@
 # The launcher
 
-The window of RuSzyna's launcher: Home, Drive, Together, Train, Add-ons, Learn, Log, Settings and Help, and a first start which finds
+The window of RuSzyna's launcher: Home, Drive, Train, Together, Learn, Log, Add-ons, Settings and Help, and a first start which finds
 MaSzyna and ends in the first drive. Polish and English, a dark and a light theme, everything also with the keyboard and for screen
-readers. It is drawn with [GPUI](https://www.gpui.rs) and has a look of its own: enamel signs, the yellow poster with the departures, tickets.
+readers. It is drawn with [GPUI](https://www.gpui.rs). What it looks like and why is in [`docs/DESIGN.md`](../docs/DESIGN.md): a picture of the
+MaSzyna installation the player has, the train of the chosen duty on its rail, and the colours taken from the picture.
 
 All work is done by [`rsz-launcher-core`](../crates/rsz-launcher-core/README.md): the window sends its requests on threads in the background,
 shows the progress and the answers. Nothing here reads the game or writes a file of the player but through it.
@@ -29,7 +30,7 @@ is to be removed, as the system's list of programs starts it.
 
 | Keys | |
 |---|---|
-| Ctrl+1 to Ctrl+9, F1 | the places on the left, Help |
+| Ctrl+1 to Ctrl+9, F1 | the places in the bar, Help |
 | Tab, Shift+Tab | the next and the previous control: first those of the place, then the places |
 | arrows, Home, End, Page Up, Page Down, Enter | in lists |
 | Left, Right, Alt+Left, Alt+Right, Delete, Ctrl+Z | in a train: go along it, move a car, take it out, undo |
@@ -45,6 +46,7 @@ is to be removed, as the system's list of programs starts it.
 | `ask`, `load` | a request in the background, and what is waiting, there, or failed |
 | `logic` | what the places decide, without a window |
 | `screens`, `shell`, `ui`, `theme` | what is drawn |
+| `stage` | the picture behind a page, and the train on its rail with the portraits of its vehicles |
 | `text` | all texts in both languages; a test finds missing and unused ones |
 | `invented` | a made-up game, written as files, on which the real launcher works |
 
@@ -55,7 +57,7 @@ What comes from add-ons is always plain text. A web page opens only when it is `
 
 `--invented` shows an invented game and touches nothing of the player. `--invented new`, `first`, `no-game`, `loading`, `error`, `broken` and
 `crash` show other moments. `--screen drive`, `--theme light`, `--lang en`, `--size 1024x576`, `--scale 1.5` go to any place, `--press "tab*3 enter wait"`
-presses keys, `--drop FILE` drops a file, `--times` tells how long the start took, `--leave-after 5` closes the window.
+presses keys and uses the mouse (`click:X,Y`, `down:X,Y`, `move:X,Y`, `up:X,Y`), `--drop FILE` drops a file, `--times` tells how long the start took, `--leave-after 5` closes the window.
 
 On Windows a program takes pictures of all this on a desktop of its own, so that no window appears on yours:
 
@@ -85,8 +87,9 @@ cargo run -p rsz-launcher-tools --bin shaders -- --check # only says whether the
 ```
 
 `shaders/shaders.toml` names the version they are of, and a test compares it with `Cargo.lock`. The shaders are a part of GPUI
-(Copyright Zed Industries, Apache-2.0, see `shaders/LICENSE-APACHE`). The letters are Fira Sans and Fira Mono under the SIL Open Font Licence, whose texts are
-beside them in `assets/fonts`. Logo, icons and pictures were drawn for RuSzyna.
+(Copyright Zed Industries, Apache-2.0, see `shaders/LICENSE-APACHE`). The letters are Instrument Sans under the SIL Open Font Licence, whose text is
+beside them in `assets/fonts`. Logo and icons were drawn for RuSzyna. The photographs behind the pages are read from the installation of the
+player and are not a part of the launcher.
 
 ## Size, start and memory
 
@@ -101,9 +104,11 @@ A release build on Windows 11 (i7-13700F, 1280x720), while other programs were b
 
 ## Missing
 
-- **Going on with a saved drive** works as soon as the game writes them; it was tried with invented ones. Without any, "Continue" repeats the last
-  choice of scenery, train, time and weather from its beginning, and says so.
-- **The preview in 3D.** Vehicles are shown with the pictures the game has. A turning model needs the renderer of the engine.
+- **Going on with a saved drive** works as soon as the game writes them; it was tried with invented ones. Without any, "Drive again" takes the last
+  duty with its train, time and weather from its beginning.
+- **A turning model.** Vehicles are shown from the side, as the program of the game draws them once and keeps them. Without the program of the
+  game there are only their names.
+- **What others drive in a session** isn't told before one is in it: the launcher asks at the door and hears only who is there and since when.
 - **Pads and desks**: the switches of a desk are taken over from the original and only counted here, axes keep their meaning and get only their
   direction and dead zone. No real gamepad or desk was there to try it.
 - **News, friends, a list of add-ons from the net.** Nothing is fetched from anywhere but the sessions one asks for.
