@@ -234,6 +234,8 @@ impl Arrival {
         if let Some(vehicle) = &self.wish.vehicle {
             visit.begin_in(&mut simulation, vehicle);
         }
+        // whoever begins in a cab sits there from the first picture on
+        visit.bridge.take_seated();
         visit.show(&simulation);
         Ok((simulation, visit))
     }
@@ -318,6 +320,9 @@ impl Visit {
         happenings.append(&mut self.bridge.take_happenings());
         if let Some((frame, position, yaw)) = self.bridge.take_placed() {
             self.common.news.push(News::Place { frame, position, yaw });
+        }
+        if let Some((vehicle, cab)) = self.bridge.take_seated() {
+            self.common.news.push(News::Sit(vehicle, cab));
         }
         let events = self.bridge.take_events();
         for event in events {
@@ -460,6 +465,14 @@ impl Visit {
                 };
                 if let Err(why) = done {
                     common.news.push(News::Say(refusal(why)));
+                }
+                true
+            }
+            SessionAct::TakeOver(vehicle) => {
+                if simulation.desks().of_player(session.player()).is_some() {
+                    common.news.push(News::Say(say("session.leave_first")));
+                } else if let Some(name) = simulation.vehicles().vehicle(vehicle).map(|one| one.name()) {
+                    self.bridge.begin_in(&mut session, name);
                 }
                 true
             }

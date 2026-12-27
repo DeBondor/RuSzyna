@@ -95,6 +95,8 @@ pub enum SessionAct {
     Unseat(PlayerId),
     /// Others may sit down beside the player in the cab, or not.
     OpenTrain(bool),
+    /// A guest takes over a train which is near and which nobody of the players drives.
+    TakeOver(VehicleId),
     /// Lets somebody take the train of the player, or nobody any more.
     OfferTrain(Option<PlayerId>),
     /// Takes the train somebody has offered.

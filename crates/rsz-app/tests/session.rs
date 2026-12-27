@@ -189,6 +189,36 @@ fn a_guest_drives_a_train_the_host_has_put_into_the_scenery() {
     );
 }
 
+/// A guest on foot presses "Take over" in the list of trains, for one the computer has. Only the host can put them there.
+#[test]
+fn a_guest_takes_a_train_over_from_the_list() {
+    let home = tempfile::tempdir().expect("a folder");
+    let file = home.path().join("link");
+    let host = play(
+        home.path(),
+        "Host",
+        &[&HOST[..], &["testowo_jazda.scn", "--on-foot"]].concat(),
+        &format!(
+            "write {}\npeople 1 90\nmoves TEK4-007 5 240\nsay seen\nhear bye 60\nwait 1",
+            file.display()
+        ),
+    );
+    let link = link(&file);
+    let guest = play(
+        home.path(),
+        "Guest",
+        &["--join", &link],
+        "people 1 30\nover TEK4-007 1\ncab TEK4-007 10\nover TEK4-012 2\nwait 1\ncab TEK4-007 1\n\
+         drive 8 220\nhear seen 60\nsay bye\nwait 1\nleave",
+    );
+    let guest = done(guest);
+    done(host);
+    let heard = |key: &str| guest.said.iter().filter(|(known, _)| known == key).count();
+    // the one they have isn't left standing somewhere because of a click
+    assert_eq!(heard("session.leave_first"), 1, "{:?}", guest.said);
+    assert_eq!((heard("sim.refused.too_far"), guest.corrections), (0, 0));
+}
+
 #[test]
 fn a_guest_sees_the_panel_follows_the_rules_and_mends_only_as_a_moderator() {
     let home = tempfile::tempdir().expect("a folder");

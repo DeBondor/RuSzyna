@@ -161,6 +161,9 @@ iroh. Two things about them, measured on 27 December 2026:
 - iroh finds the nearest one by UDP, which the relays in Europe and Asia didn't answer, though they carry everything else: players in Poland met in
   America. `net::nearest` measures again and keeps the host reachable at the nearest one; the note under the code leads there.
 
+- A relay of our own (`NetConfig::relays`, built in as `net::OWN_RELAYS`) goes before the public ones, and gets `HostConfig::own_relay_rate`. When it doesn't
+  answer, everything goes as without it. [How one is set up](../../docs/RELAY.md).
+
 The log of the host says by which way each player comes.
 
 ## Tests
@@ -171,6 +174,7 @@ cargo test -p rsz-net --test sessions -- --ignored --nocapture          # 200 ra
 cargo test -p rsz-net --test localhost -- --ignored --nocapture forty   # all trains near each other
 cargo test -p rsz-net --test crowd -- --nocapture                       # 16 players: the numbers below
 RUST_LOG=info cargo test -p rsz-net --test internet -- --ignored --nocapture  # over the public relays and the public directory
+RSZ_RELAY=https://relay.example.org/ RUST_LOG=info cargo test ...             # the same over a relay of our own
 ```
 
 Apart from the last one nothing leaves the computer: the real endpoints and the search bind to 127.0.0.1, without relays, and the directory of the codes is a

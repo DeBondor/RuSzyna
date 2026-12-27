@@ -8,7 +8,7 @@ use rsz_core::{End, EventId, PlayerId, Rng, TrackId, VehicleId};
 use rsz_net::client::{ClientEvent, ClientStage, Ended};
 use rsz_net::crew::HOST;
 use rsz_net::fleet::Coupling;
-use rsz_net::host::{HostConfig, HostEvent};
+use rsz_net::host::{HostConfig, HostEvent, Route};
 use rsz_net::message::*;
 use rsz_net::radio::{RadioKind, RadioSet};
 use rsz_net::roles::Role;
@@ -244,7 +244,7 @@ fn whoever_is_behind_a_relay_isnt_flooded() {
     let mut most = 0.0_f64;
     for number in 2..=3 {
         let one = play.join(client(number), LineQuality::GOOD);
-        play.net.clients[one].relayed = true;
+        play.net.clients[one].route = Route::Public;
         behind.push(one);
         for second in 0..40 {
             let sent = |play: &Play| -> usize { behind.iter().map(|one| play.net.traffic(*one).0).sum() };

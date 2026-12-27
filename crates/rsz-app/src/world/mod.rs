@@ -140,6 +140,8 @@ pub enum News {
     Say(Message),
     /// Something spoken: an announcement, the radio.
     Caption(String),
+    /// The player sits at the desk of a cab from now on: a guest who takes a train over is put there by the host.
+    Sit(VehicleId, u8),
     /// The player is put somewhere else at once: after an accident, into a vehicle.
     Place {
         /// The frame of the place.

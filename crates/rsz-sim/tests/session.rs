@@ -310,6 +310,48 @@ fn a_train_changes_hands_without_a_jump() {
     );
 }
 
+/// The train takes a while over a slow line, and whoever presses the key again meanwhile is its driver all the same.
+#[test]
+fn who_asks_for_a_train_twice_drives_it() {
+    for pause in 1..12 {
+        let mut play = Play::new(&[]);
+        let index = play.join(LineQuality::BAD);
+        assert!(play.run_until(20.0, is_playing(index)));
+        let engine = vehicle(&play.simulation, "TEK4-007");
+        play.put_at_desk(index, engine, 1);
+        let take = Action::TakeCab {
+            vehicle: engine,
+            cab: 1,
+        };
+        assert_eq!(play.act(index, &take), Ok(()));
+        // every so many frames until it is there
+        let me = play.player(index);
+        for frame in 1..400 {
+            if play.net.clients[index].session.is_own(engine) {
+                break;
+            }
+            if frame % pause == 0 {
+                let _it_may_be_too_soon = play.act(index, &take);
+            }
+            play.step();
+        }
+        play.run(2.0);
+        let own = play.of(index);
+        assert_eq!(own.desks().of_player(me), Some(engine), "every {pause} frames");
+        assert!(
+            own.driver(engine).is_some_and(|driver| driver.person),
+            "every {pause} frames"
+        );
+        assert_eq!(play.act(index, &Action::LeaveCab(Leaving::ToComputer)), Ok(()));
+        play.run(2.0);
+        let driver = play.simulation.driver(engine);
+        assert!(
+            driver.is_some_and(|driver| !driver.person),
+            "every {pause} frames"
+        );
+    }
+}
+
 #[test]
 fn eight_people_and_four_trains_over_a_bad_line() {
     let train = "trainset none te_b_t3_3330 60 0

@@ -41,6 +41,8 @@ const STATE_WITHIN: f64 = 3.0;
 const BACK_AGAIN: f64 = 0.4;
 /// Somebody who was put into a vehicle knows of it after so long at the latest \[s\].
 const SEATED_WITHIN: f64 = 10.0;
+/// A train is taken over from the list of trains from this near \[m\]. The game offers it from 50 on, by where the player looks from.
+const TAKEN_OVER_FROM: f64 = 75.0;
 /// Somebody is put back after an accident once in so long \[s\].
 const HURT_AGAIN: f64 = 2.0;
 
@@ -646,14 +648,18 @@ impl HostBridge {
         player: PlayerId,
         name: &str,
     ) {
-        if !self.began.insert(player) {
-            return;
-        }
+        // once they may begin anywhere, and later take over what stands beside them
+        let is_first = self.began.insert(player);
         let vehicle = simulation.vehicles().vehicles().find(|vehicle| {
             let known = vehicle.name();
             known.eq_ignore_ascii_case(name)
         });
         let vehicle = vehicle.map(|vehicle| vehicle.id());
+        if !is_first && !vehicle.is_some_and(|vehicle| is_beside(simulation, session, player, vehicle)) {
+            let refused = ToPlayer::Refused(Refusal::TooFar);
+            session.tell_player(player, ASKING, write(&refused));
+            return;
+        }
         let is_free = |vehicle: VehicleId| {
             let mut seats = session.seats().iter();
             !seats.any(|seat| session.fleet().are_together(seat.vehicle, vehicle))
@@ -1028,6 +1034,21 @@ impl HostBridge {
             }
         }
     }
+}
+
+/// Whether a player on foot is near enough to a vehicle to take its train over from the list of trains.
+fn is_beside(simulation: &Simulation, session: &HostSession, player: PlayerId, vehicle: VehicleId) -> bool {
+    let drives = session.seats().iter().any(|seat| seat.player == player);
+    let place = || {
+        let motion = session.board().walker(walker_of(player))?;
+        let pose = simulation.view().frame(motion.frame)?;
+        Some(pose.0.to_parent(motion.position))
+    };
+    let train = || Some(simulation.vehicles().vehicle(vehicle)?.state.frame.position);
+    !drives
+        && place()
+            .zip(train())
+            .is_some_and(|(place, train)| place.distance(train) <= TAKEN_OVER_FROM)
 }
 
 /// The vehicle something is done to, where the machine which moves it has to do it.

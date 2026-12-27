@@ -115,7 +115,7 @@ impl Guest {
             port: None,
             key,
             directory: None,
-            only_relayed: false,
+            ..NetConfig::default()
         };
         Self {
             client: Client::join(config).expect("a socket on 127.0.0.1"),

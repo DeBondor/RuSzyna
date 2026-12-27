@@ -23,7 +23,13 @@ fn wait(seconds: u64, what: &str, mut done: impl FnMut() -> bool) -> f64 {
 fn a_guest_without_a_straight_way_comes_in_and_stays() {
     let filter = tracing_subscriber::EnvFilter::from_default_env();
     tracing_subscriber::fmt().with_env_filter(filter).init();
-    let host = Host::open(HostConfig::default(), NetConfig::default()).unwrap();
+    // a relay of our own to be tried before it's built in: RSZ_RELAY=https://relay.example.org/
+    let own = std::env::var("RSZ_RELAY").ok();
+    let net = NetConfig {
+        relays: own.map_or_else(|| NetConfig::default().relays, |relay| vec![relay]),
+        ..NetConfig::default()
+    };
+    let host = Host::open(HostConfig::default(), net.clone()).unwrap();
     wait(30, "the code is listed", || host.listing() == Listing::Listed);
     // the nearest relay is looked for meanwhile, and goes into the note
     std::thread::sleep(Duration::from_secs(8));
@@ -49,7 +55,7 @@ fn a_guest_without_a_straight_way_comes_in_and_stays() {
         let config = JoinConfig {
             net: NetConfig {
                 only_relayed: true,
-                ..NetConfig::default()
+                ..net.clone()
             },
             ..JoinConfig::new(invitation, "Guest")
         };
@@ -86,6 +92,8 @@ fn a_guest_without_a_straight_way_comes_in_and_stays() {
         assert!(!traffic[0].direct);
         assert_eq!(lost, 0);
         assert!(longest < 2.0, "{longest} s");
+        // the public relays let 400 KB through in 12 s, and ours is there to do better
+        assert!(net.relays.is_empty() || took < 6.0, "{took} s");
         client.close();
         wait(10, "the guest is gone", || {
             serve(&host);

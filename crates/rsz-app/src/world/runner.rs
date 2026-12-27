@@ -11,6 +11,7 @@ use rsz_walk::{VehicleWalk, WalkEvent, WalkState};
 
 use crate::content::vehicle::VehicleKind;
 use crate::devices::programs::Board;
+use crate::session::SessionAct;
 use crate::world::walking::{Asked, Controls, Walking};
 use crate::world::{Act, Me, News, Pace, Scene, Start, World};
 
@@ -134,6 +135,10 @@ impl Runner {
             Order::Place { frame, position, yaw } => {
                 self.walking.place(frame, position, yaw);
                 self.happened.push_back(Happened::Jumped);
+            }
+            // a guest is put there by the host, who wouldn't believe that somebody leaps into a cab
+            Order::Sit(vehicle, _) if self.last.session.as_ref().is_some_and(|session| !session.leads) => {
+                self.world.act(Act::Session(SessionAct::TakeOver(vehicle)));
             }
             Order::Sit(vehicle, cab) => {
                 if self.last.vehicle(vehicle).is_some() {
@@ -259,6 +264,11 @@ impl Runner {
             if let News::Place { frame, position, yaw } = &news {
                 self.walking.place(*frame, *position, *yaw);
                 self.happened.push_back(Happened::Jumped);
+            }
+            if let News::Sit(vehicle, cab) = news {
+                self.seat = Some(Seat::Cab(vehicle, cab));
+                self.take_seat();
+                continue;
             }
             self.happened.push_back(Happened::News(news));
         }

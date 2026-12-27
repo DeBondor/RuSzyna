@@ -947,7 +947,7 @@ impl Game {
                     self.over = Some(message);
                     self.open(Menu::Over);
                 }
-                Told::News(News::Place { .. }) => {}
+                Told::News(News::Place { .. } | News::Sit(..)) => {}
             }
         }
         let context = if play.scene().drives {

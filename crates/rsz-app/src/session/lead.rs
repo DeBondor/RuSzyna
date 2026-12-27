@@ -384,6 +384,8 @@ impl Lead {
                 common.coupling_asked = None;
                 session.allow_coupling(to);
             }
+            // the world of the host is here: they are put there at once
+            SessionAct::TakeOver(_) => {}
             SessionAct::AskFirst(ask) => session.set_ask(ask),
             SessionAct::Password(password) => session.set_password(password),
             SessionAct::Findable(findable) => {

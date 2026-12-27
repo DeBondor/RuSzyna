@@ -3,8 +3,8 @@
 
 use super::{HANDSHAKE, LAST_WORDS};
 use crate::session::CloseReason;
-use iroh::TransportAddr;
 use iroh::endpoint::{Connection, ConnectionError, RecvStream, SendStream, VarInt};
+use iroh::{RelayUrl, TransportAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -21,6 +21,23 @@ pub(super) struct Line {
     items: mpsc::UnboundedSender<Item>,
     /// Bytes of messages which haven't gone out yet. The session gives the line up when it's too many.
     waiting: Arc<AtomicUsize>,
+}
+
+/// By which way a connection goes. Addresses of players are nobody's business.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Way {
+    /// To the other computer itself.
+    Straight,
+    Relay(RelayUrl),
+}
+
+impl std::fmt::Display for Way {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Straight => f.write_str("straight"),
+            Self::Relay(relay) => relay.fmt(f),
+        }
+    }
 }
 
 impl Line {
@@ -63,21 +80,13 @@ impl Line {
         &self.connection
     }
 
-    /// Whether the way which is used goes straight to the other computer.
-    pub fn is_direct(&self) -> bool {
-        self.connection
-            .paths()
-            .iter()
-            .any(|path| path.is_selected() && path.remote_addr().is_ip())
-    }
-
-    /// Which way is used, for the log: the relay, or that it goes straight. Addresses of players are nobody's business.
-    pub fn way(&self) -> Option<String> {
+    /// Which way is used. None as long as none is chosen.
+    pub fn way(&self) -> Option<Way> {
         let paths = self.connection.paths();
         let used = paths.iter().find(|path| path.is_selected())?;
         Some(match used.remote_addr() {
-            TransportAddr::Relay(relay) => relay.to_string(),
-            _ => "straight".to_owned(),
+            TransportAddr::Relay(relay) => Way::Relay(relay.clone()),
+            _ => Way::Straight,
         })
     }
 

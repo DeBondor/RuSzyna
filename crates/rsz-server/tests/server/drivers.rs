@@ -96,10 +96,21 @@ fn who_leaves_a_train_to_the_computer_is_asked_by_the_policy() {
         let (_dir, server, mut driver) = at_speed(policy, 60.0);
         assert_eq!(driver.act(&Action::LeaveCab(Leaving::ToComputer)), Ok(()));
         // for a frame or two it may be nobody's before the computer has it
-        until(10, "the server has it", || {
+        let begin = std::time::Instant::now();
+        let mut seen = Vec::new();
+        while state(&server).unwrap().1 != by {
             driver.step();
-            state(&server).unwrap().1 == by
-        });
+            let now = state(&server).unwrap();
+            if seen.last().is_none_or(|(_, last): &(f64, String)| *last != now.1) {
+                seen.push((begin.elapsed().as_secs_f64(), now.1));
+            }
+            assert!(
+                begin.elapsed().as_secs() < 10,
+                "{policy:?}: {seen:?}, {:?}",
+                driver.client.lock().stage()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         driver.play(1.0);
         assert_eq!(state(&server).unwrap().1, by);
         server.stop();

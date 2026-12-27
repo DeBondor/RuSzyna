@@ -8,6 +8,8 @@
 //! So the ways are measured here again, by how long a connection takes. If another relay is much nearer, the host keeps a small
 //! connection through it to an endpoint of its own: as long as that lives the host is reached there, too, and the note in the directory
 //! leads to it. The relay iroh has chosen stays, for it's needed to find the straight way.
+//!
+//! A relay of our own goes before all the public ones, however near they are, because these let little through.
 
 use super::transport;
 use iroh::endpoint::{Endpoint, presets};
@@ -47,10 +49,22 @@ async fn way_to(relay: &RelayUrl) -> Option<Duration> {
     best
 }
 
-/// The relay which is much nearer than the chosen one, by how long the ways are. One which doesn't answer is far away.
-fn nearer(ways: &[(RelayUrl, Option<Duration>)], chosen: Option<&RelayUrl>) -> Option<RelayUrl> {
-    let known = ways.iter().filter_map(|(relay, way)| Some((relay, (*way)?)));
-    let (nearest, way) = known.min_by_key(|(_, way)| *way)?;
+/// The relay which is much better than the chosen one: ours before the others, and then by how long the ways are. One which doesn't answer
+/// is far away.
+fn better(
+    ways: &[(RelayUrl, Option<Duration>)],
+    ours: &[RelayUrl],
+    chosen: Option<&RelayUrl>,
+) -> Option<RelayUrl> {
+    let known = || ways.iter().filter_map(|(relay, way)| Some((relay, (*way)?)));
+    let is_ours = |relay: &RelayUrl| ours.contains(relay);
+    let nearest = known()
+        .filter(|(relay, _)| is_ours(relay))
+        .min_by_key(|(_, way)| *way);
+    let (nearest, way) = nearest.or_else(|| known().min_by_key(|(_, way)| *way))?;
+    if is_ours(nearest) && !chosen.is_some_and(is_ours) {
+        return Some(nearest.clone());
+    }
     let own = ways
         .iter()
         .find(|(relay, _)| Some(relay) == chosen)
@@ -59,24 +73,30 @@ fn nearer(ways: &[(RelayUrl, Option<Duration>)], chosen: Option<&RelayUrl>) -> O
     (!is_near).then(|| nearest.clone())
 }
 
-async fn look(host: &Endpoint) -> Option<RelayUrl> {
+async fn look(host: &Endpoint, ours: &[RelayUrl]) -> Option<RelayUrl> {
     let mut asked = tokio::task::JoinSet::new();
-    for relay in iroh::defaults::prod::default_relay_map().urls::<Vec<_>>() {
+    let public = iroh::defaults::prod::default_relay_map().urls::<Vec<_>>();
+    for relay in public.into_iter().chain(ours.iter().cloned()) {
         asked.spawn(async move {
             let way = way_to(&relay).await;
             (relay, way)
         });
     }
     let ways = asked.join_all().await;
-    let nearer = nearer(&ways, host.addr().relay_urls().next());
-    if let Some(relay) = &nearer {
-        tracing::info!(%relay, ?ways, "another relay is much nearer than the chosen one");
+    let better = better(&ways, ours, host.addr().relay_urls().next());
+    if let Some(relay) = &better {
+        tracing::info!(%relay, ?ways, "another relay is much better than the chosen one");
     }
-    nearer
+    better
 }
 
 /// Keeps the host at a relay, until that breaks or it isn't much nearer any more.
-async fn stay(host: &Endpoint, relay: RelayUrl, near: &watch::Sender<Option<RelayUrl>>) -> Option<()> {
+async fn stay(
+    host: &Endpoint,
+    ours: &[RelayUrl],
+    relay: RelayUrl,
+    near: &watch::Sender<Option<RelayUrl>>,
+) -> Option<()> {
     let anchor = Endpoint::builder(presets::Minimal)
         .relay_mode(RelayMode::Custom(RelayMap::from(relay.clone())))
         .clear_ip_transports()
@@ -101,7 +121,7 @@ async fn stay(host: &Endpoint, relay: RelayUrl, near: &watch::Sender<Option<Rela
                 _ = here.closed() => return None,
                 () = sleep(LOOK) => {}
             }
-            if look(host).await.as_ref() != Some(&relay) {
+            if look(host, ours).await.as_ref() != Some(&relay) {
                 return Some(());
             }
         }
@@ -113,12 +133,12 @@ async fn stay(host: &Endpoint, relay: RelayUrl, near: &watch::Sender<Option<Rela
 }
 
 /// Goes on as long as the host does.
-pub(super) async fn stay_near(host: Endpoint, near: watch::Sender<Option<RelayUrl>>) {
+pub(super) async fn stay_near(host: Endpoint, ours: Vec<RelayUrl>, near: watch::Sender<Option<RelayUrl>>) {
     let _late = timeout(CHOICE, host.online()).await;
     while !host.is_closed() {
-        match look(&host).await {
+        match look(&host, &ours).await {
             Some(relay) => {
-                if stay(&host, relay, &near).await.is_none() && !host.is_closed() {
+                if stay(&host, &ours, relay, &near).await.is_none() && !host.is_closed() {
                     tracing::info!("the nearest relay doesn't hold");
                     sleep(LOOK / 4).await;
                 }
@@ -144,13 +164,34 @@ mod tests {
             ]
         };
         let (far, near) = (relay("far"), relay("near"));
+        let nearer = |ways: &[_], chosen| better(ways, &[], chosen);
         assert_eq!(nearer(&ways(Some(110)), Some(&far)), Some(near.clone()));
         // not for a little, or it would go to and fro
         assert_eq!(nearer(&ways(Some(55)), Some(&far)), None);
         assert_eq!(nearer(&ways(Some(110)), Some(&near)), None);
         // the chosen one is gone, or there is none
         assert_eq!(nearer(&ways(None), Some(&far)), Some(near.clone()));
-        assert_eq!(nearer(&ways(Some(110)), None), Some(near));
+        assert_eq!(nearer(&ways(Some(110)), None), Some(near.clone()));
         assert_eq!(nearer(&[(far.clone(), None)], Some(&far)), None);
+    }
+
+    #[test]
+    fn ours_goes_before_the_others() {
+        let relay = |name: &str| -> RelayUrl { format!("https://{name}.example.org").parse().unwrap() };
+        let (near, ours, other) = (relay("near"), relay("ours"), relay("other"));
+        let own = [ours.clone(), other.clone()];
+        let ways = |way: Option<u64>| {
+            [
+                (near.clone(), Some(Duration::from_millis(20))),
+                (ours.clone(), way.map(Duration::from_millis)),
+                (other.clone(), Some(Duration::from_millis(900))),
+            ]
+        };
+        assert_eq!(better(&ways(Some(90)), &own, Some(&near)), Some(ours.clone()));
+        assert_eq!(better(&ways(Some(90)), &own, Some(&ours)), None);
+        // it's down: the other one of ours, and without any the near one is good enough
+        assert_eq!(better(&ways(None), &own, Some(&near)), Some(other.clone()));
+        assert_eq!(better(&ways(None)[..2], &own, Some(&near)), None);
+        assert_eq!(better(&ways(Some(90)), &own, Some(&other)), Some(ours));
     }
 }

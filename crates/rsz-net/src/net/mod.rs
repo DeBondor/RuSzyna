@@ -17,7 +17,7 @@ pub use nearby::{Found, Nearby, NearbyError, PORTS, Search};
 
 use crate::text::Sentence;
 use iroh::endpoint::{Endpoint, IdleTimeout, PortmapperConfig, QuicTransportConfig, VarInt, presets};
-use iroh::{NetReportConfig, RelayMode, SecretKey};
+use iroh::{NetReportConfig, RelayMode, RelayUrl, SecretKey};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::ops::{Deref, DerefMut};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -51,7 +51,7 @@ pub enum Reach {
 }
 
 /// How to get on the network.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct NetConfig {
     pub reach: Reach,
     /// The UDP port. None: any free one.
@@ -64,6 +64,38 @@ pub struct NetConfig {
     pub directory: Option<String>,
     /// Never straight, only through a relay: to try how a session is for those who have no other way.
     pub only_relayed: bool,
+    /// Relays of our own (URLs): they come before the public ones of iroh, which stay for the case that ours don't answer. One which is no
+    /// URL is left out.
+    pub relays: Vec<String>,
+}
+
+/// The relays of RuSzyna, for everybody who plays it. `docs/RELAY.md` says how one is set up.
+pub const OWN_RELAYS: &[&str] = &["https://relay.debondor.com:8443/"];
+
+impl Default for NetConfig {
+    fn default() -> Self {
+        Self {
+            reach: Reach::default(),
+            port: None,
+            key: None,
+            directory: None,
+            only_relayed: false,
+            relays: OWN_RELAYS.iter().map(|&relay| relay.to_owned()).collect(),
+        }
+    }
+}
+
+impl NetConfig {
+    /// Those of [`NetConfig::relays`] which are relays.
+    fn own_relays(&self) -> Vec<RelayUrl> {
+        let read = |relay: &String| {
+            relay
+                .parse()
+                .inspect_err(|error| tracing::warn!(%error, relay, "this is no relay"))
+                .ok()
+        };
+        self.relays.iter().filter_map(read).collect()
+    }
 }
 
 impl std::fmt::Debug for NetConfig {
@@ -74,6 +106,7 @@ impl std::fmt::Debug for NetConfig {
             .field("port", &self.port)
             .field("directory", &self.directory)
             .field("only_relayed", &self.only_relayed)
+            .field("relays", &self.relays)
             .finish_non_exhaustive()
     }
 }
@@ -211,6 +244,15 @@ async fn endpoint(config: &NetConfig, key: SecretKey, listens: bool) -> Result<E
             .clear_address_lookup()
             .address_lookup(iroh::address_lookup::PkarrResolver::n0_dns())
             .address_lookup(iroh::address_lookup::DnsAddressLookup::n0_dns()),
+    };
+    let builder = if config.reach == Reach::Internet {
+        let public = iroh::defaults::prod::default_relay_map();
+        let own = config.own_relays().into_iter();
+        builder.relay_mode(RelayMode::Custom(
+            public.urls::<Vec<_>>().into_iter().chain(own).collect(),
+        ))
+    } else {
+        builder
     };
     let builder = if config.only_relayed {
         builder.clear_ip_transports()

@@ -974,6 +974,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "{name} oddaje Ci {train}",
     ),
     (
+        "session.leave_first",
+        "You drive a train. Get up from its controls first.",
+        "Prowadzisz pociąg. Najpierw wstań od pulpitu.",
+    ),
+    (
         "session.wants_to_couple",
         "{name} wants to couple on to your train",
         "{name} chce dopiąć się do Twojego składu",

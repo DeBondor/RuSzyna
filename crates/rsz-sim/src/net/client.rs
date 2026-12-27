@@ -36,6 +36,8 @@ use crate::sim::railway::RADIO_STOP_REACH;
 
 /// The machine which leads hears of the driver once in so many frames: it is what the signals and events ask him.
 const DRIVER_EVERY: u64 = 25;
+/// Somebody who asked for a train may ask again after so long \[s\]. The host waits 3 s for the machine which has it.
+const ANSWERED_WITHIN: f64 = 8.0;
 /// A coupling which nobody confirms is given up after so long \[s\].
 const COUPLING_WITHIN: f64 = 12.0;
 /// A clock which leaps farther than this is followed at once \[frames\].
@@ -59,6 +61,8 @@ pub struct ClientBridge {
     waits: bool,
     /// What came of the wish to begin in a cab.
     began: Option<bool>,
+    /// The seat the host has put the player on, until the game has taken it.
+    seated: Option<(VehicleId, u8)>,
     /// The host has put the player's person somewhere.
     placed: Option<(Frame, DVec3, f64)>,
     /// News of the weather which came before the world.
@@ -66,6 +70,8 @@ pub struct ClientBridge {
     told: Told,
     /// The cab the player has asked for.
     wanted: Option<(VehicleId, u8)>,
+    /// When they did \[s\].
+    asked: f64,
     /// ... because they sat there before the train went to another machine for a while.
     again: bool,
     /// Couplings of the own train with others which wait till all of it is here, and since when.
@@ -88,10 +94,12 @@ impl ClientBridge {
             simulation: None,
             waits: true,
             began: None,
+            seated: None,
             placed: None,
             weather: Vec::new(),
             told: Told::default(),
             wanted: None,
+            asked: f64::NEG_INFINITY,
             again: false,
             couplings: Vec::new(),
             happenings: Vec::new(),
@@ -286,9 +294,16 @@ impl ClientBridge {
         simulation.can_reach(me, action)?;
         let done = match action {
             Action::TakeCab { vehicle, cab } => {
+                let is_asked = self.wanted.is_some_and(|(wanted, _)| wanted == *vehicle)
+                    && session.time() - self.asked < ANSWERED_WITHIN;
                 if session.is_own(*vehicle) {
                     simulation.act(me, action)
+                } else if is_asked {
+                    // the train is on its way: the host would take another word for the wish to sit beside its driver
+                    self.wanted = Some((*vehicle, *cab));
+                    Ok(())
                 } else if session.take_train(*vehicle) {
+                    self.asked = session.time();
                     self.wanted = Some((*vehicle, *cab));
                     self.again = false;
                     Ok(())
@@ -414,7 +429,7 @@ impl ClientBridge {
         session.tell(ASKING, write(&ToHost::Hurt));
     }
 
-    /// Asks to begin at the desk of a vehicle, by its name, right after coming in. [`ClientBridge::began`] tells what came of it: then the
+    /// Asks to begin at the desk of a vehicle, by its name, right after coming in, or later to take over one which is near. [`ClientBridge::began`] tells what came of it: then the
     /// person sits there, and still has to take the cab.
     pub fn begin_in(&mut self, session: &mut ClientSession, vehicle: &str) {
         self.began = None;
@@ -424,6 +439,11 @@ impl ClientBridge {
     /// Whether the player sits in the cab they wanted to begin in. Nothing: no word came yet.
     pub fn began(&self) -> Option<bool> {
         self.began
+    }
+
+    /// The seat the host has put the player on since this was asked last, for a game which walks them itself.
+    pub fn take_seated(&mut self) -> Option<(VehicleId, u8)> {
+        self.seated.take()
     }
 
     /// Asks the host for another role.
@@ -566,6 +586,8 @@ impl ClientBridge {
             }
             ClientEvent::SeatAnswer { vehicle, result } => match result {
                 TakeResult::Granted => {}
+                // they asked once more while the train was on its way to them: it is theirs, and nobody sits there to look on beside
+                TakeResult::Aboard if session.simulator(vehicle) == session.player() => {}
                 TakeResult::Aboard => {
                     if let Some((vehicle, cab)) = self.wanted.take() {
                         simulation.look_on(session.player(), vehicle, cab);
@@ -800,6 +822,7 @@ impl ClientBridge {
                 Some(ToPlayer::Seated { vehicle, cab }) => {
                     if simulation.seat_person(walker_of(session.player()), vehicle, cab) {
                         self.began = Some(true);
+                        self.seated = Some((vehicle, cab));
                         // a word to stand elsewhere from before doesn't count any more
                         self.placed = None;
                     }

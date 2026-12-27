@@ -2,16 +2,16 @@
 //! The host of a session on the network.
 
 use super::directory::Directory;
-use super::line::{self, Line};
+use super::line::{self, Line, Way};
 use super::nearby::{self, Nearby, NearbyError};
 use super::nearest::{self, Near};
 use super::*;
 use crate::code::{Invitation, SessionCode};
-use crate::host::{HostConfig, HostOutput, HostSession};
+use crate::host::{HostConfig, HostOutput, HostSession, Route};
 use crate::session::{ConnId, PeerAddress};
 use crate::wire::{MAX_CLIENT_MESSAGE, MAX_HELLO};
 use iroh::endpoint::{Connection, Incoming, IncomingAddr};
-use iroh::{EndpointAddr, Watcher};
+use iroh::{EndpointAddr, RelayUrl, Watcher};
 use rsz_core::PlayerId;
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -90,7 +90,7 @@ impl Host {
                 listing.store(Listing::Pending as u8, Ordering::Relaxed);
                 let (found, near) = watch::channel(None);
                 if net.reach == Reach::Internet {
-                    tokio::spawn(nearest::stay_near(endpoint.clone(), found));
+                    tokio::spawn(nearest::stay_near(endpoint.clone(), net.own_relays(), found));
                 }
                 tokio::spawn(keep_listed(
                     directory,
@@ -101,7 +101,7 @@ impl Host {
                 ));
             }
             tokio::spawn(accept(endpoint.clone(), shared.clone(), lines.clone()));
-            tokio::spawn(drive(shared.clone(), lines.clone()));
+            tokio::spawn(drive(shared.clone(), lines.clone(), net.own_relays()));
         }
         Ok(Self {
             shared,
@@ -201,7 +201,7 @@ impl Host {
                     sent: stats.udp_tx.bytes,
                     received: stats.udp_rx.bytes,
                     round_trip: line.round_trip(),
-                    direct: line.is_direct(),
+                    direct: line.way() == Some(Way::Straight),
                 })
             })
             .collect()
@@ -338,10 +338,10 @@ async fn serve(
 }
 
 /// Lets the time of the session go on, and sends what it wants to send.
-async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines) {
+async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines, own: Vec<RelayUrl>) {
     let mut tick = tokio::time::interval(TICK);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut ways: HashMap<ConnId, String> = HashMap::new();
+    let mut ways: HashMap<ConnId, Way> = HashMap::new();
     let mut looked = Instant::now();
     loop {
         let ticked = tokio::select! {
@@ -360,7 +360,7 @@ async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines) {
             if ticked {
                 for (conn, line) in lines.iter() {
                     session.set_line(*conn, line.waiting(), line.round_trip());
-                    session.set_relayed(*conn, !line.is_direct());
+                    session.set_route(*conn, route(line.way(), &own));
                 }
                 session.update(shared.now());
             }
@@ -391,8 +391,17 @@ async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines) {
     }
 }
 
+/// How much may go there. Until a way is chosen it may be a public relay.
+fn route(way: Option<Way>, own: &[RelayUrl]) -> Route {
+    match way {
+        Some(Way::Straight) => Route::Straight,
+        Some(Way::Relay(relay)) if own.contains(&relay) => Route::Own,
+        _ => Route::Public,
+    }
+}
+
 /// Writes into the log by which way each connection goes, when it's another one than before.
-fn tell_ways(lines: &Lines, ways: &mut HashMap<ConnId, String>) {
+fn tell_ways(lines: &Lines, ways: &mut HashMap<ConnId, Way>) {
     let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
     ways.retain(|conn, _| lines.contains_key(conn));
     for (conn, line) in lines.iter() {
@@ -400,7 +409,7 @@ fn tell_ways(lines: &Lines, ways: &mut HashMap<ConnId, String>) {
             && ways.get(conn) != Some(&way)
         {
             let round_trip = line.round_trip();
-            tracing::info!(conn = conn.0, way, round_trip, "the way to a player");
+            tracing::info!(conn = conn.0, %way, round_trip, "the way to a player");
             ways.insert(*conn, way);
         }
     }

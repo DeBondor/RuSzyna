@@ -3,7 +3,7 @@
 //! the crates which use them. Nothing in it waits, so an hour of play takes seconds, and it goes the same way every time.
 
 use crate::client::{ClientConfig, ClientOutput, ClientSession, Ended};
-use crate::host::{HostOutput, HostSession};
+use crate::host::{HostOutput, HostSession, Route};
 use crate::session::{CloseReason, ConnId, PeerAddress};
 use rsz_core::Rng;
 
@@ -122,8 +122,8 @@ pub struct VirtualClient {
     pub line: LineQuality,
     /// The line is cut: nothing goes through, and neither side is told.
     pub cut: bool,
-    /// The host reaches them through a relay.
-    pub relayed: bool,
+    /// How the host reaches them.
+    pub route: Route,
     peer: PeerAddress,
     wire: Option<Wire>,
 }
@@ -173,7 +173,7 @@ impl VirtualNet {
             session: ClientSession::new(config, self.now + Self::skew(index)),
             line,
             cut: false,
-            relayed: false,
+            route: Route::Straight,
             wire: None,
         });
         index
@@ -235,7 +235,7 @@ impl VirtualNet {
             wire.down.backlog(now),
             Some(2.0 * client.line.delay + client.line.jitter),
         );
-        self.host.set_relayed(wire.conn, client.relayed);
+        self.host.set_route(wire.conn, client.route);
         for bytes in wire.down.come_messages(now) {
             client.session.receive(&bytes, own);
         }

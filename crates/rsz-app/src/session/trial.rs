@@ -18,6 +18,7 @@
 //! | `become moderator 20` | asks to be one, and waits until it is granted |
 //! | `grant 20` | lets somebody be what they ask to be |
 //! | `form VEHICLE`, `where` | prints what there is to walk on, and where the player is |
+//! | `over VEHICLE 1` | takes a train over from the list of trains, by its cab, without walking there |
 //! | `cab VEHICLE 10`, `no cab 5` | waits until the player has its controls, or none |
 //! | `drive 15 200` | does what the panel says until the train goes so fast, km/h |
 //! | `press COMMAND`, `hold COMMAND 2` | a key |
@@ -591,6 +592,11 @@ impl Trial {
             ["stand"] => {
                 self.controls.uses += 1;
                 self.go(0.8);
+            }
+            ["over", name, _] => {
+                let vehicle = self.vehicle(name)?.id;
+                self.runner.order(Order::Sit(vehicle, number(2)? as u8));
+                self.go(0.1);
             }
             ["cab", name, _] => {
                 let id = self.vehicle(name)?.id;
