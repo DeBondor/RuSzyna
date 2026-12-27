@@ -65,8 +65,12 @@ pub fn moved(id: impl Into<ElementId>, value: f32, window: &mut Window, cx: &mut
     transition(id.into(), value, Transition::new(MOVE), window, cx)
 }
 
-/// How far something has come in which was not there before, 0 to 1, slowing down. It begins when it is drawn for the first time.
+/// How far something has come in which was not there before, 0 to 1, slowing down. It begins when it is drawn for the first time,
+/// and is there at once for whoever wants nothing to move.
 pub fn appeared(id: impl Into<ElementId>, time: Duration, window: &mut Window, cx: &mut App) -> f32 {
+    if cx.reduce_motion() {
+        return 1.0;
+    }
     let now = cx.background_executor().now();
     let began = window.use_keyed_state(id.into(), cx, |_, _| now);
     let age = now.saturating_duration_since(*began.read(cx));
