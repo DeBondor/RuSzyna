@@ -90,6 +90,14 @@ fn a_guest_comes_in_is_seen_and_talks() {
     let host = done(host);
     assert_eq!(guest.corrections, 0, "the host believed where the guest was");
     assert!(host.said.iter().any(|(key, _)| key == "session.came"));
+    // everybody reads each line once, whoever wrote it
+    for (whose, trial) in [("host", &host), ("guest", &guest)] {
+        for words in ["hello", "good morning", "bye"] {
+            let chat = &trial.session().expect("the last there was").chat;
+            let read = chat.iter().filter(|line| line.text.en == words);
+            assert_eq!(read.count(), 1, "{words}, read by the {whose}");
+        }
+    }
     // the guest walked, and the host saw it
     let person = host.scene().people.first().cloned();
     assert!(person.is_none_or(|person| person.name.as_deref() == Some("Guest")));

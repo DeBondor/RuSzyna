@@ -340,11 +340,8 @@ impl Lead {
             common.touch();
         }
         match act {
-            SessionAct::Say(scope, text) => {
-                session.say(scope, &text);
-                let players = session.players();
-                common.hear(&players, HOST, scope, &text);
-            }
+            // it comes back as what anybody else writes, and is shown then
+            SessionAct::Say(scope, text) => session.say(scope, &text),
             SessionAct::Answer { request, admit } => {
                 session.answer_join(request, admit);
                 self.requests.retain(|(number, _)| *number != request);
