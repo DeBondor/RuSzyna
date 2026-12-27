@@ -14,6 +14,7 @@ use rsz_app::sound::{Mixing, Sound};
 use rsz_app::world::runner::{Happened, Order, Runner};
 use rsz_app::world::running::RunningMaker;
 use rsz_app::world::scene::{Scene, VehicleScene};
+use rsz_app::world::walking::Controls;
 use rsz_app::world::{Act, News, Start, WorldMaker, WorldSound};
 use rsz_audio::ListenerPlace;
 use rsz_core::VehicleId;
@@ -49,6 +50,8 @@ struct Played {
     said: Vec<String>,
     /// The loudest sample since it was looked at.
     peak: f32,
+    /// What is heard, while somebody wants to keep it.
+    kept: Option<Vec<i16>>,
     /// Seconds of the looks and how many there were.
     cost: (f64, u32),
     worst: f64,
@@ -113,6 +116,7 @@ impl Played {
             seen: BTreeMap::new(),
             said: Vec::new(),
             peak: 0.0,
+            kept: None,
             cost: (0.0, 0),
             worst: 0.0,
         }
@@ -149,7 +153,40 @@ impl Played {
         self.peak = frames
             .iter()
             .fold(self.peak, |most, sample| most.max(sample.abs()));
+        if let Some(kept) = &mut self.kept {
+            kept.extend(frames.iter().map(|one| (one.clamp(-1.0, 1.0) * 32_767.0) as i16));
+        }
         self.note();
+    }
+
+    /// Up from the seat, to and fro in the cab, and down again. `RSZ_APP_SOUNDS` names a folder which gets it as a `.wav`.
+    fn walk_about(&mut self, name: &str) {
+        self.kept = Some(Vec::new());
+        self.go(2.0);
+        let order = |played: &mut Self, uses: u32, forward: f32, seconds: f64| {
+            let controls = Controls {
+                uses,
+                forward,
+                ..Controls::default()
+            };
+            played.runner.order(Order::Controls(controls));
+            played.go(seconds);
+        };
+        order(self, 1, 0.0, 1.5);
+        assert!(
+            self.scene().player.expect("the player").avatar.sit < 0.5,
+            "up from the seat"
+        );
+        for _ in 0..4 {
+            order(self, 1, -1.0, 0.8);
+            order(self, 1, 1.0, 0.8);
+        }
+        order(self, 2, 0.0, 2.0);
+        let kept = self.kept.take().unwrap_or_default();
+        if let Some(folder) = std::env::var_os("RSZ_APP_SOUNDS") {
+            let path = Path::new(&folder).join(format!("{name}.wav"));
+            std::fs::write(&path, rsz_audio::encode_wav(&kept, 2, 48_000)).expect("the file");
+        }
     }
 
     fn note(&mut self) {
@@ -511,7 +548,7 @@ fn walls_and_open_doors_count() {
 }
 
 #[test]
-fn the_rails_sing_before_a_train_and_the_bell_rings_at_the_crossing() {
+fn the_bell_rings_at_the_crossing_before_a_train() {
     let world = own_world().expect("our own world");
     let mut played = Played::over(
         &world,
@@ -528,36 +565,21 @@ fn the_rails_sing_before_a_train_and_the_bell_rings_at_the_crossing() {
         pitch: 0.0,
     });
     let engine = played.vehicle(ENGINE);
-    let mut story = Vec::new();
-    let mut sang_at = None;
-    for second in 0..400 {
+    let mut rang_at = None;
+    for _ in 0..400 {
         played.go(1.0);
         let scene = played.scene();
-        let away = scene
-            .vehicle(engine)
-            .expect("it")
-            .motion
-            .pose
-            .position
-            .distance(place);
-        let rails = played
-            .seen
-            .get("rails")
-            .filter(|seen| seen.plays)
-            .map(|seen| seen.gain[1]);
-        if second % 5 == 0 {
-            story.push((second, away.round(), rails));
-        }
-        if rails.is_some() && sang_at.is_none() {
-            sang_at = Some(away);
+        let train = scene.vehicle(engine).expect("it").motion.pose.position;
+        let away = train.distance(place);
+        if played.of_scenery("testowo/dzwonek_przejazdu") == Some(true) && rang_at.is_none() {
+            rang_at = Some(away);
         }
         if away < 40.0 {
             break;
         }
     }
-    println!("{story:?}");
-    let sang_at = sang_at.unwrap_or_else(|| panic!("the rails are silent: {story:?}"));
-    assert!((60.0..1500.0).contains(&sang_at), "{sang_at} m");
+    let rang_at = rang_at.expect("the bell is silent");
+    assert!((60.0..1500.0).contains(&rang_at), "{rang_at} m");
     // it rang while the barriers went down
     assert_eq!(played.of_scenery("testowo/dzwonek_przejazdu"), Some(false));
 }
@@ -816,6 +838,8 @@ fn trains_of_an_installation_are_heard_and_nothing_plays_for_ever() {
             played.press(Command::MasterControllerDecrease, 0.02);
         }
         played.go(60.0);
+        // it stands with its machines running, and the driver stretches their legs
+        played.walk_about(&format!("cab_{name}"));
         println!("{}", played.table());
         let stuck: Vec<_> = played
             .seen

@@ -6,8 +6,8 @@ file lists its features, says for each whether and how we take it, and puts the 
 
 ## 1. Summary
 
-**228 features. We take 150 and build 26 in our own way, 41 come later, and 11 are skipped.** Of those not
-skipped, 189 work in the window of the game or the launcher, 6 are done but not in the game yet or never met there, 9 are done in
+**228 features. We take 149 and build 26 in our own way, 41 come later, and 12 are skipped.** Of those not
+skipped, 188 work in the window of the game or the launcher, 6 are done but not in the game yet or never met there, 9 are done in
 part and 13 are open. The work is split into 52 packages, and 15 more for later.
 
 | Area | Features | Take | Own | Later | Works in the window | Done, not joined | Part done | Open |
@@ -22,12 +22,12 @@ part and 13 are open. The work is split into 52 packages, and 15 more for later.
 | Computer driver and crew | 12 | 11 | 1 | 0 | 12 | 0 | 0 | 0 |
 | Scenery and its logic | 21 | 16 | 1 | 4 | 16 | 1 | 1 | 3 |
 | Simulation, performance and records | 10 | 5 | 5 | 0 | 10 | 0 | 0 | 0 |
-| Sound | 7 | 6 | 0 | 1 | 7 | 0 | 0 | 0 |
+| Sound | 6 | 5 | 0 | 1 | 6 | 0 | 0 | 0 |
 | Interface and cameras | 26 | 12 | 7 | 7 | 19 | 0 | 3 | 4 |
 | Keys, mouse and desks | 11 | 7 | 3 | 1 | 10 | 1 | 0 | 0 |
 | Launcher, start and support | 11 | 5 | 3 | 3 | 9 | 0 | 0 | 2 |
-| Skipped (own table) | 11 |  |  |  |  |  |  |  |
-| **Together** | **228** | **150** | **26** | **41** | **189** | **6** | **9** | **13** |
+| Skipped (own table) | 12 |  |  |  |  |  |  |  |
+| **Together** | **228** | **149** | **26** | **41** | **188** | **6** | **9** | **13** |
 
 - **What is skipped** is the scenery editor and its tools, the OpenGL renderer, developer tools tied to the C++, and a few
   things for old hardware or training rooms.
@@ -324,7 +324,6 @@ is strong evidence and not a proof.
 | Sounds of vehicles | Wheels, motors, brakes, relays and doors are heard from the right place. | `vehicle/dynamic/sounds.cpp`, `vehicle/cab/sounds.cpp`, `vehicle/dynamic/mmd.cpp` | **Take**, P14. | `rsz-vehicle`, `rsz-audio` | done, works in the window (nobody has listened yet) |
 | Sounds of scenery and weather | Sounds stand in the scenery and are played by events; rain is heard in the cab; the player's file replaces default sounds. | `simulation/simulationsounds.cpp`, `vehicle/cab/sounds.cpp`, `audio/sound.cpp`, `application/application.cpp` | **Take**, P14. 361 installed `.mmd` files have a rain sound. The file is `data/sound_overrides.txt`. There is no lightning and no thunder in the C++: a storm is only cloud, rain and wind. | `rsz-audio`, `rsz-sim` | done, works in the window (nobody has listened yet) |
 | Different sound inside and outside | A sound has a recording of its own for the closed cab. | `audio/soundvariants.cpp` | **Take**, P14. | `rsz-audio` | done, works in the window |
-| Singing of the rails | The rails hiss before a train arrives. | `audio/{railsinging,railsingingmodel}.cpp`, `docs/rail-singing.md` | **Take**, P14. | `rsz-audio`, `rsz-track` | done, works in the window |
 | Sound follows the headphones | Plugging in headphones does not silence the game. | `audio/outputfollow.h`, `audio/audiorenderer.cpp` | **Take**, P14. | `rsz-audio` | done, works in the window |
 | Transcripts of radio and announcements | Subtitles of what is said. | `application/uitranscripts.cpp` | **Take**, P16. | `rsz-app` | done, works in the window |
 | Headphone 3D sound and surround | HRTF for headphones and surround up to 7.1. | `audio/audiorenderer.cpp` | **Later**, L12. HRTF first. In the C++ it comes from OpenAL Soft. | `rsz-audio` | done, works in the window |
@@ -406,6 +405,7 @@ is strong evidence and not a proof.
 | Lamps on the printer port and the keyboard | Lamps of a desk by the LPT port or the LEDs of the keyboard. | `Console/{LPT,Console}.cpp` | Needs direct access to the hardware on Windows and a port new computers lack. Serial desks cover the need. |
 | Picture of an outside camera | A window with a real camera, for training rooms. | `widgets/cameraview_extcam.cpp`, `extras/piped_proc.cpp` | It starts any program named in the settings, and OBS does the same. |
 | Program after quitting, text before a scenery | `execonexit` and `prepend_scn`. | `application/application.cpp`, `simulation/simulationstateserializer.cpp` | The first starts any program. The launcher knows when the game ends and passes its choices properly. |
+| Singing of the rails | The rails hiss before a train arrives. | `audio/{railsinging,railsingingmodel}.cpp`, `docs/rail-singing.md` | The original makes the sound in code from a measured spectrum. It was ported, and taken out again on 27 December 2026: the game adds no sound made in code, and there is no free recording of it yet. The port is in the history of the repository. |
 | Scripts of the developers | Building, release gates, test folders, renaming, self-tests of the editor. | `tools/agent/*`, `tools/testgame/*`, `tools/rename/*`, `tools/editor/*`, `tools/signalling/*` | Tied to the C++ build and the editor. `xtask` is ours. |
 
 ## 6. Order of work
@@ -449,7 +449,7 @@ A package is finished when:
 | P11 | **Vehicles in the world** | Vehicles on the track; Animations of vehicles; Driver figure facing the way of travel; Views of the train | `rsz-vehicle`, `rsz-app` | P05, P07, P09, P10 | `vehicle/DynObj.h`, `vehicle/dynamic/{vehicletable,update,movement,neighbours,animations,mmd}.cpp`, `vehicle/cameraviews.cpp` |
 | P12 | **Simulation: step, clock, physics log** | Date, time and seasons; Fixed step with smooth drawing; Physics log | `rsz-sim` | P11 | `simulation/{fixedstep,renderposes,simulationtime}.cpp`, `application/drivermode.cpp`, `utilities/physicslog.cpp`, `tests/unit/test_fixed_step.cpp` |
 | P13 | **Cab: controls and gauges** | Cab controls, gauges and lamps from the `.mmd`; Finer cab controls; Vigilance device, SHP and radio-stop; Keyboard; Mouse on the cab controls | `rsz-cab`, `rsz-app` | P11, P12 | `vehicle/cab/{setup,update,commandtable}.cpp`, `vehicle/Gauge.cpp`, `vehicle/Button.cpp`, `tests/unit/test_cab.cpp` |
-| P14 | **Sounds of vehicles and scenery** | Sounds of vehicles; Sounds of scenery and weather; Different sound inside and outside; Singing of the rails; Sound follows the headphones | `rsz-vehicle`, `rsz-sim`, `rsz-audio` | P11 | `vehicle/dynamic/sounds.cpp`, `vehicle/cab/sounds.cpp`, `vehicle/dynamic/mmd.cpp` |
+| P14 | **Sounds of vehicles and scenery** | Sounds of vehicles; Sounds of scenery and weather; Different sound inside and outside; Sound follows the headphones | `rsz-vehicle`, `rsz-sim`, `rsz-audio` | P11 | `vehicle/dynamic/sounds.cpp`, `vehicle/cab/sounds.cpp`, `vehicle/dynamic/mmd.cpp` |
 | P15 | **Overhead wire, pantographs and compressor** | Overhead wires, supply and loss of voltage; Pantographs and compressor | `rsz-track`, `rsz-physics`, `rsz-vehicle` | P11 | `world/Traction.cpp`, `world/TractionPower.cpp`, `physics/components/pantographs.h`, `tests/unit/test_traction.cpp` |
 | P16 | **Driving aid and timetable** | Text timetables; Timetables of the SKSRJ generator; Transcripts of radio and announcements; Driving aid; Timetable window; Task and texts of a scenario | `rsz-app`, `rsz-scenery` | P13 | `application/driveruipanels.cpp`, `world/mtable.cpp`, `world/timetablejson.cpp`, `docs/sksrj-timetable.md` |
 | P17 | **Cab: lights, doors, horns, wipers, radio** | Doors, steps, folding doors and mirrors; Wipers one by one, electric or by air; Lights of vehicle, cab and compartments; Horns, whistle and calls to passengers; Cab radio; ETCS on board | `rsz-cab`, `rsz-physics` | P13 | `vehicle/cab/{lightcommands,doorcommands,signalcommands,equipmentcommands}.cpp`, `physics/components/doors.cpp`, `physics/components/wipers.cpp` |

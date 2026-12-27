@@ -96,7 +96,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `play`, `game` | one scenery played; the whole program without its window. |
 | `portrait` | side views of vehicles for the launcher, see [Pictures for the launcher](#pictures-for-the-launcher). |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Instrument Sans, with Sofia Sans for letters it lacks, both SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
-| `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, computed at the start, and the running scenery (see [Sounds](#sounds)). |
+| `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, all of them recordings, and the running scenery (see [Sounds](#sounds)). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
 | `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, a console closed under the game (`console`), `--headless-frames`. |
 
@@ -106,7 +106,7 @@ in four vehicles of an installation. `tests/testowo.rs` walks through Testowo wi
 temporary files).
 
 What a setting, a key, a sound or an event ends in is checked to the end by `tests/taken.rs` (nobody forgot an action or a sound), `tests/unread.rs`
-(keys, in the picture), `settings::tests` (each setting changes something), `tests/made_sounds.rs` (how loud our own sounds are; `--ignored` beside
+(keys, in the picture), `settings::tests` (each setting changes something), `tests/on_foot.rs` (every step is heard as the foot comes down), `tests/own_sounds.rs` (how loud the sounds of the game itself are; `--ignored` beside
 recordings) and `tests/scenery_events.rs` (what events do to models; `--ignored` goes through all sceneries of an installation in three minutes).
 
 ## The simulation behind the line
@@ -244,7 +244,7 @@ A drive saved by hand has a picture of what is seen, without the interface and a
 
 `world::running::noises` gathers fifty times a second what there is to hear, as plain data in `Scene::noises`: the state of the vehicles
 within 2750 m of the listener as far as it is heard, what happened in the last seconds (each thing with a number, so a picture may miss
-scenes), the cabs with somebody at their desk near the listener, the sounds the events keep going, the rails. `sound::running` plays it on the thread of the game and
+scenes), the cabs with somebody at their desk near the listener, the sounds the events keep going. `sound::running` plays it on the thread of the game and
 tells through `Ears` where one listens from. Without sound nobody listens, and only the texts of what is spoken are worked out.
 
 | module | what |
@@ -254,9 +254,18 @@ tells through `Ears` where one listens from. Without sound nobody listens, and o
 | `sound::scenery` | the sounds events play, conductors, messages by radio. |
 | `content::loudspeakers` | which sounds of a scenery are announcements of a station though their range is -1, everywhere: they are heard 500 m around it. |
 | `sound::ears` | in which cab one listens, between them, at an open window or door, or outside. |
-| `sound::rain` | `data/sound_overrides.txt` and the rain of the installation in place of our own. |
-| `sound::made_world` | our own vehicles and Testowo have no recordings, so theirs are made in code; a file of the same name in `sounds/` takes their place. |
+| `sound::footfalls` | feet, jumps, landings, rungs and clothes, of the player and of the others alike. |
+| `sound::recorded` | the recordings the game carries, all CC0: `assets/sounds/SOURCES.md` names each with its author and address. |
+| `sound::rain` | `data/sound_overrides.txt` and the rain of the installation. |
+| `sound::made_world` | our own vehicles and Testowo have no recordings, so theirs are made in code; a file of the same name in `sounds/` takes their place. No vehicle or scenery of an installation ever gets one of them. |
 | `world::running::noises::speech` | the texts beside the recordings (`-pl.txt`), told as `News::Caption`, also without sound. |
+
+Nothing the game adds to an installation is made in code. What it takes from there: `wind_cold` and `wind_soft_interior` from a fresh wind on,
+`rain-sound-loop` and, under a roof, `rainsound_default`, `24150_eu07_drzwi_otwarcie` and `_zamkniecie` for doors without a sound,
+`8522_motorak_wiper_from_park` and `_to_park` for such wipers, `gwizdek` and `gwizdek02` for who gives the signal without a recording.
+Where a file is missing there is silence. Its own recordings are the steps on nine floors (snow and wet stone by the weather, rubber in cabs
+and coaches), landings, cloth, the arc of a pantograph, the shutter and the press of a button. A file `sounds/ruszyna_gravel_walk_1.ogg` and
+the like takes the place of one.
 
 What the original does by the picture is taken for sixty pictures a second, whatever there are. Other differences from it: a vehicle which
 comes into earshot doesn't sound its switches as if they had just been thrown; in a cab without a `runningnoise:` the wheels are heard
@@ -415,7 +424,8 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - A stored drive has the type of the vehicle as its series, where the launcher knows the class of the skin.
 - Playing together was tried on one computer only: neither the internet (codes, hole punching, relays) nor a real local network. A session can't
   be searched for in the game, only made findable. Nobody has heard a voice yet: it was tried with a made-up microphone and without a loudspeaker.
-- **Of the sounds:** the loose cantilevers of the original don't creak.
+- **Of the sounds:** the loose cantilevers of the original don't creak, and the rails don't sing before a train: the original makes that
+  sound in code, neither an installation nor the free recordings we found have a real one, and nothing made in code is added any more.
   Nobody has listened to any of it: it was checked by numbers. There is no window to lean out of, so a window of a cab is open only where
   the vehicle has one as a control (`universalN: okno...`).
 - Of the line: the clamps on the wires of a line by types stand still while the wires sway; dust on poles and wires; the crossed pictures of

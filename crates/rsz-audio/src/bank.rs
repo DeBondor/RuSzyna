@@ -177,11 +177,13 @@ struct Entry {
     recipe: Option<Recipe>,
 }
 
-/// A sound a function makes, and its rate.
+/// Where a sound without a file of the game comes from.
 #[derive(Clone, Copy)]
-struct Recipe {
-    make: fn() -> Vec<i16>,
-    rate: u32,
+enum Recipe {
+    /// A function makes it, with so many samples a second.
+    Made(fn() -> Vec<i16>, u32),
+    /// A file in the program itself, with its extension.
+    Given(&'static [u8], &'static str),
 }
 
 #[derive(Default)]
@@ -220,7 +222,8 @@ impl Shared {
             let (path, recipe) = (entry.path.clone(), entry.recipe);
             drop(inner);
             let result = match recipe {
-                Some(Recipe { make, rate }) => Ok(Sample::Pcm(Arc::new(Pcm::new(make(), rate)))),
+                Some(Recipe::Made(make, rate)) => Ok(Sample::Pcm(Arc::new(Pcm::new(make(), rate)))),
+                Some(Recipe::Given(file, extension)) => decode(file.to_vec(), extension, self.options.long),
                 None => self.load(&path),
             };
             let caption = self.caption(&path);
@@ -408,6 +411,16 @@ impl SoundBank {
     /// A sound a function makes, on the threads of the bank, once it is asked for by its name. A file of its name among the shared
     /// sounds takes its place.
     pub fn promised(&mut self, name: &str, rate: u32, make: fn() -> Vec<i16>) -> SampleId {
+        self.order(name, Recipe::Made(make, rate.max(1)))
+    }
+
+    /// A recording the program carries: the bytes of a file and its extension, decoded on the threads of the bank. A file of its
+    /// name among the shared sounds takes its place.
+    pub fn given(&mut self, name: &str, file: &'static [u8], extension: &'static str) -> SampleId {
+        self.order(name, Recipe::Given(file, extension))
+    }
+
+    fn order(&mut self, name: &str, recipe: Recipe) -> SampleId {
         let place = format!("{SOUNDS_FOLDER}{}", name.to_lowercase());
         if let Some(id) = self.known_or_file(name, &place) {
             return id;
@@ -416,10 +429,7 @@ impl SoundBank {
         self.known.insert(place, id);
         let mut inner = self.shared.lock();
         if let Some(entry) = inner.entries.get_mut(id.0 as usize) {
-            entry.recipe = Some(Recipe {
-                make,
-                rate: rate.max(1),
-            });
+            entry.recipe = Some(recipe);
         }
         inner.queue.push_back(id.0);
         drop(inner);
@@ -651,6 +661,32 @@ pub(crate) mod tests {
         bank.wait();
         assert_eq!((length(&bank, bell), length(&bank, horn)), (20, 33));
         assert!(bank.take_warnings().is_empty());
+    }
+
+    #[test]
+    fn a_given_file_is_decoded_on_a_thread_and_one_of_the_game_goes_before_it() {
+        let given = |samples: &[i16]| -> &'static [u8] { encode_wav(samples, 1, 8000).leak() };
+        let files = MemoryFiles::default().with("sounds/bell.wav", &[1; 20], 8000);
+        let options = BankOptions {
+            memory_limit: 110,
+            threads: 1,
+            ..Default::default()
+        };
+        let mut bank = SoundBank::new(files, options);
+        let bell = bank.given("bell", given(&[1; 10]), "wav");
+        let step = bank.given("own/Step", given(&[7; 33]), "wav");
+        let broken = bank.given("own/broken", b"nonsense", "opus");
+        assert_eq!(bank.fetch("own/step", None), Some(step));
+        bank.wait();
+        assert_eq!((length(&bank, bell), length(&bank, step)), (20, 33));
+        assert!(matches!(bank.get(broken), Fetch::Failed(_)));
+        assert_eq!(bank.take_warnings().len(), 1);
+        // let go of for want of room, it is decoded again
+        bank.given("own/more", given(&[7; 40]), "wav");
+        bank.wait();
+        assert!(matches!(bank.get(step), Fetch::Pending));
+        bank.wait();
+        assert_eq!(length(&bank, step), 33);
     }
 
     #[test]

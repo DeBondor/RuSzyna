@@ -37,8 +37,10 @@ const PROGRAMS: [(&str, &str, &str); 6] = [
     ("check", "rsz-check", "rsz-check"),
 ];
 
+/// The list of the recordings the game carries.
+const SOUNDS: &str = "crates/rsz-app/assets/sounds/SOURCES.md";
 /// Texts which belong to files that go into the programs or beside them, by the name they get and where they are.
-const LICENCES: [(&str, &str); 4] = [
+const LICENCES: [(&str, &str); 6] = [
     (
         "Instrument Sans, the letters of the game and the launcher",
         "launcher/assets/fonts/InstrumentSans-LICENSE.txt",
@@ -46,6 +48,14 @@ const LICENCES: [(&str, &str); 4] = [
     (
         "Sofia Sans, the letters of the game for other alphabets",
         "crates/rsz-app/assets/fonts/SofiaSans-LICENSE.txt",
+    ),
+    (
+        "The recordings of steps, cloth and other small sounds in the game: whose they are",
+        SOUNDS,
+    ),
+    (
+        "The licence of these recordings, CC0 1.0",
+        "crates/rsz-app/assets/sounds/LICENSE",
     ),
     (
         "The shaders of GPUI, in the launcher for Windows",
@@ -397,6 +407,19 @@ mod tests {
                 "{name} builds no {program}"
             );
         }
+        // and so may recordings: each belongs to a set the list tells of, with its address and its licence
+        let sounds = std::fs::read_to_string(root().join(SOUNDS)).unwrap();
+        let mut count = 0;
+        for entry in std::fs::read_dir(root().join(SOUNDS).parent().unwrap()).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if let Some((set, _)) = name.strip_suffix(".opus").and_then(|own| own.rsplit_once('_')) {
+                let row = sounds.lines().find(|line| line.contains(&format!("| `{set}`")));
+                let row = row.unwrap_or_else(|| panic!("{name} has no licence"));
+                assert!(row.contains("https://") && row.contains("CC0 1.0"), "{row}");
+                count += 1;
+            }
+        }
+        assert!(count > 100, "{count}");
         // letters may only be given on with their licence
         for fonts in ["launcher/assets/fonts", "crates/rsz-app/assets/fonts"] {
             for entry in std::fs::read_dir(root().join(fonts)).unwrap() {

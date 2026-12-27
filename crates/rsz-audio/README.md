@@ -22,8 +22,6 @@ output. A port of the behaviour of `audio/` of MaSzyna without OpenAL.
 - **Broadcast receiver.** `FmRadio` stands in a cab: noise and crackle between the stations, their streams over plain http,
   the loudspeaker of a cheap or a wooden set. No list of stations comes with the game; without one the network is never
   used. The rights to a stream are the matter of whoever writes it into the list.
-- **Singing of the rails** before a train, with the tracks supplied through the `Rails` trait. `listen` and `RailSinging::follow`
-  are its two halves, for a simulation on another thread than the sound.
 - **Definitions written back:** `SoundDef` displays itself as the block it is read from.
 - **Output** through cpal behind the `OutputBackend` trait: it follows the default device, comes back after a loss, and
   keeps to a chosen device with the default one standing in while that is missing.

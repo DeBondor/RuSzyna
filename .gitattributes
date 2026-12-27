@@ -1,6 +1,7 @@
 * text=auto eol=lf
 *.png binary
 *.ogg binary
+*.opus binary
 *.dds binary
 *.e3d binary
 *.ng3d binary
