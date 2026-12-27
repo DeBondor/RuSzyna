@@ -7,7 +7,8 @@ from another game or from an installation of MaSzyna.
 They were cut from the previews Freesound gives to everybody (Ogg Vorbis), so the originals are a little better than what is here.
 
 What was done to all: mixed to one channel, 48 kHz, the rumble below 70 to 110 Hz taken away, single sounds cut out with 2 ms before
-them and a soft end, steps which a recording has twice left out, all of a set brought to the same loudness, and packed as Opus with
+them and a soft end, steps which a recording has twice left out, all of a set brought to the same loudness, single clicks far
+over the rest taken down to it, and packed as Opus with
 80 kbit/s. What was done to a set beside that is in its row.
 
 | files | recording | by | licence | what is in them |
