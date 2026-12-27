@@ -174,29 +174,31 @@ impl Maps {
     }
 
     /// Takes what stands still over into the maps the shaders read.
+    ///
+    /// Side by side, not all at once: wgpu 31 has room for two changes of state in a copy, and panics where the sides of a lamp were
+    /// left in more states than that, as with one which leans and lights every other side.
     fn take_over(&self, encoder: &mut wgpu::CommandEncoder, place: usize) {
-        let origin = wgpu::Origin3d {
-            x: 0,
-            y: 0,
-            z: (place * FACES) as u32,
-        };
-        fn at(texture: &wgpu::Texture, origin: wgpu::Origin3d) -> wgpu::TexelCopyTextureInfo<'_> {
-            wgpu::TexelCopyTextureInfo {
+        for side in 0..FACES {
+            let of = |texture| wgpu::TexelCopyTextureInfo {
                 texture,
                 mip_level: 0,
-                origin,
+                origin: wgpu::Origin3d {
+                    x: 0,
+                    y: 0,
+                    z: (place * FACES + side) as u32,
+                },
                 aspect: wgpu::TextureAspect::All,
-            }
+            };
+            encoder.copy_texture_to_texture(
+                of(&self.still),
+                of(&self.shown),
+                wgpu::Extent3d {
+                    width: self.size,
+                    height: self.size,
+                    depth_or_array_layers: 1,
+                },
+            );
         }
-        encoder.copy_texture_to_texture(
-            at(&self.still, origin),
-            at(&self.shown, origin),
-            wgpu::Extent3d {
-                width: self.size,
-                height: self.size,
-                depth_or_array_layers: FACES as u32,
-            },
-        );
     }
 }
 

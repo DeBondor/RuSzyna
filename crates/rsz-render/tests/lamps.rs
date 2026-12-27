@@ -281,6 +281,42 @@ fn things_cast_shadows_in_the_light_of_any_lamp() {
     }
 }
 
+/// A lamp which leans lights sides of the cube of its maps which don't lie beside each other: the maps of a frame are then in more
+/// states than the graphics library can bear in a single copy.
+#[test]
+fn a_lamp_may_shine_any_way() {
+    let Some(mut yard) = Yard::new(LampEffectSettings::default()) else {
+        return;
+    };
+    let board = yard.board();
+    let thing = thing(2, board, at(0.8, 2.0, 10.0));
+    for outer in [0.9, 1.2] {
+        for way in 0..27 {
+            let of = |axis: i32| (way / axis % 3 - 1) as f32;
+            let Some(direction) = Vec3::new(of(1), of(3), of(9)).try_normalize() else {
+                continue;
+            };
+            let shape = LampShape::Cone {
+                direction,
+                inner: outer * 0.8,
+                outer,
+            };
+            let lamp = Lamp { shape, ..bulb() };
+            let instances = [yard.floor.clone(), thing.clone()];
+            let frame = Frame {
+                camera: yard.camera,
+                sky: night(),
+                lamps: &[lamp],
+                instances: &instances,
+                ..Frame::default()
+            };
+            yard.stage.draw(&Frame { cut: true, ..frame });
+            yard.stage.draw(&frame);
+        }
+    }
+    yard.stage.read();
+}
+
 #[test]
 fn after_a_cut_the_shadows_are_there_at_once() {
     let Some(mut yard) = Yard::new(LampEffectSettings::default()) else {
