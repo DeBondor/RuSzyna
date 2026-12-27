@@ -97,10 +97,10 @@ A release build on Windows 11 (i7-13700F, 1280x720), while other programs were b
 
 | | |
 |---|---|
-| `ruszyna-launcher.exe` | 48.4 MB, with fonts, pictures and shaders in it |
-| the window is there after | 107 to 147 ms |
-| memory with the invented game | about 115 MB of its own (at most 121 MB) |
-| memory with a real installation (137 sceneries, 3758 skins) | about 160 MB of its own (at most 182 MB) |
+| `ruszyna-launcher.exe` | 49.6 MB, with fonts, icons and shaders in it |
+| the window is there after | 78 to 107 ms |
+| memory with the invented game | about 85 MB of its own (at most 102 MB) |
+| memory with a real installation (137 sceneries, 3758 skins) and its pictures | about 200 MB of its own (at most 273 MB) |
 
 ## Missing
 
