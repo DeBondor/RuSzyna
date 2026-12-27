@@ -40,12 +40,12 @@ const PROGRAMS: [(&str, &str, &str); 6] = [
 /// Texts which belong to files that go into the programs or beside them, by the name they get and where they are.
 const LICENCES: [(&str, &str); 4] = [
     (
-        "Fira Sans, the letters of the game and the launcher",
-        "launcher/assets/fonts/FiraSans-LICENSE.txt",
+        "Instrument Sans, the letters of the game and the launcher",
+        "launcher/assets/fonts/InstrumentSans-LICENSE.txt",
     ),
     (
-        "Fira Mono, the letters of the launcher",
-        "launcher/assets/fonts/FiraMono-LICENSE.txt",
+        "Sofia Sans, the letters of the game for other alphabets",
+        "crates/rsz-app/assets/fonts/SofiaSans-LICENSE.txt",
     ),
     (
         "The shaders of GPUI, in the launcher for Windows",
