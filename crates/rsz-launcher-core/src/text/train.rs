@@ -94,6 +94,11 @@ pub(super) const TEXTS: super::Table = &[
         "Żaden pojazd składu nie ma napędu, więc sam nie ruszy.",
     ),
     (
+        "train.no_room",
+        "The train is {length} m long, and there are only {room} m of rail where it begins. Its rear derails as soon as the drive begins.",
+        "Skład ma {length} m, a na torze, na którym zaczyna, jest tylko {room} m szyn. Jego koniec wykolei się zaraz po starcie.",
+    ),
+    (
         "train.too_long",
         "The train is {length} m long. It won't fit most stations.",
         "Skład ma {length} m długości. Nie zmieści się na większości stacji.",

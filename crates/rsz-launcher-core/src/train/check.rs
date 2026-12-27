@@ -46,6 +46,9 @@ pub struct TrainReport {
     pub pulled: f64,
     /// m.
     pub length: f64,
+    /// From its front to its last axle, m: so much rail it needs. 0 when a vehicle isn't known.
+    #[serde(default)]
+    pub on_rails: f64,
     /// The speed of the slowest vehicle, km/h, if any is known.
     pub max_speed: Option<f64>,
     /// Of all engines, kW.
@@ -70,7 +73,27 @@ impl TrainReport {
             .map(|notice| notice.level)
             .max()
     }
+
+    /// Says it when the rail of the place the train begins at is too short for it, as [`rsz_check::room`] tells. The train is put
+    /// there all the same, and its rear derails as soon as the drive begins.
+    pub fn stand_on(&mut self, room: Option<f64>) {
+        self.notices.retain(|notice| notice.message.key != NO_ROOM);
+        let Some(room) = room.filter(|room| *room < self.on_rails) else {
+            return;
+        };
+        self.notices.push(Notice {
+            level: Level::Warning,
+            message: say!(
+                "train.no_room",
+                room = Value::Decimal(room, 0),
+                length = Value::Decimal(self.length, 0)
+            ),
+        });
+    }
 }
+
+/// The key of the notice that a train is too long for the place it begins at.
+pub const NO_ROOM: &str = "train.no_room";
 
 /// Works out the figures of a train and looks for what is wrong with it.
 pub fn check(cars: &[Car], library: &Library) -> TrainReport {
@@ -98,6 +121,13 @@ pub fn check(cars: &[Car], library: &Library) -> TrainReport {
     report.joints = (0..cars.len())
         .map_while(|place| joint(cars, place, library))
         .collect();
+
+    if report.cars.iter().all(|car| car.known)
+        && let Some(last) = cars.last().and_then(|car| library.facts(&car.folder, &car.model))
+    {
+        // as the game puts them: the middle of a vehicle in the middle of its length, and its wheels around it
+        report.on_rails = report.length - 0.5 * (last.length - last.wheelbase.min(last.length));
+    }
 
     let mut tell = |level, message| report.notices.push(Notice { level, message });
     if cars.is_empty() {

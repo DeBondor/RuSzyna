@@ -17,7 +17,7 @@ use rsz_launcher_core::saves::SavedDrive;
 use rsz_launcher_core::sessions::Announcement;
 use rsz_launcher_core::settings::Realism;
 use rsz_launcher_core::text::{Language, Level, Message, Notice};
-use rsz_launcher_core::train::Car;
+use rsz_launcher_core::train::{Car, NO_ROOM};
 
 use crate::answer;
 use crate::ask::{ask, job};
@@ -741,17 +741,19 @@ impl Desk {
                 }
             };
             let language = look(cx).language;
-            let faults = notices.iter().filter(|notice| notice.level == Level::Fault);
-            let faults: Vec<&str> = faults.map(|notice| notice.message.text(language)).collect();
+            let faults = || notices.iter().filter(|notice| notice.level == Level::Fault);
+            // the game starts with such a train, it only doesn't get far
+            let (title, yes) = if faults().all(|notice| notice.message.key == NO_ROOM) {
+                ("start.train_long", "start.drive_on")
+            } else {
+                ("start.trouble", "start.anyway")
+            };
+            let faults: Vec<&str> = faults().map(|notice| notice.message.text(language)).collect();
             if faults.is_empty() {
                 desk.begin(start, scenery, train, cx);
                 return;
             }
-            let words = (
-                tr(cx, "start.trouble"),
-                faults.join("\n\n").into(),
-                tr(cx, "start.anyway"),
-            );
+            let words = (tr(cx, title), faults.join("\n\n").into(), tr(cx, yes));
             let this = cx.entity().downgrade();
             let deed = move |_: &mut Window, cx: &mut App| {
                 let (start, scenery, train) = (start.clone(), scenery.clone(), train.clone());

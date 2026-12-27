@@ -44,6 +44,8 @@ pub struct Facts {
     pub mass: f64,
     /// Over the buffers, m.
     pub length: f64,
+    /// Between the pivots of its bogies or its axles, m: so far from its middle it still needs rails.
+    pub wheelbase: f64,
     /// km/h; 0 or less when it isn't given.
     pub max_speed: f64,
     /// The power of its engine, kW; 0 for a vehicle which is only pulled.
@@ -77,6 +79,7 @@ impl Facts {
         Self {
             mass: finite(def.body.empty_mass).max(0.0),
             length: finite(def.body.length).max(0.0),
+            wheelbase: finite(def.wheels.bogie_distance.max(def.wheels.bogie_axle_distance)).max(0.0),
             max_speed: finite(def.body.max_speed),
             power: finite(def.body.power),
             powered: def.engine.kind != EngineKind::None,

@@ -61,6 +61,7 @@ impl Invented {
             | R::CoupleTrain { .. }
             | R::TurnTrain { .. }
             | R::CheckTrain { .. }
+            | R::TrainRoom { .. }
             | R::SavedTrains {}
             | R::SaveTrain { .. }
             | R::RemoveTrain { .. }

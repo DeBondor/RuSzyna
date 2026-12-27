@@ -43,6 +43,12 @@ pub(super) const TEXTS: super::Table = &[
         "Gra może się nie uruchomić",
     ),
     ("start.anyway", "Try all the same", "Spróbuj mimo to"),
+    (
+        "start.train_long",
+        "The train is too long for its track",
+        "Skład jest za długi na ten tor",
+    ),
+    ("start.drive_on", "Drive all the same", "Jedź mimo to"),
     ("ticket.realism", "Difficulty", "Poziom trudności"),
     ("ticket.realism.own", "Own rules", "Własne zasady"),
     ("saves.all", "Show all {count}", "Pokaż wszystkie: {count}"),

@@ -62,6 +62,7 @@ impl Launcher {
         }
         let mut notices = self.prepared(start)?.notices;
         notices.extend(self.driver_notices());
+        notices.extend(self.room_notice(start)?);
         let today = crate::date::Date::of(crate::date::now());
         // of what is only good to know the page on the computer tells
         let of_computer = self.hardware().notices(today).into_iter();
@@ -80,6 +81,25 @@ impl Launcher {
         }
         notices.sort_by_key(|notice| std::cmp::Reverse(notice.level));
         Ok(Response::Checked(notices))
+    }
+
+    /// Whether a train the player has changed is too long for the place it begins at. Those of a scenery are as their author wants them.
+    pub(super) fn room_notice(&self, start: &Start) -> Result<Option<Notice>> {
+        let is_elsewhere = start.saved.is_some() || matches!(start.session, Session::Join(_));
+        let (Some(cars), Some(place), false) = (&start.cars, &start.train, is_elsewhere) else {
+            return Ok(None);
+        };
+        let content = self.content(false)?;
+        let mut report = crate::train::check(cars, &content.library);
+        report.stand_on(content.room_soon(&start.scenery, place));
+        let mut notices = report.notices.into_iter();
+        // the player is to be asked, and not only told
+        Ok(notices
+            .find(|notice| notice.message.key == crate::train::NO_ROOM)
+            .map(|notice| Notice {
+                level: Level::Fault,
+                ..notice
+            }))
     }
 
     pub(super) fn play(&self, start: &Start, asker: Asker<'_>) -> Result<Response> {

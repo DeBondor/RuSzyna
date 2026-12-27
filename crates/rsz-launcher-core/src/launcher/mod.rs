@@ -13,10 +13,12 @@ mod portraits;
 mod program;
 mod protocol;
 mod records;
+mod rooms;
 mod serve;
 mod show;
 mod store;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -91,6 +93,8 @@ struct Content {
     library: Library,
     /// The board of duties, once it was asked for.
     duties: Mutex<Option<Vec<Duty>>>,
+    /// How much rail there is for each train of a scenery, for those which were asked about.
+    rooms: Mutex<HashMap<String, Arc<rooms::Rooms>>>,
     /// How long it took.
     took: Duration,
 }
@@ -217,6 +221,10 @@ impl Launcher {
             )),
             R::Vehicle { id } => self.vehicle(&id),
             R::Picture { path, side } => self.picture(&path, side),
+            R::TrainRoom { scenery, train } => {
+                let content = self.content(false)?;
+                Ok(Response::TrainRoom(content.room(&scenery, &train)))
+            }
             R::AddCar { .. } | R::CoupleTrain { .. } | R::TurnTrain { .. } | R::CheckTrain { .. } => {
                 self.train(request)
             }

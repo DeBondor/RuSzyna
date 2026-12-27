@@ -201,6 +201,9 @@ pub fn show(response: &Response, language: Language) -> String {
         }
         Response::File(path) => out.line(path.display().to_string()),
         Response::Train(train) => show_train(train, out),
+        Response::TrainRoom(room) => {
+            out.line(room.map_or_else(|| "-".to_owned(), |room| format!("{room:.0} m")))
+        }
         Response::SavedTrains(trains) => {
             out.if_none(trains);
             for train in trains {

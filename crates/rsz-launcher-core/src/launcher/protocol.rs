@@ -30,7 +30,7 @@ use crate::settings::keys::{KeyChange, Keys, Place};
 use crate::settings::{Experience, Imported, LanguageChoice, Quality, Realism, Section, Setting};
 use crate::system::Hardware;
 use crate::text::{Failure, Language, Message, Notice};
-use crate::train::{Car, SavedTrain, TrainReport};
+use crate::train::{Car, SavedTrain, TrainPlace, TrainReport};
 
 /// Something to be done or to be told. Those which take long tell how far they are by [`Event`]s and can be stopped.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -150,6 +150,14 @@ pub enum Request {
     CheckTrain {
         /// The train.
         cars: Vec<Car>,
+    },
+    /// How much rail there is for a train where it begins, m. Reads the scenery the first time, which takes a moment. Gives
+    /// [`Response::TrainRoom`], for [`TrainReport::stand_on`](crate::train::TrainReport::stand_on).
+    TrainRoom {
+        /// The scenery, as `td.scn`.
+        scenery: String,
+        /// The train.
+        train: TrainPlace,
     },
     /// The trains the player has kept. Gives [`Response::SavedTrains`].
     SavedTrains {},
@@ -683,6 +691,8 @@ pub enum Response {
     Vehicle(Box<VehicleType>),
     File(PathBuf),
     Train(Box<TrainView>),
+    /// Nothing when nobody can tell.
+    TrainRoom(Option<f64>),
     SavedTrains(Vec<SavedTrain>),
     Saves(Vec<SavedDrive>),
     Addons(Box<AddonsView>),

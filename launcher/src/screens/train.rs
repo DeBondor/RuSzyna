@@ -21,7 +21,7 @@ use gpui_kit::{
 use rsz_launcher_core::launcher::{Request, Response, TrainView};
 use rsz_launcher_core::library::{UnitPart, VehicleHit, VehicleSeries, VehicleType, vehicle_id};
 use rsz_launcher_core::text::Level;
-use rsz_launcher_core::train::{Car, SavedTrain};
+use rsz_launcher_core::train::{Car, SavedTrain, TrainPlace};
 
 use crate::answer;
 use crate::ask::ask;
@@ -99,6 +99,9 @@ struct Way {
 pub struct Train {
     desk: Entity<Desk>,
     view: TrainView,
+    /// The place the train begins at, that of the chosen duty, and how much rail there is, m, once that is known.
+    begins: Option<(String, TrainPlace)>,
+    room: Option<f64>,
     /// The car whose settings are shown in the place of the shelves.
     chosen: Option<usize>,
     history: Vec<Vec<Car>>,
@@ -185,6 +188,9 @@ impl Train {
                 News::ContentChanged => {
                     train.types.clear();
                     train.ask_series(cx);
+                    // another scenery may lie under the same name
+                    train.begins = None;
+                    train.ask_room(cx);
                     train.check(cx);
                 }
                 News::Went(Screen::Train) => train.fetch(window, cx),
@@ -194,6 +200,8 @@ impl Train {
         let mut train = Self {
             desk,
             view: TrainView::default(),
+            begins: None,
+            room: None,
             chosen: None,
             history: Vec::new(),
             untouched: true,
@@ -265,8 +273,43 @@ impl Train {
         }
     }
 
+    /// Asks how much rail there is where the train begins, when the chosen duty is another one than before.
+    fn ask_room(&mut self, cx: &mut Context<Self>) {
+        let duty = || {
+            let duty = &self.desk.read(cx).duty()?.duty;
+            Some((duty.scenery.clone(), duty.train.clone()))
+        };
+        let begins = duty();
+        if begins == self.begins {
+            return;
+        }
+        self.begins.clone_from(&begins);
+        self.room = None;
+        self.view.report.stand_on(None);
+        let Some((scenery, train)) = begins.clone() else {
+            return;
+        };
+        let request = Request::TrainRoom { scenery, train };
+        ask(
+            &self.desk.read(cx).backend(),
+            request,
+            cx,
+            move |train, result, cx| {
+                // without an answer nothing is said about it
+                if let Ok(Response::TrainRoom(room)) = result
+                    && train.begins == begins
+                {
+                    train.room = room;
+                    train.view.report.stand_on(room);
+                    cx.notify();
+                }
+            },
+        );
+    }
+
     /// Takes the train another page has sent here, or that of the chosen duty as long as nobody has worked on this one.
     fn fetch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_room(cx);
         let untouched = self.untouched || self.view.cars.is_empty();
         let sent = self.desk.update(cx, |desk, _| {
             let of_duty = || {
@@ -436,6 +479,7 @@ impl Train {
                 match answer!(result, Response::Train(view) => *view) {
                     Ok(view) => {
                         train.view = view;
+                        train.view.report.stand_on(train.room);
                         train.know_types(cx);
                     }
                     Err(message) => train.desk.update(cx, |desk, cx| desk.tell_failure(&message, cx)),

@@ -61,6 +61,7 @@ impl Launcher {
             vfs,
             library,
             duties: Mutex::default(),
+            rooms: Mutex::default(),
             took: began.elapsed(),
         });
         *held = Some(content.clone());

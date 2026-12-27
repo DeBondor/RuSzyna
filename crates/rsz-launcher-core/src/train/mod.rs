@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 pub use change::{TrainPlace, train_text, with_train};
-pub use check::{CarReport, TrainReport, check};
+pub use check::{CarReport, NO_ROOM, TrainReport, check};
 pub use coupling::{Coupling, Joint, couple, couplings, joint};
 pub use saved::{Compositions, SavedTrain, not_saved};
 pub use settings::{BrakeSetting, BrakeState, CarSettings, LoadSetting};

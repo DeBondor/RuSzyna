@@ -33,6 +33,7 @@ mod output;
 mod package;
 mod recorder;
 mod report;
+pub mod room;
 mod sceneries;
 #[cfg(test)]
 mod testing;

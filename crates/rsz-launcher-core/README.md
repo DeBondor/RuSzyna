@@ -217,7 +217,7 @@ A train is a list of cars, which the window keeps; each request gives the change
 
 ```json
 {"id":11,"request":{"do":"add_car","cars":[],"vehicle":"made/fox/fox","skin":"f1"}}
-{"id":11,"response":{"is":"train","data":{"cars":[{"name":"f1","folder":"made/fox","skin":"f1","model":"fox","gap":0.0,"turned":false,"crew":"nobody","coupling":0,"parameters":null,"load":null,"destination":null}],"report":{"mass":80000.0,"load":0.0,"pulled":80000.0,"length":16.0,"max_speed":125.0,"power":0.0,"cars":[{"known":true,"mass":80000.0,"load":0.0,"length":16.0,"loads":[],"max_load":0.0,"brake_settings":0,"notices":[]}],"joints":[],"notices":[{"level":"warning","message":{"key":"train.no_driver","pl":"Nikt nie prowadzi tego pociągu. Umieść maszynistę w kabinie któregoś z pojazdów.","en":"Nobody drives this train. Put a driver into the cab of one of its vehicles."}},{"level":"warning","message":{"key":"train.no_engine","pl":"Żaden pojazd składu nie ma napędu, więc sam nie ruszy.","en":"No vehicle of the train has an engine, so it won't move by itself."}}]}}}}
+{"id":11,"response":{"is":"train","data":{"cars":[{"name":"f1","folder":"made/fox","skin":"f1","model":"fox","gap":0.0,"turned":false,"crew":"nobody","coupling":0,"parameters":null,"load":null,"destination":null}],"report":{"mass":80000.0,"load":0.0,"pulled":80000.0,"length":16.0,"on_rails":8.0,"max_speed":125.0,"power":0.0,"cars":[{"known":true,"mass":80000.0,"load":0.0,"length":16.0,"loads":[],"max_load":0.0,"brake_settings":0,"notices":[]}],"joints":[],"notices":[{"level":"warning","message":{"key":"train.no_driver","pl":"Nikt nie prowadzi tego pociągu. Umieść maszynistę w kabinie któregoś z pojazdów.","en":"Nobody drives this train. Put a driver into the cab of one of its vehicles."}},{"level":"warning","message":{"key":"train.no_engine","pl":"Żaden pojazd składu nie ma napędu, więc sam nie ruszy.","en":"No vehicle of the train has an engine, so it won't move by itself."}}]}}}}
 {"id":12,"request":{"do":"turn_train","cars":[{"name":"f1","folder":"made/fox","skin":"f1","model":"fox"}],"first":0,"last":0}}
 {"id":13,"request":{"do":"remove_train","id":"my-train"}}
 ```
@@ -402,6 +402,7 @@ the computer and of the player and the home folder are taken out. Nothing is sen
 | `picture`, `export_drives`, `export_servers` | `file` |
 | `duties`, `photos`, `portrait` | the same word |
 | `add_car`, `couple_train`, `turn_train`, `check_train` | `train` |
+| `train_room` | `train_room` |
 | `saved_trains`, `save_train`, `remove_train` | `saved_trains` |
 | `addons`, `install_addon`, `enable_addon`, `order_addons`, `uninstall_addon`, `roll_back_addon`, `drop_old_addon` | `addons` |
 | `inspect_addon` | `plan` |

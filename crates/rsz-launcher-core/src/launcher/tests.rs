@@ -11,8 +11,11 @@ use super::*;
 use crate::addons::{Archive, ScriptChoice};
 use crate::classic::Consent;
 use crate::diagnosis::Repair;
+use crate::play::Start;
 use crate::profile::{Drive, Drives, ExportFormat};
 use crate::sessions::Server;
+use crate::text::Level;
+use crate::train::{Car, NO_ROOM, TrainPlace};
 
 const SCENARIO: &str = "//$n The line\n//$d About it\n//$f pl docs/line.txt Read this\ntrainset none t1 0 0\n//$o Morning goods\n\
     node -1 0 loco dynamic made/fox f1 fox 0 headdriver 3 0 enddynamic\nnode -1 0 w dynamic made/box b1 box 0 nobody 0 10 coal enddynamic\n\
@@ -251,6 +254,234 @@ fn a_train_is_put_together_and_kept() {
     let id = saved[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(data(&setup.ask(Request::SavedTrains {})), saved);
     assert_eq!(data(&setup.ask(Request::RemoveTrain { id })), json!([]));
+}
+
+/// A siding of 45 m for a train of two wagons of 20 m, and what the player is told who puts longer ones there.
+#[test]
+fn a_train_too_long_for_its_siding_is_told_of_before_the_start() {
+    let setup = setup();
+    let game = setup.folder.path().join("game");
+    let track = |name: &str, from: f64, to: f64| {
+        format!(
+            "node -1 0 {name} track normal 9 1.435 0.25 25 20 0 flat vis rail 4 bed 0.2 0.5 1.1\n\
+             0 0 {from} 0  0 0 0  0 0 0  0 0 {to} 0  0\nendtrack\n"
+        )
+    };
+    let wagon =
+        |name: &str| format!("node -1 0 {name} dynamic made/wagon none wagon 0 nobody 0 0 enddynamic\n");
+    let scenery = format!(
+        "{}{}trainset none front 30 0\n{}{}endtrainset\nFirstInit\n",
+        track("end", 0.0, 15.0),
+        track("front", 15.0, 215.0),
+        wagon("one"),
+        wagon("two")
+    );
+    for (name, text) in [
+        ("scenery/siding.scn", scenery.as_str()),
+        (
+            "dynamic/made/wagon/wagon.fiz",
+            "Param. Category=train M=20000 Vmax=100\nDimensions: L=20 H=4 W=3\nWheels: D=0.9 Ad=2 Bd=14\n",
+        ),
+        ("eu07.exe", ""),
+    ] {
+        let path = game.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    setup.ask(Request::ChooseGame { path: game });
+    let place = TrainPlace {
+        file: "siding.scn".to_owned(),
+        lines: (7, 10),
+    };
+    let ask = |train: &TrainPlace| {
+        let request = Request::TrainRoom {
+            scenery: "siding.scn".to_owned(),
+            train: train.clone(),
+        };
+        match setup.ask(request) {
+            Response::TrainRoom(room) => room,
+            other => panic!("{other:?}"),
+        }
+    };
+    let room = ask(&place).expect("the rail ends behind it");
+    assert!((room - 45.0).abs() < 0.2, "{room}");
+    assert_eq!(
+        ask(&TrainPlace {
+            lines: (99, 100),
+            ..place.clone()
+        }),
+        None
+    );
+
+    // the last wagon needs rails up to its last axle: 40 m less 3 for two of them, 60 less 3 for three
+    let told = |count: usize| {
+        let car = |number: usize| Car {
+            name: format!("w{number}"),
+            folder: "made/wagon".to_owned(),
+            model: "wagon".to_owned(),
+            ..Car::default()
+        };
+        let cars: Vec<Car> = (0..count).map(car).collect();
+        let Response::Train(mut view) = setup.ask(Request::CheckTrain { cars: cars.clone() }) else {
+            panic!("no train");
+        };
+        assert!((view.report.on_rails - (20.0 * count as f64 - 3.0)).abs() < 0.01);
+        let start = Start {
+            scenery: "siding.scn".to_owned(),
+            train: Some(place.clone()),
+            cars: Some(cars),
+            ..Start::default()
+        };
+        let asked = setup.launcher.room_notice(&start).unwrap();
+        // the editor says the same, and only once however often it is asked
+        view.report.stand_on(Some(room));
+        view.report.stand_on(Some(room));
+        let said = view
+            .report
+            .notices
+            .iter()
+            .filter(|notice| notice.message.key == NO_ROOM);
+        assert_eq!(said.count(), usize::from(asked.is_some()));
+        view.report.stand_on(None);
+        assert!(
+            view.report
+                .notices
+                .iter()
+                .all(|notice| notice.message.key != NO_ROOM)
+        );
+        asked
+    };
+    assert_eq!(told(2), None);
+    let notice = told(3).expect("one wagon too many");
+    assert_eq!(notice.level, Level::Fault);
+    assert!(
+        notice.message.pl.contains("60 m") && notice.message.pl.contains("45 m"),
+        "{notice:?}"
+    );
+
+    // the trains of a scenery itself are as their author wants them, and with others there the host has put them down
+    let of_scenery = Start {
+        scenery: "siding.scn".to_owned(),
+        train: Some(place),
+        ..Start::default()
+    };
+    assert_eq!(setup.launcher.room_notice(&of_scenery).unwrap(), None);
+}
+
+/// Which trains of real sceneries need more rail than there is where they begin, as their authors have them. `RSZ_SCENERY` names some.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_trains_of_real_sceneries_have_room() {
+    let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {
+        return;
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let options = Options {
+        home: Some(folder.path().to_owned()),
+        places: Some(Places::default()),
+        ..Options::default()
+    };
+    let launcher = Launcher::open(options).unwrap();
+    launcher
+        .handle(
+            Request::ChooseGame { path: root.into() },
+            Asker::new(&Cancel::default(), &|_| {}),
+        )
+        .unwrap();
+    let content = launcher.content(false).unwrap();
+    let only = std::env::var("RSZ_SCENERY").unwrap_or_default();
+    let only: Vec<&str> = only.split(',').filter(|name| !name.is_empty()).collect();
+    let (mut trains, mut short, mut lost) = (0, 0, 0);
+    for scenery in &content.library.sceneries {
+        if !only.is_empty() && !only.contains(&scenery.file.trim_end_matches(".scn")) {
+            continue;
+        }
+        let begin = Instant::now();
+        let mut rooms = Vec::new();
+        for train in &scenery.trains {
+            let place = TrainPlace {
+                file: train.file.clone(),
+                lines: train.lines,
+            };
+            let report = crate::train::check(&train.cars, &content.library);
+            rooms.push((train, report.on_rails, content.room(&scenery.file, &place)));
+        }
+        let took = begin.elapsed().as_secs_f64();
+        trains += rooms.len();
+        println!("{}: {} trains in {took:.1} s", scenery.file, rooms.len());
+        for (train, needs, room) in rooms {
+            // cars stand on roads, which have no end to derail at
+            let by_rail = |car: &Car| {
+                content
+                    .library
+                    .facts(&car.folder, &car.model)
+                    .is_some_and(|facts| facts.rail)
+            };
+            if room.is_none() && train.cars.iter().any(by_rail) {
+                lost += 1;
+                println!("  {} at {}: nobody can tell", train.track, train.offset);
+            }
+            if let Some(room) = room.filter(|room| *room < needs) {
+                short += 1;
+                let name = train.cars.first().map_or("", |car| car.name.as_str());
+                println!(
+                    "  {name} on {} at {}: needs {needs:.1} m of {room:.1}",
+                    train.track, train.offset
+                );
+            }
+        }
+        // a large network at a time is enough
+        lock(&content.rooms).clear();
+    }
+    println!("{trains} trains, {short} without room, of {lost} on rails nothing is known");
+}
+
+/// What was put there on 27 December 2026: two units of an Impuls on the siding of one EN57. The game derailed the last vehicle as the drive began.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn two_units_on_the_siding_of_one_are_told_of() {
+    let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {
+        return;
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let options = Options {
+        home: Some(folder.path().to_owned()),
+        places: Some(Places::default()),
+        ..Options::default()
+    };
+    let launcher = Launcher::open(options).unwrap();
+    let ask = |request| launcher.handle(request, Asker::new(&Cancel::default(), &|_| {}));
+    ask(Request::ChooseGame { path: root.into() }).unwrap();
+    let content = launcher.content(false).unwrap();
+    let scenery = content.library.scenery("l053_poranek").unwrap();
+    let train = scenery
+        .trains
+        .iter()
+        .find(|train| train.track == "tor0063")
+        .unwrap();
+    let unit = ["36wea-a_ks", "36wea-b_pgz", "36wea-c_ks"];
+    let told = |units: usize| {
+        let cars = unit.iter().cycle().take(units * unit.len()).enumerate();
+        let car = |(number, model): (usize, &&str)| Car {
+            name: format!("w{number}"),
+            folder: "pkp/impuls_v1".to_owned(),
+            model: (*model).to_owned(),
+            ..Car::default()
+        };
+        let start = Start {
+            scenery: scenery.file.clone(),
+            train: Some(TrainPlace {
+                file: train.file.clone(),
+                lines: train.lines,
+            }),
+            cars: Some(cars.map(car).collect()),
+            ..Start::default()
+        };
+        let notice = launcher.room_notice(&start).unwrap();
+        println!("{units}: {:?}", notice.as_ref().map(|notice| &notice.message.pl));
+        notice.is_some()
+    };
+    assert!(!told(1) && told(2));
 }
 
 fn archive(setup: &Setup, name: &str, files: &[(&str, &str)]) -> Archive {

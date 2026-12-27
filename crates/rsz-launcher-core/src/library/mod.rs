@@ -33,7 +33,7 @@ pub use shelves::{UnitPart, VehicleHit, VehiclePage, VehicleQuery, VehicleSeries
 pub use vehicles::{EndFacts, Facts, SkinEntry, Traction, VehicleType, vehicle_id};
 
 /// Changed with every change of what is kept, together with the version of the crate.
-const MAGIC: &str = concat!("RSZLIB 3 ", env!("CARGO_PKG_VERSION"), "\n");
+const MAGIC: &str = concat!("RSZLIB 4 ", env!("CARGO_PKG_VERSION"), "\n");
 
 /// What is kept for the next start.
 #[derive(Debug, Default, Serialize, Deserialize)]
