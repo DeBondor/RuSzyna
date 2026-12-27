@@ -71,6 +71,8 @@ pub struct DriveWatch {
     clock: (f64, f64),
     train: String,
     timetable: usize,
+    /// The vehicle the last timetable is of.
+    timetable_of: Option<VehicleNo>,
     /// The timetable and the row of each stop of the log.
     rows: Vec<(usize, u16)>,
     /// The stop the train stands at.
@@ -143,9 +145,7 @@ impl DriveWatch {
             Record::Timetable(timetable) => {
                 self.timetable += 1;
                 self.train.clone_from(&timetable.train);
-                if !self.log.trains.contains(&timetable.train) && self.log.trains.len() < 100 {
-                    self.log.trains.push(timetable.train.clone());
-                }
+                self.timetable_of = Some(timetable.vehicle);
             }
             Record::Station(station) => self.at_station(station),
             Record::SignalPassed(passed) => self.passed(passed),
@@ -209,6 +209,18 @@ impl DriveWatch {
         })
     }
 
+    /// Notes the train whose timetable is known as one that was driven. Who only looked into a train did not drive it.
+    fn drove(&mut self, vehicle: VehicleNo) {
+        let trains = &self.log.trains;
+        if self.train.is_empty() || trains.contains(&self.train) || trains.len() >= 100 {
+            return;
+        }
+        let its_own = |of: VehicleNo| self.train_of(vehicle).contains(&of);
+        if self.timetable_of.is_some_and(its_own) {
+            self.log.trains.push(self.train.clone());
+        }
+    }
+
     fn sampled(&mut self, sample: &CabSample) {
         if !sample.speed_kmh.is_finite() {
             return;
@@ -231,6 +243,7 @@ impl DriveWatch {
                 *self.driven.entry(sample.vehicle).or_default() += way;
                 if speed > 0.5 {
                     self.log.moving_seconds += step;
+                    self.drove(sample.vehicle);
                 }
                 self.log.top_speed_kmh = self.log.top_speed_kmh.max(sample.speed_kmh.abs());
                 self.check_energy(sample, step);

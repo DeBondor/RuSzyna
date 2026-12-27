@@ -445,19 +445,47 @@ fn a_derailment_takes_all() {
     assert_eq!(log.events.len(), 1);
 }
 
-#[test]
-fn punctuality() {
-    let mut course = Course::new();
-    course.tell(Timetable {
+fn timetable(vehicle: u32, train: &str) -> Timetable {
+    Timetable {
         time: 0.0,
-        vehicle: no(1),
-        train: "38100".to_owned(),
+        vehicle: no(vehicle),
+        train: train.to_owned(),
         category: String::new(),
         from: String::new(),
         to: String::new(),
         limit_kmh: None,
         rows: vec![],
-    });
+    }
+}
+
+#[test]
+fn only_a_train_that_was_driven_is_named() {
+    let mut course = Course::new();
+    course.sample.speed_kmh = 0.0;
+    course.tell(timetable(3, "11111"));
+    course.drive(5.0);
+    course.tell(timetable(2, "38100"));
+    course.drive(5.0);
+    assert!(course.log().trains.is_empty(), "it stood");
+    course.sample.speed_kmh = 72.0;
+    course.drive(5.0);
+    assert_eq!(course.log().trains, ["38100"]);
+    course.tell(timetable(3, "22222"));
+    course.drive(5.0);
+    assert_eq!(course.log().trains, ["38100"], "another train was looked into");
+    course.tell(timetable(1, "83101"));
+    course.sample.driver = Driver::Computer;
+    course.drive(5.0);
+    assert_eq!(course.log().trains, ["38100"], "the computer drove");
+    course.sample.driver = Driver::Human;
+    course.drive(5.0);
+    assert_eq!(course.log().trains, ["38100", "83101"], "a new number on the way");
+}
+
+#[test]
+fn punctuality() {
+    let mut course = Course::new();
+    course.tell(timetable(1, "38100"));
     // the first station has no arrival; it is 23:59:50 when the recording begins
     course.sample.speed_kmh = 0.0;
     course.drive(10.0).station(StationKind::Stopped, 1, None);
