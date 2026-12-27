@@ -35,6 +35,8 @@ pub struct Avatar {
     pub walk: f64,
     /// How much of the walking is running, from 0 to 1.
     pub run: f64,
+    /// The person walks backwards, and the phase runs so.
+    pub backwards: bool,
     /// How fast the body turns to the left, 1/s. Somebody who turns while standing makes small steps, which are in the phase.
     pub turning: f64,
     /// Metres up for a metre ahead: stairs and slopes, from -1 to 1.
@@ -73,7 +75,6 @@ pub struct Animator {
     /// Smoothed, in the frame.
     velocity: DVec2,
     acceleration: DVec2,
-    backwards: bool,
     turns: bool,
 }
 
@@ -85,6 +86,20 @@ fn share(rate: f64, dt: f64) -> f64 {
 /// The way of two steps at a speed, m.
 fn stride(speed: f64) -> f64 {
     0.75 + 0.45 * speed
+}
+
+impl Avatar {
+    /// The way they go while the phase runs once from 0 to 1, to the left and ahead of the body, metres. Nothing for somebody who
+    /// turns on the spot.
+    pub fn way(&self) -> DVec2 {
+        let velocity = DVec2::new(self.left, self.forward);
+        if velocity.length() < 0.02 {
+            return DVec2::ZERO;
+        }
+        // the phase runs backwards for who walks backwards, so its way is the one ahead
+        let sign = if self.backwards { -1.0 } else { 1.0 };
+        velocity.normalize() * stride(self.speed) * sign
+    }
 }
 
 impl Animator {
@@ -138,9 +153,9 @@ impl Animator {
             self.turns = false;
             let aside = wrap(yaw_of(self.velocity) - state.yaw);
             // about sideways it stays as it was, or it would turn round again and again
-            let border = if self.backwards { 1.6 } else { 1.95 };
-            self.backwards = aside.abs() > border;
-            let aside = if self.backwards { wrap(aside + PI) } else { aside };
+            let border = if a.backwards { 1.6 } else { 1.95 };
+            a.backwards = aside.abs() > border;
+            let aside = if a.backwards { wrap(aside + PI) } else { aside };
             Some(state.yaw + aside.clamp(-TURN_AT, TURN_AT))
         } else if matches!(state.posture, Posture::Sitting(_) | Posture::Ladder(_)) {
             // held by the seat; it turned there on the way
@@ -176,7 +191,7 @@ impl Animator {
         // the legs
         let way = if walked { flat(went).length() } else { a.speed * dt };
         if on_feet {
-            let sign = if self.backwards { -1.0 } else { 1.0 };
+            let sign = if a.backwards { -1.0 } else { 1.0 };
             let spot = if moves {
                 0.0
             } else {
@@ -257,13 +272,24 @@ mod tests {
         let (now, steps) = go(&mut a, &mut s, DVec3::Z * 1.6, 5.0);
         assert!((steps - 8.0 / stride(1.6)).abs() < 1e-6, "{steps}");
         assert!((now.forward - 1.6).abs() < 1e-6 && now.left.abs() < 1e-9);
+        assert!(
+            (now.way() - DVec2::Y * stride(1.6)).length() < 1e-6,
+            "{}",
+            now.way()
+        );
         assert!(now.walk > 0.99 && now.run < 0.01);
         let (now, _) = go(&mut a, &mut s, DVec3::Z * 4.5, 2.0);
         assert!(now.run > 0.99);
         let (now, steps) = go(&mut a, &mut s, DVec3::ZERO, 2.0);
         assert!(now.walk < 0.01 && now.speed == 0.0 && steps.abs() < 0.2);
+        assert_eq!(now.way(), DVec2::ZERO);
         // backwards the eyes and the body stay where they look
         let (now, steps) = go(&mut a, &mut s, DVec3::Z * -1.6, 2.0);
+        assert!(
+            now.way().y > 1.0,
+            "the way of a phase which runs backwards: {}",
+            now.way()
+        );
         assert!(
             steps < -1.5 && now.body_yaw.abs() < 0.01 && now.forward < -1.5,
             "{steps} {now:?}"

@@ -8,6 +8,7 @@
 pub mod book;
 pub mod controls;
 pub mod effects;
+pub mod figures;
 pub mod jobs;
 pub mod land;
 pub mod lights;
@@ -26,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_core::{Frame, InstanceId, TrackId};
+use rsz_render::avatar::{Avatar, Figure};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter};
 use rsz_render::nature::{Ground, NatureInput, TrackPassing};
 use rsz_render::{
@@ -55,6 +57,7 @@ use effects::Effects;
 use effects::glass::{GlassOfCab, marks_of};
 use effects::known::{Known, dress_glass, is_wet, mark_whole};
 use effects::wipers::WiperShelf;
+use figures::{Figures, Look as PersonLook};
 use jobs::Jobs;
 use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distance, distance_to};
 use lights::Around;
@@ -145,6 +148,8 @@ enum Source {
     Table(TrackId),
     /// A square of what was built along the line.
     Built(usize),
+    /// Somebody of the installation, as a player looks.
+    Person(PersonLook),
 }
 
 /// The materials of a skin, and whether each is cut out of its texture, as leaves are.
@@ -175,6 +180,10 @@ enum Answer {
     /// With the number of the asking.
     Walk(WalkPiece, u32),
     Form(u64, Arc<VehicleWalk>),
+    /// Somebody was read, or can't be.
+    Person(ModelId, PersonLook, Option<Box<(Figure, LoadedModel)>>),
+    /// They are ready.
+    Dressed(ModelId, PersonLook, Box<Figure>, PreparedModel),
 }
 
 /// The form people walk in of vehicles made of the same files, whatever their skins and loads.
@@ -245,6 +254,7 @@ pub struct Stage {
     tracks: HashMap<Cell, Kept<TrackCell>>,
     objects: Objects,
     trains: Trains,
+    figures: Figures,
     rails: Rails,
     wires: Wires,
     built: Built,
@@ -335,6 +345,7 @@ impl Stage {
             tracks: HashMap::new(),
             objects,
             trains: Trains::default(),
+            figures: Figures::default(),
             rails,
             wires: Wires::default(),
             built: Built::new(&content),
@@ -411,6 +422,17 @@ impl Stage {
     /// The height of the floor under feet in the world, where it is known.
     pub fn floor_height(&self, feet: DVec3) -> Option<f64> {
         self.walk.get(&footing::cell_of(feet))?.as_ref()?.height(feet)
+    }
+
+    /// How far a ray inside of a vehicle goes before it comes to a wall or whatever else stands there, metres, all in the frame of the
+    /// vehicle. Nothing if there isn't anything that near.
+    pub fn wall_inside(&self, kind: &VehicleKind, from: DVec3, way: DVec3, most: f64) -> Option<f64> {
+        // the seat one sits on is no wall
+        const SEAT: f64 = 0.3;
+        match self.forms.get(&trains::form_key(kind))? {
+            Form::There(form) => form.mesh.ray(from, way, SEAT, most),
+            Form::Asked(_) => None,
+        }
     }
 
     /// Whether the ground around a place can be walked on already.
@@ -498,6 +520,7 @@ impl Stage {
         self.passings.extend(self.rails.passings());
         self.follow_tracks(scene, eye);
         self.instances.clear();
+        self.figures.drawn = 0;
         self.lamps.clear();
         self.shelters.clear();
         let view = objects::View {
@@ -594,6 +617,30 @@ impl Stage {
                 Some(Answer::Marks(marks))
             });
         }
+    }
+
+    /// Puts the people into the picture: each as one of the installation, as soon as that one is there. Whom it has nobody for go to `simple`.
+    /// `soon` will be needed when the player looks at themselves.
+    pub fn show_people(
+        &mut self,
+        renderer: &mut Renderer,
+        people: &[(Avatar, PersonLook)],
+        soon: PersonLook,
+        simple: &mut Vec<Avatar>,
+    ) {
+        let looks = people.iter().map(|(_, look)| (*look, 5.0));
+        for (look, rank) in looks.chain([(soon, 60.0)]) {
+            if self.figures.want(look) {
+                let id = renderer.resources.model(&look.name());
+                self.sources.insert(id, Source::Person(look));
+                self.ask_model(id, Source::Person(look), rank);
+            }
+        }
+        // the same scene may be drawn again
+        let others = self.instances.len() - self.figures.drawn;
+        self.instances.truncate(others);
+        self.figures.draw(people, &mut self.instances, simple);
+        self.figures.drawn = self.instances.len() - others;
     }
 
     /// Asks the other threads for what the renderer asked for.
@@ -716,6 +763,11 @@ impl Stage {
                 }
             }
             Source::Table(track) => self.ask_table(track),
+            Source::Person(look) => self.jobs.give(rank, move || {
+                let made = look.read(&content.files, &content.materials, &content.diagnostics);
+                let made = made.map_err(|error| tracing::warn!("a person: {error}"));
+                Some(Answer::Person(id, look, made.ok().map(Box::new)))
+            }),
             Source::Built(number) => {
                 if let Some((detail, version)) = self.built.again(number) {
                     self.ask_built(number, detail, version, rank);
@@ -951,6 +1003,22 @@ impl Stage {
                 }
             }
             Answer::Growth(piece, ground) => self.growth.put(piece, ground),
+            Answer::Person(id, look, Some(made)) => {
+                let (figure, loaded) = *made;
+                let named = self.book.of_model(resources, &loaded);
+                self.jobs.give(-1.0, move || {
+                    let ready = prepare(&loaded, &named, &|_, _| false);
+                    Some(Answer::Dressed(id, look, Box::new(figure), ready))
+                });
+            }
+            Answer::Person(id, look, None) => {
+                resources.model_missing(id);
+                self.figures.put(look, None);
+            }
+            Answer::Dressed(id, look, figure, model) => {
+                resources.supply_model(id, model);
+                self.figures.put(look, Some((id, *figure)));
+            }
             Answer::Built(number, detail, version, part) => {
                 self.take_built(renderer, number, detail, version, *part);
             }

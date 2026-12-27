@@ -3,14 +3,17 @@
 
 use rsz_core::Frame;
 use rsz_core::glam::{DMat4, DQuat, DVec3};
+use rsz_net::roles::Role;
 use rsz_render::avatar::{Avatar, Motion, Outfit};
 
+use crate::stage::figures::Look;
 use crate::stage::ids;
 use crate::world::scene::{PersonScene, PlayerScene, Scene};
 
 /// The motion of a figure from that of a person.
 pub fn motion(avatar: &rsz_walk::Avatar, seat: f32) -> Motion {
-    let walk = avatar.walk as f32;
+    // whoever begins to walk makes whole steps at once, or the feet would slide until they do
+    let walk = (avatar.walk as f32 * 2.2).min(1.0);
     let run = avatar.run as f32;
     Motion {
         // the figure itself is turned with its hips
@@ -20,7 +23,7 @@ pub fn motion(avatar: &rsz_walk::Avatar, seat: f32) -> Motion {
         phase: avatar.phase.rem_euclid(1.0) as f32,
         walk: walk.max(run).max((avatar.turning.abs() * 0.4).min(0.6) as f32),
         run,
-        left: avatar.left as f32,
+        way: avatar.way().as_vec2(),
         slope: avatar.slope as f32,
         bend: avatar.bend as f32,
         lean: avatar.lean.as_vec2(),
@@ -52,8 +55,8 @@ fn figure(
     })
 }
 
-/// Everybody else.
-pub fn others(scene: &Scene) -> impl Iterator<Item = Avatar> {
+/// Everybody else, with what they look like.
+pub fn others(scene: &Scene) -> impl Iterator<Item = (Avatar, Look)> {
     scene.people.iter().filter_map(|person: &PersonScene| {
         let id = ids::PERSON | u64::from(person.id.0);
         let mut figure = figure(
@@ -64,15 +67,23 @@ pub fn others(scene: &Scene) -> impl Iterator<Item = Avatar> {
             0.45,
             id,
         )?;
-        figure.outfit = Outfit::numbered(person.outfit);
-        Some(figure)
+        figure.outfit = Outfit::numbered(person.id.0);
+        Some((figure, Look::of(person.role, person.id.0)))
     })
 }
 
+/// What the player looks like, to themselves as to the others.
+pub fn own_look(scene: &Scene) -> Look {
+    let Some(session) = &scene.session else {
+        return Look::of(Role::Driver, 0);
+    };
+    let me = session.players.iter().find(|player| player.id == session.me);
+    let number = rsz_sim::walker_of(session.me).0;
+    Look::of(me.map_or(Role::Driver, |me| me.role), number)
+}
+
 /// The player themselves, seen from outside.
-pub fn player(scene: &Scene, player: &PlayerScene, outfit: u32) -> Option<Avatar> {
+pub fn player(scene: &Scene, player: &PlayerScene) -> Option<Avatar> {
     let id = ids::PERSON | u64::from(u32::MAX);
-    let mut figure = figure(scene, player.frame, player.feet, &player.avatar, player.seat, id)?;
-    figure.outfit = Outfit::numbered(outfit);
-    Some(figure)
+    figure(scene, player.frame, player.feet, &player.avatar, player.seat, id)
 }

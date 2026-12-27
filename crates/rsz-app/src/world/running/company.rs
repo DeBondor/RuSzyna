@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use rsz_core::WalkerId;
 use rsz_core::glam::DVec2;
+use rsz_net::roles::Role;
 use rsz_scenery::Name;
 use rsz_sim::FRAME;
 use rsz_walk::{Animator, Avatar, Body, WalkState};
@@ -61,7 +62,7 @@ impl Company {
                 name: player.map(|player| Name::from(player.name.as_str())),
                 state,
                 avatar: seen.avatar,
-                outfit: id.0,
+                role: player.map_or(Role::Passenger, |player| player.role),
             }
         };
         self.seen.iter().map(one).collect()

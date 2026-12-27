@@ -163,6 +163,8 @@ pub(crate) struct Collector {
     turned: Vec<(u32, Mat4)>,
     /// Indices of a person.
     body_indices: u32,
+    /// The measures of the person made in code.
+    simple: crate::avatar::Build,
 }
 
 /// A thing of the scenery or of the frame.

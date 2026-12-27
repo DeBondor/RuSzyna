@@ -143,6 +143,35 @@ impl Mesh {
             }
         }
     }
+
+    /// How far a ray goes before it comes to a triangle, from whichever side: `way` is a metre long, `least` and `most` are the first and the
+    /// last place on it which count, metres.
+    pub fn ray(&self, from: DVec3, way: DVec3, least: f64, most: f64) -> Option<f64> {
+        if !(from.is_finite() && way.is_finite() && least < most) {
+            return None;
+        }
+        let mut nearest: Option<f64> = None;
+        let region = Aabb::of([from + way * least, from + way * most]);
+        self.near(&region, |triangle| {
+            let [a, b, c] = triangle.corners();
+            let (ab, ac) = (b - a, c - a);
+            let across = way.cross(ac);
+            let flat = ab.dot(across);
+            if flat.abs() < 1e-12 {
+                return;
+            }
+            let to = from - a;
+            let u = to.dot(across) / flat;
+            let over = to.cross(ab);
+            let v = way.dot(over) / flat;
+            let far = ac.dot(over) / flat;
+            let is_hit = u >= 0.0 && v >= 0.0 && u + v <= 1.0 && (least..=most).contains(&far);
+            if is_hit && nearest.is_none_or(|nearest| far < nearest) {
+                nearest = Some(far);
+            }
+        });
+        nearest
+    }
 }
 
 /// `f64` to `f32` rounded away from the box, so that nothing at its edge is missed.
@@ -251,6 +280,30 @@ fn split_by_area(triangles: &mut [Triangle], axis: usize, start: f32, spread: f3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ray_ends_at_the_first_wall_in_its_way() {
+        let wall = |z: f64| {
+            let corners = [[-1.0, 0.0], [1.0, 0.0], [0.0, 2.0]].map(|[x, y]| DVec3::new(x, y, z));
+            Triangle::new(corners, Surface::Solid)
+        };
+        let mesh = Mesh::build(vec![wall(3.0), wall(1.0), wall(2.0)]);
+        let from = DVec3::new(0.0, 0.5, 0.0);
+        let far = |least, most| mesh.ray(from, DVec3::Z, least, most);
+        assert!((far(0.0, 5.0).unwrap() - 1.0).abs() < 1e-9);
+        assert!(
+            (far(1.5, 5.0).unwrap() - 2.0).abs() < 1e-9,
+            "what is nearer doesn't count"
+        );
+        assert_eq!(far(0.0, 0.9), None);
+        assert_eq!(mesh.ray(from, DVec3::NEG_Z, 0.0, 5.0), None);
+        assert_eq!(
+            mesh.ray(from + DVec3::X * 3.0, DVec3::Z, 0.0, 5.0),
+            None,
+            "it goes past"
+        );
+        assert_eq!(mesh.ray(from, DVec3::splat(f64::NAN), 0.0, 5.0), None);
+    }
     use rsz_core::Rng;
 
     fn soup(count: usize, seed: u64) -> Vec<Triangle> {

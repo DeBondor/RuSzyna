@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use rsz_model::eu07m::Rigged;
 use rsz_model::{
     Conditions, LoadOptions, Material, MaterialFile, MaterialName, Model, Skins, Surface, TEXTURE_EXTENSIONS,
     material_name, search_paths,
@@ -134,15 +135,7 @@ impl Loader {
             &LoadOptions::vehicle(&|_| false),
             &self.diagnostics,
         )?;
-        let mut materials = ModelMaterials::default();
-        for (_, submodel) in model.iter() {
-            if let Surface::Material(name) = &submodel.surface
-                && !materials.named.contains_key(name)
-                && let Some(id) = self.material(resources, folder, name)
-            {
-                materials.named.insert(name.clone(), id);
-            }
-        }
+        let materials = self.materials_of(resources, &model, folder);
         let prepared = PreparedModel::new(
             &model,
             &materials,
@@ -158,6 +151,46 @@ impl Loader {
         resources.supply_model(id, prepared);
         self.reading += start.elapsed();
         Ok((id, model))
+    }
+
+    fn materials_of(&mut self, resources: &mut Resources, model: &Model, folder: &str) -> ModelMaterials {
+        let mut materials = ModelMaterials::default();
+        for (_, submodel) in model.iter() {
+            if let Surface::Material(name) = &submodel.surface
+                && !materials.named.contains_key(name)
+                && let Some(id) = self.material(resources, folder, name)
+            {
+                materials.named.insert(name.clone(), id);
+            }
+        }
+        materials
+    }
+
+    /// Reads a model as it is.
+    #[allow(dead_code)]
+    pub fn read(&self, path: &str) -> Result<Model, rsz_model::LoadError> {
+        Model::load(
+            &self.disk,
+            path,
+            &LoadOptions::vehicle(&|_| false),
+            &self.diagnostics,
+        )
+    }
+
+    /// Takes a model with bones which was made of others.
+    #[allow(dead_code)]
+    pub fn rigged(
+        &mut self,
+        resources: &mut Resources,
+        name: &str,
+        rigged: &Rigged,
+        folder: &str,
+    ) -> ModelId {
+        let materials = self.materials_of(resources, &rigged.model, folder);
+        let id = resources.model(name);
+        let prepared = PreparedModel::rigged(rigged, &materials, &PrepareOptions::default());
+        resources.supply_model(id, prepared);
+        id
     }
 
     /// Reads the textures the last frame asked for. Gives how many there were.

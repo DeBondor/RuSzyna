@@ -9,6 +9,7 @@ use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
 use rsz_core::{Frame, InstanceId, Pose, TrackId, VehicleId, WalkerId};
 use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
+use rsz_net::roles::Role;
 use rsz_scenery::Name;
 use rsz_sim::movement::Movement;
 use rsz_track::Cleared;
@@ -272,8 +273,8 @@ pub struct PersonScene {
     pub state: WalkState,
     /// How they move.
     pub avatar: Avatar,
-    /// What they wear, by a number.
-    pub outfit: u32,
+    /// What they do in the session, which is seen by what they wear.
+    pub role: Role,
 }
 
 /// The player's own person.

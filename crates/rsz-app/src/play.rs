@@ -24,12 +24,13 @@ use crate::session::screens::Label;
 use crate::session::steps::Steps;
 use crate::session::voice::Voices;
 use crate::sound::Sound;
+use crate::stage::figures::Look;
 use crate::stage::lights::Around;
 use crate::stage::pick::{Picked, into_box};
 use crate::stage::{Reach, Stage, people, sky};
 use crate::world::runner::{Happened, Order, Runner};
 use crate::world::running::facts::steps::Mark;
-use crate::world::scene::{Looked, Scene, Usable};
+use crate::world::scene::{Looked, PlayerScene, Scene, Usable};
 use crate::world::thread::WorldThread;
 use crate::world::walking::Controls;
 use crate::world::{Act, News, Pace, Thing, WorldSound};
@@ -48,6 +49,8 @@ const OPEN: Shade = Shade { sun: 1.0, sky: 1.0 };
 
 /// The names of others are read from so far \[m\].
 const LABELS: f64 = 35.0;
+/// The player isn't drawn when the camera is this near to their eyes, metres.
+const NEAREST_SELF: f64 = 0.55;
 
 /// Who steps the world.
 enum Driver {
@@ -111,7 +114,8 @@ pub struct Play {
     bookmarks: [Option<Bookmark>; 10],
     told: Vec<Told>,
     waited: f64,
-    outfit: u32,
+    people: Vec<(Avatar, Look)>,
+    /// Those the installation has nobody for.
     avatars: Vec<Avatar>,
     lamps: Vec<Lamp>,
     costs: (f64, f64),
@@ -183,7 +187,7 @@ impl Play {
             bookmarks,
             told: Vec::new(),
             waited: 0.0,
-            outfit: 0,
+            people: Vec::new(),
             avatars: Vec::new(),
             lamps: Vec::new(),
             costs: (0.0, 0.0),
@@ -817,12 +821,25 @@ impl Play {
         seconds: f64,
     ) -> Stats {
         let scene = Arc::clone(&self.scene);
-        self.avatars.clear();
-        self.avatars.extend(people::others(&scene));
-        let shows_me = self.shot.view != View::Eyes && !self.leaves_me_out;
+        self.people.clear();
+        self.people.extend(people::others(&scene));
+        // with a wall right behind them the camera is in their head
+        let is_far = |player: &PlayerScene| {
+            let of = scene.pose(player.frame);
+            of.is_some_and(|of| {
+                of.to_parent(player.eyes.position).distance(self.shot.position) > NEAREST_SELF
+            })
+        };
+        let shows_me =
+            self.shot.view != View::Eyes && !self.leaves_me_out && scene.player.as_ref().is_some_and(is_far);
+        let look = people::own_look(&scene);
         if let Some(player) = scene.player.filter(|_| shows_me) {
-            self.avatars.extend(people::player(&scene, &player, self.outfit));
+            let me = people::player(&scene, &player);
+            self.people.extend(me.map(|me| (me, look)));
         }
+        self.avatars.clear();
+        self.stage
+            .show_people(renderer, &self.people, look, &mut self.avatars);
         self.lamps.clear();
         self.lamps.extend_from_slice(self.stage.lamps());
         self.lamps.extend(torch(&scene, &self.controls));
@@ -996,6 +1013,9 @@ fn clear_way(stage: &Stage, scene: &Scene, from: DVec3, way: DVec3) -> f64 {
                     let to = (wall * own[axis].signum() - origin[axis]) / own[axis];
                     free = free.min(to.max(0.3));
                 }
+            }
+            if let Some(wall) = stage.wall_inside(&vehicle.kind, origin, own, free) {
+                free = wall;
             }
         } else if let Some(distance) = into_box(origin, own, -half, half + DVec3::Y * height) {
             free = free.min(distance);

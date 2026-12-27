@@ -2,12 +2,17 @@
 //! People: a skeleton, how it moves, and a simple person of few triangles made here in code.
 
 pub mod body;
+pub mod figure;
+pub mod gait;
 pub mod motion;
+pub mod pose;
 pub mod skeleton;
 
 use glam::{DMat4, Vec3};
 
+pub use figure::Figure;
 pub use motion::Motion;
+pub use skeleton::Build;
 
 /// A person in a picture.
 #[derive(Clone, Copy, Debug, PartialEq)]

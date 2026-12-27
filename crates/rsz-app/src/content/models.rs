@@ -296,6 +296,15 @@ impl LoadedModel {
         }
     }
 
+    /// The same materials on another model.
+    pub fn with_model(self, rigged: Rigged) -> Self {
+        Self {
+            info: Arc::new(ModelInfo::rigged(&rigged)),
+            model: rigged.into(),
+            ..self
+        }
+    }
+
     /// Hangs something which can move on a submodel, in the model and in what is known of it alike.
     ///
     /// # Panics

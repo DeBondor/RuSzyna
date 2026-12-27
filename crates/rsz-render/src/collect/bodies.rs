@@ -89,7 +89,10 @@ impl Collector {
             return;
         }
         self.counts.seen += u32::from(seen);
-        let skinning = avatar.motion.pose(avatar.time).skinning();
+        let skinning = {
+            let build = &self.simple;
+            avatar.motion.pose(build, avatar.time).skinning(build)
+        };
         let trace = self
             .steps
             .get(&avatar.id)

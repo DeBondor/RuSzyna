@@ -45,7 +45,10 @@ The documentation of the crate begins with a whole example which runs.
   tables for a time are worked out on another thread; only a frame with `cut` waits for them.
 - **Weather.** Rain and snow in the air, wet and snowy surfaces, dry boxes (`Shelter`) for cabs and halls.
 - **Wires and points of light** are never thinner than a pixel; they fade instead, so they don't flicker.
-- **People.** 17 bones, blending of idle, walk, run, sit and wave, one person made in code in several dresses.
+- **People.** 19 bones, with walking and running after measured angles of the joints, stairs, turning on the spot, sitting, crouching, ladders,
+  climbing, falling and waving. `avatar::Figure` finds the bones of a person who is there as two still models, one standing and one sitting,
+  as the people of MaSzyna are, and gives the skin its weights; `examples/view-person.rs` draws them. One simple person made in code in several
+  dresses stands in for those there is no model of.
 - **Bones and clips.** `PreparedModel::rigged` takes a model of the format EU07M, or any other with a rig of `rsz-model`: its meshes bend by the
   places of their bones in `Instance::pose`, in all passes, with movement. `PreparedModel::light` switches corners which belong to a lamp.
 - **Animals.** `animals::Animals` turns what `rsz-wildlife` gives into instances: deer, boars, birds and insects, each in its moment. Its
