@@ -193,6 +193,9 @@ pub fn palette(cx: &App) -> Palette {
     look(cx).palette
 }
 
+/// The ground of the button which closes the window under the mouse, as every window of Windows has it.
+pub const CLOSES: u32 = 0x00c4_2b1c;
+
 /// A colour of the palette for GPUI.
 pub fn ink(colour: u32) -> Hsla {
     rgb(colour).into()

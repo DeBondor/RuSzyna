@@ -25,6 +25,14 @@ pub trait Letters: Styled + Sized {
             .line_height(u(54.0))
     }
 
+    /// The name of the program beside its mark, and nothing else.
+    fn wordmark(self) -> Self {
+        self.font_family(DISPLAY)
+            .font_weight(FontWeight::BOLD)
+            .text_size(u(23.0))
+            .line_height(u(26.0))
+    }
+
     /// The title of a place or a large section.
     fn title(self) -> Self {
         self.font_family(DISPLAY)
@@ -89,3 +97,51 @@ pub trait Letters: Styled + Sized {
 }
 
 impl<T: Styled + Sized> Letters for T {}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    fn files(folder: &Path, found: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files(&path, found);
+            } else if path.extension().is_some_and(|kind| kind == "rs") {
+                found.push(path);
+            }
+        }
+    }
+
+    /// Where a size or a colour is made up on the spot, the pages drift apart one by one. So nobody may but the two places for it.
+    #[test]
+    fn letters_and_colours_come_from_one_place() {
+        let mut all = Vec::new();
+        files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+        assert!(all.len() > 80, "{} files", all.len());
+        let own = [
+            ".text_size(",
+            ".font_family(",
+            ".text_xs(",
+            ".text_sm(",
+            ".text_base(",
+            ".text_lg(",
+        ];
+        let own = own.into_iter().chain([".text_xl(", "rgb(0x", "rgba(0x", "hsla("]);
+        let own: Vec<_> = own.collect();
+        let mut wrong = Vec::new();
+        for path in all {
+            if path.ends_with("ui/letters.rs") || path.ends_with("theme.rs") {
+                continue;
+            }
+            let code = std::fs::read_to_string(&path).unwrap();
+            let code = code.split("#[cfg(test)]").next().unwrap_or_default();
+            for (line, words) in (1..).zip(code.lines()) {
+                if own.iter().any(|one| words.contains(one)) {
+                    wrong.push(format!("{}:{line}: {}", path.display(), words.trim()));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+}

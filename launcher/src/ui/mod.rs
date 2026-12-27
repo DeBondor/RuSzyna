@@ -8,7 +8,6 @@ pub mod input;
 pub mod key;
 pub mod letters;
 pub mod motion;
-pub mod old;
 pub mod over;
 pub mod page;
 pub mod rows;

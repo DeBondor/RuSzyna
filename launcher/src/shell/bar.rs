@@ -5,10 +5,10 @@ use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Entity, Role, Window, WindowControlArea, div, px, svg};
 
-use crate::assets::{DISPLAY, Icon, MARK};
+use crate::assets::{Icon, MARK};
 use crate::desk::{Desk, Screen};
 use crate::text::tr;
-use crate::theme::{ink, palette, u};
+use crate::theme::{CLOSES, ink, palette, u};
 use crate::ui::letters::Letters as _;
 use crate::ui::motion::{Along, Mark, Shape};
 use crate::ui::{ring, room, silent, tinted, tip_view};
@@ -94,7 +94,7 @@ fn control(id: &'static str, sign: Icon, area: WindowControlArea, cx: &App) -> i
         .text_color(ink(p.ink))
         .hover(move |style| {
             if closes {
-                style.bg(gpui_kit::rgb(0x00c4_2b1c)).text_color(gpui_kit::white())
+                style.bg(ink(CLOSES)).text_color(gpui_kit::white())
             } else {
                 style.bg(ink(p.hover))
             }
@@ -166,14 +166,7 @@ pub fn bar(
                 .pr(u(20.0))
                 .child(svg().path(MARK).size(u(22.0)).flex_none().text_color(ink(p.ink)))
                 .when(wide >= ALL_AS_ICONS, |this| {
-                    this.child(
-                        div()
-                            .font_family(DISPLAY)
-                            .font_weight(gpui_kit::FontWeight::BOLD)
-                            .text_size(u(23.0))
-                            .line_height(u(26.0))
-                            .child(silent(tr(cx, "app.name"))),
-                    )
+                    this.child(div().wordmark().child(silent(tr(cx, "app.name"))))
                 }),
         )
         .children(left)
