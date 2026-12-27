@@ -44,6 +44,12 @@ impl Game {
         if pressed && self.own_key(key) {
             return;
         }
+        if pressed && key == Key::V && self.modifiers.ctrl && self.ui.is_writing() {
+            if let Some(line) = self.clipboard.line() {
+                self.pending.typed.push_str(&line);
+            }
+            return;
+        }
         if in_menu {
             if pressed && let Some(nav) = nav_key(key, self.modifiers.shift) {
                 self.pending.keys.push(nav);

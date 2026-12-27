@@ -64,6 +64,9 @@ impl Game {
             State::Over => None,
         };
         self.ui.end();
+        if let Some(words) = self.ui.take_copies() {
+            self.clipboard.put(&words);
+        }
         let sounds = self.ui.take_sounds();
         if let Some(sound) = &mut self.sound {
             sound.of_ui(&sounds);

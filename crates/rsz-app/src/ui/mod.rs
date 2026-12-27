@@ -152,6 +152,9 @@ pub struct Ui {
     heights: HashMap<Id, f32>,
     carets: HashMap<Id, usize>,
     sounds: Vec<UiSound>,
+    /// Words to be copied, and the button they were copied with last and when.
+    copies: Option<String>,
+    copied: Option<(Id, f64)>,
     /// Seconds, for what blinks.
     time: f64,
     pressed_by_key: bool,
@@ -182,6 +185,8 @@ impl Default for Ui {
             heights: HashMap::new(),
             carets: HashMap::new(),
             sounds: Vec::new(),
+            copies: None,
+            copied: None,
             time: 0.0,
             pressed_by_key: false,
         }
@@ -379,6 +384,11 @@ impl Ui {
     /// The sounds made since this was asked last.
     pub fn take_sounds(&mut self) -> Vec<UiSound> {
         std::mem::take(&mut self.sounds)
+    }
+
+    /// The words the player wants on the clipboard, asked once.
+    pub fn take_copies(&mut self) -> Option<String> {
+        self.copies.take()
     }
 
     /// Whether the pointer is over a panel, so that a click isn't meant for the world.

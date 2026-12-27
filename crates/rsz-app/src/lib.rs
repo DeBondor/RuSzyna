@@ -6,6 +6,7 @@
 #![warn(missing_docs)]
 
 pub mod camera;
+pub mod clipboard;
 pub mod content;
 pub mod devices;
 pub mod displays;

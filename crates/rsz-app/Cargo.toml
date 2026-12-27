@@ -52,6 +52,8 @@ ab_glyph = "0.2.33"
 ttf-parser = "0.25.1"
 # the door for other programs: WebSockets, and a word nobody guesses
 getrandom = "0.4.4"
+# words to copy and to paste; pictures aren't copied
+arboard = { version = "3.7.0", default-features = false }
 tungstenite = "0.30.0"
 bytemuck.workspace = true
 clap.workspace = true

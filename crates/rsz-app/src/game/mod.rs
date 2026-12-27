@@ -27,6 +27,7 @@ use rsz_launcher_core::text::{Language, Message};
 use rsz_render::{Gpu, Renderer, Target};
 use rsz_vfs::UserDir;
 
+use crate::clipboard::Clipboard;
 use crate::content::{LoadFailure, Stage, Wish};
 use crate::devices::{self, Devices};
 use crate::live::LiveWeather;
@@ -191,6 +192,7 @@ pub struct Game {
     ways: Ways,
     session_state: session::State,
     speech: Speech,
+    clipboard: Clipboard,
     /// Seconds since the drive was saved last.
     unsaved: f64,
     /// The game is over once the drive is saved.
@@ -268,6 +270,7 @@ impl Game {
             ways: Ways::default(),
             session_state: session::State::default(),
             speech: Speech::new(),
+            clipboard: Clipboard::default(),
             unsaved: 0.0,
             leaves: false,
             saved_and_over: false,

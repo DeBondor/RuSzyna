@@ -254,6 +254,7 @@ fn door(ui: &mut Ui, room: &mut Rect, state: &mut State, scene: &SessionScene) -
             Some(code) => {
                 let name = ui.tr("session.code");
                 let mut row = room.cut_top(ui.px(ROW));
+                ui.copy_button(Id::of("session.code"), &mut row, code);
                 let place = row.cut_left(ui.width(Letters::CONTROL, &name) + ui.px(16.0));
                 ui.write(place, Letters::CONTROL, palette::SOFT, Align::Left, &name);
                 ui.write(row, Letters::HEADING, palette::INK, Align::Left, code);
@@ -264,9 +265,19 @@ fn door(ui: &mut Ui, room: &mut Rect, state: &mut State, scene: &SessionScene) -
             }
             None => {}
         }
+        room.cut_top(ui.px(4.0));
+        let mut row = room.cut_top(ui.px(ROW));
+        ui.copy_button(Id::of("session.link"), &mut row, &door.link);
         let name = ui.tr("session.link");
-        let link = format!("{name} {}", door.link);
-        ui.words(room, Letters::NOTE, palette::SOFT, &link);
+        let place = row.cut_left(ui.width(Letters::CONTROL, &name) + ui.px(16.0));
+        ui.write(place, Letters::CONTROL, palette::SOFT, Align::Left, &name);
+        let link = ui.canvas.fonts.fit(
+            &door.link,
+            ui.px(Letters::NOTE.size),
+            Letters::NOTE.face,
+            row.width(),
+        );
+        ui.write(row, Letters::NOTE, palette::SOFT, Align::Left, &link);
         room.cut_top(ui.px(8.0));
     });
     let switches = [
@@ -1043,6 +1054,20 @@ mod tests {
             None
         );
         assert_eq!(state.chosen, Some(PlayerId(1)));
+    }
+
+    #[test]
+    fn the_code_and_the_link_are_copied_with_a_button() {
+        let (mut ui, mut state, scene) = (ui(), State::default(), scene());
+        for (id, words) in [
+            ("session.code", "ABCD-EFGH-JKLM"),
+            ("session.link", "ruszyna://join/ABCD"),
+        ] {
+            assert_eq!(ui.take_copies(), None);
+            let asked = enter(&mut ui, Id::of(id), |ui| session(ui, &mut state, &scene));
+            assert_eq!(asked, None);
+            assert_eq!(ui.take_copies().as_deref(), Some(words));
+        }
     }
 
     #[test]

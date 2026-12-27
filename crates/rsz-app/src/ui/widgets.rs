@@ -25,6 +25,8 @@ pub enum Look {
 
 /// Among so many short words the chosen one is seen at once; more of them open as a list.
 const SEGMENTS: usize = 4;
+/// How long a button says that it copied something, seconds.
+const SAYS_COPIED: f64 = 2.0;
 
 impl Ui {
     /// A button. True when it was pressed.
@@ -59,6 +61,22 @@ impl Ui {
         let inside = rect.shrunk(self.px(4.0));
         self.write(inside, role, ink, Align::Centre, text);
         touch.clicked
+    }
+
+    /// A button at the right end of a row which copies some words, and says so for a while.
+    pub fn copy_button(&mut self, id: Id, row: &mut Rect, words: &str) {
+        let done = self
+            .copied
+            .is_some_and(|(of, when)| of == id && self.time - when < SAYS_COPIED);
+        let texts = ["ui.copy", "ui.copied"].map(|key| self.tr(key));
+        // it is as wide as the longer word, or it would jump
+        let wide = texts.each_ref().map(|text| self.button_width(text));
+        let place = row.cut_right(wide[0].max(wide[1]));
+        row.cut_right(self.px(8.0));
+        if self.button(id, place, &texts[usize::from(done)], Look::Plain) {
+            self.copies = Some(words.to_owned());
+            self.copied = Some((id, self.time));
+        }
     }
 
     /// How wide a button has to be for its words, pixels.

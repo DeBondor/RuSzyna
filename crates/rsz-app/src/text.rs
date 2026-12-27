@@ -959,7 +959,9 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "The code can't be published at the moment. The link below works for those who reach this computer directly.",
         "Kodu nie można teraz opublikować. Poniższy odnośnik działa dla tych, którzy łączą się z tym komputerem bezpośrednio.",
     ),
-    ("session.link", "Link for the others:", "Odnośnik dla innych:"),
+    ("session.link", "Link", "Odnośnik"),
+    ("ui.copy", "Copy", "Kopiuj"),
+    ("ui.copied", "Copied", "Skopiowano"),
     (
         "session.ask_first",
         "Ask me before somebody comes in",
