@@ -6,15 +6,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rsz_ai::{Telling, Told};
-use rsz_cab::SoundCue;
+use rsz_cab::{Lighting, SoundCue};
 use rsz_core::glam::DVec3;
 use rsz_core::{PlayerId, VehicleId};
 use rsz_net::HOST;
 use rsz_net::bounded::List;
+use rsz_net::channel::ChannelId;
 use rsz_net::host::HostSession;
 use serde::{Deserialize, Serialize};
 
-use super::parcel::{ASKING, ToPlayer, write};
+use super::parcel::{ASKING, OfVehicles, ToPlayer, write};
 use crate::happening::Happening;
 use crate::people::walker_of;
 use crate::sim::Simulation;
@@ -24,6 +25,8 @@ use crate::sim::cabs_heard::{DeskSound, is_told};
 const DESKS_EVERY: u64 = 5;
 /// Those who are near are told anew how a desk is set once in so many frames.
 const ANEW_EVERY: u64 = 500;
+/// Everybody is told anew of the lights which are on once in so many frames: every two seconds.
+const LIGHTS_ANEW_EVERY: u64 = 100;
 /// The most sounds of a desk in a message.
 const MOST_CUES: usize = 32;
 /// Nobody hears a cab from farther than this \[m\], and hears of it a little before they do.
@@ -45,12 +48,14 @@ pub enum DeskNews {
     },
     /// Nobody is there any more.
     Left,
+    /// They switched a light. After the others, so that a game of before only fails to understand this one.
+    Lights(Lighting),
 }
 
 /// What a machine told of the desks of its people.
 #[derive(Debug, Default)]
 pub(super) struct Desks {
-    known: BTreeMap<VehicleId, (DeskSound, u64)>,
+    known: BTreeMap<VehicleId, (DeskSound, u64, Lighting)>,
 }
 
 impl Desks {
@@ -76,14 +81,18 @@ impl Desks {
         for (id, desk) in desks.iter().filter(|(id, _)| is_there(*id)) {
             let sound = DeskSound::of(&desk.cab);
             let cues = desk.cab.noise().cues();
-            let before = self.known.insert(id, (sound, cues.count()));
-            let since = before.map_or(cues.count(), |(_, count)| count);
+            let lighting = desk.cab.lighting();
+            let before = self.known.insert(id, (sound, cues.count(), lighting));
+            let since = before.map_or(cues.count(), |(_, count, _)| count);
             let new = cues.since(since).filter(|cue| is_told(cue)).copied();
             let new: Vec<SoundCue> = new.collect();
-            let sound = Some(sound).filter(|sound| before.is_none_or(|(known, _)| known != *sound));
+            let sound = Some(sound).filter(|sound| before.is_none_or(|(known, ..)| known != *sound));
             if sound.is_some() || !new.is_empty() {
                 let cues = List::first(new);
                 news.push((id, DeskNews::Works { sound, cues }));
+            }
+            if lighting != before.map_or_else(Lighting::default, |(.., lighting)| lighting) {
+                news.push((id, DeskNews::Lights(lighting)));
             }
         }
         news
@@ -95,6 +104,7 @@ pub(super) fn take(simulation: &mut Simulation, vehicle: VehicleId, news: &DeskN
     match news {
         DeskNews::Works { sound, cues } => simulation.cabs_heard.take_news(vehicle, *sound, cues),
         DeskNews::Left => simulation.cabs_heard.forget(vehicle),
+        DeskNews::Lights(lighting) => simulation.cabs_heard.light(vehicle, *lighting),
     }
 }
 
@@ -134,6 +144,8 @@ pub(super) struct Passing {
     own: Desks,
     /// Whose machine told of a desk, and how it is set.
     desks: BTreeMap<VehicleId, (PlayerId, DeskSound)>,
+    /// Whose machine told of the lights of a desk, and how they are switched. Everybody is told, for they are seen from afar.
+    lights: BTreeMap<VehicleId, (PlayerId, Lighting)>,
     /// Who was told of which desk.
     told: BTreeSet<(PlayerId, VehicleId)>,
     /// What came from the others since the last frame.
@@ -163,6 +175,42 @@ impl Passing {
         Some(Happening::Driver(telling))
     }
 
+    /// Tells everybody of the lights which were switched, now and then of all for who came since, and puts those out nobody sits at.
+    fn tell_lights(
+        &mut self,
+        simulation: &Simulation,
+        session: &mut HostSession,
+        news: &[(PlayerId, VehicleId, DeskNews)],
+    ) {
+        let mut told: BTreeMap<VehicleId, Lighting> = BTreeMap::new();
+        if simulation.frames().is_multiple_of(LIGHTS_ANEW_EVERY) {
+            told.extend(self.lights.iter().map(|(id, (_, lighting))| (*id, *lighting)));
+        }
+        self.lights.retain(|id, (from, _)| {
+            let stays = session.simulator(*id) == *from;
+            if !stays {
+                told.insert(*id, Lighting::default());
+            }
+            stays
+        });
+        for (from, id, own) in news {
+            let lighting = match own {
+                DeskNews::Lights(lighting) => *lighting,
+                DeskNews::Left if self.lights.contains_key(id) => Lighting::default(),
+                _ => continue,
+            };
+            told.insert(*id, lighting);
+            if lighting == Lighting::default() {
+                self.lights.remove(id);
+            } else {
+                self.lights.insert(*id, (*from, lighting));
+            }
+        }
+        for (id, lighting) in told {
+            session.tell(ChannelId::VEHICLES, write(&OfVehicles::Lights(id, lighting)));
+        }
+    }
+
     /// Tells the players who are near after a frame.
     pub fn tell(&mut self, simulation: &mut Simulation, session: &mut HostSession, happenings: &[Happening]) {
         let mut news = std::mem::take(&mut self.news);
@@ -188,6 +236,7 @@ impl Passing {
                 self.desks.insert(*id, (*from, *sound));
             }
         }
+        self.tell_lights(simulation, session, &news);
         let left = news.iter().filter(|(_, _, own)| *own == DeskNews::Left);
         let left: Vec<VehicleId> = left.map(|(_, id, _)| *id).chain(gone).collect();
         for id in left {

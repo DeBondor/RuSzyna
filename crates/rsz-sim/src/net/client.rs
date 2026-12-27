@@ -974,5 +974,12 @@ fn follow_vehicles(simulation: &mut Simulation, session: &ClientSession, news: O
             }
         }
         OfVehicles::Conductors(all) => simulation.rail.drivers.set_conductors(all.into_vec()),
+        // of the own desk it is known here already
+        OfVehicles::Lights(id, lighting) => {
+            let known = simulation.vehicles().vehicle(id);
+            if known.is_some_and(|vehicle| vehicle.is_replica()) {
+                simulation.cabs_heard.light(id, lighting);
+            }
+        }
     }
 }

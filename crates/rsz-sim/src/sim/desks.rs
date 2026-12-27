@@ -370,6 +370,16 @@ impl Desks {
         rail.out.push(Happening::CabTaken { player, vehicle });
     }
 
+    /// Those who sit beside the driver of another machine see the lights as they are there.
+    pub(crate) fn follow_lights(&mut self, rail: &Railway, lights: impl Fn(VehicleId) -> rsz_cab::Lighting) {
+        for (id, desk) in &mut self.by_vehicle {
+            let vehicle = rail.vehicles.vehicle(*id);
+            if vehicle.is_some_and(|vehicle| vehicle.is_replica()) {
+                desk.cab.set_lighting(lights(*id));
+            }
+        }
+    }
+
     /// A command from somebody at a desk.
     pub(crate) fn receive(
         &mut self,

@@ -288,6 +288,8 @@ impl Simulation {
             .step(&mut self.rail, &mut self.events, &self.sky, FRAME);
         self.cabs_heard
             .step(&self.content, &mut self.rail, &self.desks, &self.sky, FRAME);
+        let heard = &self.cabs_heard;
+        self.desks.follow_lights(&self.rail, |id| heard.lighting(id));
         self.follow_conductors();
 
         if self.rail.leads {
@@ -677,6 +679,13 @@ impl Simulation {
     /// The cabs with people in them.
     pub fn desks(&self) -> &Desks {
         &self.desks
+    }
+
+    /// How the lights of the desk of a vehicle are switched, whatever machine it is at. All are out where nobody works.
+    pub fn lighting(&self, vehicle: VehicleId) -> rsz_cab::Lighting {
+        self.desks
+            .get(vehicle)
+            .map_or_else(|| self.cabs_heard.lighting(vehicle), |desk| desk.cab.lighting())
     }
 
     /// The same, to take the sounds of a cab, to touch its screens and to set how the keys work.

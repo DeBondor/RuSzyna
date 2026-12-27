@@ -4,6 +4,7 @@
 
 use rsz_ai::service::{Conductor, Duty};
 use rsz_ai::{Driver, Telling};
+use rsz_cab::Lighting;
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Contents, Effect};
@@ -224,6 +225,9 @@ pub enum OfVehicles {
     Duty(VehicleId, Option<Box<(bool, Duty)>>),
     /// The persons who serve trains as their conductors, all of them. Said again now and then for those who came since.
     Conductors(List<Conductor, MOST_CONDUCTORS>),
+    /// How the lights of a desk are switched, whoever sits there. After the others, so that a game of before only fails to understand
+    /// this one.
+    Lights(VehicleId, Lighting),
 }
 
 /// What the events did to the world, on [`ChannelId::EVENTS`].

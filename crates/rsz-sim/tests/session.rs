@@ -6,6 +6,7 @@ mod common;
 
 use common::{WALK, content, run, speed, vehicle, wish};
 use rsz_ai::Told;
+use rsz_cab::Lighting;
 use rsz_core::glam::DVec3;
 use rsz_core::{End, Frame, InstanceId, PlayerId, VehicleId};
 use rsz_input::{Command, Phase};
@@ -17,6 +18,7 @@ use rsz_physics::types::Side;
 use rsz_sim::movement::Movement;
 use rsz_sim::net::{ClientBridge, HostBridge, Terms, channels};
 use rsz_sim::{Action, Conducting, FRAME, Happening, Leaving, Refusal, Rules, Saved, Simulation, walker_of};
+use rsz_vehicle_def::cab::{CabPlace, Control};
 use rsz_vehicle_def::fiz::Couplings;
 use rsz_walk::WalkInput;
 
@@ -350,6 +352,91 @@ fn who_asks_for_a_train_twice_drives_it() {
             "every {pause} frames"
         );
     }
+}
+
+/// Whoever sits beside the driver at night sees the cab as lit as the driver does, and so does everybody else.
+#[test]
+fn the_lights_of_a_cab_are_the_same_for_all() {
+    let mut play = Play::new(&[]);
+    let driver = play.join(LineQuality::BAD);
+    assert!(play.run_until(20.0, is_playing(driver)));
+    let engine = vehicle(&play.simulation, "TEK4-007");
+    play.take(driver, engine, 1);
+    let switch = |play: &mut Play, who: usize| {
+        for light in [Command::InteriorLightToggle, Command::InstrumentLightToggle] {
+            for phase in [Phase::Press, Phase::Release] {
+                assert_eq!(play.act(who, &Action::cab(light, phase)), Ok(()));
+                play.run(0.5);
+            }
+        }
+    };
+    let works = play
+        .of(driver)
+        .desks()
+        .get(engine)
+        .expect("their desk")
+        .cab
+        .panel();
+    for control in [Control::CabLightSwitch, Control::InstrumentLightSwitch] {
+        assert!(works.has(control), "our engine has the switch {control:?}");
+    }
+    switch(&mut play, driver);
+    let lit = play.of(driver).lighting(engine);
+    assert!(
+        lit.level(CabPlace::Front, true) > 0.9 && lit.instruments,
+        "{lit:?}"
+    );
+    assert_eq!(play.simulation.lighting(engine), lit, "at the host");
+
+    // somebody who comes later, and sits down beside them
+    let mate = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(mate)));
+    play.run(3.0);
+    assert_eq!(play.of(mate).lighting(engine), lit, "from the platform");
+    assert!(play.net.clients[driver].session.open_train(true));
+    play.run(0.5);
+    play.put_at_desk(mate, engine, 1);
+    let take = Action::TakeCab {
+        vehicle: engine,
+        cab: 1,
+    };
+    assert_eq!(play.act(mate, &take), Ok(()));
+    play.run(2.0);
+    let beside = |play: &Play| {
+        let desk = play.of(mate).desks().get(engine).expect("they sit beside");
+        desk.cab.lighting()
+    };
+    assert_eq!(beside(&play), lit, "beside the driver");
+    let switch_of = |play: &Play, control| {
+        let desk = play.of(mate).desks().get(engine).expect("they sit beside");
+        let panel = desk.cab.panel();
+        panel.gauge(control).expect("the switch").target()
+    };
+    let turned = switch_of(&play, Control::InstrumentLightSwitch);
+    assert!(turned > 0.5, "the switch at the mate's desk stands at {turned}");
+
+    // the mate puts it out for both
+    switch(&mut play, mate);
+    let out = Lighting::default();
+    assert_eq!(play.of(driver).lighting(engine), out);
+    assert_eq!((beside(&play), play.simulation.lighting(engine)), (out, out));
+
+    // and with the last one out of the cab it's dark
+    switch(&mut play, driver);
+    assert_eq!(play.simulation.lighting(engine), lit);
+    // the one stays when the other goes, and keeps the light
+    assert_eq!(play.act(driver, &Action::LeaveCab(Leaving::Braked)), Ok(()));
+    play.run(3.0);
+    assert_eq!(beside(&play), lit, "the mate drives now");
+    for (whose, simulation) in [("host", &play.simulation), ("driver", play.of(driver))] {
+        assert_eq!(simulation.lighting(engine), lit, "at the {whose} of before");
+    }
+    assert_eq!(play.act(mate, &Action::LeaveCab(Leaving::Braked)), Ok(()));
+    play.run(1.0);
+    assert_eq!(
+        (play.of(mate).lighting(engine), play.simulation.lighting(engine)),
+        (out, out)
+    );
 }
 
 #[test]

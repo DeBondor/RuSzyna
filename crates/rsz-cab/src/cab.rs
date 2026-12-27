@@ -10,7 +10,7 @@ use rsz_input::{Command, ContinuousCommands, KeyDetent, Phase};
 use rsz_physics::types::{BySide, LampSet};
 use rsz_physics::{CommandError, Fleet, VehicleCommand};
 use rsz_protection::etcs::EtcsSounds;
-use rsz_vehicle_def::cab::{CabDef, CabPlace, FmRadio};
+use rsz_vehicle_def::cab::{CabDef, CabPlace, Control, FmRadio};
 use serde::{Deserialize, Serialize};
 
 use crate::gauge::Pose;
@@ -187,6 +187,32 @@ pub struct RoomLight {
     pub is_on: bool,
     /// It is dimmed.
     pub is_dimmed: bool,
+}
+
+/// All lights somebody at the desk of a cab switches, and which are no state of the vehicle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lighting {
+    /// Of the engine room, the front cab and the rear cab, by [`CabPlace::index`].
+    pub rooms: [RoomLight; 3],
+    /// Of the meters.
+    pub instruments: bool,
+    /// Of the desk.
+    pub dashboard: bool,
+    /// Of the timetable.
+    pub timetable: bool,
+}
+
+impl Lighting {
+    /// How bright the light of a cab is, 0 to 1: half as bright without the converter.
+    pub fn level(&self, place: CabPlace, has_110v: bool) -> f32 {
+        let light = self.rooms[place.index()];
+        let brightness = match (light.is_on, light.is_dimmed) {
+            (false, _) => 0.0,
+            (true, true) => 0.4,
+            (true, false) => 1.0,
+        };
+        brightness * if has_110v { 1.0 } else { 0.5 }
+    }
 }
 
 /// The broadcast receiver of a cab.
@@ -427,18 +453,46 @@ impl Cab {
         self.lights[place.index()]
     }
 
-    /// How bright the light of a cab is, 0 to 1: half as bright without the converter.
+    /// How bright the light of a cab is, 0 to 1: see [`Lighting::level`].
     pub fn light_level(&self, place: CabPlace, fleet: &Fleet) -> f32 {
-        let light = self.light(place);
-        let brightness = match (light.is_on, light.is_dimmed) {
-            (false, _) => 0.0,
-            (true, true) => 0.4,
-            (true, false) => 1.0,
-        };
         let has_110v = fleet
             .vehicle(self.vehicle)
             .is_some_and(|vehicle| vehicle.state.electrics.low_voltage.power_110v);
-        brightness * if has_110v { 1.0 } else { 0.5 }
+        self.lighting().level(place, has_110v)
+    }
+
+    /// All its lights.
+    pub fn lighting(&self) -> Lighting {
+        Lighting {
+            rooms: self.lights,
+            instruments: self.instrument_light,
+            dashboard: self.dashboard_light,
+            timetable: self.timetable_light,
+        }
+    }
+
+    /// Sets them, with their switches, as somebody has them who sits at the same desk of another machine.
+    pub fn set_lighting(&mut self, lighting: Lighting) {
+        if lighting == self.lighting() {
+            return;
+        }
+        self.lights = lighting.rooms;
+        self.instrument_light = lighting.instruments;
+        self.dashboard_light = lighting.dashboard;
+        self.timetable_light = lighting.timetable;
+        let is_dimmed = self.lights[self.place.index()].is_dimmed;
+        for (control, is_on) in [
+            (Control::CabLightDimSwitch, is_dimmed),
+            (Control::InstrumentLightSwitch, lighting.instruments),
+            (Control::DashboardLightSwitch, lighting.dashboard),
+            (Control::TimetableLightSwitch, lighting.timetable),
+        ] {
+            if let Some(at) = self.panel.place_of(control)
+                && let Some(gauge) = self.panel.gauges_mut().get_mut(at)
+            {
+                gauge.put(crate::work::on(is_on));
+            }
+        }
     }
 
     /// The sounds which are heard in it.

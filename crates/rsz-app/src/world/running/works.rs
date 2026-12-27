@@ -41,15 +41,11 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
         opacity: hundredths(exhaust.opacity),
         speed: hundredths(exhaust.velocity),
     });
-    let mut cabs = [0.0; 3];
-    if let Some(cab) = cab {
-        for (level, place) in cabs
-            .iter_mut()
-            .zip([CabPlace::Middle, CabPlace::Front, CabPlace::Rear])
-        {
-            *level = cab.light_level(place, vehicles.fleet());
-        }
-    }
+    // also of a cab somebody works in at another machine: beside them, on a seat behind or from a platform it is as bright
+    let lighting = cab.map_or_else(|| simulation.lighting(id), Cab::lighting);
+    let has_110v = state.electrics.low_voltage.power_110v;
+    let cabs =
+        [CabPlace::Middle, CabPlace::Front, CabPlace::Rear].map(|place| lighting.level(place, has_110v));
     let levels = seen.compartments();
     let sections = vehicle.stock.interior.sections().iter().zip(levels);
     let sections = sections.map(|(section, level)| {

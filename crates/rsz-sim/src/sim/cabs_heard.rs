@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use rsz_cab::{Cab, Crew, Cues, Loop, SoundCue, SoundSource, Surroundings};
+use rsz_cab::{Cab, Crew, Cues, Lighting, Loop, SoundCue, SoundSource, Surroundings};
 use rsz_core::VehicleId;
 use rsz_vehicle_def::cab::{CabSound, FmRadio};
 use serde::{Deserialize, Serialize};
@@ -146,6 +146,8 @@ pub struct CabsHeard {
     wanted: BTreeSet<VehicleId>,
     listened: BTreeMap<VehicleId, Listened>,
     told: BTreeMap<VehicleId, Told>,
+    /// The lights of desks of other machines. They are seen from farther away than a cab is heard.
+    lit: BTreeMap<VehicleId, Lighting>,
 }
 
 fn travelled(rail: &Railway, id: VehicleId) -> f64 {
@@ -202,15 +204,33 @@ impl CabsHeard {
     #[cfg(feature = "net")]
     pub(crate) fn forget(&mut self, id: VehicleId) {
         self.told.remove(&id);
+        self.lit.remove(&id);
+    }
+
+    /// Another machine tells how the lights of a desk of its own are switched.
+    #[cfg(feature = "net")]
+    pub(crate) fn light(&mut self, id: VehicleId, lighting: Lighting) {
+        if lighting == Lighting::default() {
+            self.lit.remove(&id);
+        } else if self.lit.contains_key(&id) || self.lit.len() < MOST_TOLD {
+            self.lit.insert(id, lighting);
+        }
+    }
+
+    /// The lights of a desk of another machine. All are out where nobody told of any.
+    pub(crate) fn lighting(&self, id: VehicleId) -> Lighting {
+        self.lit.get(&id).copied().unwrap_or_default()
     }
 
     /// The cabs go on by a frame, after the vehicles.
     pub(crate) fn step(&mut self, content: &Content, rail: &mut Railway, desks: &Desks, sky: &Sky, dt: f64) {
         // what moves here is told of by nobody else
-        self.told.retain(|id, _| {
+        let is_elsewhere = |id: &VehicleId| {
             let vehicle = rail.vehicles.vehicle(*id);
             vehicle.is_some_and(|vehicle| vehicle.is_replica())
-        });
+        };
+        self.told.retain(|id, _| is_elsewhere(id));
+        self.lit.retain(|id, _| is_elsewhere(id));
         for id in &self.wanted {
             let place = manned_cab(rail, *id).filter(|_| desks.get(*id).is_none());
             let Some(place) = place else {
@@ -239,6 +259,11 @@ impl CabsHeard {
                 .cab
                 .add_distance(now - known.travelled, rail.vehicles.fleet());
             known.travelled = now;
+            if self.told.contains_key(id) {
+                known
+                    .cab
+                    .set_lighting(self.lit.get(id).copied().unwrap_or_default());
+            }
             let around: Surroundings = surroundings(rail, sky, *id);
             known.cab.update(rail.vehicles.fleet_mut(), &around, dt);
         }

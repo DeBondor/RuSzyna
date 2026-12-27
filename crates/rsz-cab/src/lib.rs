@@ -38,8 +38,8 @@ mod update;
 mod work;
 
 pub use cab::{
-    BreakerControl, Cab, CabInput, CabRequest, CabSettings, Crew, Meters, Order, RadioCall, Receiver,
-    RoomLight, Standing, Tachometer,
+    BreakerControl, Cab, CabInput, CabRequest, CabSettings, Crew, Lighting, Meters, Order, RadioCall,
+    Receiver, RoomLight, Standing, Tachometer,
 };
 pub use commands::is_handled;
 pub use gauge::{Gauge, Movement, Pose, Subject};
