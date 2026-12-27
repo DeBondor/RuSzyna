@@ -154,6 +154,39 @@ fn a_lever_left_on_over_an_open_breaker_goes_off_first() {
 }
 
 #[test]
+fn the_button_which_switches_the_converter_off_springs_back() {
+    for kind in ["manual", "impulse"] {
+        let mut bench = Bench::changed(|fiz, mmd| {
+            fiz.control.switches.converter = kind.into();
+            add(mmd, Control::ConverterSwitch, None);
+            add(mmd, Control::ConverterOffSwitch, None);
+        })
+        .powered();
+        bench.hold(C::LineBreakerClose, 1.5);
+        assert!(bench.state().traction.main.line_breaker.closed, "{kind}");
+        bench.click(C::ConverterEnable);
+        bench.run(1.0);
+        assert!(bench.state().electrics.converter.allowed, "{kind}");
+        assert!(bench.target(Control::ConverterOffSwitch) < 0.5, "{kind}");
+        for time in ["the first time", "off already"] {
+            bench.press(C::ConverterDisable);
+            assert!(bench.target(Control::ConverterOffSwitch) > 0.5, "{kind}, {time}");
+            bench.release(C::ConverterDisable);
+            assert!(
+                bench.target(Control::ConverterOffSwitch) < 0.5,
+                "{kind}, {time}: it stays pressed"
+            );
+            assert!(bench.target(Control::ConverterSwitch) < 0.5, "{kind}, {time}");
+            bench.run(1.0);
+            assert!(
+                !bench.state().electrics.converter.allowed,
+                "{kind}, {time}: it is on"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_ignition_key_springs_back() {
     let bare = |mmd: &mut rsz_vehicle_def::mmd::Mmd| {
         for control in [Control::MainOnButton, Control::MainOffButton] {

@@ -11,7 +11,7 @@ use rsz_core::glam::DVec3;
 use rsz_scenery::Load;
 use rsz_text::Diagnostics;
 use rsz_vehicle::own_wipers;
-use rsz_vehicle_def::cab::{CabModel, Shows};
+use rsz_vehicle_def::cab::{CabModel, Motion, Shows};
 use rsz_vehicle_def::mmd::{DoorPlace, Side as DoorSide};
 use rsz_vehicle_def::{VehicleDef, VehicleSource, read_vehicle};
 use rsz_vfs::Vfs;
@@ -20,6 +20,7 @@ use rsz_walk::{
     BuildReport, CabHint, DriverHint, PartRole, RawPart, VehicleHints, VehicleWalk, WalkConfig, build_vehicle,
 };
 
+use crate::content::knob;
 use crate::content::materials::Materials;
 use crate::content::models::{LoadedModel, ModelShelf, Purpose, load};
 use crate::world::scene::VehicleModel;
@@ -130,7 +131,7 @@ impl VehicleKind {
             skin: vehicle.skin.as_deref().unwrap_or("none"),
         };
         let mut def = read_vehicle(files, source, Some(&mut random), diagnostics)?;
-        own_wipers::complete(&mut def, |name| {
+        own_wipers::complete(&mut def, &folder, |name| {
             let path = file(files, &folder, name)?;
             let endings = ["ng3d", "e3d", "t3d"];
             let model = endings
@@ -404,6 +405,39 @@ impl VehicleKind {
         build_vehicle(&parts, &self.hints(), &config)
     }
 
+    /// Finds the knobs of its cabs in a model which turn where they sit, for no axis of theirs is known, and the buttons which would go too far.
+    fn seat_knobs(&self, loaded: &mut LoadedModel) {
+        let cabs = &self.def.mmd.cabs;
+        let cabs = [&cabs.front, &cabs.middle, &cabs.rear].into_iter().flatten();
+        let controls = || cabs.clone().flat_map(|cab| &cab.controls);
+        let is_button =
+            |shows: &Shows| matches!(shows, Shows::Control(control) if control.key().ends_with("_bt:"));
+        let buttons =
+            controls().filter(|control| is_button(&control.shows) && control.gauge.motion == Motion::Move);
+        let buttons = buttons.filter_map(|button| {
+            let id = loaded.model.find(&button.gauge.submodel)?;
+            Some((id, knob::pushed(&loaded.model, id, button.gauge.scale)?))
+        });
+        let buttons: Vec<_> = buttons.collect();
+        if !buttons.is_empty() {
+            Arc::make_mut(&mut loaded.info).buttons = buttons;
+        }
+        let gauges = controls().map(|control| &control.gauge);
+        let names: BTreeSet<&str> = gauges
+            .filter(|gauge| gauge.motion == Motion::Knob)
+            .map(|gauge| gauge.submodel.as_str())
+            .collect();
+        for name in names {
+            let Some(id) = loaded.model.find(name) else {
+                continue;
+            };
+            let own = knob::free(loaded, id);
+            Arc::make_mut(&mut loaded.info)
+                .knobs
+                .extend(own.into_iter().map(|knob| (id, knob)));
+        }
+    }
+
     /// Reads one of its models, or takes it from the shelf.
     pub fn load_model(
         &self,
@@ -418,7 +452,7 @@ impl VehicleKind {
             return Ok(known);
         }
         let moves = |name: &str| self.moves(name);
-        let loaded = load(
+        let mut loaded = load(
             files,
             materials,
             path,
@@ -426,6 +460,7 @@ impl VehicleKind {
             Purpose::Vehicle(&moves),
             diagnostics,
         )?;
+        self.seat_knobs(&mut loaded);
         shelf.put(&name, &loaded);
         Ok(loaded)
     }

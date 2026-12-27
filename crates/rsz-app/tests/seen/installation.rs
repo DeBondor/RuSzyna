@@ -27,7 +27,7 @@ use crate::parts::follow;
 const TOGETHER: usize = 6;
 
 /// A definition of a vehicle: its folder under `dynamic` and its name.
-type Stock = (String, String);
+pub type Stock = (String, String);
 
 fn read(files: &Vfs, (folder, definition): &Stock, diagnostics: &Arc<Diagnostics>) -> Option<VehicleKind> {
     let vehicle = Vehicle {
@@ -105,24 +105,49 @@ fn cabs(game: &Path) -> Vec<Stock> {
     found
 }
 
-/// A scenery with a track for each vehicle.
-fn yard(folder: &Path, stock: &[Stock]) {
+/// A scenery with a track for each vehicle. Its definition may go on with `@` and its livery, and with `+` and what is coupled to it for good.
+pub fn yard(folder: &Path, stock: &[Stock]) {
     let scenery = folder.join("scenery");
     std::fs::create_dir_all(&scenery).expect("a folder");
     let mut text = String::from("FirstInit\n");
-    for (number, (place, definition)) in stock.iter().enumerate() {
+    for (number, (place, definitions)) in stock.iter().enumerate() {
         let x = number * 40;
         let _ = write!(
             text,
             "node -1 0 long{number} track normal 400 1.435 0.15 25 20 0 flat unvis\n\
              {x} 0.2 0 0\n0 0 0\n0 0 0\n{x} 0.2 400 0\n0\nendtrack\n\
-             trainset none long{number} 200 0\n\
-             node -1 0 seen{number} dynamic {place} none {definition} 0 headdriver 0 0 enddynamic\n\
-             endtrainset\n"
+             trainset none long{number} 200 0\n"
         );
+        let last = definitions.matches('+').count();
+        for (at, definition) in definitions.split('+').enumerate() {
+            let (definition, livery) = definition.split_once('@').unwrap_or((definition, "none"));
+            let name = if at == 0 {
+                format!("seen{number}")
+            } else {
+                format!("seen{number}-{at}")
+            };
+            let driver = if at == 0 { "headdriver" } else { "nobody" };
+            let coupling = if at < last { 247 } else { 0 };
+            let _ = writeln!(
+                text,
+                "node -1 0 {name} dynamic {place} {livery} {definition} 0 {driver} {coupling} 0 enddynamic"
+            );
+        }
+        text += "endtrainset\n";
     }
     text += "time 12:00 4:30 20:00 endtime\n";
     std::fs::write(scenery.join("rsz_seen.scn"), text).expect("it can be written");
+}
+
+/// The vehicles `RSZ_CABS` names, as `pkp/303e_v1/303e-ep-zez-1xxx-np`, with commas between, and whether it is the rear cab, with `:2` after one.
+pub fn wanted(usual: &str) -> Vec<(Stock, bool)> {
+    let text = std::env::var("RSZ_CABS").unwrap_or_else(|_| usual.to_owned());
+    let one = |cab: &str| {
+        let (cab, is_rear) = cab.split_once(':').map_or((cab, false), |(cab, _)| (cab, true));
+        let (folder, name) = cab.trim().rsplit_once('/')?;
+        Some(((folder.to_owned(), name.to_owned()), is_rear))
+    };
+    text.split(',').filter_map(one).collect()
 }
 
 fn share() -> (usize, usize) {

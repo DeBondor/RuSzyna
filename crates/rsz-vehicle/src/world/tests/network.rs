@@ -493,7 +493,8 @@ fn everybody_sees_the_same_wipers() {
     let put = |scene: &mut Scene| {
         scene.put_with("wagon", "line", 100.0, |placing| {
             let mut stock =
-                (*super::super::testing::stock_with(|fiz| fiz.wipers = usual(1, &Wipers::default()))).clone();
+                (*super::super::testing::stock_with(|fiz| fiz.wipers = usual(1, 4, &Wipers::default())))
+                    .clone();
             stock.parts.wipers = OWN_WIPERS;
             placing.stock = std::sync::Arc::new(stock);
         })
@@ -534,7 +535,7 @@ fn wipers_of_a_car_without_a_battery_have_the_voltage_of_the_train() {
         // the driving car, whose battery is never on, and the one with the motors
         let driving = scene.put_with("driving", "line", 200.0, |placing| {
             placing.stock = super::super::testing::stock_with(|fiz| {
-                fiz.wipers = usual(1, &Wipers::default());
+                fiz.wipers = usual(1, 4, &Wipers::default());
                 fiz.control.starts.battery = Start::Disabled;
             });
         });

@@ -67,7 +67,7 @@ impl Written {
         let shown = self.shown(value);
         let near = |own: f32| (f64::from(own) - shown).abs() <= 1e-4 + shown.abs() * 1e-4;
         match movement {
-            Movement::Turn(turns) | Movement::Wiper(turns) => near(turns),
+            Movement::Turn(turns) | Movement::Wiper(turns) | Movement::Knob(turns) => near(turns),
             Movement::Slide(metres) => near(metres),
             Movement::Digits(drums) => {
                 // the whole number, the ones on the drum 0; single precision may fall just under one

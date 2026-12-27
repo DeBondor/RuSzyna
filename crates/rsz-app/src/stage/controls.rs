@@ -10,6 +10,7 @@ use rsz_scenery::Name;
 use rsz_vehicle::destination::Sign;
 use rsz_vehicle_def::cab::Motion;
 
+use crate::content::knob::PIECE;
 use crate::content::models::SEASONS;
 use crate::content::vehicle::VehicleKind;
 use crate::stage::effects::wipers::PART;
@@ -85,6 +86,7 @@ pub fn apart(kind: &VehicleKind, model: &Model, is_load: bool) -> HashSet<u32> {
         if kind.moves(&name)
             || name.ends_with("_xon")
             || name == PART
+            || name == PIECE
             || is_section
             || SEASONS.contains(&name.as_str())
         {

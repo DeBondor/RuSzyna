@@ -13,8 +13,75 @@ use rsz_vehicle_def::fiz::{WiperControl, WiperDrive, WiperScheme, Wipers};
 /// them from the end it is used at, so one row of the table serves both.
 pub const OWN_WIPERS: usize = 2;
 
-/// A position of the switch turns its knob by so many turns, as in the definitions which have one.
-const TURN: f32 = -0.1;
+/// What a knob of the wipers has around it: so many positions, and so far apart.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Plate {
+    positions: usize,
+    /// From one position to the next, in turns; less than 0 is to the right.
+    step: f32,
+    /// How the knob goes from one to the next.
+    motion: Motion,
+}
+
+/// 0, 1, 2 and 3 with half of a right angle between them, as on most.
+const USUAL: Plate = Plate {
+    positions: 4,
+    step: -0.125,
+    motion: Motion::Knob,
+};
+/// 0 above and 1 on the right.
+const ON_OR_OFF: Plate = Plate {
+    positions: 2,
+    step: -0.25,
+    motion: Motion::Knob,
+};
+/// 0 to 4 with a third of a right angle between them.
+const TO_FOUR: Plate = Plate {
+    positions: 5,
+    step: -1.0 / 12.0,
+    motion: Motion::Knob,
+};
+/// 0 to 3 as near to each other. So do the valves turn which have nothing printed around them.
+const NARROW: Plate = Plate {
+    positions: 4,
+    ..TO_FOUR
+};
+/// A rocker, which has an axis of its own.
+const ROCKER: Plate = Plate {
+    positions: 2,
+    step: 0.08,
+    motion: Motion::Rotate,
+};
+/// The plates which aren't the usual one, by what the path of the model of the cab begins with. Nothing in the files says how they are: it was
+/// looked up in pictures of all of them.
+const PLATES: [(&str, Plate); 16] = [
+    ("pkp/303e_v1/303e-1xxx/", ON_OR_OFF),
+    ("pkp/el16_v2/", ON_OR_OFF),
+    ("pkp/303e_v1/303eb-", TO_FOUR),
+    ("pkp/4e_v1/4e-zez-15xx/", TO_FOUR),
+    ("pkp/elf_v1/", TO_FOUR),
+    ("pkp/en57akl_v1/", TO_FOUR),
+    ("pkp/en57akm_2013_v1/", TO_FOUR),
+    ("pkp/en57al_v1/cab/cab_", TO_FOUR),
+    ("pkp/en71aks_v1/", TO_FOUR),
+    ("pkp/ep09_v1/", TO_FOUR),
+    ("pkp/21xm_v1/", NARROW),
+    ("pkp/et21_v2/", NARROW),
+    ("pkp/sa134_v1/", NARROW),
+    ("pkp/sp45_v1/", NARROW),
+    ("pkp/su45_v2/", NARROW),
+    ("pkp/wmb10_v1/", ROCKER),
+];
+
+/// What is around the knob in the model of a cab. `folder` is that of the vehicle, with or without the one all of them are in.
+fn plate_of(folder: &str, model: &str) -> Plate {
+    let clean = |path: &str| path.replace('\\', "/").trim_matches('/').to_lowercase();
+    let path = format!("{}/{}", clean(folder), clean(model));
+    let path = path.strip_prefix("dynamic/").unwrap_or(&path);
+    let own = PLATES.iter().find(|(start, _)| path.starts_with(start));
+    own.map_or(USUAL, |(_, plate)| *plate)
+}
+
 /// The most knobs one switch turns: the left one and the right one.
 const MOST_KNOBS: usize = 2;
 /// The words a name of a knob begins with, without what isn't a letter or a digit.
@@ -35,22 +102,26 @@ fn has_work(wipers: &Wipers) -> bool {
         .any(|row| row.mask != 0 && row.stroke_time > 0.0)
 }
 
-/// Off, at intervals, slow, fast: the times are those of the wipers of the EP09. `mask`: the wipers of a cab.
-pub(crate) fn usual(mask: u8, given: &Wipers) -> Wipers {
-    let row = |mask, stroke_time, interval, out_back_delay| WiperScheme {
+/// What a switch of so many positions does: off, now and then, slow and fast, or less of it. A motor turns a crank, so there is no wait at the
+/// far end. `mask`: the wipers of a cab.
+pub(crate) fn usual(mask: u8, positions: usize, given: &Wipers) -> Wipers {
+    let row = |mask, stroke_time, interval| WiperScheme {
         mask,
         stroke_time,
         interval,
-        out_back_delay,
+        out_back_delay: 0.0,
+    };
+    let (off, slow, fast) = (row(0, 1.0, 0.0), row(mask, 0.9, 0.0), row(mask, 0.55, 0.0));
+    let after = |interval| row(mask, 0.9, interval);
+    let schemes = match positions {
+        ..=2 => vec![off, slow],
+        3 => vec![off, slow, fast],
+        4 => vec![off, after(5.0), slow, fast],
+        _ => vec![off, after(8.0), after(3.0), slow, fast],
     };
     Wipers {
-        schemes: vec![
-            row(0, 1.0, 0.0, 0.5),
-            row(mask, 1.0, 5.0, 0.5),
-            row(mask, 1.0, 0.0, 0.5),
-            row(mask, 0.5, 0.0, 0.0),
-        ],
-        positions: 4,
+        positions: schemes.len() as i32,
+        schemes,
         default_position: 0,
         drive: WiperDrive::Electric,
         control: WiperControl::Common,
@@ -63,8 +134,8 @@ fn is_cab(cab: &CabDef) -> bool {
 }
 
 /// Gives a vehicle with a cab what it lacks of its wipers: the wipers, what the positions of their switch do, and the knob which turns it, if the
-/// model of a cab has one nobody uses. `read` gives the bytes of a model by the name the definition has for it.
-pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
+/// model of a cab has one nobody uses. `folder` is that of the vehicle; `read` gives the bytes of a model by the name the definition has for it.
+pub fn complete(def: &mut VehicleDef, folder: &str, read: impl Fn(&str) -> Option<Vec<u8>>) {
     let cabs = &def.mmd.cabs;
     let count = [&cabs.front, &cabs.rear, &cabs.middle]
         .into_iter()
@@ -78,25 +149,9 @@ pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
         // the definition speaks of parts the model hasn't got
         def.mmd.models.wipers.clear();
     }
-    let cabs = &def.mmd.cabs;
-    let given = def.mmd.models.wipers.len();
-    if given == 0 {
-        // where the switch has its positions, they stay
-        if !has_work(&def.fiz.wipers) {
-            def.fiz.wipers = usual(1, &Wipers::default());
-        }
-    } else if !has_work(&def.fiz.wipers) {
-        // the model has them, and nothing says what the switch does
-        let ends = if cabs.front.is_some() && cabs.rear.is_some() {
-            2
-        } else {
-            1
-        };
-        let of_a_cab = given.div_ceil(ends).clamp(1, 8);
-        def.fiz.wipers = usual(u8::MAX >> (8 - of_a_cab), &def.fiz.wipers);
-    }
     let named = def.mmd.internal.cab_models.clone();
     let main = def.mmd.models.main.clone();
+    let mut positions = None;
     for (place, named) in [
         (CabPlace::Front, named.front),
         (CabPlace::Middle, named.middle),
@@ -116,7 +171,8 @@ pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
             CabModel::Vehicle => Some(main.clone()),
             CabModel::Unchanged => named,
         };
-        let Some(bytes) = model.and_then(|name| read(&name)) else {
+        let Some((bytes, plate)) = model.and_then(|name| Some((read(&name)?, plate_of(folder, &name))))
+        else {
             continue;
         };
         let used = |name: &str| {
@@ -129,6 +185,9 @@ pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
             .filter(|name| !used(name))
             .take(MOST_KNOBS)
             .collect();
+        if !knobs.is_empty() {
+            positions.get_or_insert(plate.positions);
+        }
         cab.controls.extend(
             knobs
                 .into_iter()
@@ -137,8 +196,8 @@ pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
                     shows: Shows::Control(Control::WipersSwitch),
                     gauge: Gauge {
                         submodel,
-                        motion: Motion::Rotate,
-                        scale: TURN,
+                        motion: plate.motion,
+                        scale: plate.step,
                         friction: 0.1,
                         is_duplicate: number > 0,
                         ..Gauge::default()
@@ -146,6 +205,18 @@ pub fn complete(def: &mut VehicleDef, read: impl Fn(&str) -> Option<Vec<u8>>) {
                     cab: place,
                 }),
         );
+    }
+    // where the switch has its positions, they stay
+    if !has_work(&def.fiz.wipers) {
+        // those the model has, and else one for each cab
+        let given = def.mmd.models.wipers.len();
+        let ends = [&def.mmd.cabs.front, &def.mmd.cabs.rear]
+            .into_iter()
+            .flatten()
+            .count();
+        let of_a_cab = given.div_ceil(ends.max(1)).clamp(1, 8);
+        let mask = u8::MAX >> (8 - of_a_cab);
+        def.fiz.wipers = usual(mask, positions.unwrap_or(USUAL.positions), &def.fiz.wipers);
     }
 }
 
@@ -258,7 +329,7 @@ mod tests {
     fn a_vehicle_without_wipers_gets_a_switch_and_its_knob() {
         let mut def = vehicle();
         assert!(!has_own(&def));
-        complete(&mut def, |name| {
+        complete(&mut def, "pkp/test_v1", |name| {
             (name == "cab")
                 .then(|| b"NAM0\0lampa\0SW-Wycieraczka\0sw-wycieraczka04\0sw/wycieraczki.dds\0".to_vec())
         });
@@ -276,8 +347,58 @@ mod tests {
         }
         // twice is as good as once
         let once = def.clone();
-        complete(&mut def, |_| Some(b"sw-wycieraczka".to_vec()));
+        complete(&mut def, "pkp/test_v1", |_| Some(b"sw-wycieraczka".to_vec()));
         assert_eq!(def, once);
+    }
+
+    #[test]
+    fn a_knob_goes_where_its_plate_has_the_numbers() {
+        let turns = |folder: &str, model: &str| {
+            let mut def = vehicle();
+            for cab in [&mut def.mmd.cabs.front, &mut def.mmd.cabs.rear]
+                .into_iter()
+                .flatten()
+            {
+                cab.model = CabModel::File(model.into());
+            }
+            complete(&mut def, folder, |_| Some(b"sw-wyciera".to_vec()));
+            let cab = def.mmd.cabs.front.as_ref().expect("a cab");
+            let knob = cab.control(Control::WipersSwitch)[0];
+            assert_eq!(def.fiz.wipers.schemes.len(), def.fiz.wipers.positions as usize);
+            assert!(has_work(&def.fiz.wipers));
+            (def.fiz.wipers.positions, knob.scale * 360.0, knob.motion)
+        };
+        assert_eq!(
+            turns("pkp/4e_v1", "4e-zez/kabina_a.t3d"),
+            (4, -45.0, Motion::Knob)
+        );
+        // 0 and 1 only, a quarter of a turn from each other
+        let two = (2, -90.0, Motion::Knob);
+        assert_eq!(turns("dynamic/PKP/303e_v1/", "303e-1xxx\\kabina_a.t3d"), two);
+        assert_eq!(
+            turns("pkp/en57al_v1", "cab/cab_kd_a.t3d"),
+            (5, -30.0, Motion::Knob)
+        );
+        assert_eq!(
+            turns("pkp/en57al_v1", "cab/kabina_a.t3d"),
+            (4, -45.0, Motion::Knob)
+        );
+        assert_eq!(turns("pkp/wmb10_v1", "kabina_a.t3d").2, Motion::Rotate);
+    }
+
+    #[test]
+    fn a_wiper_which_works_never_waits_at_the_far_end() {
+        for positions in 1..8 {
+            let wipers = usual(3, positions, &Wipers::default());
+            assert_eq!(wipers.schemes[0].mask, 0);
+            for row in &wipers.schemes[1..] {
+                assert!(row.mask == 3 && row.out_back_delay == 0.0, "{row:?}");
+                assert!((0.4..1.2).contains(&row.stroke_time), "{row:?}");
+            }
+            // the further, the more it does
+            let pace = |row: &WiperScheme| 2.0 * row.stroke_time + row.interval;
+            assert!(wipers.schemes[1..].is_sorted_by(|a, b| pace(a) > pace(b)));
+        }
     }
 
     #[test]
@@ -289,7 +410,7 @@ mod tests {
             ..Wipers::default()
         };
         let mut told = def.clone();
-        complete(&mut def, |_| None);
+        complete(&mut def, "pkp/test_v1", |_| None);
         assert!(!has_own(&def));
         assert_eq!(
             (def.fiz.wipers.angle, def.fiz.wipers.schemes[3].mask),
@@ -299,9 +420,9 @@ mod tests {
         let mut absent = told.clone();
         absent.mmd.models.wipers[0].blade = Some("wiper_1_p3".into());
         let mut there = absent.clone();
-        complete(&mut absent, |_| Some(b"E3D0 body wheel01".to_vec()));
+        complete(&mut absent, "", |_| Some(b"E3D0 body wheel01".to_vec()));
         assert!(has_own(&absent));
-        complete(&mut there, |_| Some(b"E3D0 body Wiper_1_p3".to_vec()));
+        complete(&mut there, "", |_| Some(b"E3D0 body Wiper_1_p3".to_vec()));
         assert!(!has_own(&there));
         told.fiz.wipers.schemes = vec![WiperScheme {
             mask: 3,
@@ -310,14 +431,14 @@ mod tests {
         }];
         told.fiz.wipers.positions = 1;
         let before = told.clone();
-        complete(&mut told, |_| None);
+        complete(&mut told, "", |_| None);
         assert_eq!(told, before);
     }
 
     #[test]
     fn a_wagon_gets_none_and_garbage_does_no_harm() {
         let mut wagon = VehicleDef::default();
-        complete(&mut wagon, |_| None);
+        complete(&mut wagon, "", |_| None);
         assert_eq!(wagon, VehicleDef::default());
         assert!(knobs_in(b"wycie").is_empty() && knobs_in(&[b'w'; 9]).is_empty());
         assert_eq!(knobs_in(b"\xffsw_wycieraczki"), ["sw_wycieraczki"]);

@@ -82,6 +82,8 @@ pub enum Movement {
     /// The children whose name begins with a digit are turned round their `y` axis: the one with `n` by `turns[n]`, 0 being the
     /// drum of the ones.
     Digits([f32; DIGITS]),
+    /// Turned by so many turns about the axis its shape has, less than 0 being clockwise.
+    Knob(f32),
 }
 
 /// One pair of submodels of a control: the usual one, and the one shown while what it stands for is on.
@@ -143,6 +145,7 @@ impl Look {
             Motion::Move => Movement::Slide(shown),
             Motion::Wiper => Movement::Wiper(shown),
             Motion::Digits => Movement::Digits(digits(shown)),
+            Motion::Knob => Movement::Knob(shown),
         }
     }
 }
@@ -459,7 +462,8 @@ impl Gauge {
     /// (`UpdateValueWrapped`). A knob which turns all the way round turns on the same way, others jump there.
     pub fn aim_round(&mut self, value: f32, forward: bool, positions: i32) -> Aimed {
         let turn = self.looks.first().and_then(|look| {
-            let is_even = look.motion == Motion::Rotate && look.end.is_none() && look.table.is_empty();
+            let turns = matches!(look.motion, Motion::Rotate | Motion::Knob);
+            let is_even = turns && look.end.is_none() && look.table.is_empty();
             is_even.then(|| full_turn(look.scale, positions)).flatten()
         });
         if let Some(turn) = turn {

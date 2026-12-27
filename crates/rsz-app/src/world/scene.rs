@@ -210,7 +210,8 @@ impl Default for PartState {
     }
 }
 
-/// What the submodels below one do, which have no names of their own to be called by.
+/// What only whoever has the model can do with a submodel: move those below it, which have no names of their own to be called by, or turn it by
+/// its shape.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Below {
     /// Nothing but to go with it.
@@ -220,6 +221,8 @@ pub enum Below {
     Wiper(f32),
     /// The drums of a number: the one whose name begins with a digit is turned round its `y` axis by the turns at the place of the digit.
     Drums([f32; 10]),
+    /// A knob without an axis of its own: it is turned itself, by so many turns, where [`Seat`](crate::content::knob::Seat) has it.
+    Knob(f32),
 }
 
 /// A lamp, with its place and direction in the frame of what it belongs to.

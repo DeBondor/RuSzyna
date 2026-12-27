@@ -3,11 +3,13 @@
 
 use std::collections::BTreeSet;
 
+use rsz_app::content::vehicle::VehicleKind;
 use rsz_app::game::Event;
 use rsz_app::world::scene::VehicleModel;
 use rsz_core::glam::{DVec3, Vec2};
 use rsz_input::{Command, Key};
 use rsz_vehicle_def::cab::{Control, Shows};
+use rsz_vehicle_def::fiz::DoorControl;
 
 use crate::eye::{Area, Eye, Opening, changed, turn};
 use crate::parts::Shapes;
@@ -59,6 +61,13 @@ fn point_at(eye: &mut Eye, label: &str, [low, high]: Area) -> bool {
     false
 }
 
+/// Whether a switch of a vehicle does nothing by its definition: those of doors which open for the hands of who gets in.
+pub fn is_idle(kind: &VehicleKind, control: Control) -> bool {
+    use DoorControl::{Driver, Mixed};
+    let is_of_doors = matches!(control, Control::DoorLeftSwitch | Control::DoorRightSwitch);
+    is_of_doors && !matches!(kind.def.fiz.doors.open_control, Driver | Mixed)
+}
+
 /// The mouse takes every control of the front cab of a vehicle which has a command, and moves it. What isn't seen to move, with the reason.
 pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
     let own = eye.vehicle(vehicle);
@@ -83,7 +92,10 @@ pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
         let label = shows.key().trim_end_matches(':').to_owned();
         let label = label.as_str();
         let is_wanted = std::env::var("RSZ_CONTROL").map_or(true, |only| label.contains(&only));
-        if !is_wanted || rsz_input::cab_control(label).is_none() || !known.insert(label.to_owned()) {
+        let Some([left, right]) = rsz_input::cab_control(label) else {
+            continue;
+        };
+        if !is_wanted || is_idle(&kind, shows) || !known.insert(label.to_owned()) {
             continue;
         }
         let submodel = control.gauge.submodel.to_lowercase();
@@ -104,7 +116,12 @@ pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
         let size = area[1] - area[0];
         let least = ((size.x * size.y * 0.03) as usize).clamp(12, 40);
         // a switch which is on already goes off by the other button
-        for button in [Key::MouseLeft, Key::MouseRight] {
+        // with one it knows nothing of the mouse turns the view, and all of the picture changes
+        let buttons = [(Key::MouseLeft, left), (Key::MouseRight, right)];
+        for button in buttons
+            .into_iter()
+            .filter_map(|(button, command)| command.map(|_| button))
+        {
             eye.key(button, true);
             for way in [-60.0, 60.0] {
                 eye.game.event(Event::Mouse(0.0, way));
@@ -122,6 +139,10 @@ pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
             "{label:20} {seen:6} pixels of {:6.0}, {noise} by themselves",
             size.x * size.y
         );
+        if shows == Control::DirKey {
+            // the controllers are locked in the middle
+            (0..2).for_each(|_| eye.command(Command::ReverserIncrease, 0.5));
+        }
         if seen < least + noise * 3 {
             faults.push(format!(
                 "{label}: only {seen} pixels changed, {noise} by themselves"

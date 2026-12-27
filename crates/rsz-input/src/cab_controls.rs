@@ -116,7 +116,7 @@ static CONTROLS: &[Entry] = &[
     ("compressorlist_sw", Some(C::CompressorPresetActivateNext), Some(C::CompressorPresetActivatePrevious)),
     ("converter_sw", Some(C::ConverterToggle), None),
     ("converterlocal_sw", Some(C::ConverterToggleLocal), None),
-    ("converteroff_sw", Some(C::ConverterToggle), None),
+    ("converteroff_sw", Some(C::ConverterDisable), None),
     // the table of the original leaves these two out
     ("ignitionkey", Some(C::LineBreakerToggle), None),
     ("autosandallow_sw", Some(C::AutoSandboxToggle), None),
@@ -314,6 +314,11 @@ mod tests {
             Some([Some(C::GenericToggle29), None])
         );
         assert_eq!(cab_control("ashtray:"), None);
+        // the C++ gives convertertoggle here, with a note to change it: a button to switch it off which switches it on
+        assert_eq!(
+            cab_control("converteroff_sw:"),
+            Some([Some(C::ConverterDisable), None])
+        );
         // the C++ gives alarmchainenable here too, so that the brake could never be let go
         assert_eq!(
             cab_control("alarmchainoff:"),

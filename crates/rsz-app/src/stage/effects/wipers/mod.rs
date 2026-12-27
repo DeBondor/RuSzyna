@@ -6,16 +6,20 @@
 //! which goes from it over the edge. What is found turns at the end of the arm, or goes along with two rods, as the wipers of the definitions
 //! which have some do. [`super::arms`] is only for the few models which have none at all.
 
+pub mod clearance;
 mod look;
+mod rods;
 mod shape;
 mod sweep;
+
+pub use look::{find, is_named};
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use rsz_core::End;
 use rsz_core::glam::{Mat4, Vec3};
-use rsz_model::{Animation, Geometry, Kind, Model, Motion, SubmodelId};
+use rsz_model::{Animation, Kind, Model, Motion, SubmodelId};
 use rsz_text::Diagnostics;
 use rsz_vehicle::own_wipers::has_own;
 use rsz_vfs::Vfs;
@@ -24,6 +28,7 @@ use super::glass::GlassOfCab;
 use super::known::dress_glass;
 use crate::content::materials::Materials;
 use crate::content::models::{LoadedModel, ModelShelf};
+use crate::content::pieces::some_of;
 use crate::content::vehicle::VehicleKind;
 use crate::world::scene::VehicleModel;
 
@@ -51,6 +56,8 @@ pub struct Piece {
 pub struct Wiper {
     /// The end of the vehicle it is at.
     pub end: End,
+    /// The number of the pane it is on.
+    pane: usize,
     /// What it is made of.
     pub pieces: Vec<Piece>,
     /// Where it turns, in the frame of the model.
@@ -61,6 +68,8 @@ pub struct Wiper {
     pub has_rods: bool,
     /// The line it wipes at places evenly along the way.
     lines: Vec<[Vec3; 2]>,
+    /// Its real blade there, which may be shorter, and its arm.
+    bones: Vec<[[Vec3; 2]; 2]>,
 }
 
 /// The place between two of [`PLACES`] a wiper is at. It begins and ends softly, as the wipers of the content do.
@@ -91,6 +100,11 @@ impl Wiper {
             (Some(from), Some(to)) => [from[0].lerp(to[0], share), from[1].lerp(to[1], share)],
             _ => [Vec3::ZERO; 2],
         }
+    }
+
+    /// Its blade and its arm at one of the places along the way.
+    fn skeleton(&self, place: usize) -> [[Vec3; 2]; 2] {
+        self.bones.get(place).copied().unwrap_or_default()
     }
 
     /// Whether the blade goes over a place on the glass.
@@ -269,34 +283,6 @@ impl Wipers {
     }
 }
 
-/// Some triangles of a mesh, with the corners they need. Nothing if there are none.
-fn some_of(geometry: &Geometry, triangles: &[u32]) -> Option<Geometry> {
-    let (all, _) = geometry.indices().as_chunks::<3>();
-    let mut numbers: HashMap<u32, u32> = HashMap::new();
-    let (mut vertices, mut indices, mut user_data) = (Vec::new(), Vec::new(), Vec::new());
-    for corner in triangles
-        .iter()
-        .filter_map(|triangle| all.get(*triangle as usize))
-        .flatten()
-    {
-        let number = *numbers.entry(*corner).or_insert_with(|| {
-            vertices.push(geometry.vertices()[*corner as usize]);
-            user_data.extend(geometry.user_data().get(*corner as usize));
-            vertices.len() as u32 - 1
-        });
-        indices.push(number);
-    }
-    if indices.is_empty() {
-        return None;
-    }
-    let own = Geometry::new(vertices, Some(indices))?;
-    if user_data.is_empty() {
-        Some(own)
-    } else {
-        own.with_user_data(user_data)
-    }
-}
-
 /// The wipers of all kinds of vehicles met so far: each is looked for once, by whoever needs it first.
 #[derive(Debug, Default)]
 pub struct WiperShelf(Mutex<HashMap<String, Arc<OnceLock<Arc<Wipers>>>>>);
@@ -334,5 +320,7 @@ impl WiperShelf {
     }
 }
 
+#[cfg(test)]
+mod clearance_tests;
 #[cfg(test)]
 mod tests;

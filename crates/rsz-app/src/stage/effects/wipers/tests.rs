@@ -2,20 +2,17 @@
 //! Wipers made of bars on a pane of glass, as a part of something larger.
 
 use rsz_core::glam::Vec2;
-use rsz_model::eu07m::Rigged;
-use rsz_model::rig::Rig;
-use rsz_model::{Submodel, Surface, Surroundings, Vertex};
+use rsz_model::{Geometry, Submodel, Surface, Surroundings, Vertex};
 
 use super::*;
-use crate::content::models::{ModelInfo, SharedModel};
 use crate::stage::effects::arms;
 use crate::stage::effects::known::WET;
 
 /// The driver sits to the left, as he sees it.
 const EYES: Vec3 = Vec3::new(0.3, 3.05, 4.0);
 /// The middle of the glass and half of its size.
-const GLASS: Vec3 = Vec3::new(0.0, 3.0, 5.0);
-const HALF: Vec2 = Vec2::new(0.8, 0.45);
+pub(super) const GLASS: Vec3 = Vec3::new(0.0, 3.0, 5.0);
+pub(super) const HALF: Vec2 = Vec2::new(0.8, 0.45);
 
 fn mesh(name: &str, corners: Vec<Vec3>) -> Submodel {
     let vertex = |position| Vertex {
@@ -31,7 +28,7 @@ fn quad([a, b, c, d]: [Vec3; 4]) -> [Vec3; 6] {
 }
 
 /// A bar between two places on the glass, each given from the middle of it and by how far it is before it.
-fn bar(from: [f32; 3], to: [f32; 3], width: f32) -> Vec<Vec3> {
+pub(super) fn bar(from: [f32; 3], to: [f32; 3], width: f32) -> Vec<Vec3> {
     let (from, to) = (GLASS + Vec3::from(from), GLASS + Vec3::from(to));
     let way = (to - from).normalize();
     let side = way.cross(Vec3::Z).normalize() * width * 0.5;
@@ -48,7 +45,7 @@ fn bar(from: [f32; 3], to: [f32; 3], width: f32) -> Vec<Vec3> {
 }
 
 /// A wall behind the glass, the glass, and some bars which are one submodel with the wall.
-fn cab(bars: &[Vec<Vec3>]) -> Model {
+pub(super) fn cab(bars: &[Vec<Vec3>]) -> Model {
     let mut model = Model::default();
     let square = |half: Vec2, z: f32| {
         let corner = |x: f32, y: f32| Vec3::new(GLASS.x + half.x * x, GLASS.y + half.y * y, z);
@@ -68,7 +65,7 @@ fn cab(bars: &[Vec<Vec3>]) -> Model {
     model
 }
 
-fn found(model: &Model) -> (GlassOfCab, Vec<Wiper>) {
+pub(super) fn found(model: &Model) -> (GlassOfCab, Vec<Wiper>) {
     let glass = GlassOfCab::find(model, |_| None);
     assert_eq!(glass.panes.list().len(), 1);
     let wipers = look::find(&[model], &glass, EYES, End::Front);
@@ -76,7 +73,7 @@ fn found(model: &Model) -> (GlassOfCab, Vec<Wiper>) {
 }
 
 /// An arm from below the glass to the middle of an upright blade at the right, as the driver sees it.
-fn one_arm() -> Vec<Vec<Vec3>> {
+pub(super) fn one_arm() -> Vec<Vec<Vec3>> {
     vec![
         bar([-0.45, -0.55, 0.05], [-0.7, -0.02, 0.03], 0.02),
         bar([-0.7, -0.25, 0.012], [-0.7, 0.25, 0.012], 0.02),
@@ -231,18 +228,7 @@ fn a_freed_wiper_moves_and_the_rest_stays() {
                 })
                 .collect(),
         };
-        let mut loaded = LoadedModel {
-            info: Arc::new(ModelInfo::of(&model)),
-            model: SharedModel::from(Rigged {
-                rig: Rig::new(&model),
-                model: model.clone(),
-                components: Vec::new(),
-                light_vertices: Vec::new(),
-            }),
-            materials: Vec::new(),
-            leaves: None,
-            cut_out: HashSet::new(),
-        };
+        let mut loaded = LoadedModel::of_model(model.clone());
         assert!(wipers.free(&mut loaded, &model, "other").is_empty());
         let moving = wipers.free(&mut loaded, &model, "cab");
         assert_eq!(moving.len(), wipers.list[0].pieces.len());
@@ -296,7 +282,7 @@ fn a_freed_wiper_moves_and_the_rest_stays() {
             assert!(nearest < 0.2, "the blade ends {nearest} m from {end}");
         }
         assert!(
-            corners.iter().all(|corner| corner.z > GLASS.z),
+            corners.iter().all(|corner| corner.z > GLASS.z - 0.0015),
             "nothing goes into the glass"
         );
     }

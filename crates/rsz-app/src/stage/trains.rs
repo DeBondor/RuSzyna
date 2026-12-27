@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use rsz_core::glam::{DMat4, DVec3, Mat4, Vec3};
 use rsz_core::{Frame, Pose, VehicleId};
-use rsz_model::{Model, Motion, Submodel, SubmodelId};
+use rsz_model::{Motion, Submodel, SubmodelId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter, SubmodelState, Surrounding};
 use rsz_render::{MaterialId, ModelId, Renderer};
 use rsz_scenery::Name;
@@ -417,9 +417,9 @@ pub(crate) fn look_of(
         // of several of one name the original knows the first
         if let Some(id) = info.tree.find(&part.submodel) {
             if part.motion != Motion::None {
-                motions.insert(id, part.motion);
+                motions.insert(id, pushed(info, id, part.motion));
             }
-            move_below(&info.tree, id, &part.below, &mut motions);
+            move_below(info, id, &part.below, &mut motions);
             if part.visible.is_none() && part.emission.is_none() {
                 continue;
             }
@@ -485,15 +485,29 @@ pub(crate) fn look_of(
     (pose, states)
 }
 
-/// Turns the submodels below one which have no names to be called by.
-fn move_below(tree: &Model, id: SubmodelId, below: &Below, motions: &mut HashMap<SubmodelId, Motion>) {
+/// A button goes in no farther than one sees it.
+fn pushed(info: &ModelInfo, id: SubmodelId, motion: Motion) -> Motion {
+    let most = info.buttons.iter().find(|(button, _)| *button == id);
+    match (motion, most) {
+        (Motion::Translate(way), Some((_, most))) => Motion::Translate(way.clamp_length_max(*most)),
+        _ => motion,
+    }
+}
+
+/// Turns the submodels below one which have no names to be called by, or a knob where it sits.
+fn move_below(info: &ModelInfo, id: SubmodelId, below: &Below, motions: &mut HashMap<SubmodelId, Motion>) {
     let turn = |turns: f32| Motion::Rotate {
         axis: Vec3::Y,
         degrees: turns * 360.0,
     };
+    let tree = &info.tree;
     let children = |id| tree.get(id).map(Submodel::children).unwrap_or_default();
     match below {
         Below::Nothing => {}
+        Below::Knob(turns) => {
+            let own = info.knobs.iter().filter(|(knob, _)| *knob == id);
+            motions.extend(own.map(|(_, (piece, seat))| (*piece, seat.turned(*turns))));
+        }
         Below::Wiper(turns) => {
             let arm = children(id).first().copied();
             let blade = arm.and_then(|arm| children(arm).first().copied());

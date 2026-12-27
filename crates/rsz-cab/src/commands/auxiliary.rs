@@ -398,8 +398,11 @@ fn converter(work: &mut Work, phase: Phase, turn_on: bool) {
                 });
             }
         }
-        Phase::Release if impulse => {
-            work.switch(Control::ConverterSwitch, 0.0);
+        Phase::Release => {
+            if impulse {
+                work.switch(Control::ConverterSwitch, 0.0);
+            }
+            // the original leaves it pressed for good beside a switch which stays where it is put
             work.switch(Control::ConverterOffSwitch, 0.0);
         }
         _ => {}

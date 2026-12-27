@@ -2,9 +2,9 @@
 //! What a wiper looks like on a pane: the strip which is its blade, the arm, the rods, and the point it turns at.
 
 use rsz_core::glam::{Vec2, Vec3};
-use rsz_model::SubmodelId;
 use rsz_render::windscreen::Pane;
 
+use super::clearance::Own;
 use crate::stage::effects::glass::GlassOfCab;
 
 /// What keeps so near to the edge of the glass is of its frame, metres.
@@ -140,12 +140,61 @@ pub(super) fn outside(place: Vec2, relief: &Relief) -> f32 {
     (place.abs() - relief.half).max_element()
 }
 
+/// Places on a wiper: on the pane, and how far from the glass. Nothing for the latter beside the glass.
+pub(super) type Grains = Vec<(Vec2, Option<f32>)>;
+
 /// What a wiper is made of, on a pane.
 pub(super) struct Shape {
-    pub(super) grains: Vec<(Vec2, Option<f32>)>,
-    /// The model, the submodel and the number of each triangle, and its corners.
-    pub(super) triangles: Vec<((usize, SubmodelId, u32), [Vec3; 3])>,
+    pub(super) grains: Grains,
+    pub(super) triangles: Vec<Triangle>,
     pub(super) is_named: bool,
+    /// What hangs together in it, each by itself.
+    pub(super) bodies: Vec<Body>,
+}
+
+/// A triangle of a wiper.
+pub(super) struct Triangle {
+    pub(super) own: Own,
+    pub(super) corners: [Vec3; 3],
+    /// Which of [`Shape::bodies`] it is of.
+    pub(super) body: usize,
+}
+
+/// Triangles which hang together: a rod, a hub, a blade, or all of a wiper.
+pub(super) struct Body {
+    pub(super) grains: Grains,
+    /// Its two ends, if it is long enough to be the arm or the blade.
+    pub(super) bone: Option<[Vec2; 2]>,
+}
+
+impl Body {
+    pub(super) fn places(&self) -> impl Iterator<Item = Vec2> {
+        self.grains.iter().map(|(place, _)| *place)
+    }
+
+    /// Its lowest and its highest corner.
+    pub(super) fn extent(&self) -> (Vec2, Vec2) {
+        self.places().fold((Vec2::MAX, Vec2::MIN), |(low, high), own| {
+            (low.min(own), high.max(own))
+        })
+    }
+}
+
+impl Shape {
+    fn bones(&self) -> impl Iterator<Item = &[Vec2; 2]> {
+        self.bodies.iter().filter_map(|body| body.bone.as_ref())
+    }
+
+    /// Whether a part begins at a place and ends at the middle of another one, as the arm does at that of the blade.
+    pub(super) fn has_arm_at(&self, place: Vec2) -> bool {
+        let is_middle = |end: Vec2| {
+            let middle = |bone: &[Vec2; 2]| (bone[0] + bone[1]) * 0.5;
+            self.bones().any(|bone| middle(bone).distance(end) < 0.03)
+        };
+        let ways = self.bones().flat_map(|[from, to]| [(*from, *to), (*to, *from)]);
+        ways.into_iter()
+            .any(|(from, to)| from.distance(place) < 0.03 && is_middle(to))
+    }
 }
 
 /// A straight strip of some places.
@@ -168,7 +217,11 @@ pub(super) fn strip_across(
     relief: &Relief,
     other: Option<Vec2>,
 ) -> Option<Strip> {
-    let lowest = grains.iter().filter_map(|(_, far)| *far).reduce(f32::min)?;
+    if grains.is_empty() {
+        return None;
+    }
+    let lowest = grains.iter().filter_map(|(_, far)| *far).reduce(f32::min);
+    let lowest = lowest.unwrap_or(0.0);
     // places far from each other, so that few are enough
     let middle = grains.iter().map(|(place, _)| *place).sum::<Vec2>() / grains.len() as f32;
     let mut tried = vec![middle];
@@ -333,84 +386,13 @@ pub(super) fn pivot_of(
     Some((pivot + way * more, [pivot.lerp(tip, 0.25), tip]))
 }
 
-/// The two rods of a wiper whose blade doesn't turn.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Rods {
-    /// Where each turns.
-    pub(super) pivots: [Vec2; 2],
-    /// From there to the blade.
-    pub(super) arm: Vec2,
-}
-
-/// Looks for two rods between the pivot and the blade, one beside the other with nothing between them.
-pub(super) fn rods_of(shape: &Shape, pivot: Vec2, strip: &Strip) -> Option<Rods> {
-    let [from, to] = strip.ends;
-    let blade = to - from;
-    let arms: Vec<[Vec2; 3]> = shape
-        .triangles
-        .iter()
-        .map(|(_, corners)| corners.map(|corner| corner.truncate()))
-        .filter(|corners| beside(corners.iter().sum::<Vec2>() / 3.0, strip.ends) > 0.02)
-        .collect();
-    // the end of the arm at the blade: what of it is the nearest to the blade
-    let joint = arms
-        .iter()
-        .flatten()
-        .copied()
-        .min_by(|a, b| beside(*a, strip.ends).total_cmp(&beside(*b, strip.ends)))?;
-    let joint = from + blade * ((joint - from).dot(blade) / blade.length_squared()).clamp(0.0, 1.0);
-    let length = pivot.distance(joint);
-    let way = (pivot - joint).try_normalize().filter(|_| length > 0.15)?;
-    let side = way.perp();
-    // the two places it is cut at, each from the middle of the arm, or nothing where it isn't two rods
-    const REACH: i32 = 32;
-    const FINE: f32 = 0.004;
-    let cut = |along: f32| {
-        let at = |step: i32| joint + way * along + side * (step as f32 * FINE);
-        let mut spans: Vec<(i32, i32)> = Vec::new();
-        for step in -REACH..=REACH {
-            if !arms.iter().any(|corners| is_within(*corners, at(step))) {
-                continue;
-            }
-            match spans.last_mut().filter(|(_, last)| step - *last <= 1) {
-                Some(span) => span.1 = step,
-                None => spans.push((step, step)),
-            }
-        }
-        // a hose for the washing water may go between them
-        let (Some(one), Some(other), 2..=3) = (spans.first(), spans.last(), spans.len()) else {
-            return None;
-        };
-        let middle = |(from, to): (i32, i32)| (from + to) as f32 * 0.5 * FINE;
-        (other.0 - one.1 >= 2).then(|| [middle(*one), middle(*other)])
-    };
-    let steps = (length / 0.02) as usize;
-    let cuts: Vec<(f32, [f32; 2])> = (0..=steps + 3)
-        .map(|step| step as f32 * 0.02)
-        .filter_map(|along| Some((along, cut(along)?)))
-        .collect();
-    let (first, last) = (cuts.first()?, cuts.last()?);
-    if (cuts.len() as f32) < steps as f32 * 0.4 || last.0 - first.0 < length * 0.5 {
-        return None;
-    }
-    let place = |cut: &(f32, [f32; 2]), rod: usize| joint + way * cut.0 + side * cut.1[rod];
-    // the axle is a little farther than the last place where the rods are apart
-    let ends = [0, 1].map(|rod| (place(first, rod), place(last, rod)));
-    let arm = ((ends[0].0 - ends[0].1) + (ends[1].0 - ends[1].1)) * 0.5;
-    Some(Rods {
-        pivots: [ends[0].1, ends[1].1],
-        arm,
-    })
-}
-
-/// Whether there is little in a shape but a blade and what goes from it to the pivot, unlike in a frame or a grille.
-pub(super) fn is_like_wiper(grains: &[(Vec2, Option<f32>)], pivot: Vec2, blade: [Vec2; 2]) -> bool {
-    let joint = grains
+/// Where the arm meets the blade nobody says: the place on the blade the most of the shape lies between.
+pub(super) fn joint_of(grains: &[(Vec2, Option<f32>)], pivot: Vec2, blade: [Vec2; 2]) -> Option<Vec2> {
+    grains
         .iter()
         .map(|(place, _)| *place)
         .filter(|place| beside(*place, blade) < 0.02)
         .min_by(|a, b| {
-            // where the arm meets the blade nobody says: the place on the blade the most of the shape lies between
             let way = |joint: Vec2| {
                 grains
                     .iter()
@@ -418,7 +400,12 @@ pub(super) fn is_like_wiper(grains: &[(Vec2, Option<f32>)], pivot: Vec2, blade: 
                     .sum::<f32>()
             };
             way(*a).total_cmp(&way(*b))
-        });
+        })
+}
+
+/// Whether there is little in a shape but a blade and what goes from it to the pivot, unlike in a frame or a grille.
+pub(super) fn is_like_wiper(grains: &[(Vec2, Option<f32>)], pivot: Vec2, blade: [Vec2; 2]) -> bool {
+    let joint = joint_of(grains, pivot, blade);
     let Some(joint) = joint else {
         return false;
     };

@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use rsz_app::content::knob;
 use rsz_app::content::models::{LoadedModel, Purpose, load};
 use rsz_app::world::scene::{Below, PartState, Scene, VehicleModel, VehicleScene};
 use rsz_core::VehicleId;
@@ -45,6 +46,7 @@ fn bend(part: &mut PartState) {
                 *degrees += 36.0;
             }
         }
+        (_, Below::Knob(turns)) => *turns -= 0.125,
         (_, Below::Drums(turns)) => turns.iter_mut().for_each(|turns| *turns += 0.35),
         (Motion::Rotate { degrees, .. }, _) => *degrees += 40.0,
         (Motion::Translate(way), _) => *way += Vec3::new(0.0, 0.01, 0.04),
@@ -244,6 +246,24 @@ impl Shapes {
             above = tree[id].parent();
         }
         groups
+    }
+
+    /// The middle of a knob of a cab, of the first one of several, and the way it looks from its panel, in the world.
+    pub fn seat_in_world(
+        &self,
+        vehicle: &VehicleScene,
+        model: VehicleModel,
+        name: &str,
+    ) -> Option<[DVec3; 2]> {
+        let mut read = self.0.get(&model)?.clone();
+        let id = read.model.find(name)?;
+        let (_, seat) = knob::free(&mut read, id).into_iter().next()?;
+        let model = &read.model;
+        let place = model.rest_transforms()[id.index()];
+        let axis = place.transform_vector3(seat.axis).normalize().as_dvec3();
+        let pose = &vehicle.motion.pose;
+        let middle = place.transform_point3(seat.middle).as_dvec3();
+        Some([pose.to_parent(middle), pose.rotation * axis])
     }
 
     /// All corners of the box around a part, in the world: of the one the nearest to `eyes`.

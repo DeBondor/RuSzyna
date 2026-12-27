@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Whether every cab of an installation has wipers which go over the glass its driver looks through, and whether they are those of its model where
-//! that has some. Without pictures, so it takes seconds and not hours; `seen::wipers` looks at pictures of some.
+//! Whether every cab of an installation has wipers which go over the glass its driver looks through, whether they are those of its model where
+//! that has some, and whether these go into nothing on their way. Without pictures, so it takes seconds and not hours; `seen::wipers` looks at pictures of some.
 //!
 //! `cargo test -p rsz-app --test wipers -- --ignored --nocapture`, with `RSZ_MASZYNA_DIR`. `RSZ_ONLY` takes the vehicles whose folder or name has
 //! that in it.
@@ -17,10 +17,12 @@ use rsz_app::content::vehicle::VehicleKind;
 use rsz_app::stage::effects::arms;
 use rsz_app::stage::effects::glass::GlassOfCab;
 use rsz_app::stage::effects::known::{Known, dress_glass};
-use rsz_app::stage::effects::wipers::Wipers;
+use rsz_app::stage::effects::wipers::clearance::{depths, nearest, torn};
+use rsz_app::stage::effects::wipers::{Wiper, Wipers, find};
 use rsz_app::world::scene::VehicleModel;
 use rsz_core::End;
 use rsz_core::glam::Vec3;
+use rsz_model::Model;
 use rsz_scenery::{Node, Vehicle};
 use rsz_text::Diagnostics;
 use rsz_vehicle::own_wipers::has_own;
@@ -96,7 +98,82 @@ enum Case {
 
 type Done = Mutex<HashSet<(String, [u32; 3])>>;
 
-fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case, bool, String)> {
+/// How the wipers of the models go, of all cabs.
+#[derive(Default)]
+struct Ways {
+    /// How deep each goes into what stands still, more than where the model has it, metres, and how far from its axle that is.
+    depths: Vec<(f32, f32, String)>,
+    /// How near two of one end come to each other, metres: on their way, and where they turn back.
+    pairs: Vec<([f32; 2], String)>,
+    /// How far each turns, radians.
+    turns: Vec<(f32, String)>,
+    /// How far the parts of each come apart, metres.
+    torn: Vec<(f32, String)>,
+}
+
+impl Ways {
+    fn add(&mut self, models: &[&Model], glass: &GlassOfCab, wipers: &[Wiper], name: &str) {
+        for (wiper, depth) in wipers.iter().zip(depths(models, glass, wipers)) {
+            self.depths.push((depth.more, depth.from_pivot, name.to_owned()));
+            self.turns.push((wiper.turn.abs(), name.to_owned()));
+            self.torn.push((torn(models, wiper), name.to_owned()));
+        }
+        for (number, one) in wipers.iter().enumerate() {
+            for other in &wipers[number + 1..] {
+                // where the model has them they may cross
+                let away = [4..=20, 20..=24].map(|places| nearest(one, other, places));
+                self.pairs.push((away, name.to_owned()));
+            }
+        }
+    }
+
+    /// Tells the worst ones, and what is wrong with them all.
+    fn faults(&mut self) -> Vec<String> {
+        self.depths.sort_by(|a, b| b.0.total_cmp(&a.0));
+        self.turns.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (more, from_axle, name) in self.depths.iter().take(12) {
+            println!(
+                "{:.0} mm deep at {from_axle:.2} m from the axle: {name}",
+                more * 1000.0
+            );
+        }
+        for (turn, name) in self.turns.iter().take(12) {
+            println!("only {:.0} degrees: {name}", turn.to_degrees());
+        }
+        let mut faults = Vec::new();
+        self.torn.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (away, name) in self.torn.iter().filter(|(away, _)| *away > 0.03) {
+            faults.push(format!("its parts come {away:.3} m apart: {name}"));
+        }
+        for ([between, end], name) in &self.pairs {
+            if *between < 0.09 || *end < 0.035 {
+                faults.push(format!("two come as near as {between:.3} and {end:.3} m: {name}"));
+            }
+        }
+        // the hub of an axle often lies in the body already
+        let blades = self
+            .depths
+            .iter()
+            .filter(|(more, from_axle, _)| *more > 0.012 && *from_axle > 0.25);
+        let blades = blades.count();
+        println!(
+            "{} wipers, {blades} of them with the blade in something",
+            self.depths.len()
+        );
+        if blades * 100 > self.depths.len() {
+            faults.push(format!("{blades} of {} go into something", self.depths.len()));
+        }
+        faults
+    }
+}
+
+fn look(
+    files: &Vfs,
+    folder: &str,
+    definition: &str,
+    known: &Done,
+    ways: &Mutex<Ways>,
+) -> Vec<(Case, bool, String)> {
     let diagnostics = Arc::new(Diagnostics::default());
     let Ok(kind) = VehicleKind::read(files, &vehicle(folder, definition), &diagnostics) else {
         return Vec::new();
@@ -129,11 +206,10 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
             continue;
         };
         let body = kind.models.iter().find(|(which, _)| *which == VehicleModel::Main);
-        if !known
-            .lock()
-            .expect("no panic")
-            .insert((format!("{path} {number}"), eyes.map(f32::to_bits)))
-        {
+        if !known.lock().expect("no panic").insert((
+            format!("{path} {:?} {number}", body.map(|(_, path)| path)),
+            eyes.map(f32::to_bits),
+        )) {
             continue;
         }
         let glass_of = |path: &str, skin| {
@@ -148,16 +224,29 @@ fn look(files: &Vfs, folder: &str, definition: &str, known: &Done) -> Vec<(Case,
                 spec.is_some_and(|spec| spec.material.texture(2, "wipermask").is_some())
             });
             let glass = GlassOfCab::find(&loaded.model, |_| None);
-            Some((glass, field, Known::of_vehicle(&loaded.model, &kind).blades.len()))
+            let blades = Known::of_vehicle(&loaded.model, &kind).blades.len();
+            Some((glass, field, blades, loaded.model))
         };
         let no_skin = [None, None, None, None];
-        let of_cab = glass_of(path, None).filter(|(glass, ..)| !glass.panes.is_empty());
-        let has_field = of_cab.as_ref().is_some_and(|(_, field, _)| *field);
+        let of_cab = glass_of(path, None);
         let of_body = body.and_then(|(_, path)| glass_of(path, Some(&no_skin)));
-        let blades = of_body.as_ref().map_or(0, |(.., blades)| *blades);
+        let models: Vec<_> = [&of_cab, &of_body]
+            .into_iter()
+            .flatten()
+            .map(|(.., model)| model.clone())
+            .collect();
+        let of_cab = of_cab.filter(|(glass, ..)| !glass.panes.is_empty());
+        let has_field = of_cab.as_ref().is_some_and(|(_, field, ..)| *field);
+        let blades = of_body.as_ref().map_or(0, |(_, _, blades, _)| *blades);
         let Some((glass, ..)) = of_cab.or(of_body) else {
             continue;
         };
+        if has_own(&kind.def) {
+            let models: Vec<&Model> = models.iter().map(|model| &**model).collect();
+            let own = find(&models, &glass, Vec3::from(eyes), end);
+            let name = format!("{folder}/{definition} cab {number}");
+            ways.lock().expect("no panic").add(&models, &glass, &own, &name);
+        }
         let view = arms::view(&glass, Vec3::from(eyes), end);
         let arms = &glass.arms_of(&kind)[end.index()];
         let case = match view {
@@ -220,11 +309,12 @@ fn every_driver_has_wipers_before_his_eyes() {
     let mut all = all(&game);
     all.retain(|(folder, name)| format!("{folder}/{name}").to_lowercase().contains(&only));
     let (next, known, found) = (AtomicUsize::new(0), Done::default(), Mutex::new(Vec::new()));
+    let ways = Mutex::new(Ways::default());
     std::thread::scope(|scope| {
         for _ in 0..THREADS {
             scope.spawn(|| {
                 while let Some((folder, name)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let own = look(&files, folder, name, &known);
+                    let own = look(&files, folder, name, &known, &ways);
                     found.lock().expect("no panic").extend(own);
                 }
             });
@@ -255,4 +345,6 @@ fn every_driver_has_wipers_before_his_eyes() {
         "{blind} of {} drivers can't see out",
         found.len()
     );
+    let faults = ways.into_inner().expect("no panic").faults();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

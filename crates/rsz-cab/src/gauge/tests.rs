@@ -234,9 +234,9 @@ proptest! {
     fn no_numbers_upset_a_gauge(
         scale in any::<f32>(), offset in any::<f32>(), friction in any::<f32>(), end in any::<Option<(f32, f32)>>(),
         table in proptest::collection::vec(any::<(f32, f32)>(), 0..5), values in proptest::collection::vec(any::<f32>(), 1..8),
-        dt in any::<f32>(), motion in 0..5_usize, positions in any::<i32>(),
+        dt in any::<f32>(), motion in 0..6_usize, positions in any::<i32>(),
     ) {
-        let motion = [Motion::None, Motion::Rotate, Motion::Move, Motion::Wiper, Motion::Digits][motion];
+        let motion = [Motion::None, Motion::Rotate, Motion::Move, Motion::Wiper, Motion::Digits, Motion::Knob][motion];
         let mut gauge = gauge(&GaugeDef {
             scale, offset, friction, end, scale_table: table, sound_values: BTreeMap::from([(i32::MIN, SoundDef::default()), (i32::MAX, SoundDef::default())]),
             ..definition("lever", motion)

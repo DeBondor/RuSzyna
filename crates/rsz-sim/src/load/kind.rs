@@ -146,7 +146,9 @@ impl Kind {
             skin: &key.skin,
         };
         let mut definition = read_vehicle(files, source, Some(&mut random), diagnostics)?;
-        rsz_vehicle::own_wipers::complete(&mut definition, |name| bytes_of(files, &key.folder, name));
+        rsz_vehicle::own_wipers::complete(&mut definition, &key.folder, |name| {
+            bytes_of(files, &key.folder, name)
+        });
         let of = |name: &str| load_rigged(files, &model_path(files, &key.folder, name)?);
         let main = with_models.then(|| of(&definition.mmd.models.main)).flatten();
         let interior = main

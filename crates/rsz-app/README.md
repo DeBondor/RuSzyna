@@ -304,17 +304,25 @@ round a scenery of an installation and leaves pictures in `RSZ_APP_PICTURES`.
 
 Wipers: few definitions name some, but nearly every model has them, as a part of its details or of its whole body. `wipers` finds them among the
 triangles over the panes ahead: what hangs together, lies on the outside, is long and thin and has an arm which goes over the edge of the glass. The
-strip across the end of the arm is the blade, the other end is the pivot; two rods beside each other carry the blade without turning it. It turns to
-the side where it stays on the glass and goes over what the driver looks through, and follows the glass where that is bent. Where the blade ends up to
+strip across the end of the arm is the blade, the other end is the pivot; two rods beside each other carry the blade without turning it, each about its
+own hub, and what drives them stays where it is (`rods`). It turns to the side where it stays on the glass and goes over what the driver looks through.
+Nothing goes through anything: `clearance` keeps the surfaces around the pane, lifts the blade over glass which bulges, and ends its way before a post
+or the frame; two wipers which would meet are one ahead of the other, or turn back sooner (`look::keep_apart`). Where the blade ends up to
 24 cm beside the view of the driver it wipes that much farther than it reaches (45WE). What is found is taken out of its submodel into one of its own when
 the cab or the wet body is read, once for a kind (`WiperShelf`, some tens of milliseconds). The body with moving wipers is drawn for the vehicle the
-player is in and for those within 120 m whose wipers work. `arms` is for the 11 kinds of cabs without any: along the lower edge of the pane before
+player is in and for those within 120 m whose wipers work. `arms` is for the few cabs without any: along the lower edge of the pane before
 the eyes of the driver the arm is taken which wipes the most around the track ahead and parks out of the way.
 
 Only the glass of the cab the player sits in, or sat in last, has water. Glass which is no part of a window (`known::on_panes`), as that of a gauge, stays dry. A cab which is switched on blows
 warm air at the glass: no frost and no breath there. At the lowest quality the drops only stand, and no wiper moves them. `tests/seen/wipers.rs` compares
 what the driver sees with dry glass, on Testowo always and in a real scenery with `RSZ_SCENERY` and `RSZ_VEHICLES`; `--test wipers -- --ignored` looks
-at the glass and the wipers of every cab of an installation in some seconds.
+at the glass and the wipers of every cab of an installation in under a minute, and fails if a blade goes into something, if a rod leaves its blade, or if two
+wipers meet. `seen::nose` takes pictures of those of the vehicles in `RSZ_CABS` from outside.
+
+Switches: `seen::switches` works each one of a cab through all its positions and draws every position a second time without it, so that it is known how much
+of it is seen: one which vanishes, stands still or looks the same in two positions is a fault. On Testowo always, and with `RSZ_MASZYNA_DIR` in the vehicles
+of `RSZ_CABS`. A knob the content never let turn is turned about the middle of its own ring (`content::knob`) and to the numbers on its plate
+(`own_wipers` of `rsz-vehicle`), and no button goes in deeper than it stands out of the panel.
 
 The card at 2560x1440, High, against the build before the effects were told anything, medians of seven times 60 frames in turn, other programs running
 (Radeon RX 9070 XT): Testowo clear 3.2 to 3.4 ms, zwierzyniec_sm42 clear 4.4 to 4.8 ms, in a storm 9.5 to 7.8 ms.

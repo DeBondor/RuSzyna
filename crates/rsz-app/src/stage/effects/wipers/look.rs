@@ -8,9 +8,11 @@ use rsz_core::glam::{Vec2, Vec3};
 use rsz_model::{Model, SubmodelId, Surface};
 use rsz_render::windscreen::Pane;
 
-use super::Wiper;
-use super::shape::{EDGE, Relief, SHORTEST, Shape, beside, outside, strip_of};
-use super::sweep::wiper_of;
+use super::clearance::{Standing, nearest};
+use super::shape::{Body, EDGE, Grains, Relief, SHORTEST, Shape, Triangle, beside, outside, strip_of};
+use super::sweep::{Pace, Sweep, sweep_of, turns_of, wiper_of};
+use super::{PLACES, Wiper};
+use crate::content::pieces::connected;
 use crate::stage::effects::arms;
 use crate::stage::effects::glass::GlassOfCab;
 use crate::stage::effects::known::is_wet;
@@ -25,7 +27,7 @@ const TOUCH: f32 = 0.03;
 const GRAIN: f32 = 0.02;
 
 /// A wiper goes so far beyond the glass at most: to the sides, and up or down, metres.
-const BESIDE: Vec2 = Vec2::new(0.35, 0.5);
+pub(super) const BESIDE: Vec2 = Vec2::new(0.35, 0.5);
 
 /// It stands out of the glass no farther than this, metres.
 const STANDS_OUT: f32 = 0.25;
@@ -35,6 +37,18 @@ const NAMED_STANDS_OUT: f32 = 0.6;
 
 /// And reaches into it no farther: the glass has two sheets, and modellers are not exact.
 const SINKS: f32 = 0.035;
+
+/// One which is called so may be so deep behind the glass of the cab, which isn't always that of the body.
+const NAMED_SINKS: f32 = 0.08;
+
+/// What goes farther into it or out of it than a wiper does may be the axle or a rod of one, within so much, metres.
+const DOUBTFUL: [f32; 2] = [-0.15, 0.6];
+
+/// Two wipers come no nearer to each other than this between the ends of their way, if they can, metres.
+const APART: f32 = 0.12;
+
+/// And no nearer than this in any case: then they turn back before that.
+const MEET: f32 = 0.05;
 
 /// The most triangles of the parts of a wiper.
 const MOST_TRIANGLES: usize = 6000;
@@ -46,7 +60,7 @@ const LARGEST: f32 = 1.6;
 const MOST_GRAINS: usize = 30_000;
 
 /// Finds the wipers on the glass before a driver in the models of a vehicle: that of the cab and that of the body.
-pub(super) fn find(models: &[&Model], glass: &GlassOfCab, eyes: Vec3, end: End) -> Vec<Wiper> {
+pub fn find(models: &[&Model], glass: &GlassOfCab, eyes: Vec3, end: End) -> Vec<Wiper> {
     let found = find_among(models, glass, eyes, end, false);
     if !found.is_empty() {
         return found;
@@ -77,22 +91,119 @@ fn find_among(models: &[&Model], glass: &GlassOfCab, eyes: Vec3, end: End, in_gl
     for (number, part) in parts.iter().enumerate() {
         let on = panes.iter().zip(&reliefs).enumerate();
         let on = on.filter_map(|(at, (pane, relief))| Some((at, lay(part, number, pane, relief)?)));
-        if let Some((at, own)) = on.max_by(|a, b| a.1.over.total_cmp(&b.1.over)) {
+        // of those parked beside the glass the nearest one
+        let nearer = |a: &Laid, b: &Laid| a.over.total_cmp(&b.over).then(b.away.total_cmp(&a.away));
+        if let Some((at, own)) = on.max_by(|a, b| nearer(&a.1, &b.1)) {
             laid[at].push(own);
         }
     }
-    let view = arms::view(glass, eyes, end);
-    let mut found = Vec::new();
-    for (pane, (relief, laid)) in panes.iter().zip(reliefs.iter().zip(&laid)) {
-        let view = view.map(|view| flat(pane, view).truncate());
-        let groups = groups_of(laid, relief);
-        let groups = groups.into_iter().flat_map(|group| parted(group, laid, relief));
-        found
-            .extend(groups.filter_map(|group| {
-                wiper_of(&shape_of(&group, laid, &parts, pane), pane, relief, view, end)
-            }));
+    // what is around the glass without anything which could be of a wiper
+    let all = laid.iter().flatten().flat_map(|own| {
+        let part = &parts[own.part];
+        part.triangles
+            .iter()
+            .map(|(number, _)| (part.model, part.submodel, *number))
+    });
+    let all = all.collect();
+    let bare: Vec<Standing> = panes
+        .iter()
+        .map(|pane| Standing::of(models, pane, &all))
+        .collect();
+    let mut shapes: Vec<(usize, Shape, Sweep)> = Vec::new();
+    for (at, ((pane, relief), laid)) in panes.iter().zip(&reliefs).zip(&laid).enumerate() {
+        let groups = groups_of(laid, relief).into_iter();
+        for group in groups.flat_map(|group| parted(group, laid, relief)) {
+            let shape = shape_of(&group, laid, &parts, pane);
+            let Some(sweep) = sweep_of(&shape, relief, &bare[at])
+                .filter(|sweep| !turns_of(sweep, relief, None, None).is_empty())
+            else {
+                continue;
+            };
+            shapes.push((at, shape, sweep));
+        }
     }
-    found
+    let moving = shapes.iter().flat_map(|(_, shape, _)| &shape.triangles);
+    let moving = moving.map(|triangle| triangle.own).collect();
+    let standing: Vec<Standing> = panes
+        .iter()
+        .map(|pane| Standing::of(models, pane, &moving))
+        .collect();
+    let view = arms::view(glass, eyes, end);
+    let made = |(at, shape, sweep): &(usize, Shape, Sweep), pace: Pace| {
+        let pane = panes[*at];
+        let view = view.map(|view| flat(pane, view).truncate());
+        let wiper = wiper_of(
+            shape,
+            sweep,
+            (pane, &reliefs[*at], &standing[*at]),
+            view,
+            (end, pace),
+        )?;
+        Some(Wiper {
+            pane: numbers[*at],
+            ..wiper
+        })
+    };
+    let mut found: Vec<(usize, Wiper)> = Vec::new();
+    for (number, own) in shapes.iter().enumerate() {
+        found.extend(made(own, Pace::FREE).map(|wiper| (number, wiper)));
+    }
+    keep_apart(&mut found, |number, pace| made(&shapes[number], pace));
+    found.into_iter().map(|(_, wiper)| wiper).collect()
+}
+
+/// Two wipers which would touch on their way don't go at the same pace: the one which gets out of the way is ahead of the one which follows. Those
+/// which meet all the same stop before that.
+fn keep_apart(found: &mut [(usize, Wiper)], made: impl Fn(usize, Pace) -> Option<Wiper>) {
+    for one in 0..found.len() {
+        for other in one + 1..found.len() {
+            let mut pace = Pace::FREE;
+            let mut most = nearest(&found[one].1, &found[other].1, 4..=PLACES - 4);
+            let pair = |pace: Pace| {
+                let behind = Pace {
+                    ahead: -pace.ahead,
+                    ..pace
+                };
+                made(found[one].0, pace).zip(made(found[other].0, behind))
+            };
+            let mut best = None;
+            for ahead in (1..=9).flat_map(|step| [step as f32 * 0.1, step as f32 * -0.1]) {
+                if most >= APART {
+                    break;
+                }
+                let tried = Pace { ahead, ..pace };
+                let Some((a, b)) = pair(tried) else { continue };
+                let away = nearest(&a, &b, 4..=PLACES - 4);
+                if away > most + 0.005 {
+                    (most, best) = (away, Some((tried, a, b)));
+                }
+            }
+            let are_apart = |a: &Wiper, b: &Wiper| {
+                let parked = nearest(a, b, 0..=0);
+                nearest(a, b, 4..=PLACES) >= MEET.min(parked * 0.7)
+            };
+            if let Some((tried, ..)) = &best {
+                pace = *tried;
+            }
+            let (a, b) = best
+                .as_ref()
+                .map_or((&found[one].1, &found[other].1), |(_, a, b)| (a, b));
+            if !are_apart(a, b) {
+                let shorter = (1..=12).map(|step| Pace {
+                    share: 1.0 - step as f32 * 0.05,
+                    ..pace
+                });
+                let shorter = shorter.filter_map(|pace| Some((pace, pair(pace)?)));
+                best = shorter
+                    .map(|(pace, (a, b))| (pace, a, b))
+                    .find(|(_, a, b)| are_apart(a, b))
+                    .or(best);
+            }
+            if let Some((_, a, b)) = best {
+                (found[one].1, found[other].1) = (a, b);
+            }
+        }
+    }
 }
 
 /// The panes a driver has before him.
@@ -115,7 +226,7 @@ struct Part {
 }
 
 /// Whether a submodel is named after wipers, and not after their switch.
-fn is_named(name: &str) -> bool {
+pub fn is_named(name: &str) -> bool {
     let name = name.to_lowercase();
     let speaks = ["wyc", "wiper", "wisch", "wych"]
         .iter()
@@ -124,6 +235,14 @@ fn is_named(name: &str) -> bool {
         && !["sw", "przel", "wipersw", "zawor", "zaw_"]
             .iter()
             .any(|start| name.starts_with(start))
+}
+
+/// Whether a submodel is named after what drives a wiper, which stays in its place.
+fn is_drive(name: &str) -> bool {
+    let name = name.to_lowercase();
+    ["mechanizm", "naped", "nap_", "silnik"]
+        .iter()
+        .any(|start| name.starts_with(start))
 }
 
 /// Whether the name of a submodel or of its material is that of the frame of the glass or of its heater.
@@ -136,14 +255,6 @@ fn is_of_frame(name: &str) -> bool {
     words.iter().any(|word| name.contains(word)) && !name.contains("pudlo")
 }
 
-fn root(parents: &mut [u32], mut of: u32) -> u32 {
-    while parents[of as usize] != of {
-        parents[of as usize] = parents[parents[of as usize] as usize];
-        of = parents[of as usize];
-    }
-    of
-}
-
 /// Splits the submodels which have something over the panes into what hangs together.
 fn parts_of(model: &Model, number: usize, panes: &[&Pane], in_glass: bool) -> Vec<Part> {
     let mut found = Vec::new();
@@ -153,7 +264,8 @@ fn parts_of(model: &Model, number: usize, panes: &[&Pane], in_glass: bool) -> Ve
             Surface::Material(name) if !is_glass => is_of_frame(name),
             _ => false,
         };
-        if is_glass != in_glass || is_frame || is_of_frame(&part.submodel.name) {
+        let name = &part.submodel.name;
+        if is_glass != in_glass || is_frame || is_of_frame(name) || is_drive(name) {
             continue;
         }
         let places: Vec<Vec3> = part
@@ -168,53 +280,36 @@ fn parts_of(model: &Model, number: usize, panes: &[&Pane], in_glass: bool) -> Ve
         {
             continue;
         }
-        let mut known: HashMap<[i32; 3], u32> = HashMap::new();
-        let mut parents: Vec<u32> = Vec::new();
-        let corners: Vec<u32> = places
-            .iter()
-            .map(|place| {
-                let key = (*place / JOINED).round().as_ivec3().to_array();
-                *known.entry(key).or_insert_with(|| {
-                    parents.push(parents.len() as u32);
-                    parents.len() as u32 - 1
-                })
-            })
-            .collect();
         let (triangles, _) = part.geometry.indices().as_chunks::<3>();
-        for triangle in triangles {
-            let [a, b, c] = triangle.map(|corner| root(&mut parents, corners[corner as usize]));
-            parents[b as usize] = a;
-            let c = root(&mut parents, c);
-            parents[c as usize] = a;
-        }
-        let mut groups: HashMap<u32, Vec<(u32, [Vec3; 3])>> = HashMap::new();
-        for (triangle, corner) in triangles.iter().zip(0..) {
-            let group = root(&mut parents, corners[triangle[0] as usize]);
-            let places = triangle.map(|corner| places[corner as usize]);
-            groups.entry(group).or_default().push((corner, places));
-        }
+        let groups = connected(&places, part.geometry.indices(), JOINED);
         let is_named = is_named(&part.submodel.name)
             || part
                 .submodel
                 .parent()
                 .and_then(|parent| model.get(parent))
                 .is_some_and(|parent| is_named(&parent.name));
-        let mut groups: Vec<_> = groups
-            .into_values()
-            .filter(|triangles| triangles.len() <= MOST_TRIANGLES)
-            .collect();
-        groups.sort_by_key(|triangles| triangles[0].0);
-        found.extend(groups.into_iter().map(|triangles| Part {
-            model: number,
-            submodel: part.id,
-            is_named,
-            triangles,
+        let groups = groups.iter().filter(|group| group.len() <= MOST_TRIANGLES);
+        found.extend(groups.map(|group| {
+            Part {
+                model: number,
+                submodel: part.id,
+                is_named,
+                triangles: group
+                    .iter()
+                    .map(|own| {
+                        (
+                            *own,
+                            triangles[*own as usize].map(|corner| places[corner as usize]),
+                        )
+                    })
+                    .collect(),
+            }
         }));
     }
     found
 }
 
-fn flat(pane: &Pane, place: Vec3) -> Vec3 {
+pub(super) fn flat(pane: &Pane, place: Vec3) -> Vec3 {
     let from = place - pane.centre;
     Vec3::new(from.dot(pane.right), from.dot(pane.up), from.dot(pane.out))
 }
@@ -226,13 +321,18 @@ fn is_over(pane: &Pane, place: Vec3) -> bool {
 
 /// A part as it lies on a pane.
 struct Laid {
-    /// Which part.
+    /// Which part, and of which submodel of which model.
     part: usize,
+    kind: (usize, SubmodelId),
     is_named: bool,
+    /// It is only of a wiper if it hangs on one which is of the same submodel.
+    is_doubtful: bool,
     /// Places on it: on the pane, and how far from the glass. Nothing for the latter beside the glass.
-    grains: Vec<(Vec2, Option<f32>)>,
+    grains: Grains,
     /// The share of them over the glass.
     over: f32,
+    /// How far its middle is beyond the frame of the glass, metres.
+    away: f32,
     low: Vec2,
     high: Vec2,
 }
@@ -242,17 +342,17 @@ fn lay(part: &Part, number: usize, pane: &Pane, relief: &Relief) -> Option<Laid>
     let mut grains = Vec::new();
     let (mut low, mut high) = (Vec2::MAX, Vec2::MIN);
     let border = pane.half + BESIDE;
-    let stands_out = if part.is_named {
-        NAMED_STANDS_OUT
+    let (sinks, stands_out) = if part.is_named {
+        (NAMED_SINKS, NAMED_STANDS_OUT)
     } else {
-        STANDS_OUT
+        (SINKS, STANDS_OUT)
     };
     for (_, corners) in &part.triangles {
         let corners = corners.map(|corner| flat(pane, corner));
         for corner in corners {
             let is_near = corner.truncate().abs().cmple(border).all()
                 && corner.z > -pane.bent - 0.35
-                && corner.z < pane.bent + stands_out + 0.1;
+                && corner.z < pane.bent + NAMED_STANDS_OUT + 0.1;
             if !is_near {
                 return None;
             }
@@ -283,16 +383,32 @@ fn lay(part: &Part, number: usize, pane: &Pane, relief: &Relief) -> Option<Laid>
     }
     let count = grains.len() as f32;
     let over: Vec<f32> = grains.iter().filter_map(|(_, far)| *far).collect();
-    let inside = over.iter().filter(|far| **far < -SINKS).count() as f32;
-    let away = over.iter().filter(|far| **far > stands_out).count() as f32;
-    if over.is_empty() || inside > over.len() as f32 * 0.08 || away > 0.0 {
+    // some are parked below the glass, and only their name tells what they are
+    if over.is_empty() && !part.is_named {
+        return None;
+    }
+    let inside = over.iter().filter(|far| **far < -sinks).count() as f32;
+    let is_doubtful = inside > over.len() as f32 * 0.08 || over.iter().any(|far| *far > stands_out);
+    if is_doubtful && !over.iter().all(|far| (DOUBTFUL[0]..DOUBTFUL[1]).contains(far)) {
         return None;
     }
     if is_hollow(&grains, low, high) {
         return None;
     }
+    let share = over.len() as f32 / count;
+    let own = |grains: Grains| Laid {
+        part: number,
+        kind: (part.model, part.submodel),
+        is_named: part.is_named,
+        is_doubtful,
+        over: share,
+        away: outside((low + high) * 0.5, relief),
+        grains,
+        low,
+        high,
+    };
     if part.is_named {
-        return Some(laid(part, number, over.len() as f32 / count, grains, low, high));
+        return Some(own(grains));
     }
     // what goes from one edge of the glass to the other divides it
     let spans = low.cmplt(-pane.half + 0.08) & high.cmpgt(pane.half - 0.08);
@@ -307,28 +423,10 @@ fn lay(part: &Part, number: usize, pane: &Pane, relief: &Relief) -> Option<Laid>
             from.distance(to) > 0.25 && grains.iter().all(|(place, _)| beside(*place, strip.ends) < 0.03)
         })
     };
-    if flat && !is_line() {
+    if flat && !is_doubtful && !is_line() {
         return None;
     }
-    Some(laid(part, number, over.len() as f32 / count, grains, low, high))
-}
-
-fn laid(
-    part: &Part,
-    number: usize,
-    over: f32,
-    grains: Vec<(Vec2, Option<f32>)>,
-    low: Vec2,
-    high: Vec2,
-) -> Laid {
-    Laid {
-        part: number,
-        is_named: part.is_named,
-        over,
-        grains,
-        low,
-        high,
-    }
+    Some(own(grains))
 }
 
 /// Whether a part goes around something, as the rubber around the glass does.
@@ -368,17 +466,17 @@ fn is_along_edge(own: &Laid, relief: &Relief) -> bool {
 fn is_rail(own: &Laid, relief: &Relief) -> bool {
     let size = own.high - own.low;
     let share = size / (relief.half * 2.0);
-    !own.is_named && share.max_element() > 0.7 && size.min_element() < 0.2 && is_along_edge(own, relief)
+    let is_beside = own.over < 0.3 || is_along_edge(own, relief);
+    !own.is_named && share.max_element() > 0.7 && size.min_element() < 0.2 && is_beside
 }
 
 /// Whether a part alone could be the blade, or the blade with its arm.
 fn is_seed(own: &Laid, relief: &Relief) -> bool {
-    let share = if own.is_named { 0.15 } else { 0.3 };
     // a parked blade may lie there, but then its arm goes elsewhere
-    if !own.is_named && is_along_edge(own, relief) {
+    if own.is_doubtful || !own.is_named && is_along_edge(own, relief) {
         return false;
     }
-    own.over > share
+    (own.is_named || own.over > 0.3)
         && (own.high - own.low).max_element() > SHORTEST * 0.7
         && strip_of(&own.grains, relief).is_some()
 }
@@ -387,20 +485,30 @@ fn is_seed(own: &Laid, relief: &Relief) -> bool {
 fn groups_of(laid: &[Laid], relief: &Relief) -> Vec<Vec<usize>> {
     let seeds: Vec<bool> = laid.iter().map(|own| is_seed(own, relief)).collect();
     let any_named = laid.iter().zip(&seeds).any(|(own, seed)| own.is_named && *seed);
-    let mut cells: Vec<HashMap<[i32; 2], Vec<Vec2>>> = Vec::with_capacity(laid.len());
+    let mut cells: Vec<HashMap<[i32; 2], Grains>> = Vec::with_capacity(laid.len());
     for own in laid {
-        let mut squares: HashMap<[i32; 2], Vec<Vec2>> = HashMap::new();
-        for (place, _) in &own.grains {
-            let key = (*place / TOUCH).floor().as_ivec2().to_array();
-            squares.entry(key).or_default().push(*place);
+        let mut squares: HashMap<[i32; 2], Vec<_>> = HashMap::new();
+        for grain in &own.grains {
+            let key = (grain.0 / TOUCH).floor().as_ivec2().to_array();
+            squares.entry(key).or_default().push(*grain);
         }
         cells.push(squares);
     }
+    let is_doubtful = |a: usize, b: usize| laid[a].is_doubtful || laid[b].is_doubtful;
     let touch = |a: usize, b: usize| {
         let gap = Vec2::splat(TOUCH);
         if laid[a].low.cmpgt(laid[b].high + gap).any() || laid[b].low.cmpgt(laid[a].high + gap).any() {
             return false;
         }
+        if is_doubtful(a, b) && laid[a].kind != laid[b].kind {
+            return false;
+        }
+        // of those one isn't sure of it isn't enough that one is over the other
+        let depth = if is_doubtful(a, b) { TOUCH } else { f32::MAX };
+        let is_near = |one: (Vec2, Option<f32>), other: (Vec2, Option<f32>)| {
+            let away = one.1.zip(other.1).map_or(0.0, |(one, other)| (one - other).abs());
+            one.0.distance(other.0) < TOUCH && away < depth
+        };
         let (few, many) = if cells[a].len() < cells[b].len() {
             (a, b)
         } else {
@@ -412,7 +520,7 @@ fn groups_of(laid: &[Laid], relief: &Relief) -> Vec<Vec<usize>> {
                     cells[many].get(&[x + dx, y + dy]).is_some_and(|others| {
                         places
                             .iter()
-                            .any(|place| others.iter().any(|other| place.distance(*other) < TOUCH))
+                            .any(|one| others.iter().any(|other| is_near(*one, *other)))
                     })
                 })
             })
@@ -449,13 +557,29 @@ fn groups_of(laid: &[Laid], relief: &Relief) -> Vec<Vec<usize>> {
     groups
 }
 
+/// The two ends of a long part.
+fn bone_of(grains: &[(Vec2, Option<f32>)]) -> Option<[Vec2; 2]> {
+    let far = |from: Vec2| {
+        let places = grains.iter().map(|(place, _)| *place);
+        places.max_by(|a, b| a.distance(from).total_cmp(&b.distance(from)))
+    };
+    let one = far(grains.first()?.0)?;
+    let other = far(one)?;
+    (one.distance(other) > SHORTEST * 0.7).then_some([one, other])
+}
+
 fn shape_of(group: &[usize], laid: &[Laid], parts: &[Part], pane: &Pane) -> Shape {
-    let triangles = group.iter().flat_map(|own| {
+    let triangles = group.iter().enumerate().flat_map(|(body, own)| {
         let part = &parts[laid[*own].part];
-        part.triangles.iter().map(move |(number, corners)| {
-            let corners = corners.map(|corner| flat(pane, corner));
-            ((part.model, part.submodel, *number), corners)
+        part.triangles.iter().map(move |(number, corners)| Triangle {
+            own: (part.model, part.submodel, *number),
+            corners: corners.map(|corner| flat(pane, corner)),
+            body,
         })
+    });
+    let bodies = group.iter().map(|own| Body {
+        grains: laid[*own].grains.clone(),
+        bone: bone_of(&laid[*own].grains),
     });
     Shape {
         triangles: triangles.collect(),
@@ -464,6 +588,7 @@ fn shape_of(group: &[usize], laid: &[Laid], parts: &[Part], pane: &Pane) -> Shap
             .flat_map(|own| laid[*own].grains.iter().copied())
             .collect(),
         is_named: group.iter().any(|own| laid[*own].is_named),
+        bodies: bodies.collect(),
     }
 }
 

@@ -182,6 +182,7 @@ fn movement(movement: &Movement) -> (Motion, Below) {
         Movement::Slide(metres) => (Motion::Translate(Vec3::Z * *metres), Below::Nothing),
         Movement::Wiper(turns) => (turn(*turns), Below::Wiper(*turns)),
         Movement::Digits(turns) => (Motion::None, Below::Drums(*turns)),
+        Movement::Knob(turns) => (Motion::None, Below::Knob(*turns)),
     }
 }
 

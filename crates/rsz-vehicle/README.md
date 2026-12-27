@@ -18,7 +18,7 @@ the caller carries it out. The only file it reads and writes is that of the odom
 - `load`, `destination`, `lights`, `odometer`, `smoke`, `snow_wake`, `joints`, `shake`, `driver_figure` and `universal_drag` are
   the small models beside it.
 - `own_wipers` gives a vehicle with a cab what its files lack of the wipers: two drives, one for each end, with a switch of four positions (off,
-  at intervals, slow, fast), and the knob in the model of its cab nobody uses. `rsz-sim` and `rsz-app` both call it where they read a definition,
+  at intervals, slow, fast), and the knob in the model of its cab nobody uses, which goes to what its plate says. `rsz-sim` and `rsz-app` both call it where they read a definition,
   so a server and all its guests come to the same; the physics doesn't know of it. In a car whose
   battery is never on (`BatteryStart=Disabled`) they have the voltage of the train (`world::wipers`). What they move is in `stage::effects::wipers` of `rsz-app`: the
   wipers of the model.

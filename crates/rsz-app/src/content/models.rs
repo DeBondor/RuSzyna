@@ -15,6 +15,7 @@ use rsz_render::mesh::PrepareOptions;
 use rsz_text::Diagnostics;
 use rsz_vfs::Vfs;
 
+use crate::content::knob::Seat;
 use crate::content::materials::{MaterialSpec, Materials};
 
 /// How many lights a model of the scenery can have.
@@ -84,6 +85,10 @@ pub struct ModelInfo {
     /// The parts of lamps which share a mesh with others: the light, whether it is the lit part, and its number in the renderer. They
     /// are known once the model is ready for the card.
     pub shared_lamps: Vec<(u8, bool, u32)>,
+    /// The knobs whose definition knows no axis of theirs, by the submodels they are called by: which submodel turns, and how it sits.
+    pub knobs: Vec<(SubmodelId, (SubmodelId, Seat))>,
+    /// The buttons whose definition would push them out of sight, and how far they go in instead, in their own frame.
+    pub buttons: Vec<(SubmodelId, f32)>,
 }
 
 fn moves_by_time(animation: Animation) -> bool {
@@ -136,6 +141,8 @@ impl ModelInfo {
             tree,
             rig: None,
             shared_lamps: Vec::new(),
+            knobs: Vec::new(),
+            buttons: Vec::new(),
         }
     }
 
@@ -272,6 +279,23 @@ pub struct LoadedModel {
 }
 
 impl LoadedModel {
+    /// Of a model without materials.
+    #[cfg(test)]
+    pub(crate) fn of_model(model: Model) -> Self {
+        Self {
+            info: Arc::new(ModelInfo::of(&model)),
+            model: SharedModel(Arc::new(Rigged {
+                rig: Rig::new(&model),
+                model,
+                components: Vec::new(),
+                light_vertices: Vec::new(),
+            })),
+            materials: Vec::new(),
+            leaves: None,
+            cut_out: HashSet::new(),
+        }
+    }
+
     /// Hangs something which can move on a submodel, in the model and in what is known of it alike.
     ///
     /// # Panics
@@ -476,18 +500,7 @@ mod tests {
         let mut model = Model::default();
         let post = model.add(None, Submodel::new("post", Kind::Group));
         let bar = model.add(Some(post), Submodel::new("Bar", Kind::Group));
-        let mut loaded = LoadedModel {
-            info: Arc::new(ModelInfo::of(&model)),
-            model: SharedModel(Arc::new(Rigged {
-                rig: rsz_model::rig::Rig::new(&model),
-                model,
-                components: Vec::new(),
-                light_vertices: Vec::new(),
-            })),
-            materials: Vec::new(),
-            leaves: None,
-            cut_out: HashSet::new(),
-        };
+        let mut loaded = LoadedModel::of_model(model);
         let up = |loaded: &LoadedModel| {
             let motion = |id| (id == bar).then_some(rsz_model::Motion::Translate(Vec3::Y));
             let now = rsz_model::Surroundings {

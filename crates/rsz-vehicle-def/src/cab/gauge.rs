@@ -29,6 +29,9 @@ words! {
         Wiper "wip",
         /// It shows the digits of the value.
         Digits "dgt",
+        /// It turns where it is, square to the panel it is on, a whole turn for 1 and clockwise for less than 0. No file has a word for it: it
+        /// is for knobs of a model which its definition doesn't know, whose submodels have no axis to be turned about.
+        Knob,
     }
 
     /// How a control works.

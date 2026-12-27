@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use rsz_model::{Kind, Skin, Surface};
+use rsz_model::{Kind, Model, Skin, Surface};
 use rsz_vehicle_def::mmd::SlottedLever;
 use rsz_walk::VehicleMotion;
 
