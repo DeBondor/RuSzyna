@@ -212,7 +212,7 @@ pub struct Entry<'a> {
     pub code: u32,
     /// Nothing can be done with it now, so it stands back.
     pub quiet: bool,
-    /// Its buttons are only seen while the player is at it, and lie over the end of its words then: in a long list the same words in each
+    /// Its buttons are only seen while the player is at it, and its words end before them then: in a long list the same words in each
     /// row say nothing. Whether the keyboard is at it; nothing for buttons which are always there.
     pub shy: Option<bool>,
     /// What can be done.
@@ -282,16 +282,15 @@ impl Entry<'_> {
         }
         row.cut_top(((row.height() - needs) * 0.5).max(0.0));
         let code = if self.quiet { palette::SOFT } else { palette::INK };
-        ui.words(&mut row, role, code, self.name);
+        let is_at = is_near || self.shy == Some(true) || self.all.iter().any(|(id, ..)| ui.is_focused(*id));
+        let is_short = self.shy.is_some() && is_at;
+        if is_short {
+            row.max.x -= self.buttons(ui);
+        }
+        words_or_short(ui, &mut row, (role, code), self.name, words, is_short);
         if !self.note.is_empty() {
             row.cut_top(ui.px(1.0));
-            ui.words(&mut row, Role::NOTE, self.code, self.note);
-        }
-        let is_at = is_near || self.shy == Some(true) || self.all.iter().any(|(id, ..)| ui.is_focused(*id));
-        if self.shy.is_some() && is_at {
-            let mut under = place;
-            under.min.x -= ui.px(10.0);
-            ui.canvas.rect(under, 0.0, colour(palette::HOVER, 1.0));
+            words_or_short(ui, &mut row, (Role::NOTE, self.code), self.note, words, is_short);
         }
         let mut pressed = None;
         for (number, (id, text, look)) in self.all.iter().enumerate() {
@@ -305,6 +304,20 @@ impl Entry<'_> {
             }
         }
         pressed
+    }
+}
+
+/// Writes words which take as much height as they do in a room `whole` wide, however narrow the room is now: what doesn't fit is left out.
+fn words_or_short(ui: &mut Ui, room: &mut Rect, look: (Role, u32), text: &str, whole: f32, is_short: bool) {
+    let (role, code) = look;
+    let high = ui.words_height(role, text, whole);
+    let mut own = room.cut_top(high);
+    if is_short && ui.words_height(role, text, own.width()) > high + 0.5 {
+        let size = ui.px(role.size);
+        let short = ui.canvas.fonts.fit(text, size, role.face, own.width());
+        ui.words(&mut own, role, code, &short);
+    } else {
+        ui.words(&mut own, role, code, text);
     }
 }
 

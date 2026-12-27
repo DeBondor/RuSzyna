@@ -28,12 +28,13 @@ pub struct Shown<'s> {
     pub foot: f32,
 }
 
-fn driver_key(driver: DrivenBy) -> &'static str {
+/// Nearly all of them are driven by the computer: only what is otherwise is worth a word.
+fn driver_key(driver: DrivenBy) -> Option<&'static str> {
     match driver {
-        DrivenBy::Nobody => "trains.nobody",
-        DrivenBy::Computer => "trains.computer",
-        DrivenBy::Person => "trains.person",
-        DrivenBy::Me => "trains.me",
+        DrivenBy::Computer => None,
+        DrivenBy::Nobody => Some("trains.nobody"),
+        DrivenBy::Person => Some("trains.person"),
+        DrivenBy::Me => Some("trains.me"),
     }
 }
 
@@ -75,14 +76,14 @@ fn row(ui: &mut Ui, room: &mut Rect, train: &TrainFact, eyes: DVec3) -> Option<A
     if !own {
         facts.push(distance(ui.language(), away));
     }
-    facts.push(ui.tr(driver_key(train.driver)));
+    facts.extend(driver_key(train.driver).map(|key| ui.tr(key)));
     if !train.train.is_empty() && !train.to.is_empty() {
         facts.push(train.name.clone());
     }
+    facts.push(format!("{:.0} km/h", train.speed));
     if !train.next.is_empty() && train.next != train.to {
         facts.push(format!("{} {}", ui.tr("trains.next"), train.next));
     }
-    facts.push(format!("{:.0} km/h", train.speed));
     // the keyboard comes to the row first, and to its buttons from there
     let is_at = ui.is_focused(Id::of(("trains.look", train.vehicle)))
         || buttons.iter().any(|(id, ..)| ui.is_focused(*id));

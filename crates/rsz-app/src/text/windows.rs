@@ -137,7 +137,6 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
         "zdarzenie bez nazwy",
     ),
     ("trains.nobody", "nobody drives", "nikt nie prowadzi"),
-    ("trains.computer", "driven by the computer", "prowadzi komputer"),
     ("trains.person", "driven by a player", "prowadzi gracz"),
     ("trains.me", "you drive", "prowadzisz ty"),
     ("trains.next", "next", "następnie"),
