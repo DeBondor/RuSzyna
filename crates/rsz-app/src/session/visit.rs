@@ -209,56 +209,67 @@ impl Arrival {
         let own = files::answer(&self.wanted, &content.files, self.wish.addons.as_ref());
         let mut bridge = ClientBridge::new(simulated, self.terms);
         self.client.lock().ready(own);
-        let until = Instant::now() + Duration::from_secs_f64(PATIENCE_WORLD);
-        loop {
-            if watch.is_stopped() {
+        let mut simulation = match wait_for_world(&self.client, &mut bridge, watch) {
+            Ok(simulation) => simulation,
+            Err(message) => {
                 self.client.close();
-                return Err(say("session.left"));
+                return Err(message);
             }
-            let progress = {
-                let mut session = self.client.lock();
-                bridge.step(&mut session);
-                let progress = session.progress();
-                progress.map(|progress| f64::from(progress.share()))
-            };
-            if let Some(share) = progress {
-                watch.at(Stage::World, 0.8 + 0.2 * share);
-            }
-            if let Some(error) = bridge.failure() {
-                tracing::error!("{error}");
-                return Err(say_with("session.no_world", &[("reason", &error.to_string())]));
-            }
-            if let Some(mut simulation) = bridge.take_simulation() {
-                let me = self.client.lock().player();
-                let mut visit = Visit {
-                    client: Some(self.client),
-                    bridge,
-                    common: Common::new(me),
-                    line: LineState::Good,
-                    over: false,
-                    left: false,
-                };
-                if let Some(role) = self.wish.role
-                    && let Some(client) = &visit.client
-                {
-                    visit.bridge.ask_role(&mut client.lock(), role);
-                }
-                if let Some(vehicle) = &self.wish.vehicle {
-                    visit.begin_in(&mut simulation, vehicle);
-                }
-                visit.show(&simulation);
-                return Ok((simulation, visit));
-            }
-            for event in bridge.take_events() {
-                if let ClientEvent::Ended(ended) = event {
-                    return Err(why(&ended));
-                }
-            }
-            if Instant::now() > until {
-                return Err(say("session.no_answer"));
-            }
-            std::thread::sleep(PAUSE);
+        };
+        let me = self.client.lock().player();
+        let mut visit = Visit {
+            client: Some(self.client),
+            bridge,
+            common: Common::new(me),
+            line: LineState::Good,
+            over: false,
+            left: false,
+        };
+        if let Some(role) = self.wish.role
+            && let Some(client) = &visit.client
+        {
+            visit.bridge.ask_role(&mut client.lock(), role);
         }
+        if let Some(vehicle) = &self.wish.vehicle {
+            visit.begin_in(&mut simulation, vehicle);
+        }
+        visit.show(&simulation);
+        Ok((simulation, visit))
+    }
+}
+
+/// The world as the host sends it, or why it doesn't come.
+fn wait_for_world(client: &Client, bridge: &mut ClientBridge, watch: &Watch) -> Result<Simulation, Message> {
+    let until = Instant::now() + Duration::from_secs_f64(PATIENCE_WORLD);
+    loop {
+        if watch.is_stopped() {
+            return Err(say("session.left"));
+        }
+        let progress = {
+            let mut session = client.lock();
+            bridge.step(&mut session);
+            let progress = session.progress();
+            progress.map(|progress| f64::from(progress.share()))
+        };
+        if let Some(share) = progress {
+            watch.at(Stage::World, 0.8 + 0.2 * share);
+        }
+        if let Some(error) = bridge.failure() {
+            tracing::error!("{error}");
+            return Err(say_with("session.no_world", &[("reason", &error.to_string())]));
+        }
+        if let Some(simulation) = bridge.take_simulation() {
+            return Ok(simulation);
+        }
+        for event in bridge.take_events() {
+            if let ClientEvent::Ended(ended) = event {
+                return Err(why(&ended));
+            }
+        }
+        if Instant::now() > until {
+            return Err(say("session.no_answer"));
+        }
+        std::thread::sleep(PAUSE);
     }
 }
 

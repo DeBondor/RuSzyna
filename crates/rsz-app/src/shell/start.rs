@@ -10,6 +10,7 @@ use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::play::{GameArgs, Weather};
 use rsz_launcher_core::run::{LogFile, RunMark, SafeMode, install_crash_hook};
 use rsz_launcher_core::saves::Saves;
+use rsz_launcher_core::sessions::scenery_of;
 use rsz_launcher_core::settings::{Settings, keys};
 use rsz_launcher_core::text::Message;
 use rsz_playtime::Plan;
@@ -81,7 +82,8 @@ pub fn choose(args: &GameArgs, find: impl FnOnce() -> Option<PathBuf>) -> Result
         let own = own.ok_or_else(|| say("fault.no_world"))?;
         return Ok((own, OWN_SCENERY.to_owned()));
     };
-    let has = |world: &Path| world.join("scenery").join(&scenery).is_file();
+    // one with a changed train lies in a folder of its own and needs the world it was made of
+    let has = |world: &Path| world.join("scenery").join(scenery_of(&scenery)).is_file();
     match own.filter(|own| has(own)) {
         Some(own) => Ok((own, scenery)),
         None => Ok((find().ok_or_else(|| say("fault.no_world"))?, scenery)),
@@ -440,8 +442,11 @@ mod tests {
             scenery: Some(scenery.into()),
             ..GameArgs::default()
         };
-        let (world, _) = choose(&args("testowo_jazda.scn"), || None).expect("our own");
-        assert!(world.ends_with("testowo"));
+        for scenery in ["testowo_jazda.scn", "$testowo_jazda.scn"] {
+            let (world, played) = choose(&args(scenery), || None).expect("our own");
+            assert!(world.ends_with("testowo"));
+            assert_eq!(played, scenery);
+        }
         let (world, scenery) = choose(&args("td.scn"), || Some("D:/game".into())).expect("the installation");
         assert_eq!((world, scenery.as_str()), (PathBuf::from("D:/game"), "td.scn"));
         assert!(choose(&args("td.scn"), || None).is_err());

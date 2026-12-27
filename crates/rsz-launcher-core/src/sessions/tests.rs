@@ -11,7 +11,8 @@ use rsz_net::{Host, HostConfig, NetConfig, Reach};
 use rsz_vfs::{Layer, LayerSource, UserDir, Vfs};
 
 use super::*;
-use crate::library::Library;
+use crate::library::{Library, Scenery};
+use crate::train::Car;
 
 const SCENERY: &str = "//$n Try\ninclude common.scm end\ninclude (p1).inc end // include no.inc end\n\
     trainset none track 0 0\nnode -1 0 a dynamic pkp\\x skin x 0 headdriver 0 enddynamic\nendtrainset\n";
@@ -117,6 +118,54 @@ fn only_what_matters_is_compared() {
     // the same files put into the game by hand will do
     assert!(compare(&seen, &view(&host, None), "1.0", &[]).same);
     assert_eq!(scenery_of("$try.scn"), "try.scn");
+}
+
+/// The host has put another train into the scenery: the launcher writes a copy of it which nobody else has.
+#[test]
+fn a_changed_train_asks_for_the_scenery_it_was_put_into() {
+    let folder = tempfile::tempdir().unwrap();
+    let (host, own, overlay) = (
+        folder.path().join("a"),
+        folder.path().join("b"),
+        folder.path().join("overlay"),
+    );
+    game(&host);
+    game(&own);
+    put(&host, "dynamic/pkp/y/y.fiz", "Param. M=50");
+    put(&overlay, "scenery/$try.scn", &SCENERY.replace("pkp\\x", "pkp\\y"));
+    let changed = Scenery {
+        file: "$try.scn".to_owned(),
+        ..Scenery::default()
+    };
+    let cars = [Car {
+        folder: "pkp/y".to_owned(),
+        model: "y".to_owned(),
+        ..Car::default()
+    }];
+    let seen = |vfs: &Vfs| Seen {
+        scenery: "try.scn".to_owned(),
+        build: "0.1".to_owned(),
+        content: offer(vfs, &changed, &cars, "1.0", &[]).unwrap(),
+        players: Vec::new(),
+        seconds: 0,
+    };
+    let content = seen(&view(&host, Some(&overlay)));
+
+    // only the vehicle of the new train is asked for besides
+    let other = compare(&content, &view(&own, None), "1.0", &[]);
+    assert_eq!(other.missing, ["pkp/y/y"], "{other:?}");
+    put(&own, "dynamic/pkp/y/y.fiz", "Param. M=50");
+    assert!(compare(&content, &view(&own, None), "1.0", &[]).same);
+
+    // the scenery itself still has to be the same
+    put(&own, "scenery/common.scm", "node 1 0 t track normal endtrack");
+    let other = compare(&content, &view(&own, None), "1.0", &[]);
+    assert_eq!(keys(&other), ["net.content.changed"]);
+
+    // a copy kept with a saved drive, whose scenery is gone here
+    fs::remove_file(host.join("scenery/try.scn")).unwrap();
+    let kept = seen(&view(&host, Some(&overlay)));
+    assert!(kept.content.parts.iter().any(|part| *part.name == *"try.scn"));
 }
 
 #[test]

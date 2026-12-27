@@ -133,6 +133,62 @@ fn a_guest_drives_a_train_and_the_host_sees_it_go() {
     assert!(alone.session().is_none());
 }
 
+/// The host has put another train into the scenery. The launcher writes such a scenery into a file of its own, which no guest has.
+#[test]
+fn a_guest_drives_a_train_the_host_has_put_into_the_scenery() {
+    let home = tempfile::tempdir().expect("a folder");
+    let file = home.path().join("link");
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo/scenery/testowo_jazda.scn");
+    let text = std::fs::read(own).expect("our scenery");
+    let text = String::from_utf8_lossy(&text);
+    let (engine, wagons) = (
+        "node -1 0 TEK4-007 ",
+        ["node -1 0 TWP2-011 ", "node -1 0 TWP2-012 "],
+    );
+    let changed: Vec<&str> = text
+        .lines()
+        .filter(|line| !wagons.iter().any(|wagon| line.starts_with(wagon)))
+        .map(|line| match line.starts_with(engine) {
+            true => "node -1 0 CHANGED-1 dynamic testowo tek4_mieta tek4 0 headdriver 0 0 enddynamic",
+            false => line,
+        })
+        .collect();
+    assert!(changed.len() + wagons.len() == text.lines().count() && changed.join("").contains("CHANGED-1"));
+    let overlay = home.path().join("overlay");
+    std::fs::create_dir_all(overlay.join("scenery")).expect("a folder");
+    std::fs::write(overlay.join("scenery/$testowo_jazda.scn"), changed.join("\n")).expect("a file");
+    let overlay = overlay.to_string_lossy();
+    let host = play(
+        home.path(),
+        "Host",
+        &[
+            &HOST[..],
+            &["$testowo_jazda.scn", "--overlay", &*overlay, "--on-foot"],
+        ]
+        .concat(),
+        &format!(
+            "write {}\npeople 1 90\nmoves CHANGED-1 5 240\nsay seen\nhear stopped 60\nwait 1",
+            file.display()
+        ),
+    );
+    let link = link(&file);
+    let guest = play(
+        home.path(),
+        "Guest",
+        &["--join", &link, "--vehicle", "CHANGED-1"],
+        "cab CHANGED-1 20\ndrive 8 220\nhear seen 60\nstand\nno cab 5\nsay stopped\nwait 1\nleave",
+    );
+    let guest = done(guest);
+    done(host);
+    assert_eq!(guest.corrections, 0);
+    let scene = guest.scene();
+    let names: Vec<&str> = scene.vehicles.iter().map(|vehicle| &*vehicle.name).collect();
+    assert!(
+        names.contains(&"changed-1") && !names.contains(&"tek4-007") && !names.contains(&"twp2-011"),
+        "the train of the host in the place of that of the scenery: {names:?}"
+    );
+}
+
 #[test]
 fn a_guest_sees_the_panel_follows_the_rules_and_mends_only_as_a_moderator() {
     let home = tempfile::tempdir().expect("a folder");

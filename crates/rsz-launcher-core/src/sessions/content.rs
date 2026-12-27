@@ -137,14 +137,14 @@ fn game(version: &str) -> Part {
     )
 }
 
-/// The file of a scenery as it is told to others: a changed copy, `$td.scn`, counts as the one it was made of, for the
-/// host sends its trains anyway.
+/// The file of a scenery as it is told to others: a changed copy, `$td.scn`, counts as the one it was made of. The copy is on
+/// the computer of the host alone, and the host sends its trains anyway.
 pub fn scenery_of(scenario: &str) -> &str {
     scenario.trim().trim_start_matches('$')
 }
 
-/// What a host needs others to have for this scenery. `cars` are vehicles which aren't in the scenery, as those of a changed
-/// train. `version` is that of the game, `addons` are the enabled ones.
+/// What a host needs others to have for this scenery: of a changed copy, the one it was made of. `cars` are vehicles which aren't
+/// in the scenery, as those of a changed train. `version` is that of the game, `addons` are the enabled ones.
 pub fn offer(
     vfs: &Vfs,
     scenery: &Scenery,
@@ -152,9 +152,12 @@ pub fn offer(
     version: &str,
     addons: &[AddonLabel],
 ) -> Result<Manifest> {
-    let (hash, mut from) =
-        scenery_hash(vfs, &scenery.file).ok_or_else(|| say!("play.no_scenery", file = &scenery.file))?;
-    let mut parts = vec![part(PartKind::Scenery, &scenery.file, "", hash)];
+    let file = scenery_of(&scenery.file);
+    let (hash, mut from) = scenery_hash(vfs, file)
+        // a saved drive keeps its copy, also when the scenery it was made of is gone
+        .or_else(|| scenery_hash(vfs, &scenery.file))
+        .ok_or_else(|| say!("play.no_scenery", file = file))?;
+    let mut parts = vec![part(PartKind::Scenery, file, "", hash)];
     let used = scenery.trains.iter().flat_map(|train| &train.cars).chain(cars);
     let ids: BTreeSet<String> = used
         .map(|car| crate::library::vehicle_id(&car.folder, &car.model))
