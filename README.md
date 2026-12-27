@@ -16,14 +16,14 @@ have, which it only reads and never changes. It is an unofficial project, not af
 
 | | |
 | --- | --- |
-| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. The launcher and the dedicated server. |
-| **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), DLSS, driving desks, motion platforms and head trackers, Linux. The sounds are tested, but nobody has listened to them yet. |
-| **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own, Discord status, macOS. VR has only its beginnings. |
+| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. Friends in Discord see what is driven, and where to. The launcher and the dedicated server. |
+| **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux. The sounds are tested, but nobody has listened to them yet. |
+| **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own, macOS. VR has only its beginnings. |
 | **Known faults** | A moving level-crossing barrier blocks people where it stood at the start. Six vehicles with nothing but a hand brake can't be driven. Drives saved before 25 December 2026 don't open. |
 
 ## Coverage
 
-![194 of 216 features of MaSzyna are written, 188 of them work in the game. 9 are written in part and 13 are open.](docs/charts/coverage.svg)
+![195 of 216 features of MaSzyna are written, 189 of them work in the game. 9 are written in part and 12 are open.](docs/charts/coverage.svg)
 
 Counted from [docs/PARITY.md](docs/PARITY.md), which lists every feature of MaSzyna's development version. "Written" means that the
 code is there with tests, not that you can play it. 11 more features are left out on purpose.

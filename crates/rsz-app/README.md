@@ -97,6 +97,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `portrait` | side views of vehicles for the launcher, see [Pictures for the launcher](#pictures-for-the-launcher). |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Instrument Sans, with Sofia Sans for letters it lacks, both SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, all of them recordings, and the running scenery (see [Sounds](#sounds)). |
+| `discord` | what friends see in Discord: `words` makes the lines and pictures of a moment, `game::friends` finds the moment and answers who asks to come. The line itself is `rsz-discord`. |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
 | `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, a console closed under the game (`console`), `--headless-frames`. |
 
@@ -435,4 +436,4 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.
 - **Of the interface**: saved drives have no picture of theirs. A handle the computer moves is told of as one of the player's.
-- Later: panels for authors, extra monitors, status in Discord, the diagnostic channel, macOS.
+- Later: panels for authors, extra monitors, the diagnostic channel, macOS.

@@ -84,11 +84,18 @@ fn who_drives_is_seen_with_the_train_and_its_way() {
     assert_eq!(large.link.as_deref(), Some("https://example.org/tek4"));
     assert_eq!(
         (&*small.name, &*small.text),
-        ("drive", "87 km/h · dozwolone 100 km/h")
+        ("ruszyna", "87 km/h · dozwolone 100 km/h")
     );
     assert_eq!((activity.began, activity.ends), (Some(NOW - 60), None));
     assert_eq!(activity.kind, rsz_discord::Kind::Playing);
     assert_eq!(activity.buttons[0].label, "Strona");
+}
+
+/// What our sign in the corner of a vehicle says.
+fn rail(activity: &Activity) -> &str {
+    let small = activity.small.as_ref().expect("a small picture");
+    assert_eq!(small.name, "ruszyna");
+    &small.text
 }
 
 #[test]
@@ -103,13 +110,13 @@ fn a_train_which_stands_says_where() {
     });
     let activity = seen(&moment(Doing::Drives(there.clone())));
     assert_eq!(lines(&activity)[1], "Testowo, odjazd 10:05");
-    assert_eq!(activity.small.expect("one").name, "station");
+    assert_eq!(rail(&activity), "Na stacji");
     there.stop.as_mut().expect("one").is_there = false;
     let mut english = moment(Doing::Drives(there));
     english.language = Language::English;
     let activity = seen(&english);
     assert_eq!(lines(&activity)[1], "Standing · Testowo 10:05");
-    assert_eq!(activity.small.expect("one").name, "stop");
+    assert_eq!(rail(&activity), "Standing");
     assert_eq!(activity.buttons[0].label, "Page");
 }
 
@@ -125,6 +132,9 @@ fn an_engine_without_a_timetable_is_named() {
     let large = activity.large.expect("one");
     // there is no picture of it, and its name isn't said twice
     assert_eq!((&*large.name, &*large.text), ("ruszyna", "Pierwsza jazda"));
+    // the rail is the large one, so the small one says what it does
+    let small = activity.small.expect("one");
+    assert_eq!((&*small.name, &*small.text), ("drive", "13 km/h"));
 }
 
 #[test]
@@ -135,7 +145,7 @@ fn who_rides_along_has_a_bar_of_the_journey() {
         (activity.began, activity.ends),
         (Some(NOW - 300), Some(NOW + 900))
     );
-    assert_eq!(activity.small.expect("one").name, "ride");
+    assert_eq!(rail(&activity), "Jedzie jako pasażer");
     // one which is over, or hasn't begun, has none
     for journey in [
         Some((-900.0, -10.0)),
@@ -183,7 +193,7 @@ fn a_pause_and_the_loading_are_told() {
     one.paused = true;
     let activity = seen(&one);
     assert_eq!(lines(&activity)[1], "Pauza");
-    assert_eq!(activity.small.expect("one").name, "pause");
+    assert_eq!(rail(&activity), "Pauza");
     let activity = seen(&moment(Doing::Loads));
     assert_eq!(lines(&activity), ["Pierwsza jazda", "Wczytuje scenerię"]);
 }

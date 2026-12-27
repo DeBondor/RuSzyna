@@ -7,8 +7,8 @@ file lists its features, says for each whether and how we take it, and puts the 
 ## 1. Summary
 
 **228 features. We take 149 and build 26 in our own way, 41 come later, and 12 are skipped.** Of those not
-skipped, 188 work in the window of the game or the launcher, 6 are done but not in the game yet or never met there, 9 are done in
-part and 13 are open. The work is split into 52 packages, and 15 more for later.
+skipped, 189 work in the window of the game or the launcher, 6 are done but not in the game yet or never met there, 9 are done in
+part and 12 are open. The work is split into 52 packages, and 15 more for later.
 
 | Area | Features | Take | Own | Later | Works in the window | Done, not joined | Part done | Open |
 |---|---|---|---|---|---|---|---|---|
@@ -23,11 +23,11 @@ part and 13 are open. The work is split into 52 packages, and 15 more for later.
 | Scenery and its logic | 21 | 16 | 1 | 4 | 16 | 1 | 1 | 3 |
 | Simulation, performance and records | 10 | 5 | 5 | 0 | 10 | 0 | 0 | 0 |
 | Sound | 6 | 5 | 0 | 1 | 6 | 0 | 0 | 0 |
-| Interface and cameras | 26 | 12 | 7 | 7 | 19 | 0 | 3 | 4 |
+| Interface and cameras | 26 | 12 | 7 | 7 | 20 | 0 | 3 | 3 |
 | Keys, mouse and desks | 11 | 7 | 3 | 1 | 10 | 1 | 0 | 0 |
 | Launcher, start and support | 11 | 5 | 3 | 3 | 9 | 0 | 0 | 2 |
 | Skipped (own table) | 12 |  |  |  |  |  |  |  |
-| **Together** | **228** | **149** | **26** | **41** | **188** | **6** | **9** | **13** |
+| **Together** | **228** | **149** | **26** | **41** | **189** | **6** | **9** | **12** |
 
 - **What is skipped** is the scenery editor and its tools, the OpenGL renderer, developer tools tied to the C++, and a few
   things for old hardware or training rooms.
@@ -357,7 +357,7 @@ is strong evidence and not a proof.
 | Frame times and performance | How long each part of a frame takes. | `widgets/perfgraphs.cpp`, `rendering/vulkan14/vulkan14debug.cpp` | **Own**, P03. A small display of our own renderer's times. | `rsz-app` | part done: numbers on the screen |
 | Extra monitors and screens in windows | Side windows on other monitors, cab screens and panels in windows of their own. | `rendering/vulkan14/vulkan14renderer.cpp`, `scripting/pythonscreenviewer.cpp`, `utilities/Globals.cpp` | **Later**, L04. For builders of real cabs. The Vulkan renderer draws extra viewports (`AddViewport`). P03 allows several views from the start. | `rsz-render`, `rsz-app` | part done: the renderer draws the views, there are no windows |
 | VR headsets | The cab in a headset, with controllers that press its controls. | `vr/openvr_imp.cpp`, `openvrconfig/*`, `rendering/opengl46/opengl46renderer.cpp` | **Later**, L04. OpenXR instead of OpenVR. There only with OpenGL and `WITH_OPENVR`, off by default and an option of the Windows release build. Its table of controller buttons is worth reading. | `rsz-render`, `rsz-input` | part done: the renderer draws both eyes, no headset is asked |
-| Status in Discord | Friends see the scenery, the vehicle and the speed. | `application/application.cpp` | **Later**, L12. Our own application id, off until the player switches it on. | `rsz-app` | open |
+| Status in Discord | Friends see the scenery, the vehicle and the speed. | `application/application.cpp` | **Later**, L12. Our own application, with pictures of the vehicles, the time, and friends who come from there. Two switches in the settings. | `rsz-discord`, `rsz-app` | done, works in the window |
 
 ### 4.13 Keys, mouse and desks
 
@@ -504,7 +504,7 @@ A package is finished when:
 | L09 | **Steam locomotive** | Detailed steam locomotive | `rsz-steam`, `rsz-physics`, `rsz-cab`, `rsz-ai` | P11, P13, P23 | `docs/steam_detailed.md`, `physics/steam/locomotive.cpp` |
 | L10 | **Insects and the snow cloud behind trains** | Butterflies, flies and moths; Insects on the windscreen; Snow cloud behind trains | `rsz-render` | P35, P37, P45, P40 | `rendering/common/fieldinsects.cpp`, `rendering/common/glassinsects.h`, `rendering/common/snowwakefield.cpp` |
 | L11 | **Rare vehicle and track features** | Track buckling in the heat; Dual-mode vehicles with a generator set; Road vehicles hit by trains | `rsz-physics`, `rsz-vehicle`, `rsz-track` | P38, P42 | `vehicle/roadcontact.cpp`, `world/TrackBuckle.cpp`, `vehicle/genset.cpp` |
-| L12 | **Small separate additions** | KTX2 textures; FM receiver in the cab; Headphone 3D sound and surround; Status in Discord; PoKeys55 desks; macOS | `rsz-audio`, `rsz-input`, `rsz-texture`, `rsz-app` | P13, P14 | `audio/fmradio.cpp`, `Console/PoKeys55.cpp`, `model/ktx2.cpp`, `docs/macos.md` |
+| L12 | **Small separate additions** | KTX2 textures; FM receiver in the cab; Headphone 3D sound and surround; PoKeys55 desks; macOS | `rsz-audio`, `rsz-input`, `rsz-texture`, `rsz-app` | P13, P14 | `audio/fmradio.cpp`, `Console/PoKeys55.cpp`, `model/ktx2.cpp`, `docs/macos.md` |
 | L13 | **Tools for authors and testers** | Weather physics panel; Debug panels; List of bad graphics drivers; Diagnostic channel | `rsz-app` | P25 | `application/driveruipanels.cpp`, `docs/diagnostics.md`, `utilities/gpupolicy.cpp` |
 | L14 | **Frame generation (G6)** | Frame generation and Reflex | `rsz-render` | P34 | `rendering/vulkan14/vulkan14swapchain.cpp` |
 | L15 | **Very long lines and the planet** | Loading the logic by regions; Round planet | `rsz-sim`, `rsz-scenery` | P31, P41 | `simulation/regionrelease.cpp`, `world/worldgeometry.cpp` |

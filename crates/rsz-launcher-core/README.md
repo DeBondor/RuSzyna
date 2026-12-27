@@ -418,7 +418,7 @@ the computer and of the player and the home folder are taken out. Nothing is sen
 | `keys`, `change_keys` | `keys` |
 | `devices`, `change_device` | `devices` |
 | `wait_for_pad` | `pressed` |
-| `program`, `install_program`, `update_program`, `roll_back_program` | `program` |
+| `program`, `install_program`, `update_program`, `roll_back_program`, `discord_link` (Discord may open the launcher, or not) | `program` |
 | `inspect_update` | `update` |
 | `remove_program` | `removed` |
 | `profile`, `set_name`, `set_avatar`, `remove_drive` | `profile` |

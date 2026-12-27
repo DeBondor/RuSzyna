@@ -5,8 +5,11 @@
 //! | --- | --- | --- | --- |
 //! | first line | the train and its way, or the vehicle | the same | the scenery |
 //! | second line | the speed, the next stop, how late | the same | what the player is |
-//! | large picture | the vehicle | the vehicle | the scenery's: our own |
+//! | large picture | the vehicle | the vehicle | our sign, the rail |
+//! | small picture | the rail | the rail | what the player is |
 //! | time | since when they play | a bar from the first station to the last | since when they play |
+//!
+//! The rail is always there: small beside a vehicle, and large in the place of one nobody took a picture of.
 
 use rsz_discord::{Activity, Config, Kind, Line, Party, Picture, Shown};
 use rsz_launcher_core::text::{Language, Message};
@@ -178,6 +181,12 @@ pub fn activity(moment: &Moment, config: &Config, began: Option<u64>, clock: u64
         let words = tell(say("discord.pause"));
         activity.state = Some(Line::plain(&words));
         activity.small = Some(small("pause", words));
+    }
+    let shows_rail = |picture: &Option<Picture>| picture.as_ref().is_some_and(|one| one.name == config.logo);
+    if !shows_rail(&activity.large)
+        && let Some(small) = &mut activity.small
+    {
+        small.name.clone_from(&config.logo);
     }
     if let Some(company) = company {
         activity.party = Some(party(company));

@@ -47,6 +47,7 @@ is to be removed, as the system's list of programs starts it.
 | `logic` | what the places decide, without a window |
 | `screens`, `shell`, `ui`, `theme` | what is drawn |
 | `stage` | the picture behind a page, and the train on its rail with the portraits of its vehicles |
+| `friends` | what friends see in Discord while the launcher is open, and the way from there into a session |
 | `text` | all texts in both languages; a test finds missing and unused ones |
 | `invented` | a made-up game, written as files, on which the real launcher works |
 
