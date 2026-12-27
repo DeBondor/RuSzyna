@@ -73,6 +73,13 @@ fn start(program: &Path, folder: Option<&Path>, prepared: &Prepared, game: Game)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    #[cfg(windows)]
+    if game == Game::Ruszyna {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        // one built for tests would open a terminal, and whoever closes that ends the game
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     if let Some(folder) = folder {
         command.current_dir(folder);
     }

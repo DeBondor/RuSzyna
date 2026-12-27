@@ -29,7 +29,8 @@ The options are those of `rsz_launcher_core::play::GameArgs` and, for pictures w
 `--headless-frames`, `--screenshot`, `--camera x,y,z,yaw,pitch`, `--size`, `--view`, `--advance`, `--fly`, `--screen`,
 `--interface`, `--quality`, `--language`, `--torch`, `--pointer`, `--programs`, `--set id=value` for any setting, `--autopilot`,
 `--stand x,y,z,yaw,pitch` to put the player somewhere, and `--input` for keys, clicks and letters one after another; besides `--mute`.
-`--help` has them all.
+`--help` has them all. On Windows the game built with `--release` opens no terminal. It writes into the one it is started from, but PowerShell and `cmd`
+don't wait for its end; `start /wait` and Git Bash do.
 
 Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the views), and these of the game itself:
 
@@ -100,7 +101,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `discord` | what friends see in Discord: `words` makes the lines and pictures of a moment, `game::friends` finds the moment and answers who asks to come. The line itself is `rsz-discord`. |
 | `game::hours` | the time at Steam, counted by `rsz-playtime` in a process of its own (`--playtime`). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
-| `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, a console closed under the game (`console`), `--headless-frames`. |
+| `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, the terminal the game was started from (`console`), `--headless-frames`. |
 
 `tests/running.rs` sits down in a locomotive and drives it off by nothing but the keys the panel names; with `-- --ignored` it does the same
 in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),

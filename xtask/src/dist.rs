@@ -37,6 +37,9 @@ const PROGRAMS: [(&str, &str, &str); 6] = [
     ("check", "rsz-check", "rsz-check"),
 ];
 
+/// Those which are no matter for a terminal. Windows would open an empty one beside each, and whoever closes it ends the program.
+const WINDOWED: [&str; 3] = ["ruszyna-launcher", "ruszyna-game", "rsz-pyhost"];
+
 /// The list of the recordings the game carries.
 const SOUNDS: &str = "crates/rsz-app/assets/sounds/SOURCES.md";
 /// Texts which belong to files that go into the programs or beside them, by the name they get and where they are.
@@ -106,8 +109,13 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
             .iter()
             .find(of_name)
             .ok_or_else(|| format!("cargo built no {name}"))?;
+        let content = read(path)?;
+        let is_windowed = WINDOWED.contains(&name.trim_end_matches(std::env::consts::EXE_SUFFIX));
+        if is_windowed && opens_terminal(&content) == Some(true) {
+            return Err(format!("{name} opens a terminal: it is no program for windows").into());
+        }
         files.push(Item {
-            content: read(path)?,
+            content,
             name,
             program: true,
         });
@@ -313,6 +321,17 @@ fn program_of(line: &str) -> Option<PathBuf> {
 }
 
 /// The commit the build is made from, for reports of faults. A build from a zip of the sources has none.
+/// Whether Windows opens a terminal for this program. Nothing for programs of other systems.
+fn opens_terminal(program: &[u8]) -> Option<bool> {
+    let number = |at: usize| Some(u16::from_le_bytes(*program.get(at..)?.first_chunk()?));
+    let head = usize::from(number(0x3c)?);
+    if !program.starts_with(b"MZ") || program.get(head..)?.first_chunk() != Some(b"PE\0\0") {
+        return None;
+    }
+    // the subsystem: 2 is a program with windows, 3 one for the terminal
+    Some(number(head + 24 + 68)? == 3)
+}
+
 fn commit(workspace: &Workspace) -> String {
     let git = |args: &[&str]| {
         let mut command = Command::new("git");
@@ -392,6 +411,31 @@ mod tests {
                 text.contains("RuSzyna 9.8.7") && !text.contains(['{', '}']),
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn who_opens_a_terminal_is_known() {
+        let program = |subsystem: u8| {
+            let mut bytes = vec![0; 0x80 + 24 + 70];
+            bytes[..2].copy_from_slice(b"MZ");
+            bytes[0x3c] = 0x80;
+            bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+            bytes[0x80 + 24 + 68] = subsystem;
+            bytes
+        };
+        assert_eq!(opens_terminal(&program(3)), Some(true));
+        assert_eq!(opens_terminal(&program(2)), Some(false));
+        assert_eq!(opens_terminal(&program(2)[..0x90]), None);
+        assert_eq!(opens_terminal(b"\x7fELF"), None);
+        // this very test is one for the terminal
+        #[cfg(windows)]
+        assert_eq!(
+            opens_terminal(&std::fs::read(std::env::current_exe().unwrap()).unwrap()),
+            Some(true)
+        );
+        for name in WINDOWED {
+            assert!(PROGRAMS.iter().any(|(_, _, program)| *program == name), "{name}");
         }
     }
 
