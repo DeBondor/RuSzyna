@@ -112,7 +112,7 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         let content = read(path)?;
         let is_windowed = WINDOWED.contains(&name.trim_end_matches(std::env::consts::EXE_SUFFIX));
         if is_windowed && opens_terminal(&content) == Some(true) {
-            return Err(format!("{name} opens a terminal: it is no program for windows").into());
+            return Err(format!("{name} opens a terminal: it is no program for windows"));
         }
         files.push(Item {
             content,
