@@ -4,6 +4,7 @@
 
 mod friends;
 mod hands;
+mod hours;
 mod postcard;
 mod show;
 mod together;
@@ -213,6 +214,8 @@ pub struct Game {
     /// What friends see in Discord, if they may.
     status: Option<Status>,
     since_status: f64,
+    /// The time at Steam, if it is counted.
+    counted: hours::Counted,
     /// The session the player chose there, until they say whether they mean it.
     chosen: Option<friends::Chosen>,
     /// The drive is saved, and the player goes to this session.
@@ -291,6 +294,7 @@ impl Game {
             postcard: postcard::Postcard::default(),
             status: None,
             since_status: 0.0,
+            counted: hours::Counted::default(),
             chosen: None,
             goes: None,
         };
@@ -572,6 +576,7 @@ impl Game {
             sound.set_mixing(&Mixing::of(&self.settings));
         }
         self.allow_friends();
+        self.allow_hours();
         if !self.settings.general.live_weather {
             // who takes the leave back is asked anew
             self.live.allow(false);
@@ -726,6 +731,7 @@ impl Game {
         }
         self.heard(seconds);
         self.follow_friends(seconds);
+        self.follow_hours();
         self.measure(seconds, start.elapsed().as_secs_f64());
     }
 

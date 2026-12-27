@@ -77,6 +77,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("general.autosave_minutes", Kind::Whole(0, 60, 1)),
     advanced("general.autosaves_kept", Kind::Whole(1, 50, 1)),
     simple("general.cab_shake", Kind::Number(0.0, 1.0, 0.05)),
+    simple("general.steam_hours", Kind::Switch),
     simple("general.discord", Kind::Switch),
     simple("general.discord_joins", Kind::Switch),
     simple("graphics.quality", LEVELS),

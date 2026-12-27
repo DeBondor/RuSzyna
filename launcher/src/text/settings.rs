@@ -29,11 +29,7 @@ pub(super) const TEXTS: super::Table = &[
         "Add-ons and internet",
         "Dodatki i internet",
     ),
-    (
-        "settings.group.discord",
-        "Friends in Discord",
-        "Znajomi na Discordzie",
-    ),
+    ("settings.group.friends", "Steam and Discord", "Steam i Discord"),
     ("settings.group.screen", "Picture", "Obraz"),
     (
         "settings.group.sharpness",

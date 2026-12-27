@@ -168,6 +168,16 @@ pub(super) const TEXTS: super::Table = &[
         "Gdy jest ich więcej, najstarsze są usuwane. Zapisane przez ciebie pozostają.",
     ),
     (
+        "setting.general.steam_hours",
+        "Playtime on Steam",
+        "Czas gry na Steamie",
+    ),
+    (
+        "setting.general.steam_hours.help",
+        "Steam counts your drives as time in MaSzyna, and friends there see that you play it. Only when MaSzyna is installed through Steam.",
+        "Steam liczy Twoje jazdy jako czas gry w MaSzynę, a znajomi widzą tam, że w nią grasz. Tylko gdy MaSzyna jest zainstalowana przez Steama.",
+    ),
+    (
         "setting.general.discord",
         "Status in Discord",
         "Status w Discordzie",

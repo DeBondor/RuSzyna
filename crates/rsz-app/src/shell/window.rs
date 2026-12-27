@@ -202,6 +202,9 @@ impl Shell<'_> {
         // one which is only tried is nobody's business
         if self.args.quit_after.is_none() {
             game.set_status(crate::discord::Status::of_program());
+            if start::is_of_steam(&self.args.game) {
+                game.count_hours(start::hours);
+            }
         }
         if let Some(sound) = game.sound() {
             sound.open();

@@ -98,6 +98,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `ui`, `screens` | our own kit, drawn after the picture: text (Instrument Sans, with Sofia Sans for letters it lacks, both SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, all of them recordings, and the running scenery (see [Sounds](#sounds)). |
 | `discord` | what friends see in Discord: `words` makes the lines and pictures of a moment, `game::friends` finds the moment and answers who asks to come. The line itself is `rsz-discord`. |
+| `game::hours` | the time at Steam, counted by `rsz-playtime` in a process of its own (`--playtime`). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
 | `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, a console closed under the game (`console`), `--headless-frames`. |
 

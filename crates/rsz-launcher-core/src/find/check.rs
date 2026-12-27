@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Whether an installation is whole, and which version it is.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -126,16 +126,18 @@ fn version(root: &Path, programs: &[std::path::PathBuf]) -> Version {
             version.commit = commit;
         }
     }
-    let library = root
-        .parent()
-        .filter(|common| common.ends_with("common"))
-        .and_then(Path::parent);
-    version.steam_build = library.and_then(|library| {
-        let manifest = read(&library.join(format!("appmanifest_{STEAM_APP}.acf")))?;
+    version.steam_build = manifest(root).and_then(|manifest| {
+        let manifest = read(&manifest)?;
         let build = Vdf::parse(&manifest).get("AppState")?.text("buildid")?.to_owned();
         build.bytes().all(|digit| digit.is_ascii_digit()).then_some(build)
     });
     version
+}
+
+/// Where Steam keeps what it knows of the game in this folder, if the folder is in one of its libraries.
+pub(super) fn manifest(root: &Path) -> Option<PathBuf> {
+    let common = root.parent().filter(|common| common.ends_with("common"))?;
+    Some(common.parent()?.join(format!("appmanifest_{STEAM_APP}.acf")))
 }
 
 /// The day and the commit in a name as `eu07-x64_2026-12-20_d289d952a`.

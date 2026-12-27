@@ -76,6 +76,9 @@ pub struct Args {
     /// standard output, a line of JSON for each, until the input ends
     #[arg(long, conflicts_with_all = ["headless_frames", "trial"])]
     pub portraits: bool,
+    /// Lets Steam count the time until the standard input ends, and does nothing else. The game starts itself so
+    #[arg(long, hide = true, conflicts_with_all = ["headless_frames", "trial", "portraits"])]
+    pub playtime: bool,
     /// Plays without a window and without a card by the lines of a file, to try sessions and saving
     #[arg(long, value_name = "FILE", hide = true)]
     pub trial: Option<PathBuf>,

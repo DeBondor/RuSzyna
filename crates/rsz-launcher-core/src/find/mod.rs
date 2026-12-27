@@ -17,6 +17,11 @@ pub use vdf::Vdf;
 /// MaSzyna's number in Steam.
 pub const STEAM_APP: u32 = 1_033_030;
 
+/// Whether Steam installed the game in this folder.
+pub fn is_of_steam(root: &Path) -> bool {
+    check::manifest(root).is_some_and(|manifest| manifest.is_file())
+}
+
 /// How an installation came to be known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -178,6 +183,9 @@ pub(crate) mod tests {
             "{found:#?}"
         );
         assert_eq!(found[0].check.version.steam_build.as_deref(), Some("27562087"));
+        // only one of them came from Steam
+        assert!(is_of_steam(&found[0].root));
+        assert!(!is_of_steam(&found[1].root) && !is_of_steam(&found[2].root));
         assert!(found[1].root.ends_with("maszyna"));
     }
 

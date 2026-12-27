@@ -4534,6 +4534,7 @@ dependencies = [
  "rsz-model",
  "rsz-net",
  "rsz-physics",
+ "rsz-playtime",
  "rsz-pyhost",
  "rsz-record",
  "rsz-render",
@@ -4806,6 +4807,15 @@ dependencies = [
  "serde",
  "smallvec",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rsz-playtime"
+version = "0.1.0"
+dependencies = [
+ "libloading",
+ "tracing",
+ "windows-registry",
 ]
 
 [[package]]

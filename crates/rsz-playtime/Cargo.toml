@@ -1,0 +1,17 @@
+[package]
+name = "rsz-playtime"
+description = "Steam counts the time in the game as time in MaSzyna"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+libloading = "0.8.9"
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.101"

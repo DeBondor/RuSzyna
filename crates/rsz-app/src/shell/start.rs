@@ -2,7 +2,7 @@
 //! From the command line to a game which begins.
 
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use rsz_launcher_core::find::{self, Places};
@@ -12,6 +12,7 @@ use rsz_launcher_core::run::{LogFile, RunMark, SafeMode, install_crash_hook};
 use rsz_launcher_core::saves::Saves;
 use rsz_launcher_core::settings::{Settings, keys};
 use rsz_launcher_core::text::Message;
+use rsz_playtime::Plan;
 use rsz_vfs::UserDir;
 use rsz_weather::{Choice, Date, Kind};
 
@@ -161,6 +162,32 @@ pub fn begin(args: &GameArgs, folders: Option<&Folders>, settings: &Settings) ->
     begin_with(args, folders, settings, visit)
 }
 
+/// The first installation on this computer with which one can play.
+fn installation() -> Option<PathBuf> {
+    let found = find::find(&Places::of_this_computer());
+    let usable = found.into_iter().find(|found| found.check.is_usable());
+    usable.map(|found| found.root)
+}
+
+/// Whether what is played comes from Steam: only then is the time in it time in a game of Steam.
+pub fn is_of_steam(args: &GameArgs) -> bool {
+    let game = match &args.game {
+        Some(game) => Some(game.clone()),
+        None => choose(args, installation).ok().map(|(game, _)| game),
+    };
+    game.is_some_and(|game| find::is_of_steam(&game))
+}
+
+/// How Steam counts the time as time in MaSzyna: this program is started once more for it, see [`rsz_playtime`].
+pub fn hours() -> Option<Plan> {
+    let program = std::env::current_exe().ok()?;
+    Plan::new(find::STEAM_APP, move || {
+        let mut command = Command::new(&program);
+        command.arg("--playtime");
+        command
+    })
+}
+
 fn begin_with(
     args: &GameArgs,
     folders: Option<&Folders>,
@@ -172,13 +199,6 @@ fn begin_with(
         Some(id) => Some((take_saved(&mut args, &id, folders)?, id)),
         None => None,
     };
-    let find = || {
-        let found = find::find(&Places::of_this_computer());
-        found
-            .into_iter()
-            .find(|found| found.check.is_usable())
-            .map(|found| found.root)
-    };
     let scenery_told: Arc<OnceLock<String>> = Arc::default();
     let addons = args.safe_mode.unwrap_or_default() < SafeMode::WithoutAddons;
     let own_folders = folders.cloned();
@@ -188,12 +208,12 @@ fn begin_with(
         let (told, own) = (Arc::clone(&scenery_told), args.clone());
         let files = move || {
             let scenery = told.get().cloned();
-            let (game, _) = choose(&GameArgs { scenery, ..own }, find)?;
+            let (game, _) = choose(&GameArgs { scenery, ..own }, installation)?;
             mount(&game, None, own_folders.as_ref(), addons)
         };
         (Box::new(files), wish(&args, String::new(), cache))
     } else {
-        let (game, scenery) = choose(&args, find)?;
+        let (game, scenery) = choose(&args, installation)?;
         tracing::info!("the scenery {scenery} from {}", game.display());
         let overlay = args.overlay.clone();
         let files = move || mount(&game, overlay.as_deref(), own_folders.as_ref(), addons);
@@ -341,6 +361,10 @@ pub fn setup(args: &GameArgs, folders: Option<&Folders>) -> Setup {
 
 /// Runs the program.
 pub fn run(args: Args) -> ExitCode {
+    if args.playtime {
+        // it has no log, no settings and no folders: they are those of the game beside which it runs
+        return ExitCode::from(rsz_playtime::helper::run());
+    }
     let folders = open_folders(args.game.home.as_deref());
     if args.portraits {
         // it works beside the launcher and the game, whose log and marks are not its own

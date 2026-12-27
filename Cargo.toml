@@ -38,6 +38,7 @@ rsz-cab = { path = "crates/rsz-cab" }
 rsz-walk = { path = "crates/rsz-walk" }
 rsz-net = { path = "crates/rsz-net" }
 rsz-discord = { path = "crates/rsz-discord" }
+rsz-playtime = { path = "crates/rsz-playtime" }
 rsz-audio = { path = "crates/rsz-audio" }
 rsz-input = { path = "crates/rsz-input" }
 rsz-render = { path = "crates/rsz-render" }

@@ -38,8 +38,8 @@ const GROUPS: &[(&str, &[Group])] = &[
                 &["general.live_weather", "general.scripts"],
             ),
             (
-                Some("settings.group.discord"),
-                &["general.discord", "general.discord_joins"],
+                Some("settings.group.friends"),
+                &["general.steam_hours", "general.discord", "general.discord_joins"],
             ),
         ],
     ),
