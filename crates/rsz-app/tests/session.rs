@@ -236,7 +236,7 @@ fn a_guest_sees_the_panel_follows_the_rules_and_mends_only_as_a_moderator() {
         "Host",
         &[&HOST[..], &["testowo_jazda.scn", "--vehicle", "TEK4-007"]].concat(),
         &format!(
-            "cab TEK4-007 10\nwrite {}\npeople 1 90\nrules easy\nhear easy 30\n\
+            "cab TEK4-007 10\npress interiorlighttoggle\nwrite {}\npeople 1 90\nrules easy\nhear easy 30\n\
              tend TEK4-007 break\npanel TEK4-007 broken 10\nsay broken\nhear refused 40\npanel TEK4-007 broken 5\n\
              say ask\ngrant 30\npanel TEK4-007 whole 40\nsay done\nwait 1",
             file.display()
@@ -252,12 +252,21 @@ fn a_guest_sees_the_panel_follows_the_rules_and_mends_only_as_a_moderator() {
          become moderator 30\ntend TEK4-007 repair\npanel TEK4-007 whole 20\nhear done 40\nleave",
     );
     let guest = done(guest);
-    done(host);
+    let host = done(host);
     let heard = |key: &str| guest.said.iter().filter(|(known, _)| known == key).count();
     assert_eq!(heard("difficulty.changed_by_host"), 1);
     // the repair and the rules
     assert_eq!(heard("sim.refused.not_allowed"), 2, "{:?}", guest.said);
     assert_eq!(heard("inspect.log_elsewhere"), 1);
+    // the cab the host has lit is as light in the picture of the guest
+    let cabs = |trial: &Trial| {
+        let scene = trial.scene();
+        let mut all = scene.vehicles.iter();
+        let engine = all.find(|vehicle| vehicle.name.eq_ignore_ascii_case("TEK4-007"));
+        engine.expect("the engine").works.cabs
+    };
+    assert!(cabs(&host)[1] > 0.4, "{:?}", cabs(&host));
+    assert_eq!(cabs(&guest), cabs(&host));
 }
 
 #[test]
