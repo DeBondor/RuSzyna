@@ -23,9 +23,10 @@ use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{Amount, segments, select, switch};
 use crate::ui::input::{field, name, search_state};
+use crate::ui::old::title;
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, notice, waiting};
-use crate::ui::{Kind, any, badge, button, faint, icon_button, room, scroll, text, title, wrap};
+use crate::ui::{Kind, any, badge, button, faint, icon_button, room, scroll, text, wrap};
 
 /// The least and the most the mouse turns the view, 1 being usual.
 const MOUSE: (f64, f64) = (0.1, 5.0);
@@ -263,7 +264,7 @@ impl KeyMap {
                     ),
             )
             .when(row.changed, |this| {
-                this.child(badge(tr(cx, "keys.changed"), p.note))
+                this.child(badge(tr(cx, "keys.changed"), p.soft))
             })
             .children(caps)
             .when(more > 0, |this| this.child(faint(format!("+{more}"), cx)))
@@ -289,7 +290,7 @@ impl KeyMap {
             .p(u(12.0))
             .rounded(u(3.0))
             .border_2()
-            .border_color(ink(p.accent))
+            .border_color(ink(p.ink))
             .bg(ink(p.raised));
         match capture {
             Capture::Listening { .. } => frame
@@ -628,7 +629,6 @@ impl Render for KeyMap {
         );
         let list = if keys.rows.is_empty() {
             any(empty(
-                Icon::Search,
                 tr(cx, "keys.nothing"),
                 tr(cx, "keys.nothing.about"),
                 None,
@@ -641,6 +641,7 @@ impl Render for KeyMap {
                 label: tr(cx, "settings.keys"),
                 count: keys.rows.len(),
                 chosen,
+                heading: None,
             };
             any(rows.show(
                 &self.list.0,
@@ -705,7 +706,7 @@ impl Render for KeyMap {
                         .gap(u(10.0))
                         .p(u(10.0))
                         .border_b_1()
-                        .border_color(ink(p.rule))
+                        .border_color(ink(p.line))
                         .child(places)
                         .child(div().flex_1().min_w(u(180.0)).child(field(
                             "search-keys",
@@ -735,7 +736,7 @@ impl Render for KeyMap {
                                 .flex_none()
                                 .w(u(350.0))
                                 .border_l_1()
-                                .border_color(ink(p.rule))
+                                .border_color(ink(p.line))
                         }
                     })),
             )

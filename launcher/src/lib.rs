@@ -16,6 +16,7 @@ pub mod memory;
 pub mod pictures;
 pub mod screens;
 pub mod shell;
+pub mod stage;
 pub mod text;
 pub mod theme;
 pub mod ui;

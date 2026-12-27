@@ -18,19 +18,19 @@ use rsz_launcher_core::text::{Language, Level, Message, Notice};
 
 use crate::answer;
 use crate::ask::{ask, job};
-use crate::assets::{Icon, MONO};
+use crate::assets::Icon;
 use crate::desk::{Desk, Game, Screen};
 use crate::load::Load;
 use crate::logic::together::{Hosting, PLAYERS, ROLES, Typed, joining, role_name, secret, typed};
-use crate::screens::home::large;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{segments, select, switch};
 use crate::ui::input::{field, field_state, name};
+use crate::ui::old::MONO;
+use crate::ui::old::large;
+use crate::ui::old::{card, head, title};
 use crate::ui::states::{bar, empty, failed, notice, notices, waiting};
-use crate::ui::{
-    Kind, any, button, card, faint, head, icon, icon_button, ring, room, scroll, silent, text, title, wrap,
-};
+use crate::ui::{Kind, any, button, faint, icon, icon_button, ring, room, scroll, silent, text, wrap};
 
 /// Going somewhere or letting others come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -379,7 +379,7 @@ impl Together {
             .p(u(12.0))
             .rounded(u(3.0))
             .border_1()
-            .border_color(ink(p.edge))
+            .border_color(ink(p.quiet))
             .child(if comparison.same {
                 div()
                     .flex()
@@ -600,8 +600,8 @@ impl Together {
                 .gap(u(16.0))
                 .p(u(14.0))
                 .rounded(u(4.0))
-                .bg(ink(p.sign))
-                .text_color(ink(p.on_sign))
+                .bg(ink(p.raised))
+                .text_color(ink(p.ink))
                 .child(
                     div()
                         .flex()
@@ -773,7 +773,7 @@ impl Render for Together {
                                     .gap(u(10.0))
                                     .p(u(10.0))
                                     .border_b_1()
-                                    .border_color(ink(palette(cx).rule))
+                                    .border_color(ink(palette(cx).line))
                                     .child(sides)
                                     .child(to_name),
                             )

@@ -3,7 +3,12 @@
 //! look of its own.
 
 pub mod choice;
+pub mod duty;
 pub mod input;
+pub mod letters;
+pub mod motion;
+pub mod old;
+pub mod page;
 pub mod rows;
 pub mod signal;
 pub mod states;
@@ -20,7 +25,8 @@ use gpui_kit::{
 };
 
 use crate::assets::Icon;
-use crate::theme::{ink, palette, u};
+use crate::theme::{Palette, ink, look, palette, u, veil};
+use crate::ui::letters::Letters as _;
 
 /// A text which screen readers find. Each place in the code makes a text of its own; where one place makes several, their
 /// parents have ids.
@@ -81,13 +87,13 @@ pub enum Kind {
     Go,
     /// One of several things to do.
     Plain,
-    /// Something small, as an icon alone.
+    /// Something which matters less: words without a ground.
     Quiet,
     /// Something which takes away.
     Grave,
 }
 
-/// A button with a text, and with an icon before it.
+/// A button with a text. An icon stands before it only where it says something the word doesn't.
 pub fn button(
     id: impl Into<ElementId>,
     kind: Kind,
@@ -97,54 +103,87 @@ pub fn button(
 ) -> Button {
     let p = palette(cx);
     let label = label.into();
-    let (ground, over, line, words) = match kind {
-        Kind::Go => (
-            ink(p.accent),
-            ink(p.accent_raised),
-            ink(p.accent),
-            ink(p.on_accent),
-        ),
-        Kind::Plain => (ink(p.card), ink(p.raised), ink(p.edge), ink(p.ink)),
-        Kind::Quiet => (
-            ink(p.card).opacity(0.0),
-            ink(p.raised),
-            ink(p.card).opacity(0.0),
-            ink(p.ink),
-        ),
-        Kind::Grave => (ink(p.card), ink(p.raised), ink(p.stop), ink(p.stop)),
+    let (ground, over, words) = match kind {
+        Kind::Go => (ink(p.ink), ink(p.soft), ink(p.ground)),
+        Kind::Plain => (ink(p.chosen), ink(p.line), ink(p.ink)),
+        Kind::Quiet => (veil(p.hover, 0.0), ink(p.hover), ink(p.ink)),
+        Kind::Grave => (ink(p.chosen), ink(p.line), ink(p.stop)),
     };
+    let (off, off_words) = (ink(p.hover), ink(p.quiet));
     Button::new(id)
         .accessibility_label(label.clone())
         .flex_none()
         .gap(u(8.0))
         .min_h(u(36.0))
-        .px(u(14.0))
+        .px(u(if kind == Kind::Quiet { 10.0 } else { 16.0 }))
         .py(u(6.0))
-        .rounded(u(3.0))
-        .border_1()
-        .border_color(line)
+        .rounded(u(6.0))
         .bg(ground)
         .text_color(words)
-        .text_size(u(15.0))
-        .line_height(u(20.0))
-        .when(kind == Kind::Go, |this| {
-            this.font_weight(gpui_kit::FontWeight::BOLD)
-        })
+        .control()
+        .when(kind == Kind::Go, |this| this.strong())
+        .cursor_pointer()
+        .hover(move |style| style.bg(over))
+        .active(move |style| style.opacity(0.8))
+        .styles(|styles| styles.disabled(move |style| style.bg(off).text_color(off_words).cursor_default()))
+        .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
+        .children(sign.map(|sign| tinted(sign, 18.0)))
+        .child(silent(label))
+}
+
+/// The one thing this place is about: round, and as large as nothing else, with the lamp of a signal in it. The lamp is clear when it can
+/// be pressed.
+pub fn main_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    clear: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Button {
+    let p = palette(cx);
+    let label = label.into();
+    let light = motion::bulb((id, 1_usize), clear, window, cx);
+    // the glass is dark on the bright button in the dark theme, and the other way round
+    let glass = Palette::new(!look(cx).dark, look(cx).air);
+    let over = ink(p.soft);
+    Button::new(id)
+        .accessibility_label(label.clone())
+        .disabled(!clear)
+        .flex_none()
+        .gap(u(12.0))
+        .h(u(52.0))
+        .pl(u(20.0))
+        .pr(u(28.0))
+        .rounded_full()
+        .bg(ink(p.ink))
+        .text_color(ink(p.ground))
+        .lead()
+        .strong()
         .cursor_pointer()
         .hover(move |style| style.bg(over))
         .active(move |style| style.opacity(0.85))
         .styles(|styles| {
-            styles.disabled(|style| {
-                style
-                    .bg(ink(p.raised))
-                    .border_color(ink(p.rule))
-                    .text_color(ink(p.faint))
-                    .cursor_default()
-            })
+            styles.disabled(move |style| style.bg(ink(p.chosen)).text_color(ink(p.soft)).cursor_default())
         })
-        .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
-        .children(sign.map(|sign| tinted(sign, 18.0)))
+        .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
+        .child(lamp(if clear { glass.clear } else { p.quiet }, light))
         .child(silent(label))
+}
+
+/// The lamp of a signal, `light` 0 to 1. It has a glow only while it burns.
+pub fn lamp(colour: u32, light: f32) -> Div {
+    div()
+        .flex_none()
+        .size(u(12.0))
+        .rounded_full()
+        .bg(ink(colour).opacity(0.35 + 0.65 * light))
+        .shadow(vec![BoxShadow {
+            color: ink(colour).opacity(0.7 * light),
+            offset: point(px(0.0), px(0.0)),
+            blur_radius: px(8.0),
+            spread_radius: px(0.0),
+            inset: false,
+        }])
 }
 
 /// A button which is only an icon. Its name is read by screen readers and shown under the pointer.
@@ -155,16 +194,16 @@ pub fn icon_button(id: impl Into<ElementId>, sign: Icon, label: impl Into<Shared
     Button::new(id)
         .accessibility_label(label)
         .flex_none()
-        .size(u(34.0))
-        .rounded(u(3.0))
-        .text_color(ink(p.ink))
+        .size(u(36.0))
+        .rounded(u(6.0))
+        .text_color(ink(p.soft))
         .cursor_pointer()
-        .hover(move |style| style.bg(ink(p.raised)))
+        .hover(move |style| style.bg(ink(p.hover)).text_color(ink(p.ink)))
         .active(move |style| style.opacity(0.7))
         .styles(|styles| styles.disabled(|style| style.opacity(0.35).cursor_default()))
-        .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+        .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
         .tooltip(move |_, cx| tip_view(tip.clone(), cx))
-        .child(icon(sign, 18.0).text_color(ink(p.ink)))
+        .child(tinted(sign, 18.0))
 }
 
 struct Tip(SharedString);
@@ -174,14 +213,14 @@ impl Render for Tip {
         let p = palette(cx);
         div()
             .mt(u(18.0))
-            .max_w(u(340.0))
+            .max_w(u(320.0))
             .px(u(10.0))
             .py(u(6.0))
-            .rounded(u(3.0))
-            .bg(ink(p.sign))
-            .text_color(ink(p.on_sign))
-            .text_size(u(14.0))
-            .font_family(crate::assets::SANS)
+            .rounded(u(6.0))
+            .bg(ink(p.chosen))
+            .text_color(ink(p.ink))
+            .shadow_md()
+            .note()
             .child(silent(self.0.clone()))
     }
 }
@@ -191,90 +230,54 @@ pub fn tip_view(text: SharedString, cx: &mut App) -> gpui_kit::AnyView {
     cx.new(|_| Tip(text)).into()
 }
 
-/// A sheet on which something stands.
-pub fn card(cx: &App) -> Div {
+/// What floats over the rest: a list which opened, a dialog, a word from the launcher.
+pub fn floating(cx: &App) -> Div {
     let p = palette(cx);
     div()
         .flex()
         .flex_col()
-        .bg(ink(p.card))
-        .border_1()
-        .border_color(ink(p.rule))
-        .rounded(u(3.0))
+        .rounded(u(10.0))
+        .bg(ink(p.raised))
+        .text_color(ink(p.ink))
+        .shadow(vec![BoxShadow {
+            color: gpui_kit::black().opacity(if look(cx).dark { 0.55 } else { 0.22 }),
+            offset: point(px(0.0), px(12.0)),
+            blur_radius: px(32.0),
+            spread_radius: px(0.0),
+            inset: false,
+        }])
 }
 
-/// The title of a part of a screen, with a line under it as on a form.
+/// The heading of a group. Nothing else sets it apart: no line and no box.
 #[track_caller]
-pub fn title(words: impl Into<SharedString>, cx: &App) -> Div {
-    let p = palette(cx);
+pub fn heading(words: impl Into<SharedString>) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(u(8.0))
-        .pb(u(6.0))
-        .border_b_1()
-        .border_color(ink(p.rule))
-        .text_size(u(16.0))
-        .line_height(u(22.0))
-        .font_weight(gpui_kit::FontWeight::BOLD)
+        .gap(u(12.0))
+        .heading()
         .child(text(words))
 }
 
-/// The head of a screen: its name on enamel, as at the end of a platform, and a sentence beside it.
-pub fn head(name: SharedString, about: SharedString, cx: &App) -> Div {
-    let p = palette(cx);
+/// The title of a place, for the reader and the eye.
+pub fn title(words: SharedString) -> Stateful<Div> {
     div()
-        .flex()
+        .id("name-of-the-screen")
+        .role(gpui_kit::Role::Heading)
+        .aria_level(1)
+        .aria_label(words.clone())
         .flex_none()
-        .items_center()
-        .gap(u(16.0))
-        .child(
-            div()
-                .id("name-of-the-screen")
-                .role(gpui_kit::Role::Heading)
-                .aria_level(1)
-                .aria_label(name.clone())
-                .flex_none()
-                .p(u(3.0))
-                .rounded(u(5.0))
-                .bg(ink(p.sign))
-                .child(
-                    div()
-                        .px(u(16.0))
-                        .py(u(3.0))
-                        .rounded(u(3.0))
-                        .border_1()
-                        .border_color(ink(p.on_sign))
-                        .text_color(ink(p.on_sign))
-                        .text_size(u(23.0))
-                        .line_height(u(30.0))
-                        .font_weight(gpui_kit::FontWeight::BOLD)
-                        .child(silent(name)),
-                ),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(u(15.0))
-                .line_height(u(20.0))
-                .text_color(ink(p.faint))
-                .line_clamp(2)
-                .child(text(about)),
-        )
+        .title()
+        .child(silent(words))
 }
 
 /// Less important words.
 #[track_caller]
 pub fn faint(words: impl Into<SharedString>, cx: &App) -> Div {
-    div()
-        .text_size(u(14.0))
-        .line_height(u(19.0))
-        .text_color(ink(palette(cx).faint))
-        .child(text(words))
+    div().note().text_color(ink(palette(cx).soft)).child(text(words))
 }
 
-/// A name and what it is worth, as on a form: `Mass  412 t`.
+/// A name and what it is worth: the caption is small and above, the value as large as the words around.
 pub fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
     let p = palette(cx);
     let (name, value) = (name.into(), value.into());
@@ -282,20 +285,8 @@ pub fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>, cx: &
         .id(name.clone())
         .flex()
         .flex_col()
-        .child(
-            div()
-                .text_size(u(13.0))
-                .line_height(u(17.0))
-                .text_color(ink(p.faint))
-                .child(text(name)),
-        )
-        .child(
-            div()
-                .text_size(u(17.0))
-                .line_height(u(23.0))
-                .font_weight(gpui_kit::FontWeight::BOLD)
-                .child(text(value)),
-        )
+        .child(div().note().text_color(ink(p.quiet)).child(text(name)))
+        .child(div().data().strong().child(text(value)))
 }
 
 /// Lets what gets the keyboard come into sight, where `place` holds a part which is scrolled with `handle`.
@@ -327,17 +318,12 @@ pub fn scroll(id: &'static str, handle: &ScrollHandle, content: impl IntoElement
         )
 }
 
-/// A small word in a frame, as `off` or `needs an update`.
+/// A small word about a state, as `off` or `needs an update`. Its colour is that of a lamp, or none.
 pub fn badge(words: impl Into<SharedString>, colour: u32) -> Div {
     div()
         .flex_none()
-        .px(u(6.0))
-        .rounded(u(2.0))
-        .border_1()
-        .border_color(ink(colour))
+        .note()
         .text_color(ink(colour))
-        .text_size(u(12.5))
-        .line_height(u(17.0))
         .child(text(words))
 }
 
@@ -349,17 +335,6 @@ pub fn wrap(gap: f32) -> Div {
 /// Elements of different kinds for one place.
 pub fn any(element: impl IntoElement) -> AnyElement {
     element.into_any_element()
-}
-
-/// The edge on the left of a row which tells the chosen one apart without its colour. The row is `relative` and keeps room for it.
-pub fn mark(on: bool, cx: &App) -> Div {
-    div()
-        .absolute()
-        .left_0()
-        .top_0()
-        .bottom_0()
-        .w(u(4.0))
-        .when(on, |this| this.bg(ink(palette(cx).accent)))
 }
 
 /// How wide the window is in lengths of [`u`], which is less when the interface is larger.

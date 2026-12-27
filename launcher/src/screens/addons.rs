@@ -25,8 +25,9 @@ use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::switch;
 use crate::ui::input::field_state;
+use crate::ui::old::{card, head, mark};
 use crate::ui::states::{bar, empty, failed, notice, waiting};
-use crate::ui::{Kind, any, badge, button, card, faint, head, icon, mark, ring, room, scroll, silent};
+use crate::ui::{Kind, any, badge, button, faint, icon, ring, room, scroll, silent};
 
 /// What takes a while and can be stopped.
 pub(super) struct Work {
@@ -468,7 +469,7 @@ impl Addons {
             .px(u(10.0))
             .rounded(u(2.0))
             .cursor_pointer()
-            .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+            .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
             .on_click(cx.listener(move |addons, _, _, cx| {
                 addons.chosen = Some(id.clone());
                 addons.side.set_offset(gpui_kit::Point::default());
@@ -485,7 +486,7 @@ impl Addons {
                             .text_size(u(15.5))
                             .line_height(u(21.0))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(ink(if addon.enabled { p.ink } else { p.faint }))
+                            .text_color(ink(if addon.enabled { p.ink } else { p.soft }))
                             .truncate()
                             .child(silent(addon.name.clone())),
                     )
@@ -493,7 +494,7 @@ impl Addons {
                         div()
                             .text_size(u(13.5))
                             .line_height(u(18.0))
-                            .text_color(ink(p.faint))
+                            .text_color(ink(p.soft))
                             .truncate()
                             .child(silent(about)),
                     ),
@@ -503,7 +504,7 @@ impl Addons {
                 icon(sign, 17.0).text_color(ink(colour))
             }))
             .when(addon.scripts > 0, |this| {
-                this.child(icon(Icon::Script, 16.0).text_color(ink(p.faint)))
+                this.child(icon(Icon::Script, 16.0).text_color(ink(p.soft)))
             });
         div()
             .flex()
@@ -511,7 +512,7 @@ impl Addons {
             .gap(u(8.0))
             .pr(u(12.0))
             .border_b_1()
-            .border_color(ink(p.rule))
+            .border_color(ink(p.line))
             .relative()
             .pl(u(4.0))
             .when(on, |this| this.bg(ink(p.raised)))
@@ -524,7 +525,7 @@ impl Addons {
                 }
             }))
             .child(body)
-            .when(!addon.enabled, |this| this.child(badge(state, p.faint)))
+            .when(!addon.enabled, |this| this.child(badge(state, p.soft)))
             .child(
                 switch(
                     ("enabled", place),
@@ -561,7 +562,6 @@ impl Addons {
                 )
                 .on_click(cx.listener(|addons, _, _, cx| addons.choose_files(cx)));
                 any(empty(
-                    Icon::Addons,
                     tr(cx, "addons.none"),
                     tr(cx, "addons.none.about"),
                     Some(choose),
@@ -592,7 +592,7 @@ impl Addons {
                 .gap(u(10.0))
                 .p(u(10.0))
                 .border_b_1()
-                .border_color(ink(p.rule))
+                .border_color(ink(p.line))
                 .bg(ink(p.raised))
                 .child(icon(Icon::Check, 18.0).text_color(ink(p.clear)))
                 .child(

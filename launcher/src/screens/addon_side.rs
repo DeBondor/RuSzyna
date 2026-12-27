@@ -15,8 +15,9 @@ use crate::screens::addons::Addons;
 use crate::screens::drive::show_document;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
+use crate::ui::old::{card, title};
 use crate::ui::states::{bar, notice, notices};
-use crate::ui::{Kind, badge, button, card, fact, faint, icon, icon_button, scroll, text, title, wrap};
+use crate::ui::{Kind, badge, button, fact, faint, icon, icon_button, scroll, text, wrap};
 
 /// So many hidden files are named.
 const OVERLAPS: usize = 60;
@@ -140,7 +141,7 @@ impl Addons {
                 wrap(6.0).children(addon.kinds.iter().enumerate().map(|(place, kind)| {
                     div()
                         .id(("kind", place))
-                        .child(badge(kind.text(language).to_owned(), p.note))
+                        .child(badge(kind.text(language).to_owned(), p.soft))
                 })),
             )
             .children(notices("addon-notices", &addon.notices, cx))

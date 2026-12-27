@@ -3,8 +3,7 @@
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Context, Div, Entity, FontWeight, ObjectFit, Role, ScrollHandle, SharedString, Subscription, Window, div,
-    img,
+    Context, Div, Entity, FontWeight, Role, ScrollHandle, SharedString, Subscription, Window, div,
 };
 use rsz_launcher_core::find::{Found, Source};
 use rsz_launcher_core::launcher::{HardwareView, Request, Response, SceneryRow};
@@ -14,20 +13,20 @@ use rsz_launcher_core::text::{Language, Level};
 
 use crate::answer;
 use crate::ask::ask;
-use crate::assets::{DUSK, Icon, LOGO, MORNING};
+use crate::assets::Icon;
 use crate::desk::{Desk, News, Screen};
 use crate::load::Load;
 use crate::logic::drive::{Choice, ChosenTrain, scenery_title, train_title, trains_to_drive};
-use crate::logic::first::{Answers, Health, Stop, choice, health};
-use crate::logic::home::first_drive;
+use crate::logic::first::{Answers, Health, Stop, choice, first_drive, health};
 use crate::screens::help::computer;
-use crate::screens::home::large;
 use crate::screens::settings::{choose_game, take_game};
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::answer as option;
+use crate::ui::old::card;
+use crate::ui::old::large;
 use crate::ui::states::{bar, notice, notices};
-use crate::ui::{Kind, button, card, faint, icon, room, scroll, silent, text, tinted, wrap};
+use crate::ui::{Kind, button, faint, icon, room, scroll, silent, text, tinted, wrap};
 
 /// The first start.
 pub struct First {
@@ -40,6 +39,14 @@ pub struct First {
     leaving: bool,
     scroll: ScrollHandle,
     _watching: Vec<Subscription>,
+}
+
+/// Where the picture is while the launcher is seen for the first time: the whole window has it.
+pub fn picture((_, height): (f32, f32)) -> crate::stage::photograph::Place {
+    crate::stage::photograph::Place {
+        left: 0.0,
+        foot: height,
+    }
 }
 
 impl First {
@@ -231,10 +238,10 @@ impl First {
                 .size(u(22.0))
                 .rounded_full()
                 .border_2()
-                .border_color(ink(p.on_sign))
-                .bg(ink(if on { p.accent } else { p.sign }))
+                .border_color(ink(p.ink))
+                .bg(ink(if on { p.ink } else { p.raised }))
                 .when(behind, |this| {
-                    this.child(icon(Icon::Check, 12.0).text_color(ink(p.on_sign)))
+                    this.child(icon(Icon::Check, 12.0).text_color(ink(p.ink)))
                 });
             div()
                 .id(("stop", place))
@@ -251,7 +258,7 @@ impl First {
                         div()
                             .text_size(u(14.5))
                             .line_height(u(20.0))
-                            .text_color(ink(if on { p.on_sign } else { p.on_sign_faint }))
+                            .text_color(ink(if on { p.ink } else { p.soft }))
                             .when(on, |this| this.font_weight(FontWeight::BOLD))
                             .child(text(tr(cx, stop.name()))),
                     )
@@ -267,7 +274,7 @@ impl First {
                         .flex_1()
                         .min_w(u(10.0))
                         .h(u(2.0))
-                        .bg(ink(if behind { p.on_sign } else { p.on_sign_faint }))
+                        .bg(ink(if behind { p.ink } else { p.soft }))
                         .into_any_element(),
                 );
             }
@@ -280,7 +287,7 @@ impl First {
             .gap(u(12.0))
             .px(u(20.0))
             .py(u(12.0))
-            .bg(ink(p.sign))
+            .bg(ink(p.raised))
             .children(parts)
     }
 
@@ -438,7 +445,7 @@ impl First {
                     ),
             )
             .when(without, |this| {
-                this.child(faint(tr(cx, "first.game.without"), cx).text_color(ink(p.faint)))
+                this.child(faint(tr(cx, "first.game.without"), cx).text_color(ink(p.soft)))
             })
     }
 
@@ -502,7 +509,7 @@ impl First {
                 wrap(12.0)
                     .pt(u(12.0))
                     .child(
-                        large("set-off", tr(cx, "home.first.go"), cx)
+                        large("set-off", tr(cx, "home.next.go"), cx)
                             .disabled(!ready)
                             .on_click(cx.listener(|first, _, _, cx| first.leave(true, cx))),
                     )
@@ -551,7 +558,7 @@ impl Render for First {
             .max_w_full()
             .max_h_full()
             .overflow_hidden()
-            .border_color(ink(p.edge))
+            .border_color(ink(p.quiet))
             .shadow_xl()
             .child(
                 div()
@@ -561,7 +568,7 @@ impl Render for First {
                     .gap(u(12.0))
                     .px(u(20.0))
                     .py(u(12.0))
-                    .child(img(LOGO).size(u(34.0)))
+                    .child(div())
                     .child(
                         div()
                             .text_size(u(20.0))
@@ -593,30 +600,19 @@ impl Render for First {
                     .px(u(20.0))
                     .py(u(14.0))
                     .border_t_1()
-                    .border_color(ink(p.rule))
+                    .border_color(ink(p.line))
                     .child(back)
                     .when(!last, |this| this.child(next)),
             );
-        div()
-            .id("first")
-            .relative()
-            .size_full()
-            .child(
-                img(if look.dark { DUSK } else { MORNING })
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .object_fit(ObjectFit::Cover),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .p(u(20.0))
-                    .child(form),
-            )
+        div().id("first").relative().size_full().child(div()).child(
+            div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(u(20.0))
+                .child(form),
+        )
     }
 }

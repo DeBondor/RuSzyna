@@ -11,15 +11,17 @@ use rsz_launcher_core::text::Level;
 use super::Help;
 use crate::answer;
 use crate::ask::ask_records;
-use crate::assets::{Icon, MONO};
+use crate::assets::Icon;
 use crate::desk::Dialog;
 use crate::format;
 use crate::load::Load;
 use crate::screens::together::{home, tell_written};
 use crate::text::tr;
 use crate::theme::{ink, look, u};
+use crate::ui::old::MONO;
+use crate::ui::old::title;
 use crate::ui::states::notice;
-use crate::ui::{Kind, button, faint, icon_button, text, title, wrap};
+use crate::ui::{Kind, button, faint, icon_button, text, wrap};
 
 impl Help {
     /// Asks which reports there are.
@@ -128,7 +130,7 @@ impl Help {
             .gap(u(4.0))
             .py(u(8.0))
             .border_b_1()
-            .border_color(ink(p.rule))
+            .border_color(ink(p.line))
             .child(
                 div()
                     .font_family(MONO)

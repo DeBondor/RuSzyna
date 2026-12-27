@@ -78,7 +78,7 @@ impl Together {
             .flex()
             .items_center()
             .border_b_1()
-            .border_color(ink(p.rule))
+            .border_color(ink(p.line))
             .child(
                 Button::new(("server", place))
                     .accessibility_label(trf(cx, "servers.take", &[("name", &server.name)]))
@@ -91,12 +91,12 @@ impl Together {
                     .rounded(u(2.0))
                     .cursor_pointer()
                     .hover(move |style| style.bg(ink(p.raised)))
-                    .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+                    .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
                     .on_click(cx.listener(move |together, _, window, cx| {
                         together.invited(&invitation, window, cx);
                         together.sent = false;
                     }))
-                    .child(icon(Icon::Globe, 17.0).text_color(ink(p.faint)))
+                    .child(icon(Icon::Globe, 17.0).text_color(ink(p.soft)))
                     .child(
                         div()
                             .flex_1()
@@ -141,7 +141,6 @@ impl Together {
                     .children(rows);
                 if none && said.is_empty() {
                     any(empty(
-                        Icon::Globe,
                         tr(cx, "servers.none"),
                         tr(cx, "servers.none.about"),
                         None,

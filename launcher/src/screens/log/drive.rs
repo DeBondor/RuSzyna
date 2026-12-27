@@ -11,7 +11,7 @@ use rsz_launcher_core::text::Level;
 use super::{Log, Shown, chart, scenery_name};
 use crate::answer;
 use crate::ask::ask_records;
-use crate::assets::{Icon, MONO};
+use crate::assets::Icon;
 use crate::desk::Dialog;
 use crate::format;
 use crate::load::Load;
@@ -21,8 +21,10 @@ use crate::screens::together::{home, tell_written};
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{select, switch};
+use crate::ui::old::MONO;
+use crate::ui::old::{card, title};
 use crate::ui::states::{bar, notice};
-use crate::ui::{Kind, button, card, fact, faint, icon, scroll, text, title, wrap};
+use crate::ui::{Kind, button, fact, faint, icon, scroll, text, wrap};
 
 /// So many lines of what happened are shown. The report has all of them.
 const MOST_EVENTS: usize = 80;
@@ -343,7 +345,7 @@ impl Log {
                 .gap(u(10.0))
                 .py(u(3.0))
                 .border_b_1()
-                .border_color(ink(p.rule))
+                .border_color(ink(p.line))
                 .text_size(u(14.5))
                 .line_height(u(20.0))
                 .child(div().flex_1().min_w_0().truncate().child(text(stop.station)))
@@ -354,7 +356,7 @@ impl Log {
                             .flex_none()
                             .gap(u(6.0))
                             .font_family(MONO)
-                            .child(time(stop.planned, p.faint))
+                            .child(time(stop.planned, p.soft))
                             .child(time(stop.actual, p.ink)),
                     )
                 })
@@ -392,7 +394,7 @@ impl Log {
                     .gap(u(10.0))
                     .py(u(3.0))
                     .border_b_1()
-                    .border_color(ink(p.rule))
+                    .border_color(ink(p.line))
                     .text_size(u(14.5))
                     .line_height(u(20.0))
                     .child(div().flex_none().w(u(42.0)).font_family(MONO).child(text(time)))
@@ -401,7 +403,7 @@ impl Log {
                             .flex_none()
                             .w(u(66.0))
                             .text_right()
-                            .text_color(ink(p.faint))
+                            .text_color(ink(p.soft))
                             .child(text(format::kilometres(event.km, look.language))),
                     )
                     .child(
@@ -495,7 +497,7 @@ fn line(
         .gap(u(10.0))
         .py(u(3.0))
         .border_b_1()
-        .border_color(ink(palette(cx).rule))
+        .border_color(ink(palette(cx).line))
         .text_size(u(14.5))
         .line_height(u(20.0))
         .child(div().flex_1().min_w_0().child(text(name)))

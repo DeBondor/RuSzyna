@@ -208,8 +208,8 @@ pub fn drawing(shape: Shape, length: f32, scale: f32, turned: bool, cx: &App) ->
     let p = palette(cx);
     let light = !crate::theme::look(cx).dark;
     let colours = Colours {
-        body: ink(if light { p.sign } else { 0x5f_7f9f }),
-        band: ink(p.accent),
+        body: ink(if light { p.raised } else { 0x5f_7f9f }),
+        band: ink(p.ink),
         glass: ink(if light { 0xdf_e8ee } else { 0x13_1b24 }),
         under: ink(if light { 0x3a_3f45 } else { 0x9a_a3ac }),
     };

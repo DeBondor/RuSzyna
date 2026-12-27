@@ -2,8 +2,42 @@
 //! The first start: a few questions, one after another.
 
 use rsz_launcher_core::find::Found;
+use rsz_launcher_core::launcher::SceneryRow;
+use rsz_launcher_core::library::LocalText;
 use rsz_launcher_core::settings::{Experience, LanguageChoice};
-use rsz_launcher_core::text::{Language, Level};
+use rsz_launcher_core::text::{Language, Level, plain};
+
+/// Words in the names of sceneries which teach.
+const TEACHING: [&str; 7] = [
+    "tutorial",
+    "samouczek",
+    "szkoleni",
+    "szkolen",
+    "nauka",
+    "poczatkuj",
+    "beginner",
+];
+
+/// The scenery for the first drive: one which teaches, or one with a single train to take, which leaves nothing to
+/// choose.
+pub fn first_drive(rows: &[SceneryRow]) -> Option<&SceneryRow> {
+    let drivable = || rows.iter().filter(|row| row.drivable > 0);
+    let teaches = |row: &&SceneryRow| {
+        let mut words = plain(&row.file);
+        for text in [&row.title, &row.category]
+            .into_iter()
+            .flat_map(|text: &LocalText| text.0.values())
+        {
+            words.push(' ');
+            words.push_str(&plain(text));
+        }
+        TEACHING.iter().any(|word| words.contains(word))
+    };
+    drivable()
+        .filter(teaches)
+        .min_by_key(|row| row.old)
+        .or_else(|| drivable().min_by_key(|row| (row.old, row.drivable != 1, row.trains)))
+}
 
 /// A stop on the way to the first drive.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -107,6 +141,23 @@ mod tests {
     use rsz_launcher_core::text::{Message, Notice};
 
     use super::*;
+
+    #[test]
+    fn the_first_drive_is_an_easy_one() {
+        let row = |file: &str, drivable| SceneryRow {
+            file: file.to_owned(),
+            drivable,
+            ..SceneryRow::default()
+        };
+        assert_eq!(first_drive(&[]), None);
+        assert_eq!(first_drive(&[row("a", 0)]), None);
+        let mut rows = vec![row("many", 9), row("one", 1), row("none", 0)];
+        assert_eq!(first_drive(&rows).unwrap().file, "one");
+        let mut lesson = row("x", 4);
+        lesson.title = LocalText::plain("Szkolenie dla początkujących");
+        rows.push(lesson);
+        assert_eq!(first_drive(&rows).unwrap().file, "x");
+    }
 
     #[test]
     fn the_way_has_no_gaps() {

@@ -157,7 +157,7 @@ impl SettingsScreen {
             .gap_y(u(6.0))
             .py(u(11.0))
             .border_b_1()
-            .border_color(ink(p.rule))
+            .border_color(ink(p.line))
             .child(
                 div()
                     .id(SharedString::from(format!("about-{}", setting.id)))

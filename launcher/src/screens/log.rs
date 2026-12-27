@@ -19,7 +19,7 @@ use rsz_launcher_core::text::Language;
 
 use crate::answer;
 use crate::ask::ask;
-use crate::assets::{Icon, MONO};
+use crate::assets::Icon;
 use crate::desk::{Desk, News, Screen};
 use crate::format;
 use crate::load::Load;
@@ -29,11 +29,11 @@ use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{segments, switch};
 use crate::ui::input::{field, field_state, name};
+use crate::ui::old::MONO;
+use crate::ui::old::{card, head};
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, waiting};
-use crate::ui::{
-    Kind, any, badge, button, card, fact, faint, head, icon, icon_button, ring, room, scroll, text, wrap,
-};
+use crate::ui::{Kind, any, badge, button, fact, faint, icon, icon_button, ring, room, scroll, text, wrap};
 
 /// What the list shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,15 +269,15 @@ impl Log {
             .h(u(74.0))
             .rounded(u(3.0))
             .border_1()
-            .border_color(ink(p.edge))
+            .border_color(ink(p.quiet))
             .bg(ink(p.raised))
             .overflow_hidden()
             .cursor_pointer()
-            .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+            .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
             .on_click(cx.listener(|log, _, window, cx| log.choose_avatar(window, cx)))
             .map(|this| match avatar {
                 Some(avatar) => this.child(img(avatar).size_full().object_fit(ObjectFit::Cover)),
-                None => this.child(icon(Icon::Player, 34.0).text_color(ink(p.edge))),
+                None => this.child(icon(Icon::Player, 34.0).text_color(ink(p.quiet))),
             });
         div().flex().items_center().gap(u(14.0)).child(picture).child(
             div()
@@ -394,7 +394,7 @@ impl Log {
                     )
                     .child(faint(facts.join(" · "), cx).truncate()),
             )
-            .children(mode(row).map(|key| badge(tr(cx, key), p.note)))
+            .children(mode(row).map(|key| badge(tr(cx, key), p.soft)))
             .child(
                 div()
                     .flex_none()
@@ -442,7 +442,7 @@ impl Log {
             .gap(u(14.0))
             .py(u(10.0))
             .border_b_1()
-            .border_color(ink(p.rule))
+            .border_color(ink(p.line))
             .child(
                 // the plate on the side of a vehicle
                 div()
@@ -453,8 +453,8 @@ impl Log {
                     .px(u(8.0))
                     .py(u(4.0))
                     .rounded(u(2.0))
-                    .bg(ink(p.sign))
-                    .text_color(ink(p.on_sign))
+                    .bg(ink(p.raised))
+                    .text_color(ink(p.ink))
                     .font_family(MONO)
                     .text_size(u(17.0))
                     .line_height(u(23.0))
@@ -496,7 +496,7 @@ impl Log {
                             .rounded(u(1.0))
                             .bg(ink(p.raised))
                             .border_1()
-                            .border_color(ink(p.edge))
+                            .border_color(ink(p.quiet))
                             .child(div().h_full().w(relative(part)).bg(ink(p.ink)))
                     }))
                     .children(left.map(|left| faint(left, cx))),
@@ -509,7 +509,6 @@ impl Log {
             cx.listener(|log, _, _, cx| log.desk.update(cx, |desk, cx| desk.go(Screen::Drive, cx))),
         );
         any(empty(
-            Icon::Log,
             tr(cx, "log.empty"),
             tr(cx, "log.empty.about"),
             Some(go),
@@ -583,6 +582,7 @@ impl Log {
                         Some(Shown::Drive(id)) => profile.drives.iter().position(|row| row.drive.id == *id),
                         _ => None,
                     },
+                    heading: None,
                 };
                 any(rows.show(
                     &self.list.0,
@@ -612,7 +612,7 @@ impl Log {
                                 .flex_none()
                                 .p(u(8.0))
                                 .border_b_1()
-                                .border_color(ink(palette(cx).rule))
+                                .border_color(ink(palette(cx).line))
                                 .child(tabs),
                         )
                         .child(div().flex().flex_col().flex_1().min_h_0().child(list)),

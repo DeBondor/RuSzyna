@@ -113,6 +113,13 @@ pub fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// The hour and the minute of now, where the player is.
+pub fn time_of_day() -> (u8, u8) {
+    use chrono::Timelike as _;
+    let now = chrono::Local::now();
+    (now.hour() as u8, now.minute() as u8)
+}
+
 /// A day: `20.12.2026` in Polish, `20 Dec 2026` in English.
 pub fn date(date: Date, language: Language) -> String {
     const MONTHS: [&str; 12] = [
@@ -147,12 +154,37 @@ pub fn moment(written: &str, language: Language) -> String {
     parts().unwrap_or_else(|| written.to_owned())
 }
 
+/// A day of this year in words: `23 grudnia`, `23 December`.
+fn day_of_year(date: Date, language: Language) -> String {
+    const MONTHS: [(&str, &str); 12] = [
+        ("January", "stycznia"),
+        ("February", "lutego"),
+        ("March", "marca"),
+        ("April", "kwietnia"),
+        ("May", "maja"),
+        ("June", "czerwca"),
+        ("July", "lipca"),
+        ("August", "sierpnia"),
+        ("September", "września"),
+        ("October", "października"),
+        ("November", "listopada"),
+        ("December", "grudnia"),
+    ];
+    let month = MONTHS.get(usize::from(date.month).wrapping_sub(1));
+    let month = month.map_or("?", |(en, pl)| match language {
+        Language::Polish => pl,
+        Language::English => en,
+    });
+    format!("{} {month}", date.day)
+}
+
 /// The day of a moment, or "today" and "yesterday". `today` and `yesterday` are the words for them.
 pub fn day(at: u64, now: u64, language: Language, today: &str, yesterday: &str) -> String {
     let (day, this) = (Date::of(at), Date::of(now));
     match this.days() - day.days() {
         0 => today.to_owned(),
         1 => yesterday.to_owned(),
+        _ if day.year == this.year => day_of_year(day, language),
         _ => date(day, language),
     }
 }
@@ -216,12 +248,17 @@ mod tests {
         let noon = 1_766_232_000; // 2025-12-20
         assert_eq!(day(noon, noon + 60, PL, "dziś", "wczoraj"), "dziś");
         assert_eq!(day(noon, noon + 86_400, PL, "dziś", "wczoraj"), "wczoraj");
-        assert_eq!(day(noon, noon + 5 * 86_400, PL, "dziś", "wczoraj"), "20.12.2025");
+        assert_eq!(day(noon, noon + 5 * 86_400, PL, "dziś", "wczoraj"), "20 grudnia");
+        assert_eq!(day(noon, noon + 25 * 86_400, PL, "dziś", "wczoraj"), "20.12.2025");
         assert_eq!(
             day(noon, noon + 5 * 86_400, EN, "today", "yesterday"),
+            "20 December"
+        );
+        assert_eq!(day(noon + 86_400, noon, EN, "today", "yesterday"), "21 December");
+        assert_eq!(
+            day(noon, noon + 25 * 86_400, EN, "today", "yesterday"),
             "20 Dec 2025"
         );
-        assert_eq!(day(noon + 86_400, noon, EN, "today", "yesterday"), "21 Dec 2025");
     }
 
     #[test]

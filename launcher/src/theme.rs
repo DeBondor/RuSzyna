@@ -1,100 +1,132 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The colours: enamel signs, the paper of forms, the yellow of the poster with departures, and dusk.
+//! The colours: one neutral ramp whose hue comes from the scene, and the lamps of signals. `docs/DESIGN.md` says what each is for.
 //!
-//! There is one accent, the yellow, and it says "go here". Red, orange and green are the lights of signals: they only stand
-//! for how something is, never for decoration, and never alone, as not everybody can tell them apart.
+//! The ramp is computed in OKLCH with a fixed lightness, so that the contrast never depends on the picture behind it.
 
 use gpui_kit::{App, Global, Hsla, Rems, WindowAppearance, rems, rgb};
 use rsz_launcher_core::text::Language;
 
-/// The colours of one theme, as `0xRRGGBB`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Palette {
-    /// What everything lies on.
-    pub paper: u32,
-    /// A form or a board on it.
-    pub card: u32,
-    /// A row or a control under the pointer, and the ground of what is set apart.
-    pub raised: u32,
-    /// Text.
-    pub ink: u32,
-    /// Text which matters less.
-    pub faint: u32,
-    /// Thin lines between rows.
-    pub rule: u32,
-    /// The edge of what can be used: it has to be told from its ground.
-    pub edge: u32,
-    /// The enamel of signs, dark in both themes.
-    pub sign: u32,
-    /// A row of a sign under the pointer.
-    pub sign_raised: u32,
-    /// The letters of a sign.
-    pub on_sign: u32,
-    /// Letters of a sign which matter less.
-    pub on_sign_faint: u32,
-    /// The accent.
-    pub accent: u32,
-    /// The accent under the pointer.
-    pub accent_raised: u32,
-    /// Text on the accent.
-    pub on_accent: u32,
-    /// The frame of what has the keyboard.
-    pub focus: u32,
-    /// A fault.
-    pub stop: u32,
-    /// A warning.
-    pub caution: u32,
-    /// All is well.
-    pub clear: u32,
-    /// Good to know.
-    pub note: u32,
+/// The colour of the air of a scene: which way the greys lean, and how much.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Air {
+    /// Degrees on the wheel of OKLCH: 30 is brick, 90 straw, 150 grass, 240 a clear sky.
+    pub hue: f32,
+    /// How much of it, 0 to 0.03. More would be a colour.
+    pub chroma: f32,
 }
 
-/// Dusk at a station.
-pub const DARK: Palette = Palette {
-    paper: 0x11_151a,
-    card: 0x1a_2029,
-    raised: 0x25_2d38,
-    ink: 0xf3_edde,
-    faint: 0xb6_b2a7,
-    rule: 0x33_3d49,
-    edge: 0x75_818f,
-    sign: 0x15_2a41,
-    sign_raised: 0x20_3c5a,
-    on_sign: 0xf6_f1e4,
-    on_sign_faint: 0xb7_c4d2,
-    accent: 0xf4_c430,
-    accent_raised: 0xff_d75e,
-    on_accent: 0x1a_1d21,
-    focus: 0xf4_c430,
-    stop: 0xff_8f80,
-    caution: 0xff_b45c,
-    clear: 0x83_d79c,
-    note: 0x92_c4f2,
-};
+impl Default for Air {
+    fn default() -> Self {
+        Self {
+            hue: 250.0,
+            chroma: 0.012,
+        }
+    }
+}
 
-/// A form on a desk by day.
-pub const LIGHT: Palette = Palette {
-    paper: 0xe9_e6db,
-    card: 0xfb_faf5,
-    raised: 0xf0_ede2,
-    ink: 0x1b_1e22,
-    faint: 0x54_5759,
-    rule: 0xcf_cabb,
-    edge: 0x82_7d6e,
-    sign: 0x1b_3a5c,
-    sign_raised: 0x2a_4f78,
-    on_sign: 0xf6_f1e4,
-    on_sign_faint: 0xc3_d0dd,
-    accent: 0xf4_c430,
-    accent_raised: 0xff_d75e,
-    on_accent: 0x1a_1d21,
-    focus: 0x1b_3a5c,
-    stop: 0xa8_1f17,
-    caution: 0x84_4600,
-    clear: 0x1b_6637,
-    note: 0x1c_578c,
-};
+impl Air {
+    /// The most of a hue the greys take. Above it a contrast could suffer.
+    const MOST: f32 = 0.03;
+
+    /// Between this air and another, `part` 0 to 1, the shorter way round the wheel.
+    pub fn towards(self, other: Self, part: f32) -> Self {
+        let turn = (other.hue - self.hue + 540.0).rem_euclid(360.0) - 180.0;
+        Self {
+            hue: (self.hue + turn * part).rem_euclid(360.0),
+            chroma: self.chroma + (other.chroma - self.chroma) * part,
+        }
+    }
+}
+
+/// The colours of the moment, as `0xRRGGBB`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    /// The window.
+    pub ground: u32,
+    /// The bar of the departure, fields, and what floats.
+    pub raised: u32,
+    /// Under the pointer.
+    pub hover: u32,
+    /// The chosen row.
+    pub chosen: u32,
+    /// Between the rows of a table.
+    pub line: u32,
+    /// Text, and the main button.
+    pub ink: u32,
+    /// The second text.
+    pub soft: u32,
+    /// Captions of values, and the edges of what can be used.
+    pub quiet: u32,
+    /// A lamp: all is well.
+    pub clear: u32,
+    /// A lamp: mind this.
+    pub caution: u32,
+    /// A lamp: a fault, or something is lost.
+    pub stop: u32,
+}
+
+/// A colour of OKLCH in the sRGB of screens. What a screen can't show is cut off at its edge.
+#[allow(clippy::excessive_precision, clippy::unreadable_literal)] // the numbers of the definition
+pub fn oklch(lightness: f32, chroma: f32, hue: f32) -> u32 {
+    let (b, a) = hue.to_radians().sin_cos();
+    let (a, b) = (a * chroma, b * chroma);
+    let cube = |value: f32| value * value * value;
+    let l = cube(lightness + 0.3963377774 * a + 0.2158037573 * b);
+    let m = cube(lightness - 0.1055613458 * a - 0.0638541728 * b);
+    let s = cube(lightness - 0.0894841775 * a - 1.2914855480 * b);
+    let channel = |linear: f32| {
+        let linear = linear.clamp(0.0, 1.0);
+        let value = if linear <= 0.003_130_8 {
+            linear * 12.92
+        } else {
+            1.055 * linear.powf(1.0 / 2.4) - 0.055
+        };
+        (value * 255.0).round() as u32
+    };
+    let red = channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+    let green = channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+    let blue = channel(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
+    red << 16 | green << 8 | blue
+}
+
+impl Palette {
+    /// The colours in this air.
+    pub fn new(dark: bool, air: Air) -> Self {
+        let chroma = air.chroma.clamp(0.0, Air::MOST);
+        let grey = |lightness: f32| oklch(lightness, chroma, air.hue);
+        // letters take less of the hue: they should look white and black
+        let letters = |lightness: f32| oklch(lightness, chroma * 0.5, air.hue);
+        if dark {
+            Self {
+                ground: grey(0.185),
+                raised: grey(0.235),
+                hover: grey(0.27),
+                chosen: grey(0.315),
+                line: grey(0.33),
+                ink: letters(0.955),
+                soft: letters(0.79),
+                quiet: letters(0.70),
+                clear: oklch(0.82, 0.17, 152.0),
+                caution: oklch(0.83, 0.15, 75.0),
+                stop: oklch(0.72, 0.17, 26.0),
+            }
+        } else {
+            Self {
+                ground: grey(0.96),
+                raised: grey(0.99),
+                hover: grey(0.93),
+                chosen: grey(0.89),
+                line: grey(0.86),
+                ink: letters(0.215),
+                soft: letters(0.41),
+                quiet: letters(0.485),
+                clear: oklch(0.49, 0.13, 152.0),
+                caution: oklch(0.51, 0.115, 65.0),
+                stop: oklch(0.50, 0.17, 27.0),
+            }
+        }
+    }
+}
 
 /// Which theme the player wants.
 #[derive(
@@ -127,6 +159,8 @@ impl ThemeChoice {
 pub struct Look {
     /// The colours.
     pub palette: Palette,
+    /// The air they were made for.
+    pub air: Air,
     /// The dark theme is on.
     pub dark: bool,
     /// The language.
@@ -138,7 +172,8 @@ pub struct Look {
 impl Default for Look {
     fn default() -> Self {
         Self {
-            palette: DARK,
+            palette: Palette::new(true, Air::default()),
+            air: Air::default(),
             dark: true,
             language: Language::Polish,
             scale: 1.0,
@@ -187,52 +222,41 @@ pub fn apply(look: Look, cx: &mut App) {
         ThemeAppearance::Light
     };
     let colors = &mut theme.tokens.colors;
-    colors.background = ink(palette.card);
+    colors.background = ink(palette.ground);
     colors.foreground = ink(palette.ink);
-    colors.surface = ink(palette.card);
+    colors.surface = ink(palette.raised);
     colors.surface_foreground = ink(palette.ink);
-    colors.primary = ink(palette.accent);
-    colors.primary_foreground = ink(palette.on_accent);
-    colors.muted = ink(palette.raised);
-    colors.muted_foreground = ink(palette.faint);
-    colors.accent = ink(palette.raised);
+    colors.primary = ink(palette.ink);
+    colors.primary_foreground = ink(palette.ground);
+    colors.muted = ink(palette.hover);
+    colors.muted_foreground = ink(palette.soft);
+    colors.accent = ink(palette.hover);
     colors.accent_foreground = ink(palette.ink);
-    colors.border = ink(palette.rule);
-    colors.input = ink(palette.edge);
-    colors.ring = ink(palette.focus);
-    colors.selection = veil(if look.dark { palette.accent } else { palette.sign }, 0.35);
-    theme.scrollbar = ScrollbarTheme::new()
-        .with_mode(ScrollbarMode::Always)
-        .with_styles(
-            ScrollbarStyles::default()
-                .track(|track| {
-                    track
-                        .bg(veil(palette.rule, 0.0))
-                        .border_color(veil(palette.rule, 0.0))
-                        .width(px(12.0))
-                })
-                .thumb(|thumb| {
-                    thumb
-                        .bg(veil(palette.edge, 0.7))
-                        .width(px(6.0))
-                        .inset(px(3.0))
-                        .radius(px(3.0))
-                })
-                .thumb_hover(|thumb| {
-                    thumb
-                        .bg(ink(palette.edge))
-                        .width(px(8.0))
-                        .inset(px(2.0))
-                        .radius(px(4.0))
-                })
-                .thumb_active(|thumb| {
-                    thumb
-                        .bg(ink(palette.ink))
-                        .width(px(8.0))
-                        .inset(px(2.0))
-                        .radius(px(4.0))
-                }),
-        );
+    colors.border = ink(palette.line);
+    colors.input = ink(palette.quiet);
+    colors.ring = ink(palette.ink);
+    colors.selection = veil(palette.ink, 0.25);
+    let thumb = |colour: Hsla, width: f32| {
+        move |thumb: gpui_kit::base::ScrollbarThumbStyle| {
+            thumb
+                .bg(colour)
+                .width(px(width))
+                .inset(px((12.0 - width) / 2.0))
+                .radius(px(width / 2.0))
+        }
+    };
+    theme.scrollbar = ScrollbarTheme::new().with_mode(ScrollbarMode::Hover).with_styles(
+        ScrollbarStyles::default()
+            .track(|track| {
+                track
+                    .bg(veil(palette.ground, 0.0))
+                    .border_color(veil(palette.ground, 0.0))
+                    .width(px(12.0))
+            })
+            .thumb(thumb(veil(palette.quiet, 0.55), 4.0))
+            .thumb_hover(thumb(ink(palette.quiet), 6.0))
+            .thumb_active(thumb(ink(palette.ink), 6.0)),
+    );
 }
 
 /// How well one colour can be told from another, 1 to 21, as the WCAG count it.
@@ -264,52 +288,88 @@ mod tests {
     }
 
     #[test]
-    fn text_is_readable_in_both_themes() {
-        for (name, p) in [("dark", DARK), ("light", LIGHT)] {
-            // text of any size: 4.5
-            for (what, text, ground) in [
-                ("ink on paper", p.ink, p.paper),
-                ("ink on card", p.ink, p.card),
-                ("ink on raised", p.ink, p.raised),
-                ("faint on paper", p.faint, p.paper),
-                ("faint on card", p.faint, p.card),
-                ("faint on raised", p.faint, p.raised),
-                ("on sign", p.on_sign, p.sign),
-                ("on raised sign", p.on_sign, p.sign_raised),
-                ("faint on sign", p.on_sign_faint, p.sign),
-                ("faint on raised sign", p.on_sign_faint, p.sign_raised),
-                ("on accent", p.on_accent, p.accent),
-                ("on raised accent", p.on_accent, p.accent_raised),
-                ("stop", p.stop, p.card),
-                ("stop on raised", p.stop, p.raised),
-                ("stop on paper", p.stop, p.paper),
-                ("caution", p.caution, p.card),
-                ("caution on raised", p.caution, p.raised),
-                ("caution on paper", p.caution, p.paper),
-                ("clear", p.clear, p.card),
-                ("clear on raised", p.clear, p.raised),
-                ("clear on paper", p.clear, p.paper),
-                ("note", p.note, p.card),
-                ("note on raised", p.note, p.raised),
-                ("note on paper", p.note, p.paper),
-            ] {
-                let found = contrast(text, ground);
-                assert!(found >= 4.5, "{name}: {what} has a contrast of {found:.2}");
-            }
-            // what shows where a control is, or that it has the keyboard: 3
-            for (what, line, ground) in [
-                ("edge on card", p.edge, p.card),
-                ("edge on paper", p.edge, p.paper),
-                ("edge on raised", p.edge, p.raised),
-                ("focus on card", p.focus, p.card),
-                ("focus on paper", p.focus, p.paper),
-                ("focus on raised", p.focus, p.raised),
-                ("accent on sign", p.accent, p.sign),
-            ] {
-                let found = contrast(line, ground);
-                assert!(found >= 3.0, "{name}: {what} has a contrast of {found:.2}");
+    fn known_colours_come_out_right() {
+        assert_eq!(oklch(1.0, 0.0, 0.0), 0xff_ffff);
+        assert_eq!(oklch(0.0, 0.0, 0.0), 0);
+        // the red, the green and the blue of a screen
+        for (colour, l, c, h) in [
+            (0xff_0000, 0.627_96, 0.257_68, 29.234),
+            (0x00_ff00, 0.866_44, 0.294_83, 142.495),
+            (0x00_00ff, 0.452_01, 0.313_21, 264.052),
+        ] {
+            let found = oklch(l, c, h);
+            for shift in [16, 8, 0] {
+                let part = |colour: u32| (colour >> shift & 0xff) as i32;
+                assert!(
+                    (part(found) - part(colour)).abs() <= 1,
+                    "{found:06x} for {colour:06x}"
+                );
             }
         }
+    }
+
+    #[test]
+    fn text_is_readable_in_every_air() {
+        let airs = (0..36).flat_map(|turn| {
+            [0.0, 0.012, 1.0].map(|chroma| Air {
+                hue: turn as f32 * 10.0,
+                chroma,
+            })
+        });
+        for (air, dark) in airs.flat_map(|air| [(air, true), (air, false)]) {
+            let p = Palette::new(dark, air);
+            let grounds = [
+                ("ground", p.ground),
+                ("raised", p.raised),
+                ("hover", p.hover),
+                ("chosen", p.chosen),
+            ];
+            for (on, ground) in grounds {
+                for (what, colour) in [("ink", p.ink), ("soft", p.soft)] {
+                    let found = contrast(colour, ground);
+                    assert!(
+                        found >= 4.5,
+                        "{air:?}, dark {dark}: {what} on {on} has {found:.2}"
+                    );
+                }
+            }
+            for (on, ground) in &grounds[..3] {
+                let lamps = [
+                    ("clear", p.clear),
+                    ("caution", p.caution),
+                    ("stop", p.stop),
+                    ("quiet", p.quiet),
+                ];
+                for (what, colour) in lamps {
+                    let found = contrast(colour, *ground);
+                    assert!(
+                        found >= 4.5,
+                        "{air:?}, dark {dark}: {what} on {on} has {found:.2}"
+                    );
+                }
+            }
+            assert!(contrast(p.quiet, p.chosen) >= 3.0);
+        }
+    }
+
+    #[test]
+    fn the_air_turns_the_shorter_way() {
+        let (one, other) = (
+            Air {
+                hue: 350.0,
+                chroma: 0.0,
+            },
+            Air {
+                hue: 30.0,
+                chroma: 0.02,
+            },
+        );
+        let half = one.towards(other, 0.5);
+        assert!(
+            (half.hue - 10.0).abs() < 1e-3 && (half.chroma - 0.01).abs() < 1e-6,
+            "{half:?}"
+        );
+        assert!((one.towards(other, 1.0).hue - 30.0).abs() < 1e-3);
     }
 
     #[test]

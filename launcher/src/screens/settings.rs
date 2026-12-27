@@ -31,10 +31,9 @@ use crate::text::{tr, trf};
 use crate::theme::{ThemeChoice, ink, look, palette, u};
 use crate::ui::choice::{Amount, segments, select, switch};
 use crate::ui::input::{field, name, search_state};
+use crate::ui::old::{card, head, title};
 use crate::ui::states::{empty, failed, notice, notices, waiting};
-use crate::ui::{
-    Kind, any, button, card, faint, head, icon_button, ring, room, scroll, silent, text, title, wrap,
-};
+use crate::ui::{Kind, any, button, faint, icon_button, ring, room, scroll, silent, text, wrap};
 
 /// A page of the settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -476,7 +475,6 @@ impl SettingsScreen {
                     div().child(notice(Level::Fault, message.text(language).to_owned(), cx))
                 }
                 Load::Ready(found) if found.is_empty() => div().child(empty(
-                    Icon::Search,
                     tr(cx, "settings.none"),
                     tr(cx, "settings.none.about"),
                     None,
@@ -671,13 +669,13 @@ impl Render for SettingsScreen {
                     .py(u(8.0))
                     .rounded(u(2.0))
                     .border_l_4()
-                    .border_color(ink(if on { p.accent } else { p.card }))
+                    .border_color(ink(if on { p.ink } else { p.ground }))
                     .when(on, |this| this.bg(ink(p.raised)).font_weight(FontWeight::BOLD))
                     .text_size(u(15.5))
                     .line_height(u(21.0))
                     .cursor_pointer()
                     .hover(move |style| style.bg(ink(p.raised)))
-                    .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+                    .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
                     .on_click(
                         cx.listener(move |settings, _, window, cx| settings.go(page.clone(), window, cx)),
                     )
@@ -717,7 +715,7 @@ impl Render for SettingsScreen {
                         .flex_none()
                         .gap(u(10.0))
                         .p(u(10.0))
-                        .border_color(ink(p.rule))
+                        .border_color(ink(p.line))
                         .map(|this| {
                             if wide {
                                 this.w(u(240.0)).h_full().border_r_1()

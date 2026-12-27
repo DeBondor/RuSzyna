@@ -26,9 +26,10 @@ use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{Amount, segments, select, switch};
 use crate::ui::input::field;
+use crate::ui::old::{card, title};
 use crate::ui::states::{level, notice};
 use crate::ui::vehicle::{HEIGHT, Shape, side_view};
-use crate::ui::{Kind, any, button, card, fact, faint, icon, ring, scroll, silent, text, title, wrap};
+use crate::ui::{Kind, any, button, fact, faint, icon, ring, scroll, silent, text, wrap};
 
 /// The height of the train on the screen when there is room, in metres of the scale: the vehicles and what is under them.
 const MARKS: f32 = 34.0;
@@ -77,8 +78,8 @@ impl Render for Carried {
             .px(u(10.0))
             .py(u(5.0))
             .rounded(u(3.0))
-            .bg(ink(p.sign))
-            .text_color(ink(p.on_sign))
+            .bg(ink(p.raised))
+            .text_color(ink(p.ink))
             .text_size(u(14.0))
             .child(silent(self.1.clone()))
     }
@@ -175,7 +176,7 @@ impl Train {
                 .w(u(4.0))
                 .h(u(HEIGHT * metre + 12.0))
                 .rounded(u(2.0))
-                .bg(ink(p.accent))
+                .bg(ink(p.ink))
         });
         let drawn = self.drawn.clone();
         let strip = div()
@@ -199,7 +200,7 @@ impl Train {
                         .right_0()
                         .bottom(u(MARKS - 3.0))
                         .h(u(3.0))
-                        .bg(ink(p.edge)),
+                        .bg(ink(p.quiet)),
                 )
             })
             .children(row)
@@ -293,7 +294,7 @@ impl Train {
             .w_full()
             .cursor_pointer()
             .rounded(u(2.0))
-            .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+            .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
             .on_click(cx.listener(move |train, _, window, cx| train.choose(About::Car(place), window, cx)))
             .child(side_view(picture, shape, length, metre, car.turned, cx))
             .child(
@@ -304,7 +305,7 @@ impl Train {
                     .flex_col()
                     .items_center()
                     .pt(u(4.0))
-                    .child(div().w_full().h(u(3.0)).when(on, |this| this.bg(ink(p.accent))))
+                    .child(div().w_full().h(u(3.0)).when(on, |this| this.bg(ink(p.ink))))
                     .child(
                         div()
                             .flex()
@@ -314,7 +315,7 @@ impl Train {
                             .px(u(12.0))
                             .text_size(u(12.0))
                             .line_height(u(17.0))
-                            .text_color(ink(if on { p.ink } else { p.faint }))
+                            .text_color(ink(if on { p.ink } else { p.soft }))
                             .children(sign.map(|(sign, colour, _)| icon(sign, 13.0).text_color(ink(colour))))
                             .when(length * metre > 48.0, |this| {
                                 this.child(div().truncate().child(silent(name)))
@@ -370,8 +371,8 @@ impl Train {
         let apart = self.view.cars.get(place).is_some_and(|car| car.coupling == 0);
         let (sign, colour, word) = match worst {
             Some(worst) => level(worst, cx),
-            None if apart => (Icon::Minus, p.faint, tr(cx, "joint.apart")),
-            None => (Icon::Coupling, p.faint, tr(cx, "joint.fine")),
+            None if apart => (Icon::Minus, p.soft, tr(cx, "joint.apart")),
+            None => (Icon::Coupling, p.soft, tr(cx, "joint.fine")),
         };
         let name = trf(
             cx,
@@ -388,11 +389,11 @@ impl Train {
                 .size(u(20.0))
                 .rounded(u(10.0))
                 .border_1()
-                .border_color(ink(if on { p.accent } else { p.rule }))
-                .bg(ink(p.card))
+                .border_color(ink(if on { p.ink } else { p.line }))
+                .bg(ink(p.ground))
                 .cursor_pointer()
                 .hover(move |style| style.bg(ink(p.raised)))
-                .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+                .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
                 .on_click(
                     cx.listener(move |train, _, window, cx| train.choose(About::Joint(place), window, cx)),
                 )
@@ -447,7 +448,7 @@ impl Train {
             .px(u(18.0))
             .py(u(8.0))
             .border_t_1()
-            .border_color(ink(palette(cx).rule))
+            .border_color(ink(palette(cx).line))
             .children(facts)
     }
 
@@ -493,7 +494,7 @@ impl Train {
                     .rounded(u(2.0))
                     .cursor_pointer()
                     .hover(move |style| style.bg(ink(p.raised)))
-                    .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+                    .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
                     .on_click(cx.listener(move |train, _, window, cx| train.choose(about, window, cx)))
                     .child(row))
             })

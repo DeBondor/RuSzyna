@@ -15,7 +15,6 @@ pub mod learn;
 pub mod log;
 pub mod saves;
 pub mod settings;
-pub mod ticket;
 pub mod together;
 pub mod train;
 pub mod train_parts;

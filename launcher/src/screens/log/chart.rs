@@ -5,11 +5,11 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Bounds, Div, Hsla, PathBuilder, Pixels, Point, Role, Window, canvas, div, point, px};
 
-use crate::assets::MONO;
 use crate::format;
 use crate::logic::log::Chart;
 use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u};
+use crate::ui::old::MONO;
 use crate::ui::text;
 
 fn place(bounds: Bounds<Pixels>, (x, y): (f32, f32)) -> Point<Pixels> {
@@ -58,7 +58,7 @@ pub fn show(chart: Chart, cx: &App) -> Div {
             .font_family(MONO)
             .text_size(u(12.5))
             .line_height(u(16.0))
-            .text_color(ink(p.faint))
+            .text_color(ink(p.soft))
             .child(text(words))
     };
     let way = format::kilometres(chart.way, look.language);
@@ -70,7 +70,7 @@ pub fn show(chart: Chart, cx: &App) -> Div {
             ("speed", &format::decimal(chart.fastest.into(), 0, look.language)),
         ],
     );
-    let (speed_ink, ground, limit_ink, rule) = (ink(p.ink), ink(p.raised), ink(p.stop), ink(p.rule));
+    let (speed_ink, ground, limit_ink, rule) = (ink(p.ink), ink(p.raised), ink(p.stop), ink(p.line));
     let top = format!("{:.0} km/h", chart.top);
     let (thick, has_limits) = (look.scale, !chart.limits.is_empty());
     let picture = canvas(
@@ -97,7 +97,7 @@ pub fn show(chart: Chart, cx: &App) -> Div {
                 div()
                     .text_size(u(13.0))
                     .line_height(u(17.0))
-                    .text_color(ink(p.faint))
+                    .text_color(ink(p.soft))
                     .child(text(tr(cx, name))),
             )
     };
@@ -122,7 +122,7 @@ pub fn show(chart: Chart, cx: &App) -> Div {
                 .w_full()
                 .h(u(110.0))
                 .border_b_1()
-                .border_color(ink(p.edge))
+                .border_color(ink(p.quiet))
                 .child(picture)
                 .test_support(),
         )

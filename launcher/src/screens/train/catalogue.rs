@@ -30,13 +30,9 @@ impl Train {
                     .on_click(cx.listener(|train, _, _, cx| train.look_for(cx)));
                 any(failed(message, Some(again), cx))
             }
-            Load::Ready(hits) if hits.is_empty() => any(empty(
-                Icon::Search,
-                tr(cx, "train.none"),
-                tr(cx, "train.none.about"),
-                None,
-                cx,
-            )),
+            Load::Ready(hits) if hits.is_empty() => {
+                any(empty(tr(cx, "train.none"), tr(cx, "train.none.about"), None, cx))
+            }
             Load::Ready(hits) => {
                 let (of_row, of_pick, of_open) = (cx.entity(), cx.entity(), cx.entity());
                 let rows = Rows {
@@ -44,6 +40,7 @@ impl Train {
                     label: tr(cx, "train.vehicles"),
                     count: hits.len(),
                     chosen: self.picked,
+                    heading: None,
                 };
                 any(rows.show(
                     &self.list.0,
@@ -118,7 +115,7 @@ impl Train {
                     .flex_1()
                     .min_h_0()
                     .border_t_1()
-                    .border_color(ink(palette(cx).rule))
+                    .border_color(ink(palette(cx).line))
                     .child(body),
             )
             .child(
@@ -131,7 +128,7 @@ impl Train {
                     .px(u(10.0))
                     .py(u(6.0))
                     .border_t_1()
-                    .border_color(ink(palette(cx).rule))
+                    .border_color(ink(palette(cx).line))
                     .child(faint(trn(cx, "count.vehicles", self.total), cx))
                     .child(
                         button("add", Kind::Plain, Some(Icon::Plus), tr(cx, "train.add"), cx)
@@ -217,7 +214,7 @@ impl Train {
                         div()
                             .text_size(u(13.0))
                             .line_height(u(17.0))
-                            .text_color(ink(p.faint))
+                            .text_color(ink(p.soft))
                             .truncate()
                             .child(text(below)),
                     ),
@@ -230,7 +227,6 @@ impl Train {
             Load::Failed(message) => return any(failed(message, None, cx)),
             Load::Ready(trains) if trains.is_empty() => {
                 return any(empty(
-                    Icon::Train,
                     tr(cx, "train.kept.none"),
                     tr(cx, "train.kept.none.about"),
                     None,
@@ -246,6 +242,7 @@ impl Train {
             label: tr(cx, "train.kept"),
             count: trains.len(),
             chosen: None,
+            heading: None,
         };
         let open = move |this: &Entity<Self>, place: usize, window: &mut Window, cx: &mut App| {
             this.update(cx, |train, cx| {

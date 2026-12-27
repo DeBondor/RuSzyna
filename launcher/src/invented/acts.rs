@@ -46,6 +46,9 @@ impl Invented {
             | R::ChooseGame { .. }
             | R::FindGames {}
             | R::Library { .. }
+            | R::Duties {}
+            | R::Photos {}
+            | R::Portrait(_)
             | R::Sceneries { .. }
             | R::Scenery { .. }
             | R::Timetable { .. }

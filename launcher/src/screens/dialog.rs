@@ -31,8 +31,8 @@ fn sheet(width: f32, window: &Window, cx: &App) -> Div {
         .p(u(22.0))
         .rounded(u(4.0))
         .border_1()
-        .border_color(ink(p.edge))
-        .bg(ink(p.card))
+        .border_color(ink(p.quiet))
+        .bg(ink(p.ground))
         .text_color(ink(p.ink))
         .shadow_xl()
 }
@@ -73,7 +73,7 @@ pub fn page(id: &'static str, words: &SharedString, height: f32, cx: &App) -> An
         .p(u(12.0))
         .rounded(u(3.0))
         .border_1()
-        .border_color(ink(p.rule))
+        .border_color(ink(p.line))
         .bg(ink(p.raised))
         .text_size(u(14.0))
         .line_height(u(20.0))
@@ -227,7 +227,7 @@ pub fn dialog(desk: &Entity<Desk>, window: &mut Window, cx: &mut App) -> Option<
                 put_away(&away, cx);
             }
         })
-        .backdrop(div().size_full().bg(veil(p.paper, 0.75)))
+        .backdrop(div().size_full().bg(veil(p.ground, 0.75)))
         .popup(content.occlude().font_family(crate::assets::SANS));
     Some(dialog.into_any_element())
 }

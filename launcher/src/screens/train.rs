@@ -28,10 +28,11 @@ use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{segments, select};
 use crate::ui::input::{field, field_state, name, search_state};
+use crate::ui::old::{card, head};
 use crate::ui::rows::Rows;
 use crate::ui::states::{empty, failed, waiting};
 use crate::ui::vehicle::{HEIGHT, Shape, side_view};
-use crate::ui::{Kind, any, button, card, faint, head, icon_button, room, silent, text};
+use crate::ui::{Kind, any, button, faint, icon_button, room, silent, text};
 
 /// So many steps back are kept.
 const HISTORY: usize = 60;
@@ -614,7 +615,7 @@ impl Render for Train {
                                     .flex_none()
                                     .p(u(8.0))
                                     .border_b_1()
-                                    .border_color(ink(p.rule))
+                                    .border_color(ink(p.line))
                                     .child(segments(
                                         "tabs",
                                         tr(cx, "train.tabs"),
@@ -643,8 +644,8 @@ impl Render for Fetched {
             .px(u(10.0))
             .py(u(5.0))
             .rounded(u(3.0))
-            .bg(ink(p.sign))
-            .text_color(ink(p.on_sign))
+            .bg(ink(p.raised))
+            .text_color(ink(p.ink))
             .text_size(u(14.0))
             .child(silent(self.title.clone()))
     }

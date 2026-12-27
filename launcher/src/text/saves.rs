@@ -3,11 +3,9 @@
 
 pub(super) const TEXTS: super::Table = &[
     ("saves.title", "Saved drives", "Zapisane jazdy"),
-    ("saves.all", "Show all", "Pokaż wszystkie"),
     ("saves.fewer", "Show fewer", "Pokaż mniej"),
     ("saves.by_hand", "Saved by you", "Zapis ręczny"),
     ("saves.automatic", "Saved by the game", "Zapis automatyczny"),
-    ("saves.go", "Go on", "Jedź dalej"),
     ("saves.go.of", "Go on: {name}", "Jedź dalej: {name}"),
     ("saves.name", "Name of the saved drive", "Nazwa zapisanej jazdy"),
     (
@@ -28,8 +26,6 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("saves.remove.yes", "Delete", "Usuń"),
     ("saves.remove.of", "Delete: {name}", "Usuń: {name}"),
-    ("home.saved", "Your saved drive", "Twoja zapisana jazda"),
-    ("home.saved.go", "Go on", "Jedź dalej"),
     (
         "live.question",
         "Ask the internet for the weather?",
@@ -49,4 +45,5 @@ pub(super) const TEXTS: super::Table = &[
     ("start.anyway", "Try all the same", "Spróbuj mimo to"),
     ("ticket.realism", "Difficulty", "Poziom trudności"),
     ("ticket.realism.own", "Own rules", "Własne zasady"),
+    ("saves.all", "Show all {count}", "Pokaż wszystkie: {count}"),
 ];

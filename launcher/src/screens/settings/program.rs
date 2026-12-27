@@ -19,8 +19,9 @@ use crate::load::Load;
 use crate::text::{tr, trf};
 use crate::theme::{look, u};
 use crate::ui::choice::switch;
+use crate::ui::old::title;
 use crate::ui::states::{bar, notice, notices};
-use crate::ui::{Kind, button, faint, text, title, wrap};
+use crate::ui::{Kind, button, faint, text, wrap};
 
 /// What the settings know of the program.
 pub struct OwnProgram {

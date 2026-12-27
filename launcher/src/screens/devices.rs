@@ -23,9 +23,10 @@ use crate::text::tr;
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{segments, select, switch};
 use crate::ui::input::{field, field_state, name, search_state};
+use crate::ui::old::title;
 use crate::ui::rows::Rows;
 use crate::ui::states::{failed, notices, waiting};
-use crate::ui::{Kind, any, badge, button, faint, room, scroll, text, title, wrap};
+use crate::ui::{Kind, any, badge, button, faint, room, scroll, text, wrap};
 
 /// From this width on the list and a button of it stand side by side.
 const WIDE: f32 = 1200.0;
@@ -365,7 +366,7 @@ impl Devices {
                     )
                     .child(faint(does, cx).truncate()),
             )
-            .when(changed, |this| this.child(badge(tr(cx, "keys.changed"), p.note))))
+            .when(changed, |this| this.child(badge(tr(cx, "keys.changed"), p.soft))))
     }
 
     /// What the chosen button is to do.
@@ -402,6 +403,7 @@ impl Devices {
             label: tr(cx, "devices.actions"),
             count,
             chosen,
+            heading: None,
         };
         let give_picked = give.clone();
         let rows = rows.show(
@@ -537,7 +539,7 @@ impl Devices {
             .gap(u(10.0))
             .p(u(10.0))
             .border_b_1()
-            .border_color(ink(p.rule))
+            .border_color(ink(p.line))
             .child(div().w(u(250.0)).child(select(
                 "pad",
                 tr(cx, "devices.pad"),
@@ -642,6 +644,7 @@ impl Devices {
             label: Self::pad_name(pad, cx),
             count,
             chosen: self.chosen,
+            heading: None,
         };
         let rows = rows.show(
             &self.list.0,
@@ -696,7 +699,7 @@ impl Devices {
                     .flex_none()
                     .w(u(370.0))
                     .border_l_1()
-                    .border_color(ink(p.rule)),
+                    .border_color(ink(p.line)),
             }
         });
         frame
@@ -782,7 +785,7 @@ impl Render for Devices {
                         .flex_none()
                         .p(u(10.0))
                         .border_b_1()
-                        .border_color(ink(p.rule))
+                        .border_color(ink(p.line))
                         .child(parts),
                 )
             })

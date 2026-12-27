@@ -1,508 +1,398 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Choosing a drive: the sceneries, the trains of one, and the ticket with the rest.
+//! Choosing a drive: the board of departures on the left, and beside it the duty with its picture, its train and its timetable. How it
+//! begins stands at the foot.
 
+mod departure;
 mod details;
+mod graph;
+
+use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, ObjectFit, Role, ScrollHandle,
-    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, div, img,
+    AnyElement, App, Context, Div, Entity, FocusHandle, ScrollHandle, ScrollStrategy, SharedString,
+    Subscription, UniformListScrollHandle, Window, div,
 };
-use rsz_launcher_core::launcher::{Request, Response, SceneryRow, SceneryView, TrainRow};
-use rsz_launcher_core::library::Document;
-use rsz_launcher_core::text::Level;
-use rsz_launcher_core::train::TrainPlace;
-use rsz_scenery::timetable::{Clock, Timetable, station_caption};
+use rsz_launcher_core::launcher::{DutyKind, Request, Response, SceneryView};
+use rsz_scenery::timetable::Timetable;
 
-use self::details::document_name;
 use crate::answer;
 use crate::ask::ask;
-use crate::assets::{Icon, MONO};
+use crate::assets::Icon;
 use crate::desk::{Desk, Dialog, News, Screen};
-use crate::format;
-use crate::load::{Load, Turn};
-use crate::logic::drive::{
-    ChosenTrain, categories, documents, in_category, scenery_group, scenery_title, train_title,
-    trains_to_drive,
-};
-use crate::pictures::{Album, album};
-use crate::screens::ticket::Ticket;
+use crate::load::Load;
+use crate::logic::board::{Board, Filter, Row};
+use crate::logic::drive::scenery_title;
+
+use crate::stage::photograph::Place;
 use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
-use crate::ui::choice::{lamp, select, switch};
+use crate::ui::choice::segments;
+use crate::ui::duty;
 use crate::ui::input::{field, search_state};
+use crate::ui::letters::Letters as _;
 use crate::ui::rows::Rows;
-use crate::ui::states::{empty, failed, notice, waiting};
-use crate::ui::{
-    Kind, WIDE, any, button, card, faint, head, icon, icon_button, ring, room, scroll, silent, text,
-};
+use crate::ui::states::{empty, failed, waiting};
 
-/// The size a picture of a scenery is asked for in a row, and beside its text.
-const SIDES: (u32, u32) = (160, 720);
+use crate::ui::{Kind, any, button, page, silent};
+
+pub use departure::{Departure, SAFE_MODES, safe_mode_name};
+
+/// Where the picture of this page is, in a window of this size.
+pub fn picture(size: (f32, f32)) -> Place {
+    page::picture(size, true, departure::FOOT)
+}
 
 /// Choosing a drive.
 pub struct Drive {
     desk: Entity<Desk>,
     search: Entity<InputState>,
-    rows: Load<Vec<SceneryRow>>,
-    drivable: bool,
-    category: Option<String>,
-    /// The places in `rows` which are shown.
-    shown: Vec<usize>,
-    view: Option<Load<SceneryView>>,
-    timetable: Option<(String, Load<Timetable>)>,
-    ticket: Entity<Ticket>,
-    /// With little room the list gives way to the scenery which was chosen.
+    filter: Filter,
+    rows: Rc<Vec<Row>>,
+    /// What the scenery of the chosen duty tells besides.
+    view: Option<(String, Load<Box<SceneryView>>)>,
+    timetable: Option<(String, Load<Box<Timetable>>)>,
+    departure: Entity<Departure>,
+    /// With little room the board gives way to the duty which was chosen.
     looking: bool,
-    turn: Turn,
-    view_turn: Turn,
+    /// All other trains of the scenery are listed, not only the first of them.
+    all_others: bool,
     list: (FocusHandle, UniformListScrollHandle),
     scroll: ScrollHandle,
-    album: Entity<Album>,
     _watching: Vec<Subscription>,
 }
 
 impl Drive {
-    /// Asks for the sceneries when they are known.
+    /// Shows the board when it is there.
     pub fn new(desk: Entity<Desk>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = search_state(tr(cx, "drive.search"), window, cx);
         let words = tr(cx, "drive.search.words");
         search.update(cx, |state, cx| state.set_placeholder(words, window, cx));
-        let pictures = desk.read(cx).pictures.clone();
         let watching = vec![
             cx.observe(&desk, |_, _, cx| cx.notify()),
-            cx.observe(&pictures, |_, _, cx| cx.notify()),
             cx.subscribe(&search, |drive, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
-                    drive.load(cx);
+                    drive.filter.words = drive.search.read(cx).value().trim().to_owned();
+                    drive.sort_out(cx);
                 }
             }),
             cx.subscribe(&desk, |drive, _, news, cx| match news {
-                News::ContentChanged => drive.load(cx),
-                // another screen may have chosen another scenery
-                News::Went(Screen::Drive) => drive.follow_choice(cx),
+                News::BoardChanged => {
+                    drive.sort_out(cx);
+                    drive.follow(true, cx);
+                }
+                // another page may have chosen another duty
+                News::Went(Screen::Drive) => drive.follow(true, cx),
                 _ => {}
             }),
         ];
-        let ticket = cx.new(|cx| Ticket::new(desk.clone(), window, cx));
+        let departure = cx.new(|cx| Departure::new(desk.clone(), window, cx));
         let mut drive = Self {
             desk,
             search,
-            rows: Load::Waiting,
-            drivable: true,
-            category: None,
-            shown: Vec::new(),
+            filter: Filter::default(),
+            rows: Rc::default(),
             view: None,
             timetable: None,
-            ticket,
+            departure,
             looking: false,
-            turn: Turn::default(),
-            view_turn: Turn::default(),
+            all_others: false,
             list: (cx.focus_handle(), UniformListScrollHandle::new()),
             scroll: ScrollHandle::new(),
-            album: album(cx),
             _watching: watching,
         };
-        if drive.desk.read(cx).library.ready().is_some() {
-            drive.load(cx);
-        }
-        drive.follow_choice(cx);
+        drive.sort_out(cx);
+        drive.follow(true, cx);
         drive
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
-        let turn = self.turn.anew();
-        let request = Request::Sceneries {
-            search: self.search.read(cx).value().trim().to_owned(),
-            drivable: self.drivable,
-        };
-        ask(
-            &self.desk.read(cx).backend(),
-            request,
-            cx,
-            move |drive, result, cx| {
-                if drive.turn.is(turn) {
-                    drive.rows = answer!(result, Response::Sceneries(rows) => rows).into();
-                    drive.sort_out(cx);
-                }
-            },
-        );
+    fn board(&self, cx: &App) -> Option<Arc<Board>> {
+        self.desk.read(cx).board.ready().cloned()
     }
 
     fn sort_out(&mut self, cx: &mut Context<Self>) {
         let language = look(cx).language;
-        if let Some(rows) = self.rows.ready() {
-            // a group which isn't there any more, as after another search, holds nobody back
-            let known = self.category.as_ref().is_none_or(|wanted| {
-                rows.iter()
-                    .any(|row| row.category.text(language).trim() == wanted)
-            });
-            if !known {
-                self.category = None;
-            }
-            self.shown = in_category(rows, self.category.as_deref(), language);
-        }
+        self.rows = self
+            .board(cx)
+            .map(|board| Rc::new(board.rows(&self.filter, language)))
+            .unwrap_or_default();
+        self.list.1.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
     }
 
+    /// The row of what is chosen.
     fn chosen(&self, cx: &App) -> Option<usize> {
-        let (file, _) = self.desk.read(cx).choice.scenery.as_ref()?;
-        let rows = self.rows.ready()?;
-        self.shown
-            .iter()
-            .position(|place| rows.get(*place).is_some_and(|row| row.file == *file))
+        let desk = self.desk.read(cx);
+        let board = desk.board.ready()?;
+        let place = desk.choice.train.as_ref().and_then(|train| train.place.as_ref());
+        if let Some(place) = place.and_then(|place| board.find(place)) {
+            return self.rows.iter().position(|row| *row == Row::Duty(place));
+        }
+        let (file, _) = desk.choice.scenery.as_ref()?;
+        self.rows.iter().position(|row| match row {
+            Row::Scenery(place) => board.sceneries.get(*place).is_some_and(|row| row.file == *file),
+            _ => false,
+        })
     }
 
     fn pick(&mut self, place: usize, cx: &mut Context<Self>) {
-        let row = self
-            .shown
-            .get(place)
-            .and_then(|place| self.rows.ready()?.get(*place));
-        let Some((file, title)) = row.map(|row| (row.file.clone(), row.title.clone())) else {
-            return;
-        };
-        self.looking = true;
-        self.desk.update(cx, |desk, cx| {
-            desk.choice.take_scenery(&file, &title);
-            cx.notify();
-        });
-        self.follow_choice(cx);
+        match self.rows.get(place).cloned() {
+            Some(Row::Duty(place)) => self.take(place, cx),
+            Some(Row::Scenery(place)) => {
+                let row = self
+                    .board(cx)
+                    .and_then(|board| board.sceneries.get(place).cloned());
+                if let Some(row) = row {
+                    self.desk.update(cx, |desk, cx| {
+                        desk.choice.take_scenery(&row.file, &row.title);
+                        desk.show_choice(cx);
+                        cx.notify();
+                    });
+                }
+                self.looking = true;
+                self.follow(false, cx);
+            }
+            Some(Row::Line(_)) | None => {}
+        }
     }
 
-    /// Looks at the scenery which is chosen, if it isn't in sight already.
-    fn follow_choice(&mut self, cx: &mut Context<Self>) {
-        let Some((file, _)) = self.desk.read(cx).choice.scenery.clone() else {
+    /// Chooses a duty of the board.
+    fn take(&mut self, place: usize, cx: &mut Context<Self>) {
+        self.desk.update(cx, |desk, cx| desk.take_duty(place, cx));
+        self.looking = true;
+        self.follow(false, cx);
+    }
+
+    /// Shows what is chosen: its train, and what its scenery and its timetable tell. Without a choice it is the next departure.
+    fn follow(&mut self, came: bool, cx: &mut Context<Self>) {
+        let Some(board) = self.board(cx) else {
             return;
         };
-        let known = matches!(&self.view, Some(Load::Ready(view)) if view.file == file);
-        if known {
+        if self.desk.read(cx).screen != Screen::Drive {
             return;
         }
-        self.looking = true;
-        self.view = Some(Load::Waiting);
-        self.timetable = None;
+        if self.desk.read(cx).choice.scenery.is_none() {
+            let next = board.next(crate::format::time_of_day(), 1).first().copied();
+            let any = || board.entries.iter().position(|entry| !entry.duty.automatic);
+            if let Some(place) = next.or_else(any) {
+                self.desk.update(cx, |desk, cx| desk.take_duty(place, cx));
+            }
+        } else if came {
+            self.desk.update(cx, |desk, cx| desk.show_choice(cx));
+        }
+        if came && let Some(row) = self.chosen(cx) {
+            self.list.1.scroll_to_item(row, ScrollStrategy::Center);
+        }
         self.scroll
             .set_offset(gpui_kit::point(gpui_kit::px(0.0), gpui_kit::px(0.0)));
-        let turn = self.view_turn.anew();
+        self.ask_scenery(cx);
+        self.ask_timetable(cx);
+        cx.notify();
+    }
+
+    fn ask_scenery(&mut self, cx: &mut Context<Self>) {
+        let Some((file, _)) = self.desk.read(cx).choice.scenery.clone() else {
+            self.view = None;
+            return;
+        };
+        if self
+            .view
+            .as_ref()
+            .is_some_and(|(known, view)| *known == file && view.ready().is_some())
+        {
+            return;
+        }
+        self.all_others = false;
+        self.view = Some((file.clone(), Load::Waiting));
+        let backend = self.desk.read(cx).backend();
+        let of = file.clone();
         ask(
-            &self.desk.read(cx).backend(),
+            &backend,
             Request::Scenery { file },
             cx,
             move |drive, result, cx| {
-                if !drive.view_turn.is(turn) {
-                    return;
-                }
-                let view: Load<SceneryView> = answer!(result, Response::Scenery(view) => *view).into();
-                // the first train is a good guess, and one press away from any other
-                let first = view.ready().and_then(|view| {
-                    trains_to_drive(&view.trains)
-                        .first()
-                        .map(|train| (*train).clone())
-                });
-                drive.view = Some(view);
-                match first {
-                    Some(train) if !drive.desk.read(cx).choice.has_train_place() => {
-                        drive.take_train(&train, cx)
-                    }
-                    _ => {
-                        let train = drive.chosen_train(cx).cloned();
-                        drive.ask_timetable(train.as_ref(), cx);
-                    }
-                }
-                cx.notify();
-            },
-        );
-    }
-
-    fn chosen_train(&self, cx: &App) -> Option<&TrainRow> {
-        let place = self.desk.read(cx).choice.train.as_ref()?.place.clone()?;
-        let view = self.view.as_ref()?.ready()?;
-        view.trains
-            .iter()
-            .find(|train| train.train.file == place.file && train.train.lines == place.lines)
-    }
-
-    fn take_train(&mut self, train: &TrainRow, cx: &mut Context<Self>) {
-        let title = train_title(train, look(cx).language);
-        let place = TrainPlace {
-            file: train.train.file.clone(),
-            lines: train.train.lines,
-        };
-        self.desk.update(cx, |desk, cx| {
-            desk.choice.train = Some(ChosenTrain {
-                place: Some(place),
-                title,
-            });
-            cx.notify();
-        });
-        self.ask_timetable(Some(train), cx);
-    }
-
-    fn ask_timetable(&mut self, train: Option<&TrainRow>, cx: &mut Context<Self>) {
-        let Some(name) = train.and_then(|train| train.train.timetable.clone()) else {
-            self.timetable = None;
-            return;
-        };
-        self.timetable = Some((name.clone(), Load::Waiting));
-        ask(
-            &self.desk.read(cx).backend(),
-            Request::Timetable { name: name.clone() },
-            cx,
-            move |drive, result, cx| {
-                if let Some((known, timetable)) = &mut drive.timetable
-                    && *known == name
+                if let Some((known, view)) = &mut drive.view
+                    && *known == of
                 {
-                    *timetable = answer!(result, Response::Timetable(table) => *table).into();
+                    *view = answer!(result, Response::Scenery(view) => view).into();
                     cx.notify();
                 }
             },
         );
     }
 
-    fn open_document(&mut self, document: &Document, cx: &mut Context<Self>) {
-        let request = Request::Document {
-            path: document.path.clone(),
-            addon: None,
-        };
-        let title: SharedString = document_name(document).into();
-        show_document(&self.desk, title, request, cx);
-    }
-
-    /// Takes the train to the workshop, to build another from it.
-    fn change_train(&mut self, cx: &mut Context<Self>) {
-        let Some(train) = self.chosen_train(cx) else {
+    fn ask_timetable(&mut self, cx: &mut Context<Self>) {
+        let desk = self.desk.read(cx);
+        let Some(name) = desk.duty().and_then(|entry| entry.duty.timetable.clone()) else {
+            self.timetable = None;
             return;
         };
-        let (cars, name) = (train.train.cars.clone(), train_title(train, look(cx).language));
-        self.desk.update(cx, |desk, cx| {
-            // what was built already is worked on further
-            desk.workshop = desk.choice.cars.clone().or(Some((name, cars)));
-            desk.go(Screen::Train, cx);
+        if self.timetable.as_ref().is_some_and(|(known, _)| *known == name) {
+            return;
+        }
+        self.timetable = Some((name.clone(), Load::Waiting));
+        let request = Request::Timetable { name: name.clone() };
+        ask(&desk.backend(), request, cx, move |drive, result, cx| {
+            if let Some((known, table)) = &mut drive.timetable
+                && *known == name
+            {
+                *table = answer!(result, Response::Timetable(table) => table).into();
+                cx.notify();
+            }
         });
     }
 
     fn filters(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        let groups = self
-            .rows
-            .ready()
-            .map(|rows| categories(rows, language))
-            .unwrap_or_default();
-        let mut options = vec![(None, tr(cx, "drive.all_groups"))];
-        options.extend(
-            groups
-                .into_iter()
-                .map(|(name, count)| (Some(name.clone()), format!("{name} ({count})").into())),
-        );
         let drive = cx.entity();
-        let of_group = drive.clone();
+        let kinds = [
+            (None, tr(cx, "drive.kind.all")),
+            (Some(DutyKind::Passenger), tr(cx, "drive.kind.passenger")),
+            (Some(DutyKind::Freight), tr(cx, "drive.kind.freight")),
+            (Some(DutyKind::Light), tr(cx, "drive.kind.light")),
+        ];
         div()
             .flex()
             .flex_col()
+            .items_start()
             .flex_none()
-            .gap(u(8.0))
-            .p(u(10.0))
-            .child(field(
-                "search-sceneries",
-                Some(Icon::Search),
-                &self.search,
-                window,
-                cx,
-            ))
-            .child(select(
-                "group",
-                tr(cx, "drive.group"),
-                options,
-                &self.category,
-                move |group, _, cx| {
-                    of_group.update(cx, |drive, cx| {
-                        drive.category.clone_from(group);
-                        drive.list.1.scroll_to_item(0, ScrollStrategy::Top);
-                        drive.sort_out(cx);
-                    });
-                },
-                cx,
-            ))
-            .child(switch(
-                "drivable",
-                tr(cx, "drive.drivable"),
-                self.drivable,
-                move |on, _, cx| {
-                    drive.update(cx, |drive, cx| {
-                        drive.drivable = on;
-                        drive.load(cx);
-                    });
-                },
-                cx,
-            ))
-    }
-
-    fn list(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let desk = self.desk.read(cx);
-        let body = match (&desk.library, &self.rows) {
-            _ if desk.state.ready().is_some_and(|state| state.game.is_none()) => {
-                let find = button(
-                    "find-game",
-                    Kind::Plain,
-                    Some(Icon::Folder),
-                    tr(cx, "nogame.find"),
+            .gap(u(10.0))
+            .px(u(16.0))
+            .pt(u(12.0))
+            .pb(u(8.0))
+            .child(field("search-duties", Some(Icon::Search), &self.search, window, cx).w_full())
+            .child(
+                segments(
+                    "kind",
+                    tr(cx, "drive.kind"),
+                    kinds,
+                    Some(self.filter.kind),
+                    move |kind, _, cx| {
+                        drive.update(cx, |drive, cx| {
+                            drive.filter.kind = kind;
+                            drive.sort_out(cx);
+                        });
+                    },
                     cx,
                 )
-                .on_click(cx.listener(|drive, _, _, cx| {
-                    drive.desk.update(cx, |desk, cx| desk.go(Screen::Settings, cx))
-                }));
-                any(empty(
-                    Icon::Folder,
-                    tr(cx, "nogame.title"),
-                    tr(cx, "nogame.about"),
-                    Some(find),
-                    cx,
-                ))
-            }
-            (Load::Waiting, _) => any(waiting(tr(cx, "library.reading"), desk.reading.as_ref(), cx)),
-            (Load::Failed(message), _) | (_, Load::Failed(message)) => {
-                let again = button("again", Kind::Plain, Some(Icon::Reload), tr(cx, "again"), cx).on_click(
+                .across(),
+            )
+    }
+
+    fn list(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let p = palette(cx);
+        let desk = self.desk.read(cx);
+        let no_game = desk.state.ready().is_some_and(|state| state.game.is_none());
+        let content: AnyElement = match &desk.board {
+            _ if no_game => {
+                let choose = button("find-game", Kind::Plain, None, tr(cx, "nogame.find"), cx).on_click(
                     cx.listener(|drive, _, _, cx| {
-                        drive.desk.update(cx, |desk, cx| desk.read_library(true, cx))
+                        drive.desk.update(cx, |desk, cx| desk.go(Screen::Settings, cx));
                     }),
                 );
-                any(failed(message, Some(again), cx))
-            }
-            (_, Load::Waiting) => any(waiting(tr(cx, "library.reading"), None, cx)),
-            (_, Load::Ready(_)) if self.shown.is_empty() => any(empty(
-                Icon::Search,
-                tr(cx, "drive.none"),
-                tr(cx, "drive.none.about"),
-                None,
-                cx,
-            )),
-            (_, Load::Ready(_)) => {
-                let (of_row, of_pick, of_open) = (cx.entity(), cx.entity(), cx.entity());
-                let rows = Rows {
-                    id: "sceneries",
-                    label: tr(cx, "drive.sceneries"),
-                    count: self.shown.len(),
-                    chosen: self.chosen(cx),
-                };
-                any(rows.show(
-                    &self.list.0,
-                    &self.list.1,
-                    move |place, _, cx| of_row.update(cx, |drive, cx| drive.row(place, cx)),
-                    move |place, _, cx| of_pick.update(cx, |drive, cx| drive.pick(place, cx)),
-                    move |place, _, cx| of_open.update(cx, |drive, cx| drive.pick(place, cx)),
+                any(empty(
+                    tr(cx, "nogame.title"),
+                    tr(cx, "nogame.about"),
+                    Some(choose),
                     cx,
                 ))
             }
-        };
-        let count = self
-            .rows
-            .ready()
-            .map(|_| trn(cx, "count.sceneries", self.shown.len()));
-        card(cx)
-            .size_full()
-            .child(self.filters(window, cx))
-            .child(
-                div()
+            Load::Waiting => any(waiting(tr(cx, "library.reading"), desk.reading.as_ref(), cx)),
+            Load::Failed(message) => {
+                let again = button("again", Kind::Plain, None, tr(cx, "again"), cx).on_click(cx.listener(
+                    |drive, _, _, cx| drive.desk.update(cx, |desk, cx| desk.read_library(true, cx)),
+                ));
+                any(failed(message, Some(again), cx))
+            }
+            Load::Ready(_) if self.rows.is_empty() => {
+                any(empty(tr(cx, "drive.none"), tr(cx, "drive.none.about"), None, cx))
+            }
+            Load::Ready(board) => {
+                let (board, rows, of_heading) = (board.clone(), self.rows.clone(), self.rows.clone());
+                let (of_pick, of_open) = (cx.entity(), self.departure.clone());
+                any(div()
+                    .relative()
                     .flex()
-                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .border_t_1()
-                    .border_color(ink(palette(cx).rule))
-                    .child(body),
-            )
-            .children(count.map(|count| {
-                faint(count, cx)
-                    .px(u(12.0))
-                    .py(u(6.0))
-                    .border_t_1()
-                    .border_color(ink(palette(cx).rule))
-            }))
-    }
-
-    fn row(&mut self, place: usize, cx: &mut Context<Self>) -> AnyElement {
-        let look = look(cx);
-        let p = look.palette;
-        let row = self
-            .shown
-            .get(place)
-            .and_then(|place| self.rows.ready()?.get(*place))
-            .cloned();
-        let Some(row) = row else {
-            return any(div());
-        };
-        let pictures = self.desk.read(cx).pictures.clone();
-        let picture = row
-            .picture
-            .as_ref()
-            .and_then(|path| pictures.update(cx, |pictures, cx| pictures.get(path, SIDES.0, cx)));
-        let trains = trn(cx, "count.trains", row.drivable);
-        let all = self.rows.ready().map(|rows| &rows[..]).unwrap_or_default();
-        let below = scenery_group(&row, all, look.language);
-        any(div()
-            .flex()
-            .items_center()
-            .gap(u(10.0))
-            .h(u(62.0))
-            .px(u(8.0))
-            .child(frame(picture, 68.0, 44.0, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
+                    .pl(u(8.0))
+                    .pr(u(4.0))
                     .child(
-                        div()
-                            .text_size(u(15.0))
-                            .line_height(u(20.0))
-                            .font_weight(FontWeight::BOLD)
-                            .truncate()
-                            .child(text(scenery_title(&row.file, &row.title, look.language))),
-                    )
-                    .child(
-                        div()
-                            .text_size(u(13.0))
-                            .line_height(u(18.0))
-                            .text_color(ink(p.faint))
-                            .truncate()
-                            .child(text(match &*below {
-                                "" => trains,
-                                group => format!("{group} · {trains}").into(),
+                        Rows {
+                            id: "duties",
+                            label: tr(cx, "home.board"),
+                            count: rows.len(),
+                            chosen: self.chosen(cx),
+                            heading: Some(Rc::new(move |place| {
+                                matches!(of_heading.get(place), Some(Row::Line(_)))
                             })),
-                    ),
-            )
-            .when(row.addon.is_some(), |this| {
-                this.child(icon(Icon::Addons, 15.0).text_color(ink(p.faint)))
-            }))
+                        }
+                        .show(
+                            &self.list.0,
+                            &self.list.1,
+                            move |place, _, cx| row(&board, rows.get(place), cx),
+                            move |place, _, cx| of_pick.update(cx, |drive, cx| drive.pick(place, cx)),
+                            move |_, _, cx| of_open.update(cx, |departure, cx| departure.go(cx)),
+                            cx,
+                        ),
+                    )
+                    // the rows go away under the search, and aren't cut off by it
+                    .child(div().absolute().top_0().left_0().right_0().h(u(16.0)).bg(
+                        gpui_kit::linear_gradient(
+                            180.0,
+                            gpui_kit::linear_color_stop(ink(p.ground), 0.0),
+                            gpui_kit::linear_color_stop(ink(p.ground).opacity(0.0), 1.0),
+                        ),
+                    )))
+            }
+        };
+        div()
+            .flex()
+            .flex_col()
+            .h_full()
+            .min_h_0()
+            .child(self.filters(window, cx))
+            .child(content)
     }
 }
 
-/// A picture in a frame of a fixed size, or an empty frame while there is none.
-pub fn frame(picture: Option<std::path::PathBuf>, width: f32, height: f32, cx: &App) -> Div {
+/// A row of the board.
+fn row(board: &Board, row: Option<&Row>, cx: &mut App) -> AnyElement {
     let p = palette(cx);
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .w(u(width))
-        .h(u(height))
-        .rounded(u(2.0))
-        .overflow_hidden()
-        .bg(ink(p.raised))
-        .map(|this| match picture {
-            Some(picture) => this.child(img(picture).size_full().object_fit(ObjectFit::Cover)),
-            None => this
-                .border_1()
-                .border_color(ink(p.rule))
-                .child(icon(Icon::Drive, height * 0.45).text_color(ink(p.edge))),
-        })
+    match row {
+        Some(Row::Line(name)) => {
+            let name = if name.is_empty() {
+                tr(cx, "drive.no_duty")
+            } else {
+                name.clone().into()
+            };
+            any(div()
+                .flex()
+                .items_end()
+                .h(u(52.0))
+                .px(u(12.0))
+                .pb(u(6.0))
+                .heading()
+                .child(div().truncate().child(silent(name))))
+        }
+        Some(Row::Duty(place)) => match board.entries.get(*place) {
+            Some(entry) => any(duty::departure(entry, false, cx)),
+            None => any(div().h(u(52.0))),
+        },
+        Some(Row::Scenery(place)) => match board.sceneries.get(*place) {
+            Some(row) => {
+                let title = scenery_title(&row.file, &row.title, look(cx).language);
+                let about = trn(cx, "count.under_way", row.trains);
+                any(duty::line(None, &title, &about, false, p.ink, cx))
+            }
+            None => any(div().h(u(52.0))),
+        },
+        None => any(div().h(u(52.0))),
+    }
 }
 
-/// Asks for a document and shows it: a text in the window, anything else in the program the system has for it, which the
-/// player opens.
+/// Shows a text of a scenery or an add-on in a window of its own.
 pub fn show_document<V: 'static>(
     desk: &Entity<Desk>,
     title: SharedString,
@@ -534,62 +424,14 @@ pub fn show_document<V: 'static>(
 
 impl Render for Drive {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let room = room(window, cx);
-        let wide = room >= WIDE;
-        let two = room >= 800.0;
-        let list = (two || !self.looking).then(|| self.list(window, cx));
-        let shown = two || self.looking;
-        let back = icon_button("back", Icon::Left, tr(cx, "drive.back"), cx).on_click(cx.listener(
-            |drive, _, _, cx| {
-                drive.looking = false;
-                cx.notify();
-            },
-        ));
-        let ticket = self.ticket.clone();
+        let (board, told) = page::seen(self.looking, window, cx);
+        let list = board.then(|| self.list(window, cx));
+        let told = told.then(|| self.details(window, cx));
         div()
-            .image_cache(self.album.clone())
-            .id("drive")
             .flex()
             .flex_col()
             .size_full()
-            .gap(u(14.0))
-            .p(u(18.0))
-            .child(
-                head(tr(cx, "nav.drive"), tr(cx, "drive.about"), cx)
-                    .when(!two && self.looking, |this| this.child(back)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .gap(u(14.0))
-                    .children(list.map(|list| {
-                        let column = div().h_full().child(list);
-                        if two {
-                            column.flex_none().w(u(if wide { 334.0 } else { 306.0 }))
-                        } else {
-                            column.flex_1()
-                        }
-                    }))
-                    .when(shown && wide, |this| {
-                        this.child(div().flex_1().min_w_0().h_full().child(self.details(cx)))
-                            .child(div().flex_none().w(u(292.0)).h_full().child(ticket.clone()))
-                    })
-                    .when(shown && !wide, |this| {
-                        // the ticket stands under the scenery, so that both have the whole width
-                        this.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .gap(u(10.0))
-                                .child(div().flex_1().min_h_0().child(self.details(cx)))
-                                .child(div().flex_none().max_h(gpui_kit::relative(0.62)).child(ticket)),
-                        )
-                    }),
-            )
+            .child(page::with_board(list, told, window, cx))
+            .child(self.departure.clone())
     }
 }

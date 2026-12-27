@@ -10,7 +10,8 @@ use crate::text::{tr, trf, trn};
 use crate::theme::u;
 use crate::ui::choice::{select, switch};
 use crate::ui::input::field;
-use crate::ui::{any, faint, title, wrap};
+use crate::ui::old::title;
+use crate::ui::{any, faint, wrap};
 
 impl Devices {
     /// The desk, the head and the platform.

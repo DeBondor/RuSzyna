@@ -2,40 +2,13 @@
 //! Texts of the first page.
 
 pub(super) const TEXTS: super::Table = &[
-    (
-        "home.last",
-        "Your last drive, from its beginning",
-        "Twoja ostatnia jazda, od początku",
-    ),
-    ("home.continue", "Continue", "Kontynuuj"),
-    ("home.other", "Choose another drive", "Wybierz inną jazdę"),
-    ("home.first", "Your first drive", "Twoja pierwsza jazda"),
-    (
-        "home.first.about",
-        "A short line and a train which is ready to go. A quarter of an hour is enough.",
-        "Krótka linia i pociąg gotowy do drogi. Wystarczy kwadrans.",
-    ),
-    ("home.first.go", "Set off", "Ruszaj"),
-    ("home.welcome", "Welcome to the station", "Witaj na stacji"),
-    ("home.hello", "Welcome back, {name}", "Witaj ponownie, {name}"),
-    (
-        "home.nothing",
-        "Your next drive will wait here",
-        "Tu będzie czekać Twoja następna jazda",
-    ),
     ("home.board", "Departures", "Odjazdy"),
-    (
-        "home.board.about",
-        "Drives chosen for today",
-        "Jazdy wybrane na dzisiaj",
-    ),
     ("home.empty", "No departures today", "Dzisiaj nic nie odjeżdża"),
     (
         "home.empty.about",
         "There is no scenery with a train to drive. Add one in Add-ons.",
         "Nie ma scenerii z pociągiem do prowadzenia. Dodaj ją w Dodatkach.",
     ),
-    ("home.addon", "from an add-on", "z dodatku"),
     (
         "home.no_program",
         "The program of RuSzyna's game isn't beside the launcher yet, so drives can only be prepared.",
@@ -52,7 +25,13 @@ pub(super) const TEXTS: super::Table = &[
         "Następna jazda odbędzie się w trybie bezpiecznym.",
     ),
     ("home.to_help", "Go to Help", "Przejdź do Pomocy"),
-    ("home.lesson", "Next lesson", "Następna lekcja"),
-    ("home.lesson.go", "Read the lesson", "Przeczytaj lekcję"),
-    ("home.game", "MaSzyna: {version}", "MaSzyna: {version}, w użyciu"),
+    ("home.next", "Next departure", "Najbliższy odjazd"),
+    ("home.next.at", "Leaves at {time}", "Odjazd {time}"),
+    ("home.next.go", "Drive", "Jedź"),
+    ("home.last", "Last driven {day}", "Ostatnio {day}"),
+    ("home.last.go", "Drive it again", "Jedź jeszcze raz"),
+    ("home.saved", "Saved {day}", "Zapisane {day}"),
+    ("home.saved.time", "goes on at {time}", "dalej od {time}"),
+    ("home.saved.go", "Go on", "Jedź dalej"),
+    ("home.other", "Choose another duty", "Wybierz inną służbę"),
 ];

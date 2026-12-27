@@ -25,11 +25,13 @@ use crate::ask::{ask, job};
 use crate::backend::Backend;
 use crate::link::{self, Opened};
 use crate::load::Load;
-use crate::logic::drive::Choice;
+use crate::logic::board::{Board, Entry};
+use crate::logic::drive::{Choice, ChosenTrain};
 use crate::memory::{LastDrive, Memory};
 use crate::pictures::Pictures;
+use crate::stage::{Sight, Stage};
 use crate::text::{tr, trf};
-use crate::theme::{self, DARK, LIGHT, Look, ThemeChoice, look};
+use crate::theme::{self, Air, Look, Palette, ThemeChoice, look};
 
 /// A place of the launcher.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -48,15 +50,15 @@ pub enum Screen {
 }
 
 impl Screen {
-    /// All of them, as they stand in the line on the left.
+    /// All of them, as they stand in the bar at the top.
     pub const ALL: [Self; 9] = [
         Self::Home,
         Self::Drive,
-        Self::Together,
         Self::Train,
-        Self::Addons,
+        Self::Together,
         Self::Learn,
         Self::Log,
+        Self::Addons,
         Self::Settings,
         Self::Help,
     ];
@@ -165,6 +167,8 @@ pub enum Dialog {
 pub enum News {
     /// The sceneries and vehicles are others now.
     ContentChanged,
+    /// The board of departures and the pictures are there.
+    BoardChanged,
     /// The settings were changed elsewhere.
     SettingsChanged,
     /// A drive is over.
@@ -199,6 +203,12 @@ pub struct Desk {
     pub library: Load<LibraryState>,
     /// How far the reading is.
     pub reading: Option<Progress>,
+    /// Everything there is to drive, once it is known.
+    pub board: Load<Arc<Board>>,
+    /// The picture and the train every page shares.
+    pub stage: Stage,
+    /// How wide the window is, in pixels of the screen.
+    pub width: f32,
     /// The settings, as far as the window itself follows them.
     pub settings: Load<Box<SettingsView>>,
     /// What the window remembers.
@@ -221,6 +231,8 @@ pub struct Desk {
     pub dialog: Option<Dialog>,
     /// The small pictures.
     pub pictures: Entity<Pictures>,
+    /// Which way the greys lean: the way of the picture behind the window.
+    air: Air,
     forced: Forced,
     system: WindowAppearance,
     said: u64,
@@ -238,10 +250,14 @@ impl Desk {
     ) -> Self {
         let memory = backend.memory();
         let pictures = cx.new(|_| Pictures::new(backend.clone()));
+        let stage = Stage::new(backend.clone(), cx);
         let mut desk = Self {
             state: Load::Waiting,
             library: Load::Waiting,
             reading: None,
+            board: Load::Waiting,
+            stage,
+            width: 1280.0,
             settings: Load::Waiting,
             memory,
             screen: Screen::Home,
@@ -253,6 +269,7 @@ impl Desk {
             toasts: Vec::new(),
             dialog: None,
             pictures,
+            air: Air::default(),
             forced,
             system,
             said: 0,
@@ -347,10 +364,12 @@ impl Desk {
     pub fn read_library(&mut self, again: bool, cx: &mut Context<Self>) {
         if self.state.ready().is_some_and(|state| state.game.is_none()) {
             self.library = Load::Ready(LibraryState::default());
+            self.board = Load::Ready(Arc::default());
             cx.emit(News::ContentChanged);
             return;
         }
         self.library = Load::Waiting;
+        self.board = Load::Waiting;
         self.reading = None;
         job(
             &self.backend.clone(),
@@ -364,10 +383,99 @@ impl Desk {
                 desk.reading = None;
                 desk.library = answer!(result, Response::Library(library) => library).into();
                 desk.pictures.update(cx, |pictures, cx| pictures.clear(cx));
+                match &desk.library {
+                    Load::Failed(message) => desk.board = Load::Failed(message.clone()),
+                    _ => desk.read_board(cx),
+                }
                 cx.emit(News::ContentChanged);
                 cx.notify();
             },
         );
+    }
+
+    /// Asks for all duties, and for the pictures which go with them.
+    fn read_board(&mut self, cx: &mut Context<Self>) {
+        let backend = self.backend.clone();
+        ask(&backend, Request::Photos {}, cx, |desk, result, cx| {
+            // without pictures there is the plain ground
+            if let Ok(photos) = answer!(result, Response::Photos(photos) => photos) {
+                desk.stage.photos = Arc::new(photos);
+                cx.emit(News::BoardChanged);
+            }
+        });
+        ask(&backend, Request::Duties {}, cx, |desk, result, cx| {
+            let duties = match answer!(result, Response::Duties(duties) => duties) {
+                Ok(duties) => duties,
+                Err(message) => {
+                    desk.board = Load::Failed(message);
+                    cx.notify();
+                    return;
+                }
+            };
+            let request = Request::Sceneries {
+                search: String::new(),
+                drivable: false,
+            };
+            ask(&desk.backend.clone(), request, cx, |_, result, cx| {
+                let sceneries = answer!(result, Response::Sceneries(rows) => rows).unwrap_or_default();
+                let language = look(cx).language;
+                let work = cx.background_spawn(async move { Board::new(duties, sceneries, language) });
+                cx.spawn(async move |desk, cx| {
+                    let board = work.await;
+                    let _gone = desk.update(cx, |desk, cx| {
+                        desk.board = Load::Ready(Arc::new(board));
+                        cx.emit(News::BoardChanged);
+                        cx.notify();
+                    });
+                })
+                .detach();
+            });
+        });
+    }
+
+    /// The duty which is chosen.
+    pub fn duty(&self) -> Option<&Entry> {
+        let place = self.choice.train.as_ref()?.place.as_ref()?;
+        let board = self.board.ready()?;
+        board.entries.get(board.find(place)?)
+    }
+
+    /// Chooses a duty of the board, and shows its train.
+    pub fn take_duty(&mut self, place: usize, cx: &mut Context<Self>) {
+        let Some(board) = self.board.ready().cloned() else {
+            return;
+        };
+        if let Some(entry) = board.entries.get(place) {
+            self.choice.take_scenery(&entry.duty.scenery, &entry.duty.title);
+            self.choice.train = Some(ChosenTrain {
+                place: Some(entry.duty.train.clone()),
+                title: entry.title.clone(),
+            });
+            self.show_choice(cx);
+            cx.notify();
+        }
+    }
+
+    /// Shows the train which is chosen, or the player's own in the place of it.
+    pub fn show_choice(&mut self, cx: &mut Context<Self>) {
+        let (stage, width) = (self.stage.clone(), self.width);
+        let Some(entry) = self.duty().cloned() else {
+            stage.convoy.update(cx, |convoy, cx| convoy.bring(Vec::new(), cx));
+            return;
+        };
+        let own = self.choice.cars.as_ref().map(|(_, cars)| cars.clone());
+        let led = |cars: &[Car]| cars.iter().position(|car| car.crew.drives()).unwrap_or_default();
+        let sight = entry.sight();
+        let sight = match &own {
+            Some(cars) => Sight {
+                cars,
+                led: led(cars),
+                series: "",
+                ..sight
+            },
+            None => sight,
+        };
+        stage.show(sight, width, cx);
     }
 
     /// The system went dark or light.
@@ -375,6 +483,14 @@ impl Desk {
         self.system = system;
         self.apply_look(None, cx);
         cx.notify();
+    }
+
+    /// Lets the greys lean another way.
+    pub fn breathe(&mut self, air: Air, cx: &mut Context<Self>) {
+        if self.air != air {
+            self.air = air;
+            self.apply_look(None, cx);
+        }
     }
 
     fn apply_look(&mut self, language: Option<Language>, cx: &mut Context<Self>) {
@@ -391,7 +507,8 @@ impl Desk {
             .unwrap_or(1.0);
         theme::apply(
             Look {
-                palette: if dark { DARK } else { LIGHT },
+                palette: Palette::new(dark, self.air),
+                air: self.air,
                 dark,
                 language: self
                     .forced

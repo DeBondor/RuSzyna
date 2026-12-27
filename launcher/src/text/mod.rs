@@ -182,7 +182,7 @@ mod tests {
     /// The names of a product or a unit are the same in both languages; all other texts differ.
     #[test]
     fn nothing_was_left_untranslated() {
-        const SAME: &[&str] = &["app.name", "help.system", "desk.port"];
+        const SAME: &[&str] = &["app.name", "nav.home", "help.system", "desk.port"];
         let same: Vec<_> = all()
             .filter(|(key, en, pl)| en == pl && !SAME.contains(key))
             .map(|(key, ..)| *key)
@@ -209,6 +209,7 @@ mod tests {
         let mut code = String::new();
         sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut code);
         let known: HashSet<&str> = all().map(|text| text.0).collect();
+        let mut missing = BTreeSet::new();
         for call in [
             "tr(cx, \"",
             "trf(cx, \"",
@@ -218,9 +219,12 @@ mod tests {
         ] {
             for piece in code.split(call).skip(1) {
                 let key = piece.split('"').next().unwrap_or_default();
-                assert!(known.contains(key), "the key {key} has no text");
+                if !known.contains(key) {
+                    missing.insert(key);
+                }
             }
         }
+        assert!(missing.is_empty(), "these keys have no text: {missing:?}");
         let unused: Vec<_> = known
             .iter()
             .filter(|key| !code.contains(&format!("\"{key}\"")))

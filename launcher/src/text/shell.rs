@@ -9,7 +9,7 @@ pub(super) const TEXTS: super::Table = &[
         "Launcher RuSzyny {version}",
     ),
     ("nav.label", "Places of the launcher", "Miejsca launchera"),
-    ("nav.home", "Start", "Początek"),
+    ("nav.home", "Start", "Start"),
     ("nav.drive", "Drive", "Jazda"),
     ("nav.together", "Together", "Razem"),
     ("nav.train", "Train", "Skład"),
@@ -130,12 +130,6 @@ pub(super) const TEXTS: super::Table = &[
         "pojazd do wyboru|pojazdy do wyboru|pojazdów do wyboru",
     ),
     ("count.cars", "vehicle|vehicles", "pojazd|pojazdy|pojazdów"),
-    (
-        "count.trains",
-        "train to drive|trains to drive",
-        "pociąg do prowadzenia|pociągi do prowadzenia|pociągów do prowadzenia",
-    ),
-    ("count.saves", "drive|drives", "jazda|jazdy|jazd"),
     (
         "count.switches",
         "switch with a use|switches with a use",

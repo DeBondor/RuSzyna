@@ -16,8 +16,9 @@ use crate::text::{tr, trf, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{answer, select, switch};
 use crate::ui::input::field;
+use crate::ui::old::{card, title};
 use crate::ui::states::{bar, failed, notice, notices};
-use crate::ui::{Kind, any, badge, button, card, fact, faint, icon, scroll, text, title, wrap};
+use crate::ui::{Kind, any, badge, button, fact, faint, icon, scroll, text, wrap};
 
 /// So many names of vehicles, sceneries or files are shown.
 const NAMES: usize = 12;
@@ -69,7 +70,7 @@ impl Addons {
                     .px(u(16.0))
                     .py(u(9.0))
                     .border_b_1()
-                    .border_color(ink(palette(cx).rule))
+                    .border_color(ink(palette(cx).line))
                     .child(faint(archive, cx).min_w_0().truncate())
                     .when(after > 0, |this| {
                         this.child(faint(trn(cx, "plan.after", after), cx).flex_none())
@@ -133,7 +134,7 @@ impl Addons {
             .gap(u(10.0))
             .p(u(14.0))
             .border_t_1()
-            .border_color(ink(palette(cx).rule))
+            .border_color(ink(palette(cx).line))
             .child(
                 button("leave", Kind::Plain, None, tr(cx, "plan.leave"), cx)
                     .on_click(cx.listener(|addons, _, _, cx| addons.go_on(cx))),
@@ -188,7 +189,7 @@ impl Addons {
                 wrap(6.0).children(plan.kinds.iter().enumerate().map(|(place, kind)| {
                     div()
                         .id(("kind", place))
-                        .child(badge(kind.text(language).to_owned(), p.note))
+                        .child(badge(kind.text(language).to_owned(), p.soft))
                 })),
             )
             .children(notices("plan-notices", &plan.notices, cx))
@@ -415,7 +416,7 @@ impl Addons {
             .flex()
             .items_center()
             .gap(u(8.0))
-            .child(icon(Icon::Script, 16.0).text_color(ink(palette(cx).faint)))
+            .child(icon(Icon::Script, 16.0).text_color(ink(palette(cx).soft)))
             .child(
                 div()
                     .id(("script", place))

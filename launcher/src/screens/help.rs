@@ -16,14 +16,15 @@ use crate::assets::Icon;
 use crate::desk::{Desk, Dialog, News, Screen};
 use crate::format;
 use crate::load::Load;
+use crate::screens::drive::{SAFE_MODES, safe_mode_name};
 use crate::screens::settings::quality_name;
-use crate::screens::ticket::{SAFE_MODES, safe_mode_name};
 use crate::screens::together::{home, tell_written};
 use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::select;
+use crate::ui::old::{card, head, title};
 use crate::ui::states::{bar, notice, notices};
-use crate::ui::{Kind, any, button, card, faint, head, icon, room, scroll, text, title, wrap};
+use crate::ui::{Kind, any, button, faint, icon, room, scroll, text, wrap};
 
 /// Help.
 pub struct Help {
@@ -243,7 +244,7 @@ impl Help {
             .gap(u(6.0))
             .py(u(10.0))
             .border_b_1()
-            .border_color(ink(palette(cx).rule))
+            .border_color(ink(palette(cx).line))
             .child(notice(finding.notice.level, words, cx))
             .children(deed))
     }

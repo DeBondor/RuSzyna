@@ -218,6 +218,9 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
         window_bounds: Some(bounds(&cli, &backend.memory(), cx)),
         titlebar: Some(TitlebarOptions {
             title: Some("RuSzyna".into()),
+            // the bar over the picture is ours; it has the buttons of the window where the system has none
+            appears_transparent: cfg!(any(windows, target_os = "macos")),
+            traffic_light_position: Some(gpui_kit::point(px(16.0), px(17.0))),
             ..TitlebarOptions::default()
         }),
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),

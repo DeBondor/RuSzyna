@@ -9,14 +9,16 @@ use rsz_launcher_core::settings::keys::{Keys, Place};
 
 use crate::answer;
 use crate::ask::ask;
-use crate::assets::{Icon, MONO};
+use crate::assets::Icon;
 use crate::desk::{Desk, News, Screen};
 use crate::load::Load;
 use crate::logic::learn::{self, LESSONS, Lesson, Part};
 use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u};
+use crate::ui::old::MONO;
+use crate::ui::old::{card, head, mark};
 use crate::ui::signal::signal;
-use crate::ui::{Kind, any, button, card, faint, head, icon, mark, ring, room, scroll, silent, text};
+use crate::ui::{Kind, any, button, faint, icon, ring, room, scroll, silent, text};
 
 /// The lessons.
 pub struct Learn {
@@ -100,13 +102,13 @@ impl Learn {
             .pr(u(12.0))
             .py(u(10.0))
             .border_b_1()
-            .border_color(ink(p.rule))
+            .border_color(ink(p.line))
             .relative()
             .when(on, |this| this.bg(ink(p.raised)))
             .child(mark(on, cx))
             .cursor_pointer()
             .hover(move |style| style.bg(ink(p.raised)))
-            .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
+            .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
             .on_click(cx.listener(move |learn, _, _, cx| learn.show(Some(lesson), cx)))
             .child(
                 // the number of a paragraph, as in a book of rules
@@ -116,7 +118,7 @@ impl Learn {
                     .font_family(MONO)
                     .text_size(u(17.0))
                     .line_height(u(22.0))
-                    .text_color(ink(p.faint))
+                    .text_color(ink(p.soft))
                     .child(silent(format!("§{}", place + 1))),
             )
             .child(
@@ -136,7 +138,7 @@ impl Learn {
                         div()
                             .text_size(u(13.5))
                             .line_height(u(18.0))
-                            .text_color(ink(p.faint))
+                            .text_color(ink(p.soft))
                             .child(silent(tr(cx, lesson.about))),
                     ),
             )
@@ -146,7 +148,7 @@ impl Learn {
                 any(div()
                     .flex_none()
                     .text_size(u(13.0))
-                    .text_color(ink(p.faint))
+                    .text_color(ink(p.soft))
                     .child(silent(time)))
             })
     }
@@ -175,8 +177,8 @@ impl Learn {
                                 .justify_center()
                                 .size(u(26.0))
                                 .rounded(u(3.0))
-                                .bg(ink(p.sign))
-                                .text_color(ink(p.on_sign))
+                                .bg(ink(p.raised))
+                                .text_color(ink(p.ink))
                                 .font_family(MONO)
                                 .text_size(u(14.0))
                                 .child(text((number + 1).to_string())),
@@ -196,7 +198,7 @@ impl Learn {
                 .gap(u(12.0))
                 .p(u(14.0))
                 .border_l_4()
-                .border_color(ink(p.accent))
+                .border_color(ink(p.ink))
                 .bg(ink(p.raised))
                 .child(words(key).flex_1().min_w_0())),
             Part::Signals(signals) => {
@@ -208,7 +210,7 @@ impl Learn {
                         .gap(u(18.0))
                         .py(u(8.0))
                         .border_b_1()
-                        .border_color(ink(p.rule))
+                        .border_color(ink(p.line))
                         .child(
                             div()
                                 .flex()
@@ -262,7 +264,7 @@ impl Learn {
                 .gap(u(10.0))
                 .py(u(4.0))
                 .border_b_1()
-                .border_color(ink(p.rule))
+                .border_color(ink(p.line))
                 .child(
                     div()
                         .flex_1()
@@ -338,7 +340,6 @@ impl Learn {
             cx.listener(|learn, _, _, cx| learn.desk.update(cx, |desk, cx| desk.go(Screen::Drive, cx))),
         );
         card(cx).size_full().child(crate::ui::states::empty(
-            Icon::Medal,
             tr(cx, "learn.all"),
             tr(cx, "learn.all.about"),
             Some(go),
@@ -356,8 +357,8 @@ pub fn cap(name: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
         .rounded(u(3.0))
         .border_1()
         .border_b_2()
-        .border_color(ink(p.edge))
-        .bg(ink(p.card))
+        .border_color(ink(p.quiet))
+        .bg(ink(p.ground))
         .text_color(ink(p.ink))
         .font_family(MONO)
         .text_size(u(13.5))
@@ -393,7 +394,7 @@ impl Render for Learn {
                     )
                     .p(u(10.0))
                     .border_t_1()
-                    .border_color(ink(palette(cx).rule)),
+                    .border_color(ink(palette(cx).line)),
                 )
         });
         let page = match self.open {

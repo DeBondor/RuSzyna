@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The saved drives on the first page: going on with one, giving it a name, and deleting it.
 
+use gpui_kit::base::Button;
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Div, Entity, FontWeight, ObjectFit, SharedString, Subscription, Window, div, img};
+use gpui_kit::{Context, Div, Entity, ObjectFit, SharedString, Subscription, Window, div, img};
 use rsz_launcher_core::launcher::Request;
 use rsz_launcher_core::saves::SavedDrive;
 
 use crate::assets::Icon;
 use crate::desk::Desk;
 use crate::logic::saves;
-use crate::text::{tr, trf, trn};
+use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::input::{field, field_state, name};
+use crate::ui::letters::Letters as _;
 use crate::ui::states::notice;
-use crate::ui::{Kind, button, card, faint, icon, icon_button, text, title};
+use crate::ui::{Kind, button, heading, icon_button, ring, silent};
 
 /// So many stand on the page before one asks for all.
-const FEW: usize = 3;
+const FEW: usize = 4;
 
 /// The list of saved drives.
 pub struct Saves {
@@ -91,21 +93,46 @@ impl Saves {
     }
 
     fn picture(save: &SavedDrive, cx: &Context<Self>) -> Div {
-        let p = palette(cx);
         let frame = div()
-            .flex()
             .flex_none()
-            .items_center()
-            .justify_center()
             .w(u(80.0))
             .h(u(45.0))
-            .rounded(u(2.0))
+            .rounded(u(4.0))
             .overflow_hidden()
-            .bg(ink(p.raised));
+            .bg(ink(palette(cx).raised));
         match &save.picture {
             Some(picture) => frame.child(img(picture.clone()).size_full().object_fit(ObjectFit::Cover)),
-            None => frame.child(icon(Icon::Train, 20.0).text_color(ink(p.faint))),
+            None => frame,
         }
+    }
+
+    /// The field for another name, in the place of the old one.
+    fn renamed(&self, place: usize, window: &Window, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(u(8.0))
+            .child(field("rename-save", None, &self.typed, window, cx).flex_1())
+            .child(
+                button(
+                    ("name-it", place),
+                    Kind::Plain,
+                    None,
+                    tr(cx, "saves.rename.yes"),
+                    cx,
+                )
+                .on_click(cx.listener(|saves, _, _, cx| saves.rename(cx))),
+            )
+            .child(
+                icon_button(("leave-name", place), Icon::Close, tr(cx, "cancel"), cx).on_click(cx.listener(
+                    |saves, _, _, cx| {
+                        saves.renaming = None;
+                        cx.notify();
+                    },
+                )),
+            )
     }
 
     fn row(
@@ -127,69 +154,55 @@ impl Saves {
             &tr(cx, "today"),
             &tr(cx, "yesterday"),
         );
-        let (id, of_name, of_remove) = (save.id.clone(), save.clone(), save.id.clone());
-        let renaming = self.renaming.as_ref() == Some(&save.id);
-        let middle = div().flex().flex_col().flex_1().min_w(u(190.0));
-        let middle = if renaming {
-            middle.child(field("rename-save", None, &self.typed, window, cx))
-        } else {
-            middle
-                .child(
-                    div()
-                        .text_size(u(15.5))
-                        .line_height(u(21.0))
-                        .font_weight(FontWeight::BOLD)
-                        .truncate()
-                        .child(text(name.clone())),
-                )
-                .child(faint(about, cx).truncate())
-        };
         let label = |key: &'static str| trf(cx, key, &[("name", &name)]);
         let (words_go, words_name, words_away) = (
             label("saves.go.of"),
             label("saves.rename.of"),
             label("saves.remove.of"),
         );
-        let buttons = div().flex().flex_none().items_center().gap(u(4.0));
-        let buttons = if renaming {
-            buttons
-                .child(
-                    button(
-                        ("name-it", place),
-                        Kind::Plain,
-                        Some(Icon::Check),
-                        tr(cx, "saves.rename.yes"),
-                        cx,
-                    )
-                    .on_click(cx.listener(|saves, _, _, cx| saves.rename(cx))),
-                )
-                .child(
-                    icon_button(("leave-name", place), Icon::Close, tr(cx, "cancel"), cx).on_click(
-                        cx.listener(|saves, _, _, cx| {
-                            saves.renaming = None;
-                            cx.notify();
-                        }),
-                    ),
-                )
+        let (id, of_name, of_remove) = (save.id.clone(), save.clone(), save.id.clone());
+        let line = div().flex().items_center().gap(u(8.0)).min_h(u(61.0));
+        let line = if self.renaming.as_ref() == Some(&save.id) {
+            line.child(Self::picture(save, cx))
+                .child(self.renamed(place, window, cx))
         } else {
-            buttons
+            let can_go = can_go && save.fault.is_none();
+            let go = Button::new(("go-on", place))
+                .accessibility_label(words_go)
+                .disabled(!can_go)
+                .flex_1()
+                .min_w_0()
+                .justify_start()
+                .gap(u(14.0))
+                .p(u(8.0))
+                .rounded(u(6.0))
+                .when(can_go, |this| {
+                    this.cursor_pointer().hover(move |style| style.bg(ink(p.hover)))
+                })
+                .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
+                .on_click(cx.listener(move |saves, _, _, cx| {
+                    let id = id.clone();
+                    saves.desk.update(cx, |desk, cx| desk.go_on(id, cx));
+                }))
+                .child(Self::picture(save, cx))
                 .child(
-                    button(
-                        ("go-on", place),
-                        Kind::Plain,
-                        Some(Icon::Right),
-                        tr(cx, "saves.go"),
-                        cx,
-                    )
-                    .accessibility_label(words_go)
-                    .disabled(!can_go || save.fault.is_some())
-                    .on_click(cx.listener(move |saves, _, _, cx| {
-                        let id = id.clone();
-                        saves.desk.update(cx, |desk, cx| desk.go_on(id, cx));
-                    })),
-                )
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().control().strong().truncate().child(silent(name.clone())))
+                        .child(
+                            div()
+                                .data()
+                                .text_color(ink(p.soft))
+                                .truncate()
+                                .child(silent(about)),
+                        ),
+                );
+            line.child(go)
                 .child(
-                    icon_button(("rename", place), Icon::Document, words_name, cx)
+                    icon_button(("rename", place), Icon::Pen, words_name, cx)
                         .disabled(save.fault.is_some())
                         .on_click(cx.listener(move |saves, _, window, cx| {
                             saves.begin_renaming(&of_name, window, cx);
@@ -203,26 +216,11 @@ impl Saves {
         div()
             .flex()
             .flex_col()
-            .gap(u(6.0))
-            .px(u(14.0))
-            .py(u(9.0))
-            .border_t_1()
-            .border_color(ink(p.rule))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(u(12.0))
-                    .child(Self::picture(save, cx))
-                    .child(middle)
-                    .child(buttons),
-            )
-            .children(
-                save.fault
-                    .as_ref()
-                    .map(|fault| notice(fault.level, fault.message.text(look.language).to_owned(), cx)),
-            )
+            .child(line)
+            .children(save.fault.as_ref().map(|fault| {
+                let words = fault.message.text(look.language).to_owned();
+                notice(fault.level, words, cx).pl(u(102.0)).pb(u(8.0))
+            }))
     }
 }
 
@@ -235,7 +233,6 @@ impl Render for Saves {
             return div();
         }
         let shown = if self.all { saves.len() } else { FEW };
-        let more = saves.len() > FEW;
         let rows: Vec<_> = saves
             .iter()
             .take(shown)
@@ -245,44 +242,22 @@ impl Render for Saves {
         let words = if self.all {
             tr(cx, "saves.fewer")
         } else {
-            tr(cx, "saves.all")
+            trf(cx, "saves.all", &[("count", &saves.len().to_string())])
         };
-        card(cx)
-            .flex_none()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(u(10.0))
-                    .px(u(14.0))
-                    .py(u(9.0))
-                    .child(title(tr(cx, "saves.title"), cx))
-                    .child(faint(trn(cx, "count.saves", saves.len()), cx)),
-            )
+        div()
+            .flex()
+            .flex_col()
+            .child(heading(tr(cx, "saves.title")).px(u(8.0)).pb(u(6.0)))
             .children(rows)
-            .when(more, |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .px(u(8.0))
-                        .py(u(6.0))
-                        .border_t_1()
-                        .border_color(ink(palette(cx).rule))
-                        .child(
-                            button(
-                                "all-saves",
-                                Kind::Quiet,
-                                Some(if self.all { Icon::Up } else { Icon::Down }),
-                                words,
-                                cx,
-                            )
-                            .on_click(cx.listener(|saves, _, _, cx| {
-                                saves.all = !saves.all;
-                                cx.notify();
-                            })),
-                        ),
-                )
+            .when(saves.len() > FEW, |this| {
+                this.child(div().flex().pt(u(4.0)).child(
+                    button("all-saves", Kind::Quiet, None, words, cx).on_click(cx.listener(
+                        |saves, _, _, cx| {
+                            saves.all = !saves.all;
+                            cx.notify();
+                        },
+                    )),
+                ))
             })
     }
 }

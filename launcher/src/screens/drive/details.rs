@@ -1,323 +1,365 @@
 // SPDX-License-Identifier: MPL-2.0
-//! What is shown of a scenery: its trains, its papers and the timetable.
+//! What is told of the chosen duty: its name on the picture, its train on the rail, and below them what is to be done and when.
 
+use gpui_kit::base::Button;
+use gpui_kit::px;
+use rsz_launcher_core::library::Document;
+use rsz_launcher_core::text::Level;
+
+use super::graph::graph;
 use super::*;
+use crate::logic::board::Entry;
+use crate::logic::drive::documents;
+use crate::logic::prose::paragraphs;
+use crate::ui::motion::{MOVE, appeared};
+use crate::ui::states::notice;
+use crate::ui::{faint, heading, icon_button, ring, room, text};
 
-impl Drive {
-    pub(super) fn details(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let view = match &self.view {
-            None => {
-                return any(card(cx).size_full().child(empty(
-                    Icon::Drive,
-                    tr(cx, "drive.choose"),
-                    tr(cx, "drive.choose.about"),
-                    None,
-                    cx,
-                )));
-            }
-            Some(Load::Waiting) => {
-                return any(card(cx)
-                    .size_full()
-                    .child(waiting(tr(cx, "drive.opening"), None, cx)));
-            }
-            Some(Load::Failed(message)) => {
-                let again = button("again", Kind::Plain, Some(Icon::Reload), tr(cx, "again"), cx).on_click(
-                    cx.listener(|drive, _, _, cx| {
-                        drive.view = None;
-                        drive.follow_choice(cx);
-                    }),
-                );
-                return any(card(cx).size_full().child(failed(message, Some(again), cx)));
-            }
-            Some(Load::Ready(view)) => view.clone(),
-        };
-        let look = look(cx);
-        let p = look.palette;
-        let pictures = self.desk.read(cx).pictures.clone();
-        let picture = view
-            .picture
-            .as_ref()
-            .and_then(|path| pictures.update(cx, |pictures, cx| pictures.get(path, SIDES.1, cx)));
-        let description = view.description.text(look.language).trim().to_owned();
-        let documents: Vec<_> = documents(&view.documents, look.language)
-            .into_iter()
-            .cloned()
-            .collect();
-        let trains: Vec<TrainRow> = trains_to_drive(&view.trains).into_iter().cloned().collect();
-        let others = view.trains.len() - trains.len();
-        let content = div()
-            .flex()
-            .flex_col()
-            .gap(u(14.0))
-            .p(u(9.0))
-            .children(picture.map(|picture| {
-                img(picture)
-                    .w_full()
-                    .h(u(190.0))
-                    .rounded(u(3.0))
-                    .object_fit(ObjectFit::Cover)
-            }))
-            .child(
-                div()
-                    .text_size(u(22.0))
-                    .line_height(u(28.0))
-                    .font_weight(FontWeight::BOLD)
-                    .child(text(scenery_title(&view.file, &view.title, look.language))),
-            )
-            .when(view.old, |this| {
-                this.child(notice(Level::Note, tr(cx, "drive.old"), cx))
-            })
-            .when(!description.is_empty(), |this| {
-                this.child(
-                    div()
-                        .text_size(u(15.0))
-                        .line_height(u(22.0))
-                        .child(text(description)),
-                )
-            })
-            .when(!documents.is_empty(), |this| {
-                this.child(div().flex().flex_wrap().gap(u(8.0)).children(
-                    documents.into_iter().enumerate().map(|(place, document)| {
-                        button(
-                            ("document", place),
-                            Kind::Plain,
-                            Some(Icon::Document),
-                            document_name(&document),
-                            cx,
-                        )
-                        .on_click(cx.listener(move |drive, _, _, cx| drive.open_document(&document, cx)))
-                    }),
-                ))
-            })
-            .child(crate::ui::title(tr(cx, "drive.trains"), cx))
-            .when(trains.is_empty(), |this| {
-                this.child(notice(Level::Warning, tr(cx, "drive.no_train"), cx))
-            })
-            .child(
-                div()
-                    .id("trains")
-                    .role(Role::RadioGroup)
-                    .aria_label(tr(cx, "drive.trains"))
-                    .flex()
-                    .flex_col()
-                    .border_t_1()
-                    .border_color(ink(p.rule))
-                    .children(
-                        trains
-                            .iter()
-                            .enumerate()
-                            .map(|(place, train)| self.train(place, train, cx))
-                            .collect::<Vec<_>>(),
-                    ),
-            )
-            .when(others > 0, |this| {
-                this.child(faint(trn(cx, "drive.others", others), cx))
-            });
-        any(card(cx)
-            .size_full()
-            .child(scroll("scenery", &self.scroll.clone(), content)))
-    }
+/// So many of the other trains are listed before the player asks for all.
+const FEW: usize = 6;
+/// With so much room beside the board the timetable and the words stand side by side.
+const BESIDE: f32 = 960.0;
 
-    pub(super) fn train(&self, place: usize, train: &TrainRow, cx: &mut Context<Self>) -> Div {
-        let look = look(cx);
-        let p = look.palette;
-        let chosen = self.chosen_train(cx).is_some_and(|chosen| {
-            chosen.train.lines == train.train.lines && chosen.train.file == train.train.file
-        });
-        let title = train_title(train, look.language);
-        let mut facts = vec![trn(cx, "count.cars", train.train.cars.len()).to_string()];
-        if train.mass + train.load > 0.0 {
-            facts.push(format::tonnes(train.mass + train.load, look.language));
-        }
-        if train.length > 0.0 {
-            facts.push(format::metres(train.length, look.language));
-        }
-        let facts = facts.join(" · ");
-        let rest = train.train.description.text(look.language).trim();
-        let rest = rest
-            .strip_prefix(title.as_str())
-            .unwrap_or(rest)
-            .trim()
-            .to_owned();
-        let task = train.train.task.text(look.language).trim().to_owned();
-        let row = gpui_kit::base::Button::new(("train", place))
-            .role(Role::RadioButton)
-            .accessibility_label(format!("{title}, {facts}"))
-            .aria_toggled(if chosen {
-                gpui_kit::Toggled::True
-            } else {
-                gpui_kit::Toggled::False
-            })
-            .w_full()
-            .justify_start()
-            .items_start()
-            .gap(u(12.0))
-            .px(u(8.0))
-            .py(u(9.0))
-            .cursor_pointer()
-            .when(chosen, |this| this.bg(ink(p.raised)))
-            .hover(move |style| style.bg(ink(p.raised)))
-            .focus_visible(move |style| ring(style, ink(p.focus), ink(p.card)))
-            .on_click({
-                let train = train.clone();
-                cx.listener(move |drive, _, _, cx| drive.take_train(&train, cx))
-            })
-            .child(lamp(chosen, cx).mt(u(1.0)))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(u(15.5))
-                            .line_height(u(20.0))
-                            .font_weight(FontWeight::BOLD)
-                            .line_clamp(2)
-                            .child(silent(title)),
-                    )
-                    .child(
-                        div()
-                            .text_size(u(13.5))
-                            .line_height(u(18.0))
-                            .text_color(ink(p.faint))
-                            .child(silent(facts)),
-                    ),
-            );
-        div()
-            .flex()
-            .flex_col()
-            .border_b_1()
-            .border_color(ink(p.rule))
-            .child(row)
-            .when(chosen, |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(u(10.0))
-                        .pl(u(38.0))
-                        .pr(u(8.0))
-                        .pb(u(12.0))
-                        .bg(ink(p.raised))
-                        .when(!rest.is_empty(), |this| {
-                            this.child(div().text_size(u(14.5)).line_height(u(21.0)).child(text(rest)))
-                        })
-                        .when(!task.is_empty(), |this| {
-                            this.child(div().text_size(u(14.5)).line_height(u(21.0)).child(text(task)))
-                        })
-                        .children(self.timetable.as_ref().map(|(_, table)| timetable(table, cx)))
-                        .child(
-                            div().flex().child(
-                                button(
-                                    "change-train",
-                                    Kind::Plain,
-                                    Some(Icon::Train),
-                                    tr(cx, "drive.change_train"),
-                                    cx,
-                                )
-                                .on_click(cx.listener(|drive, _, _, cx| drive.change_train(cx))),
-                            ),
-                        ),
-                )
-            })
-    }
-}
-
-pub(super) fn document_name(document: &Document) -> String {
+/// The name of a document as it is written, or its file.
+pub fn document_name(document: &Document) -> String {
     let name = document.label.trim();
     if name.is_empty() {
-        document
-            .path
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(&document.path)
-            .to_owned()
+        let file = document.path.rsplit(['/', '\\']).next();
+        file.unwrap_or(&document.path).to_owned()
     } else {
         name.to_owned()
     }
 }
 
-/// The stops of a train, as in the book the driver has.
-pub(super) fn timetable(table: &Load<Timetable>, cx: &App) -> AnyElement {
-    let p = palette(cx);
-    let table = match table {
-        Load::Waiting => return any(faint(tr(cx, "timetable.reading"), cx)),
-        Load::Failed(_) => return any(faint(tr(cx, "timetable.none"), cx)),
-        Load::Ready(table) => table,
-    };
-    if let Some(speed) = table.speed_limit {
-        return any(faint(
-            trf(cx, "timetable.speed", &[("speed", &format!("{speed:.0}"))]),
-            cx,
-        ));
+impl Drive {
+    fn open_document(&mut self, document: &Document, cx: &mut Context<Self>) {
+        let request = Request::Document {
+            path: document.path.clone(),
+            addon: None,
+        };
+        let title: SharedString = document_name(document).into();
+        show_document(&self.desk, title, request, cx);
     }
-    let time = |clock: Option<Clock>| {
-        clock.map_or_else(
-            || "|".to_owned(),
-            |at| format::clock(at.hour.into(), at.minute as i64),
-        )
-    };
-    let cell = |width: f32, words: String| {
-        div()
-            .flex_none()
-            .w(u(width))
-            .font_family(MONO)
-            .text_size(u(14.0))
-            .line_height(u(22.0))
-            .child(text(words))
-    };
-    let number = [table.category.trim(), table.train.trim(), table.label.trim()];
-    let mut number: Vec<_> = number.into_iter().filter(|part| !part.is_empty()).collect();
-    // many a number begins with the kind of the train, which is then not said twice
-    if let [kind, number_of, ..] = number.as_slice()
-        && number_of.starts_with(kind)
-    {
-        number.remove(0);
+
+    /// Takes the train to the page where trains are put together, to build another from it.
+    fn change_train(&mut self, cx: &mut Context<Self>) {
+        self.desk.update(cx, |desk, cx| {
+            let Some((name, cars)) = desk
+                .duty()
+                .map(|entry| (entry.title.clone(), entry.duty.cars.clone()))
+            else {
+                return;
+            };
+            // what was built already is worked on further
+            desk.workshop = desk.choice.cars.clone().or(Some((name, cars)));
+            desk.go(Screen::Train, cx);
+        });
     }
-    let rows = table.stops.iter().enumerate().map(|(place, stop)| {
-        div()
-            .id(("stop", place))
-            .role(Role::Row)
-            .flex()
-            .gap(u(10.0))
-            .px(u(8.0))
-            .border_b_1()
-            .border_color(ink(p.rule))
-            .child(div().id("a").child(cell(48.0, time(stop.arrival))))
-            .child(div().id("d").child(cell(48.0, time(stop.departure))))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(u(14.5))
-                    .line_height(u(22.0))
-                    .child(text(station_caption(&stop.station.written))),
-            )
-    });
-    any(div()
-        .id("timetable")
-        .role(Role::Table)
-        .aria_label(tr(cx, "timetable.label"))
-        .flex()
-        .flex_col()
-        .rounded(u(2.0))
-        .border_1()
-        .border_color(ink(p.edge))
-        .bg(ink(p.card))
-        .child(
+
+    fn own_away(&mut self, cx: &mut Context<Self>) {
+        self.desk.update(cx, |desk, cx| {
+            desk.choice.cars = None;
+            desk.show_choice(cx);
+            cx.notify();
+        });
+    }
+
+    /// The part beside the board.
+    pub(super) fn details(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let entry = self.desk.read(cx).duty().cloned();
+        let size = (room(window, cx), crate::ui::height(window, cx));
+        let shares = page::shares(size, true, departure::FOOT);
+        let scale = look(cx).scale;
+        let convoy = self.desk.read(cx).stage.convoy.clone();
+        let stand = (shares.train > 0.0 && entry.is_some()).then(|| {
+            let inset = px(56.0 * scale);
+            any(convoy
+                .read(cx)
+                .place(shares.metre * scale, inset, px(page::RAIL * scale)))
+        });
+        let hero = self.hero(entry.as_ref(), window, cx);
+        let below = self.below(entry.as_ref(), page::beside(window, cx), window, cx);
+        page::told("duty", shares, hero, stand, below, &self.scroll)
+    }
+
+    /// The words on the picture.
+    fn hero(&self, entry: Option<&Entry>, window: &Window, cx: &mut Context<Self>) -> Div {
+        let language = look(cx).language;
+        let desk = self.desk.read(cx);
+        let own = desk.choice.cars.as_ref().map(|(_, cars)| cars.len());
+        let title: SharedString = match (entry, &desk.choice.scenery) {
+            (Some(entry), _) => entry.title.clone().into(),
+            (None, Some((file, title))) => scenery_title(file, title, language).into(),
+            (None, None) => SharedString::default(),
+        };
+        let facts: Option<SharedString> = entry.map(|entry| {
+            let facts = duty::facts(entry, cx);
+            match entry.time() {
+                Some(time) => format!("{time} · {facts}").into(),
+                None => facts.into(),
+            }
+        });
+        let back = (!page::is_two(window, cx)).then(|| {
+            button("back", Kind::Plain, Some(Icon::Left), tr(cx, "drive.back"), cx).on_click(cx.listener(
+                |drive, _, _, cx| {
+                    drive.looking = false;
+                    cx.notify();
+                },
+            ))
+        });
+        let own = own.map(|cars| {
+            let words = trf(cx, "ticket.own", &[("cars", &trn(cx, "count.cars", cars))]);
             div()
                 .flex()
-                .justify_between()
-                .gap(u(10.0))
-                .px(u(8.0))
-                .py(u(4.0))
-                .border_b_1()
-                .border_color(ink(p.edge))
-                .child(div().font_weight(FontWeight::BOLD).child(text(number.join(" "))))
-                .child(faint(tr(cx, "timetable.label"), cx)),
+                .items_center()
+                .gap(u(4.0))
+                .lead()
+                .child(text(words))
+                .child(
+                    icon_button("own-away", Icon::Close, tr(cx, "ticket.own.away"), cx)
+                        .on_click(cx.listener(|drive, _, _, cx| drive.own_away(cx))),
+                )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .children(back.map(|back| div().pb(u(12.0)).child(back)))
+            .child(page::name_on_picture(title, facts, window, cx))
+            .children(own)
+    }
+
+    /// What is below the train: what to do, when to be where, and which other trains there are.
+    fn below(
+        &mut self,
+        entry: Option<&Entry>,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::Stateful<Div> {
+        let key = entry.map_or_else(
+            || {
+                self.desk
+                    .read(cx)
+                    .choice
+                    .scenery
+                    .as_ref()
+                    .map(|(file, _)| file.clone())
+                    .unwrap_or_default()
+            },
+            |entry| format!("{}{:?}", entry.duty.train.file, entry.duty.train.lines),
+        );
+        let here = appeared(SharedString::from(format!("told-{key}")), MOVE, window, cx);
+        let words = self.told(entry, cx);
+        let line = self.line(entry, cx);
+        let deeds = self.deeds(entry, cx);
+        let others = self.others(cx);
+        let table = self
+            .timetable
+            .as_ref()
+            .and_then(|(name, table)| Some((name.clone(), table.ready()?.clone())));
+        let table = table.and_then(|(name, table)| graph(&name, &table, window, cx));
+        let page = div().id("told").opacity(here).pb(u(24.0));
+        let column = || div().flex().flex_col().gap(u(24.0)).min_w_0();
+        if width >= BESIDE && table.is_some() {
+            return page
+                .flex()
+                .items_start()
+                .gap(u(48.0))
+                .child(column().flex_1().children(table))
+                .child(
+                    column()
+                        .flex_none()
+                        .w(u(400.0))
+                        .children(words)
+                        .children(deeds)
+                        .children(line)
+                        .children(others),
+                );
+        }
+        page.child(
+            column()
+                .children(words)
+                .children(deeds)
+                .children(table)
+                .children(line)
+                .children(others),
         )
-        .children(rows))
+    }
+
+    /// What the author of the scenery wrote about it, and who made it.
+    fn line(&self, entry: Option<&Entry>, cx: &Context<Self>) -> Option<Div> {
+        let language = look(cx).language;
+        let view = self.view.as_ref().and_then(|(_, view)| view.ready())?;
+        let title = entry.map(|entry| entry.title.clone()).unwrap_or_default();
+        let known = entry
+            .map(|entry| paragraphs(entry.duty.about.text(language), &title))
+            .unwrap_or_default();
+        let told = paragraphs(view.description.text(language), &title).into_iter();
+        let told: Vec<String> = told.filter(|paragraph| !known.contains(paragraph)).collect();
+        (!told.is_empty()).then(|| {
+            let told = told.into_iter().enumerate().map(|(place, words)| {
+                div()
+                    .id(("of-the-line", place))
+                    .prose()
+                    .text_color(ink(palette(cx).soft))
+                    .child(text(words))
+            });
+            div()
+                .flex()
+                .flex_col()
+                .gap(u(8.0))
+                .max_w(u(640.0))
+                .child(heading(tr(cx, "drive.line")))
+                .children(told)
+        })
+    }
+
+    /// What the author wrote about the train, and what stands in its way.
+    fn told(&self, entry: Option<&Entry>, cx: &Context<Self>) -> Option<Div> {
+        let language = look(cx).language;
+
+        let desk = self.desk.read(cx);
+        let title = entry.map(|entry| entry.title.clone()).unwrap_or_default();
+        let told = entry
+            .map(|entry| paragraphs(entry.duty.about.text(language), &title))
+            .unwrap_or_default();
+
+        let lost = desk.choice.cars.is_some() && !desk.choice.has_train_place();
+        let on_foot = entry.is_none() && desk.choice.scenery.is_some();
+        let failed = match &self.view {
+            Some((_, Load::Failed(message))) => Some(message.text(language).to_owned()),
+            _ => None,
+        };
+        let some = lost || on_foot || failed.is_some() || !told.is_empty();
+        some.then(|| {
+            let paragraphs = told
+                .into_iter()
+                .enumerate()
+                .map(|(place, words)| div().id(("paragraph", place)).prose().child(text(words)));
+            div()
+                .flex()
+                .flex_col()
+                .gap(u(8.0))
+                .max_w(u(640.0))
+                .children(failed.map(|words| notice(Level::Fault, words, cx)))
+                .when(lost, |this| {
+                    this.child(notice(Level::Warning, tr(cx, "ticket.own.no_place"), cx))
+                })
+                .when(on_foot && !lost, |this| {
+                    this.child(notice(Level::Note, tr(cx, "drive.no_train"), cx))
+                })
+                .children(paragraphs)
+        })
+    }
+
+    /// What can be done with the duty besides driving it: another train, and its papers.
+    fn deeds(&self, entry: Option<&Entry>, cx: &mut Context<Self>) -> Option<Div> {
+        let papers: Vec<Document> = self
+            .view
+            .as_ref()
+            .and_then(|(_, view)| view.ready())
+            .map(|view| {
+                documents(&view.documents, look(cx).language)
+                    .into_iter()
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if entry.is_none() && papers.is_empty() {
+            return None;
+        }
+        let change = entry.is_some().then(|| {
+            button(
+                "change-train",
+                Kind::Plain,
+                None,
+                tr(cx, "drive.change_train"),
+                cx,
+            )
+            .on_click(cx.listener(|drive, _, _, cx| drive.change_train(cx)))
+        });
+        let papers = papers.into_iter().enumerate().map(|(place, document)| {
+            let name = document_name(&document);
+            button(("document", place), Kind::Plain, Some(Icon::Document), name, cx)
+                .on_click(cx.listener(move |drive, _, _, cx| drive.open_document(&document, cx)))
+        });
+        let papers: Vec<_> = papers.collect();
+        Some(crate::ui::wrap(8.0).children(change).children(papers))
+    }
+
+    /// The trains the game drives in the same place, any of which can be taken over.
+    fn others(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let p = palette(cx);
+        let board = self.board(cx)?;
+        let (file, _) = self.desk.read(cx).choice.scenery.clone()?;
+        let chosen = self
+            .desk
+            .read(cx)
+            .choice
+            .train
+            .as_ref()
+            .and_then(|train| train.place.as_ref())
+            .and_then(|place| board.find(place));
+        let others = board.others(&file);
+        if others.is_empty() {
+            return None;
+        }
+        let count = others.len();
+        let most = if self.all_others { count } else { FEW };
+        let rows = others.into_iter().take(most).filter_map(|place| {
+            let entry = board.entries.get(place)?;
+            let on = chosen == Some(place);
+            Some(
+                Button::new(("other", place))
+                    .accessibility_label(format!("{} {}", entry.time().unwrap_or_default(), entry.title))
+                    .w_full()
+                    .justify_start()
+                    .rounded(u(6.0))
+                    .cursor_pointer()
+                    .when(on, |this| this.bg(ink(p.chosen)))
+                    .when(!on, |this| this.hover(move |style| style.bg(ink(p.hover))))
+                    .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
+                    .on_click(cx.listener(move |drive, _, _, cx| drive.take(place, cx)))
+                    .child(duty::departure(entry, on, cx).flex_1().min_w_0()),
+            )
+        });
+        let rows: Vec<_> = rows.collect();
+        let all = (count > FEW).then(|| {
+            let key = if self.all_others {
+                "drive.others.fewer"
+            } else {
+                "drive.others.all"
+            };
+            button(
+                "all-others",
+                Kind::Quiet,
+                None,
+                trf(cx, key, &[("count", &count.to_string())]),
+                cx,
+            )
+            .on_click(cx.listener(|drive, _, _, cx| {
+                drive.all_others = !drive.all_others;
+                cx.notify();
+            }))
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(heading(tr(cx, "drive.others")))
+                .child(faint(tr(cx, "drive.others.about"), cx).pb(u(8.0)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .w_full()
+                        .max_w(u(640.0))
+                        .ml(u(-12.0))
+                        .children(rows),
+                )
+                .children(all.map(|all| all.ml(u(-10.0)).mt(u(4.0)))),
+        )
+    }
 }

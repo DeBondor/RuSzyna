@@ -1,148 +1,127 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The first page: which drive to begin with, and what stands on the board of departures.
+//! The first page: what the large button begins.
 
-use rsz_launcher_core::launcher::{SceneryRow, SceneryView, TrainRow};
-use rsz_launcher_core::library::LocalText;
-use rsz_launcher_core::text::plain;
+use rsz_launcher_core::saves::SavedDrive;
 
-use crate::logic::drive::trains_to_drive;
+use crate::logic::board::{Board, Entry};
+use crate::logic::saves;
+use crate::memory::{LastDrive, Memory};
 
-/// So many rows has the board.
-pub const ROWS: usize = 6;
+/// So many departures stand on the page.
+pub const DEPARTURES: usize = 8;
 
-/// Our own small scenery, which was made for the first drive.
-const OWN: &str = "testowo_jazda.scn";
-/// Words in the names of sceneries which teach.
-const TEACHING: [&str; 7] = [
-    "tutorial",
-    "samouczek",
-    "szkoleni",
-    "szkolen",
-    "nauka",
-    "poczatkuj",
-    "beginner",
-];
-
-/// The scenery for the first drive: our own, one which teaches, or one with a single train to take, which leaves nothing to
-/// choose.
-pub fn first_drive(rows: &[SceneryRow]) -> Option<&SceneryRow> {
-    let drivable = || rows.iter().filter(|row| row.drivable > 0);
-    let own = drivable().find(|row| row.file.eq_ignore_ascii_case(OWN));
-    let teaches = |row: &&SceneryRow| {
-        let mut words = plain(&row.file);
-        for text in [&row.title, &row.category]
-            .into_iter()
-            .flat_map(|text: &LocalText| text.0.values())
-        {
-            words.push(' ');
-            words.push_str(&plain(text));
-        }
-        TEACHING.iter().any(|word| words.contains(word))
-    };
-    own.or_else(|| drivable().filter(teaches).min_by_key(|row| row.old))
-        .or_else(|| drivable().min_by_key(|row| (row.old, row.drivable != 1, row.trains)))
+/// What the player most likely came for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Next {
+    /// To go on with a drive which was saved.
+    Saved(Box<SavedDrive>),
+    /// To drive the last one again.
+    Again(Box<LastDrive>),
+    /// To take the next departure of the board: its place.
+    Duty(usize),
 }
 
-/// The sceneries for the board of a day: others each day, but the same all day long. Sceneries of the player's add-ons come
-/// first, as those are what is new.
-pub fn of_the_day(rows: &[SceneryRow], day: u64) -> Vec<&SceneryRow> {
-    let mut fit: Vec<_> = rows.iter().filter(|row| row.drivable > 0 && !row.old).collect();
-    if fit.is_empty() {
-        fit = rows.iter().filter(|row| row.drivable > 0).collect();
+/// What comes first: a saved drive, unless something else was begun after it; then the last drive; then the next departure.
+pub fn next(all: &[SavedDrive], memory: &Memory, board: Option<&Board>, now: (u8, u8)) -> Option<Next> {
+    let begun = memory.last.as_ref().map(|last| last.at);
+    if let Some(save) = saves::newest(all, begun) {
+        return Some(Next::Saved(Box::new(save.clone())));
     }
-    // a hash of the file and the day puts them in an order nobody foresees
-    let order = |row: &&SceneryRow| {
-        let mut hash = day.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0xcbf2_9ce4_8422_2325;
-        for byte in row.file.bytes() {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    if let Some(last) = &memory.last {
+        return Some(Next::Again(Box::new(last.clone())));
+    }
+    board?.next(now, 1).first().copied().map(Next::Duty)
+}
+
+/// The duty of the board which belongs to it. Of a saved drive only the scenery and the name of its train are written.
+pub fn entry_of<'b>(next: &Next, board: &'b Board, memory: &Memory) -> Option<&'b Entry> {
+    match next {
+        Next::Duty(place) => board.entries.get(*place),
+        Next::Again(last) => {
+            let place = last.start.train.as_ref().and_then(|train| board.find(train));
+            place.and_then(|place| board.entries.get(place))
         }
-        (row.addon.is_none(), hash)
-    };
-    fit.sort_by_cached_key(order);
-    fit.truncate(ROWS);
-    fit
-}
-
-/// The train of a scenery for the board: the first which is described.
-pub fn train_of(view: &SceneryView) -> Option<&TrainRow> {
-    trains_to_drive(&view.trains).first().copied()
-}
-
-/// The time the player's drive begins, as `10:00`.
-pub fn begins(view: &SceneryView) -> Option<String> {
-    let (hour, minute) = view.begins?;
-    Some(crate::format::clock(hour.into(), minute.into()))
-}
-
-/// Where a scenery stands on the board: by its time, and those without one at the end.
-pub fn order(view: Option<&SceneryView>) -> (bool, (u8, u8)) {
-    let begins = view.and_then(|view| view.begins);
-    (begins.is_none(), begins.unwrap_or_default())
+        Next::Saved(save) => {
+            let file = save.header.scenery.trim_start_matches('$');
+            let is_there = |entry: &&Entry| entry.duty.scenery.eq_ignore_ascii_case(file);
+            let train = save.header.train.trim();
+            let named = |entry: &&Entry| {
+                let timetable = entry.duty.timetable.as_deref().unwrap_or_default();
+                let stem = timetable.rsplit(['/', '\\']).next().unwrap_or_default();
+                !train.is_empty()
+                    && (stem.eq_ignore_ascii_case(train) || entry.duty.number.as_deref() == Some(train))
+            };
+            // else the drive which was begun last, if it was the same one
+            let last = memory.last.as_ref().and_then(|last| last.start.train.as_ref());
+            let last = last.and_then(|train| board.entries.get(board.find(train)?));
+            let mut there = board.entries.iter().filter(&is_there);
+            there
+                .clone()
+                .find(named)
+                .or_else(|| last.filter(|entry| is_there(entry)))
+                .or_else(|| there.find(|entry| !entry.duty.automatic))
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use rsz_launcher_core::launcher::Duty;
+    use rsz_launcher_core::play::Start;
+    use rsz_launcher_core::text::Language;
+    use rsz_launcher_core::train::TrainPlace;
+
     use super::*;
 
-    fn row(file: &str, drivable: usize) -> SceneryRow {
-        SceneryRow {
-            file: file.to_owned(),
-            drivable,
-            trains: 3,
-            ..SceneryRow::default()
+    fn duty(scenery: &str, line: u32, timetable: &str) -> Duty {
+        Duty {
+            scenery: scenery.to_owned(),
+            timetable: Some(timetable.to_owned()),
+            train: TrainPlace {
+                file: scenery.to_owned(),
+                lines: (line, line),
+            },
+            route: Some(("A".to_owned(), "B".to_owned())),
+            departs: Some((line as u8, 0)),
+            ..Duty::default()
         }
     }
 
-    #[test]
-    fn the_first_drive_is_an_easy_one() {
-        assert_eq!(first_drive(&[]), None);
-        assert_eq!(first_drive(&[row("a", 0)]), None);
-        let mut rows = vec![row("many", 9), row("one", 1), row("none", 0)];
-        assert_eq!(first_drive(&rows).unwrap().file, "one");
-        let mut lesson = row("x", 4);
-        lesson.title = LocalText::plain("Szkolenie dla początkujących");
-        rows.push(lesson);
-        assert_eq!(first_drive(&rows).unwrap().file, "x");
-        rows.push(row("Testowo_Jazda.scn", 1));
-        assert_eq!(first_drive(&rows).unwrap().file, "Testowo_Jazda.scn");
+    fn save(saved: u64, scenery: &str, train: &str) -> SavedDrive {
+        let mut save = SavedDrive::default();
+        save.header.saved = saved;
+        save.header.scenery = scenery.to_owned();
+        save.header.train = train.to_owned();
+        save
     }
 
     #[test]
-    fn the_board_goes_by_the_clock() {
-        let at = |begins| SceneryView {
-            begins,
-            ..SceneryView::default()
-        };
-        let views = [at(None), at(Some((10, 0))), at(Some((9, 58)))];
-        let mut places = [Some(&views[0]), None, Some(&views[1]), Some(&views[2])];
-        places.sort_by_key(|view| order(*view));
-        assert_eq!(places[0].unwrap().begins, Some((9, 58)));
-        assert_eq!(places[1].unwrap().begins, Some((10, 0)));
-    }
-
-    #[test]
-    fn the_board_changes_with_the_day() {
-        let rows: Vec<_> = (0..30)
-            .map(|number| row(&format!("s{number}"), number % 3))
-            .collect();
-        let files = |day| {
-            of_the_day(&rows, day)
-                .iter()
-                .map(|row| row.file.clone())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(files(1).len(), ROWS);
-        assert_eq!(files(1), files(1));
-        assert_ne!(files(1), files(2));
-        assert!(of_the_day(&rows, 1).iter().all(|row| row.drivable > 0));
-
-        let mut old = row("old", 1);
-        old.old = true;
+    fn what_one_came_for() {
+        let duties = vec![duty("a.scn", 5, "one"), duty("a.scn", 9, "x\\two")];
+        let board = Board::new(duties, Vec::new(), Language::Polish);
+        let mut memory = Memory::default();
+        assert_eq!(next(&[], &memory, None, (0, 0)), None);
+        assert_eq!(next(&[], &memory, Some(&board), (6, 0)), Some(Next::Duty(1)));
+        memory.last = Some(LastDrive {
+            start: Start {
+                train: Some(board.entries[1].duty.train.clone()),
+                ..Start::default()
+            },
+            at: 100,
+            ..LastDrive::default()
+        });
+        let again = next(&[save(50, "a.scn", "")], &memory, Some(&board), (6, 0)).unwrap();
+        assert!(matches!(again, Next::Again(_)));
+        assert_eq!(entry_of(&again, &board, &memory), Some(&board.entries[1]));
+        let saved = |train: &str| next(&[save(200, "$A.scn", train)], &memory, None, (0, 0)).unwrap();
+        assert!(matches!(saved(""), Next::Saved(_)));
+        assert_eq!(entry_of(&saved("TWO"), &board, &memory), Some(&board.entries[1]));
+        assert_eq!(entry_of(&saved("one"), &board, &memory), Some(&board.entries[0]));
+        // nothing but the scenery is known: it was most likely the last one
+        assert_eq!(entry_of(&saved("?"), &board, &memory), Some(&board.entries[1]));
         assert_eq!(
-            of_the_day(std::slice::from_ref(&old), 1).len(),
-            1,
-            "better an old one than none"
+            entry_of(&saved("?"), &board, &Memory::default()),
+            Some(&board.entries[0])
         );
-        assert_eq!(of_the_day(&[old, row("new", 1)], 1)[0].file, "new");
     }
 }

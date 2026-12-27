@@ -9,15 +9,17 @@ use rsz_launcher_core::text::Level;
 use super::{Log, Shown, scenery_name};
 use crate::answer;
 use crate::ask::ask_records;
-use crate::assets::{Icon, MONO};
+use crate::assets::Icon;
 use crate::format;
 use crate::load::Load;
 use crate::logic::log as logic;
 use crate::text::{tr, trf, trn};
 use crate::theme::{look, u};
+use crate::ui::old::MONO;
+use crate::ui::old::title;
 use crate::ui::rows::Rows;
 use crate::ui::states::{bar, empty, failed, notice, waiting};
-use crate::ui::{Kind, any, button, fact, faint, text, title, wrap};
+use crate::ui::{Kind, any, button, fact, faint, text, wrap};
 
 impl Log {
     /// Asks which recordings there are.
@@ -132,7 +134,6 @@ impl Log {
             return frame
                 .children(off.map(|off| div().p(u(10.0)).child(off)))
                 .child(empty(
-                    Icon::Log,
                     tr(cx, "log.recordings.empty"),
                     tr(cx, "log.recordings.about"),
                     None,
@@ -167,6 +168,7 @@ impl Log {
                 Some(Shown::Recording(name)) => view.recordings.iter().position(|one| one.name == *name),
                 _ => None,
             },
+            heading: None,
         };
         let rows = rows.show(
             &self.files.0,
