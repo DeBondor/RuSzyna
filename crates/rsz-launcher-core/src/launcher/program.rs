@@ -23,6 +23,8 @@ impl Launcher {
         if !looks && is_playing(&self.folders.logs()?) {
             return Err(say!("program.playing").into());
         }
+        // a program which runs can't be replaced
+        let _hold = (!looks).then(|| self.painter.hold());
         let pace = asker.pace();
         let mut go_on = |done, total, item: &str| {
             pace.progress(say!("work.installing"), done, total, item);

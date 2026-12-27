@@ -72,6 +72,10 @@ pub struct Args {
     /// Turns the torch on in --headless-frames
     #[arg(long)]
     pub torch: bool,
+    /// Draws side views of vehicles without a window, for the launcher: reads what is wanted from the standard input and answers in the
+    /// standard output, a line of JSON for each, until the input ends
+    #[arg(long, conflicts_with_all = ["headless_frames", "trial"])]
+    pub portraits: bool,
     /// Plays without a window and without a card by the lines of a file, to try sessions and saving
     #[arg(long, value_name = "FILE", hide = true)]
     pub trial: Option<PathBuf>,

@@ -8,6 +8,7 @@ use rsz_scenery::timetable::Timetable;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use super::Duty;
 use super::records::{RecordRequest, RecordResponse};
 use crate::addons::{AddonCheck, AddonsView, Archive, PlanView, ScriptChoice};
 use crate::classic::{ClassicPlan, Consent, Undone};
@@ -15,9 +16,10 @@ use crate::devices::{DeviceChange, DevicesView, PadPress};
 use crate::diagnosis::{Diagnosis, Repair};
 use crate::find::Found;
 use crate::library::{
-    Document, LocalText, Scenery, Train, VehicleKind, VehiclePage, VehicleQuery, VehicleType,
+    Document, LocalText, Photo, Scenery, Train, VehicleKind, VehiclePage, VehicleQuery, VehicleType,
 };
 use crate::play::{ClassicStart, Ended, Password, Start};
+use crate::portraits::{Portrait, Wish};
 use crate::profile::{Drive, ExportFormat, Player, Statistics};
 use crate::program::{ProgramView, UpdateView};
 use crate::run::{CrashNote, LastLog, SafeMode};
@@ -60,6 +62,12 @@ pub enum Request {
         #[serde(default)]
         reload: bool,
     },
+    /// Every train a player can take over, as on a board of departures. Gives [`Response::Duties`].
+    Duties {},
+    /// The large pictures the game comes with. Gives [`Response::Photos`].
+    Photos {},
+    /// A vehicle from the side, as it is, drawn by the program of the game. Gives [`Response::Portrait`].
+    Portrait(Wish),
     /// Finds sceneries. Gives [`Response::Sceneries`].
     Sceneries {
         /// Words which have to be in the title, the description, the file or a train.
@@ -464,6 +472,9 @@ pub struct SceneryRow {
     pub category: LocalText,
     /// A picture, for [`Request::Picture`].
     pub picture: Option<String>,
+    /// The file of a picture the game took of the player's train when a drive in it began last.
+    #[serde(default)]
+    pub postcard: Option<PathBuf>,
     /// It is an old one.
     pub old: bool,
     /// The add-on it comes from.
@@ -503,6 +514,9 @@ pub struct SceneryView {
     pub category: LocalText,
     /// A picture.
     pub picture: Option<String>,
+    /// The file of a picture the game took of the player's train when a drive in it began last.
+    #[serde(default)]
+    pub postcard: Option<PathBuf>,
     /// What there is to read.
     pub documents: Vec<Document>,
     /// It is an old one.
@@ -528,6 +542,7 @@ impl SceneryView {
             addon: scenery.addon.clone(),
             begins: scenery.begins,
             trains,
+            postcard: None,
         }
     }
 }
@@ -642,6 +657,9 @@ pub enum Response {
     Texts(Vec<Message>),
     Games(Vec<Found>),
     Library(LibraryState),
+    Duties(Vec<Duty>),
+    Photos(Vec<Photo>),
+    Portrait(Portrait),
     Sceneries(Vec<SceneryRow>),
     Scenery(Box<SceneryView>),
     Timetable(Box<Timetable>),

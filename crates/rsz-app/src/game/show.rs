@@ -326,7 +326,10 @@ impl Game {
         let gpu = self.renderer.gpu.clone();
         let fov = (self.settings.graphics.field_of_view as f32).to_radians();
         let mut background = Some(wgpu::Color::BLACK);
-        if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
+        // the loading screen hides the world, which is being drawn for another picture then
+        if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state
+            && !self.postcard.is_taken()
+        {
             self.stats = play.draw(&mut self.renderer, target, fov, None, seconds);
             background = None;
         }

@@ -90,6 +90,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `stage::line` | the line from near: `rails` (tracks in 3D), `wires`, `built` (lines by types, power lines, new roads), `growth` (ground of heights, grass), `ahead` (what the train comes to). See "The line" below. |
 | `camera` | eyes, behind the person, along the train from its front and its rear, at its wheels, around the train, from above, beside a coupling, at the track, free. |
 | `play`, `game` | one scenery played; the whole program without its window. |
+| `portrait` | side views of vehicles for the launcher, see [Pictures for the launcher](#pictures-for-the-launcher). |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Fira Sans, SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, computed at the start, and the running scenery (see [Sounds](#sounds)). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
@@ -193,6 +194,26 @@ ruszyna-game --continue 2026-12-24-21-04                                # on wit
 
 `tests/session.rs` plays real games against each other over 127.0.0.1. `--trial FILE` does the same with separate programs, without a card: the lines
 it takes are at the top of `src/session/trial.rs`.
+
+## Pictures for the launcher
+
+**Side views.** `ruszyna-game --portraits` has no window. It reads wishes from the standard input and answers each on the standard output, one line of JSON
+for one, in their order; the lines and the types are those of `rsz_launcher_core::portraits`, and the README of `rsz-launcher-core` shows them. `--game`, `--home` and the add-ons are as in
+any start. A line which is no wish gets a fault as its answer, one longer than 64 KiB as well, and the program ends when the input does. It leaves no log and no
+mark of a run, and its faults don't count against the effects of the game.
+
+`portrait::Artist` draws: `sitter` is the vehicle at rest (brakes on, lamps dark, doors shut, pantographs down, nobody in it, no cab), `studio` a camera 950 m away
+with a narrow angle, a soft light from above and before the side, and no ground. Each vehicle is drawn twice at four times the size, before a white wall and before a black one. What is the same in both
+is the vehicle, and what differs is transparent (`matte`), so edges have no colour of any background. A grey card measured once makes white
+white. Under the frame the darkest colours are lifted, or a black bogie would be a hole. Windows one could see the page through get dark glass (`panes`). Sheets with a painted shadow under a vehicle, and parts hidden in the ballast, are left out. Textures are
+read no larger than the picture needs. When the look is changed, raise `rsz_launcher_core::portraits::LOOK`, or the kept pictures stay.
+
+**Postcards.** When a drive begins, `game::postcard` takes one picture of the player's train from outside, 1920x1080 without the interface, for the lists of the
+launcher. It does so behind the loading screen, a small piece in each frame, once the surroundings are there: up to sixteen places beside the head of the train
+are tried, those on the side of the sun first. What stands before the train is read from the depth of a small picture. Without a good place, in a night in which the train
+can't be seen, in the safe mode and after 3.5 s there is none, and the last one stays.
+
+A drive saved by hand has a picture of what is seen, without the interface and at least 1600 pixels wide.
 
 ## Displays
 
@@ -380,6 +401,8 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - **Of the effects**: only the player has a torch, for a `PersonScene` doesn't say who else has one. The glass gets no dirt but insects. A
   vehicle whose load changes its kind keeps the old model. Models of the scenery come and go at the ends of their
   ranges at once, those of vehicles fade.
+- **Of the side views**: a picture whose longer side is over 8192 pixels is refused, which is a vehicle of 100 m at 80 pixels a metre. A window with something behind it (a wall of the
+  cab, a seat) shows that and isn't dark. The low priority of the process is given by the launcher, on Windows only.
 - **Of the panel of a vehicle**: the pictures of the screens of its cab, which the original shows beside it. Sand and the fuel of a diesel engine can't
   be refilled, for neither runs out, as in the original; only the tank of a generator set does.
 - The physics log of a vehicle is written by the machine which moves it. In a session the others are told so.

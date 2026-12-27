@@ -14,6 +14,7 @@ pub mod live;
 pub mod loader;
 pub mod pace;
 pub mod play;
+pub mod portrait;
 pub mod screens;
 pub mod session;
 pub mod settings;

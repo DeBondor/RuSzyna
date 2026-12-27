@@ -10,6 +10,7 @@ mod diagnosis;
 mod find;
 mod library;
 mod play;
+mod portraits;
 mod profile;
 mod program;
 mod sessions;
@@ -193,13 +194,14 @@ pub(crate) use say;
 type Table = &'static [(&'static str, &'static str, &'static str)];
 
 /// Key, English, Polish.
-const TABLES: [Table; 12] = [
+const TABLES: [Table; 13] = [
     addons::TEXTS,
     devices::TEXTS,
     diagnosis::TEXTS,
     find::TEXTS,
     library::TEXTS,
     play::TEXTS,
+    portraits::TEXTS,
     profile::TEXTS,
     program::TEXTS,
     sessions::TEXTS,

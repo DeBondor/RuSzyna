@@ -12,6 +12,7 @@ pub mod folders;
 pub mod launcher;
 pub mod library;
 pub mod play;
+pub mod portraits;
 pub mod profile;
 pub mod program;
 pub mod recordings;

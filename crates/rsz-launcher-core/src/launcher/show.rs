@@ -105,6 +105,34 @@ pub fn show(response: &Response, language: Language) -> String {
             }
             out.notices(&library.notices);
         }
+        Response::Duties(duties) => {
+            out.if_none(duties);
+            for duty in duties {
+                let (hour, minute) = duty.departs.unwrap_or_default();
+                let route = duty.route.as_ref().map(|(from, to)| format!("{from} - {to}"));
+                let about = || {
+                    duty.about
+                        .text(language)
+                        .lines()
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned()
+                };
+                out.line(format!(
+                    "{hour:02}:{minute:02}  {:<10} {:<28} {}",
+                    duty.number.as_deref().unwrap_or("-"),
+                    duty.scenery,
+                    route.unwrap_or_else(about)
+                ));
+            }
+        }
+        Response::Portrait(portrait) => out.line(portrait.file.to_string_lossy()),
+        Response::Photos(photos) => {
+            out.if_none(photos);
+            for photo in photos {
+                out.line(&photo.path);
+            }
+        }
         Response::Sceneries(rows) => {
             out.if_none(rows);
             for row in rows {

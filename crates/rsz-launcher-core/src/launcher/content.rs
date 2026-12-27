@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use rsz_scenery::timetable::Timetable;
@@ -15,6 +15,7 @@ use super::{
     SceneryView, TrainRow, TrainView, lock,
 };
 use crate::library::{Library, Scenery, VehicleKind, picture};
+use crate::portraits::postcards;
 use crate::text::{Level, Message, Notice, Result, plain, say};
 use crate::train::{self, Car, Compositions};
 
@@ -59,6 +60,7 @@ impl Launcher {
             base,
             vfs,
             library,
+            duties: Mutex::default(),
             took: began.elapsed(),
         });
         *held = Some(content.clone());
@@ -123,6 +125,7 @@ impl Launcher {
                 title: scenery.title.clone(),
                 category: scenery.category.clone(),
                 picture: scenery.picture.clone(),
+                postcard: postcards::find(&self.folders.cache, &scenery.file),
                 old: scenery.old,
                 addon: scenery.addon.clone(),
                 drivable: scenery.drivable().count(),
@@ -151,7 +154,10 @@ impl Launcher {
         };
         let mut trains: Vec<TrainRow> = scenery.trains.iter().map(row).collect();
         trains.sort_by_key(|row| !row.train.drivable);
-        Ok(Response::Scenery(Box::new(SceneryView::new(scenery, trains))))
+        Ok(Response::Scenery(Box::new(SceneryView {
+            postcard: postcards::find(&self.folders.cache, &scenery.file),
+            ..SceneryView::new(scenery, trains)
+        })))
     }
 
     pub(super) fn timetable(&self, name: &str) -> Result<Response> {

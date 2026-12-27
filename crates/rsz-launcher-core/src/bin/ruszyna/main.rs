@@ -18,6 +18,7 @@ use rsz_launcher_core::launcher::{
     bad_request, serve, show, show_event, show_record,
 };
 use rsz_launcher_core::library::VehicleQuery;
+use rsz_launcher_core::portraits::Wish;
 use rsz_launcher_core::profile::{ExportFormat, ReportForm};
 use rsz_launcher_core::sessions::Server;
 use rsz_launcher_core::settings::keys::{KeyChange, Place};
@@ -177,6 +178,25 @@ fn request(command: Command) -> Result<Request> {
         Command::Find => Request::FindGames {},
         Command::Use { path } => Request::ChooseGame { path },
         Command::Library { reload } => Request::Library { reload },
+        Command::Duties => Request::Duties {},
+        Command::Photos => Request::Photos {},
+        Command::Portrait {
+            vehicle,
+            skin,
+            load,
+            turned,
+            scale,
+        } => {
+            let (folder, model) = vehicle.rsplit_once(['/', '\\']).unwrap_or(("", &vehicle));
+            Request::Portrait(Wish {
+                folder: folder.to_owned(),
+                model: model.to_owned(),
+                skin,
+                load,
+                turned,
+                scale,
+            })
+        }
         Command::Sceneries { search, drivable } => Request::Sceneries {
             search: search.join(" "),
             drivable,

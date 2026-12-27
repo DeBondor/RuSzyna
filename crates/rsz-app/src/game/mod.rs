@@ -3,6 +3,7 @@
 //! So it runs the same behind a window, for pictures without one, and in tests.
 
 mod hands;
+mod postcard;
 mod show;
 mod together;
 mod windows;
@@ -199,6 +200,9 @@ pub struct Game {
     guard: Option<Arc<CardGuard>>,
     /// Effects whose omission has already been announced to the player in this session.
     left_out_told: Vec<&'static str>,
+    /// Whether drives have a picture taken for the launcher when they begin, and that of this one.
+    takes_postcards: bool,
+    postcard: postcard::Postcard,
 }
 
 impl Game {
@@ -267,6 +271,8 @@ impl Game {
             size: (0, 0),
             guard: None,
             left_out_told: Vec::new(),
+            takes_postcards: false,
+            postcard: postcard::Postcard::default(),
         };
         game.input.set_context(Context::Walking);
         game.take_settings();
@@ -777,8 +783,10 @@ impl Game {
             State::Surroundings(loader, mut play) => {
                 play.update(&mut self.renderer, seconds, true);
                 let (share, done) = play.surroundings(&self.renderer, seconds);
-                loader.watch().at(Stage::Surroundings, share);
-                if done {
+                if !self.postcard.is_taken() {
+                    loader.watch().at(Stage::Surroundings, share);
+                }
+                if (done || self.postcard.is_taken()) && !self.waits_for_postcard(&mut play) {
                     play.begin(self.setup.threaded);
                     play.let_in(self.devices.board());
                     tracing::info!("one can play");
@@ -843,6 +851,7 @@ impl Game {
                 let own = self.setup.settings_dir.as_ref();
                 let kept = own.and_then(|own| own.subfolder("screens").ok());
                 play.keep_in(kept.as_ref(), self.settings.general.scripts);
+                self.postcard = self.new_postcard();
                 State::Surroundings(loader, Box::new(play))
             }
             Some(Err(LoadFailure::Stopped)) => State::Over,

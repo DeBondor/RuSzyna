@@ -100,6 +100,8 @@ pub struct Play {
     holds: bool,
     pace: Pace,
     cut: bool,
+    /// The player's own figure isn't drawn, from wherever they are looked at.
+    pub leaves_me_out: bool,
     cuts: u32,
     time: f64,
     luminance: f32,
@@ -124,6 +126,9 @@ pub struct Play {
 }
 
 impl Play {
+    /// Things nearer to the camera than this aren't drawn, metres: inside of a vehicle, and outside.
+    pub const NEAREST: (f32, f32) = (0.05, 0.12);
+
     /// Begins a scenery which was loaded. The time stands still until [`Play::begin`].
     pub fn new(loaded: Loaded, renderer: &mut Renderer, reach: Reach, form_cache: Option<UserDir>) -> Self {
         let Loaded { content, made } = loaded;
@@ -168,6 +173,7 @@ impl Play {
             holds: false,
             pace: Pace::default(),
             cut: true,
+            leaves_me_out: false,
             cuts: 0,
             time: 0.0,
             luminance: 1.0,
@@ -615,6 +621,12 @@ impl Play {
         self.cut = true;
     }
 
+    /// Looks through another camera, or through this one as it was before.
+    pub fn set_camera(&mut self, camera: CameraMan) {
+        self.camera = camera;
+        self.cut = true;
+    }
+
     /// What there is to tell the player since this was asked last.
     pub fn take_told(&mut self) -> Vec<Told> {
         std::mem::take(&mut self.told)
@@ -807,7 +819,7 @@ impl Play {
         let scene = Arc::clone(&self.scene);
         self.avatars.clear();
         self.avatars.extend(people::others(&scene));
-        let shows_me = self.shot.view != View::Eyes;
+        let shows_me = self.shot.view != View::Eyes && !self.leaves_me_out;
         if let Some(player) = scene.player.filter(|_| shows_me) {
             self.avatars.extend(people::player(&scene, &player, self.outfit));
         }
@@ -830,7 +842,11 @@ impl Play {
                 rotation: self.shot.rotation,
                 fov: 2.0 * half.atan(),
                 shift: self.shift,
-                near: if self.shot.inside.is_some() { 0.05 } else { 0.12 },
+                near: if self.shot.inside.is_some() {
+                    Self::NEAREST.0
+                } else {
+                    Self::NEAREST.1
+                },
                 ..Camera::default()
             },
             time: self.time,

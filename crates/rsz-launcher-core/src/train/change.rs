@@ -16,7 +16,7 @@ use crate::library::Train;
 use crate::text::{Result, say};
 
 /// Which trainset of a scenario is changed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrainPlace {
     /// Its file, from the folder `scenery/`.
     pub file: String,

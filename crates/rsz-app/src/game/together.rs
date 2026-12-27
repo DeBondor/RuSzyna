@@ -7,6 +7,7 @@ use rsz_input::{Action, Command, InputEvent, Phase, PlayerAction};
 use rsz_launcher_core::saves::SaveKind;
 use rsz_net::roles::Permission;
 use rsz_render::capture::Offscreen;
+use rsz_texture::Image;
 
 use super::{Game, State};
 use crate::play::Play;
@@ -16,8 +17,10 @@ use crate::session::saving::SaveWish;
 use crate::text::say;
 use crate::world::Act;
 
-/// The width of the picture of a drive, pixels.
-const PICTURE: u32 = 480;
+/// The least width of the picture of a drive, pixels.
+const PICTURE: u32 = 1600;
+/// A picture of another size than the window begins anew, and has smooth edges only after so many frames.
+const FRAMES: u32 = 8;
 
 impl Game {
     pub(super) fn session_act(&mut self, act: SessionAct) {
@@ -90,9 +93,9 @@ impl Game {
         }
     }
 
-    /// Has the drive saved, with a small picture of what is seen now.
+    /// Has the drive saved, with a picture of what is seen now.
     pub(super) fn save_drive(&mut self, name: String, kind: SaveKind) {
-        let picture = self.small_picture();
+        let picture = self.picture_of_drive();
         let State::Playing(play) = &mut self.state else {
             return;
         };
@@ -105,22 +108,22 @@ impl Game {
         }));
     }
 
-    fn small_picture(&mut self) -> Option<Arc<Vec<u8>>> {
+    fn picture_of_drive(&mut self) -> Option<Arc<Image>> {
         let (width, height) = self.size;
         if width == 0 || height == 0 {
             return None;
         }
         let gpu = self.renderer.gpu.clone();
-        let offscreen = Offscreen::new(&gpu, width, height);
-        self.picture_into(&offscreen, false);
+        let (size, frames) = drawn_at((width, height));
+        let offscreen = Offscreen::new(&gpu, size.0, size.1);
+        for _ in 0..frames {
+            self.picture_into(&offscreen, false);
+        }
         let image = offscreen
             .read(&gpu)
             .map_err(|error| tracing::warn!("no picture of the drive: {error}"))
             .ok()?;
-        let png = shrink(&image, PICTURE).to_png();
-        png.map(Arc::new)
-            .map_err(|error| tracing::warn!("no picture of the drive: {error}"))
-            .ok()
+        Some(Arc::new(shrink(image, PICTURE)))
     }
 
     /// A word about saving came: the player may be waiting for it to leave.
@@ -161,11 +164,21 @@ impl Game {
     }
 }
 
+/// The size the picture of a drive is drawn at for a window, and in how many frames.
+fn drawn_at((width, height): (u32, u32)) -> ((u32, u32), u32) {
+    if width >= PICTURE {
+        return ((width, height), 1);
+    }
+    let high = (u64::from(height) * u64::from(PICTURE)).div_ceil(u64::from(width.max(1)));
+    // a window like a tower isn't worth a picture larger than any screen
+    ((PICTURE, high.clamp(1, 4320) as u32), FRAMES)
+}
+
 /// A picture made smaller, each of its points the mean of those it stands for.
-fn shrink(image: &rsz_texture::Image, width: u32) -> rsz_texture::Image {
+fn shrink(image: Image, width: u32) -> Image {
     let by = (image.width / width.max(1)).max(1);
     if by == 1 {
-        return image.clone();
+        return image;
     }
     let (wide, high) = (image.width / by, image.height / by);
     let mut rgba = Vec::with_capacity((wide * high * 4) as usize);
@@ -182,7 +195,7 @@ fn shrink(image: &rsz_texture::Image, width: u32) -> rsz_texture::Image {
             rgba.extend(sum.map(|sum| (sum / (by * by)) as u8));
         }
     }
-    rsz_texture::Image {
+    Image {
         width: wide,
         height: high,
         rgba,
@@ -194,12 +207,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_picture_of_a_drive_is_wide_enough() {
+        assert_eq!(drawn_at((1920, 1080)), ((1920, 1080), 1));
+        assert_eq!(drawn_at((1280, 720)), ((1600, 900), FRAMES));
+        assert_eq!(drawn_at((1, 4000)).0, (1600, 4320));
+        // half of a large one still is
+        let large = Image {
+            width: 3840,
+            height: 2,
+            rgba: vec![7; 3840 * 2 * 4],
+        };
+        assert_eq!(shrink(large, PICTURE).width, 1920);
+    }
+
+    #[test]
     fn a_smaller_picture_has_the_mean_of_its_points() {
         let rgba = (0..8 * 4)
             .flat_map(|n| [if n % 2 == 0 { 0 } else { 200 }, 10, 20, 255])
             .collect();
         let small = shrink(
-            &rsz_texture::Image {
+            Image {
                 width: 8,
                 height: 4,
                 rgba,

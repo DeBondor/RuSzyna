@@ -7,6 +7,7 @@
 
 mod cache;
 mod local;
+mod photos;
 mod pictures;
 mod scenery;
 mod search;
@@ -21,6 +22,7 @@ use rsz_vfs::{UserDir, Vfs};
 use serde::{Deserialize, Serialize};
 
 pub use local::LocalText;
+pub use photos::{Photo, Subject, photo_for, photos};
 pub use pictures::picture;
 pub use rsz_vehicle_def::textures::{SkinInfo, VehicleKind};
 pub(crate) use scenery::addon_of;

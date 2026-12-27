@@ -87,6 +87,8 @@ impl Launcher {
         let prepared = self.prepared(start)?;
         let logs = self.folders.logs()?;
         withdraw(&logs);
+        // the card belongs to the game now
+        let _hold = self.painter.hold();
         let running = start_ruszyna(&program, &prepared)?;
         let process = running.process();
         (asker.tell)(Event::Started {
@@ -140,6 +142,7 @@ impl Launcher {
                 message: say!("classic.not_up_to_date"),
             });
         }
+        let _hold = self.painter.hold();
         let started = start_classic(game, &prepared);
         let running = match started {
             Ok(running) => running,

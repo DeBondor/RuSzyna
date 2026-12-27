@@ -77,6 +77,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     let begun = Instant::now();
     let begin = start::begin(&args.game, folders, &setup.settings)?;
     let mut game = Game::new(&gpu, setup, begin)?;
+    game.take_postcards();
     game.set_guard(guard);
     for set in args.set.iter().filter(|set| Wishes::has(&set.id)) {
         game.set_entry(&set.id, &set.value);

@@ -16,6 +16,7 @@ add-ons, starts RuSzyna or the original game, keeps the settings and the driving
 - **Sessions of friends** (`sessions`): invitations, a comparison of the files before joining, a list of servers of the player's own.
 - **Saved drives** (`saves`): the format of their folders, for the game which writes them and the launcher which lists them.
 - **Gamepads and desks** (`devices`): what is connected, what it does, and changes of it, over `rsz-input`.
+- **Side views** (`portraits`): sharp pictures of vehicles with their skins, drawn in the background by the program of the game and kept.
 - **RuSzyna itself** (`program`): installed for one player without rights of an administrator, updated from a file, taken back, removed.
 - **Settings and keys** (`settings`), **hardware** (`system`) with a **list of bad graphics drivers** (`system::drivers`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
 - **Player and driving log** (`profile`): marks by the rules of `rsz-record`, details of a drive, a report as a page or as tables.
@@ -53,6 +54,7 @@ ruszyna play td.scn --train 1 --with my-train
 ruszyna play td.scn --train 1 --host --ask      # prints the code and the link for friends
 ruszyna play td.scn --train 1 --check           # what would stand in the way of a start
 ruszyna join CODE --role dispatcher             # with --look only compares the files
+ruszyna portrait made/fox/fox f1 --turned        # draws the vehicle and gives the file of the picture
 ruszyna saves                                   # then: ruszyna continue ID
 ruszyna devices                                 # then: devices press, devices button south hornlowactivate
 ruszyna program install --desktop               # then: program update FILE, program roll-back, program remove
@@ -164,13 +166,48 @@ offer. `find_games` gives a list of what `state` has in `game`; `choose_game` ta
 {"id":6,"event":{"event":"progress","text":{"key":"work.library","pl":"Wczytywanie scenerii i pojazdów","en":"Reading sceneries and vehicles"},"done":0,"total":0,"item":""}}
 {"id":6,"response":{"is":"library","data":{"sceneries":1,"drivable":1,"vehicles":1,"skins":2,"groups":[["F",2]],"kinds":[{"kind":"ElectricLocomotive","name":{"key":"kind.electric_locomotive","pl":"Lokomotywy elektryczne","en":"Electric locomotives"},"count":1}],"read":0,"milliseconds":7,"notices":[]}}}
 {"id":7,"request":{"do":"sceneries","search":"goods","drivable":true}}
-{"id":7,"response":{"is":"sceneries","data":[{"file":"line.scn","title":{"":"The line"},"category":{"":"line"},"picture":null,"old":false,"addon":null,"drivable":1,"trains":1}]}}
+{"id":7,"response":{"is":"sceneries","data":[{"file":"line.scn","title":{"":"The line"},"category":{"":"line"},"picture":null,"postcard":null,"old":false,"addon":null,"drivable":1,"trains":1}]}}
 {"id":8,"request":{"do":"scenery","file":"line.scn"}}
-{"id":8,"response":{"is":"scenery","data":{"file":"line.scn","title":{"":"The line"},"description":{"":"A short drive"},"category":{"":"line"},"picture":null,"documents":[{"language":"pl","path":"docs/line.txt","label":"Rozklad","there":true}],"old":false,"addon":null,"begins":null,"trains":[{"file":"line.scn","lines":[5,9],"timetable":null,"speed_limit":null,"track":"t1","offset":0.0,"velocity":0.0,"reversed":false,"description":{"":"Morning goods"},"task":{},"drivable":true,"automatic":false,"start_in":"loco","cars":[{"name":"loco","folder":"made/fox","skin":"f1","model":"fox","gap":0.0,"turned":false,"crew":"front","coupling":3,"parameters":null,"load":null,"destination":null},{"name":"w","folder":"made/box","skin":"b1","model":"box","gap":0.0,"turned":false,"crew":"nobody","coupling":0,"parameters":null,"load":{"kind":"coal","count":10},"destination":null}],"mass":100000.0,"load":10000.0,"length":30.0,"unknown":0}]}}}
+{"id":8,"response":{"is":"scenery","data":{"file":"line.scn","title":{"":"The line"},"description":{"":"A short drive"},"category":{"":"line"},"picture":null,"postcard":"D:\\Player\\cache\\postcards\\0123456789abcdef.png","documents":[{"language":"pl","path":"docs/line.txt","label":"Rozklad","there":true}],"old":false,"addon":null,"begins":null,"trains":[{"file":"line.scn","lines":[5,9],"timetable":null,"speed_limit":null,"track":"t1","offset":0.0,"velocity":0.0,"reversed":false,"description":{"":"Morning goods"},"task":{},"drivable":true,"automatic":false,"start_in":"loco","cars":[{"name":"loco","folder":"made/fox","skin":"f1","model":"fox","gap":0.0,"turned":false,"crew":"front","coupling":3,"parameters":null,"load":null,"destination":null},{"name":"w","folder":"made/box","skin":"b1","model":"box","gap":0.0,"turned":false,"crew":"nobody","coupling":0,"parameters":null,"load":{"kind":"coal","count":10},"destination":null}],"mass":100000.0,"load":10000.0,"length":30.0,"unknown":0}]}}}
 {"id":9,"request":{"do":"vehicles","search":"f2","kinds":["ElectricLocomotive"],"drivable":false,"skip":0,"limit":50}}
 {"id":9,"response":{"is":"vehicles","data":{"total":1,"hits":[{"id":"made/fox/fox","folder":"made/fox","model":"fox","kind":"ElectricLocomotive","skin":{"name":"f2","group":"F","picture":null,"info":null}}]}}}
 {"id":10,"request":{"do":"picture","path":"textures/mini/fox.bmp","side":256}}
 {"id":10,"response":{"is":"file","data":"D:\\Player\\cache\\pictures\\0123456789abcdef.png"}}
+```
+
+### Side views of vehicles
+
+`portrait` gives a picture of a vehicle as it is, drawn from its model by the program of the game: exactly from the side, standing with its front to
+the left, with its skin and its load, on a transparent background (PNG with straight alpha). `folder` and `model` are those of a car of a train; `skin`,
+`load`, `turned` (the front is on the right and the other side is seen, so nothing is mirrored) and `scale` (pixels per metre, 8 to 128, usually 40) may
+be left out.
+
+```json
+{"id":62,"request":{"do":"portrait","folder":"made/fox","model":"fox","skin":"f1","load":{"kind":"coal","count":50},"turned":true,"scale":40.0}}
+{"id":62,"response":{"is":"portrait","data":{"file":"D:\\Player\\cache\\portraits\\0123456789abcdef.png","width":644,"height":186,"length":16.0,"scale":40.0,"rail":8,"from":2.0,"to":642.0}}}
+{"id":63,"request":{"do":"portrait","folder":"made/fox","model":"fox"}}
+{"id":63,"failure":{"message":{"key":"portrait.playing","pl":"Podczas gry pojazdy nie są rysowane.","en":"Vehicles aren't drawn while the game runs."}}}
+```
+
+The top of the rail is `rail` pixels over the foot of the picture, the same for all pictures of a scale. The buffers are at `from` and `to`, pixels from the left
+edge: what reaches farther, as a plough, is outside of them. So a train is made by laying the feet on one line and `from` of each vehicle on `to` of the
+one before it. `length` is in metres.
+
+A kept picture is answered at once, also while something else is drawn. Otherwise `portrait` waits until it is drawn, and the newest request goes first; `cancel`
+takes one back which nobody needs any more. So a window may ask for all vehicles it shows, each from a thread of its own, but `serve` works on at most 64 requests
+at once. There is one program which draws, in the background and with a low priority. It ends after a minute without requests and before a game starts, and
+it is started again when it crashes, at most five times in a row. Failures a window answers with the small `picture` of the vehicle: `play.no_program`,
+`portrait.playing`, `portrait.not_started`, `portrait.crashed`, `portrait.too_slow`, `portrait.given_up`, and those the program itself gives about a vehicle.
+
+`postcard` of a scenery is a picture of 1920 by 1080 pixels the game took of the player's train when a drive there began last, as the path of a PNG.
+
+The program is `ruszyna-game --portraits`, with `--game` and `--home` as usual. It reads one wish in each line and answers each with one line, in the order they came:
+
+```text
+{"id":1,"folder":"made/fox","model":"fox","skin":"f1"}
+{"id":1,"portrait":{"file":"D:\\Player\\cache\\portraits\\0123456789abcdef.png","width":644,"height":186,"length":16.0,"scale":40.0,"rail":8,"from":2.0,"to":642.0}}
+{"id":2,"folder":"made/fox","model":"none"}
+{"id":2,"fault":{"key":"portrait.no_vehicle","pl":"...","en":"..."}}
 ```
 
 ### Trains
@@ -363,6 +400,7 @@ the computer and of the player and the home folder are taken out. Nothing is sen
 | `library` | `library` |
 | `sceneries`, `scenery`, `timetable`, `document`, `vehicles`, `vehicle` | the same word |
 | `picture`, `export_drives`, `export_servers` | `file` |
+| `duties`, `photos`, `portrait` | the same word |
 | `add_car`, `couple_train`, `turn_train`, `check_train` | `train` |
 | `saved_trains`, `save_train`, `remove_train` | `saved_trains` |
 | `addons`, `install_addon`, `enable_addon`, `order_addons`, `uninstall_addon`, `roll_back_addon`, `drop_old_addon` | `addons` |
@@ -405,7 +443,7 @@ In the usual places of the system, or under `--home` in the folders `data`, `set
 - `data/logs`: `game.log` and older ones, `run.json` (the mark of a running game), `failed_runs.json`, `session.json`, `crash.json` (the last crash), `crashes` (the reports), `renderer.txt` (what drew last), `driver_*.txt` (what the
   graphics driver crashed on)
 - `settings`: `settings.toml`, `keys.toml`, `launcher.json`; `drivers.json`, a newer list of bad graphics drivers, if somebody put it there
-- `cache`: lists of files, `library.bin`, `pictures`, `overlay` (changed scenarios). It can be deleted at any time.
+- `cache`: lists of files, `library.bin`, `pictures`, `portraits` (vehicles from the side, up to 384 MB), `postcards` (up to 400), `overlay` (changed scenarios). It can be deleted at any time.
 
 A damaged file is put aside with another name and told of, never overwritten in silence.
 
@@ -437,6 +475,7 @@ With `RSZ_MASZYNA_DIR` set, `-- --ignored --nocapture` measures the real one, wh
 - **The list of bad graphics drivers** has only four rules, all from what the makers have published and none from crashes of ours. Cards older than
   those named there have no rule, and `driver_below` can't be used on Linux, where only the name of the kernel's driver is known.
 - **An installed program on macOS** is the bundle the player drags; nothing is updated or removed from here.
+- **The low priority of the program which draws** is set on Windows only: elsewhere std has no way to do it.
 - **Old drivers** are recognised on Windows by the date in the registry. Elsewhere it isn't known.
 - **The original through Proton**: on Linux `wine` starts it. The game started by Steam itself isn't tried.
 - **Safe mode of the original** changes its settings for one start; its cache of shaders isn't touched.

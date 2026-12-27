@@ -6,8 +6,10 @@
 //! player are read and written each time, so that a window, a command line and the game get along.
 
 mod content;
+mod duties;
 mod player;
 mod playing;
+mod portraits;
 mod program;
 mod protocol;
 mod records;
@@ -22,6 +24,7 @@ use std::time::{Duration, Instant};
 use rsz_vfs::Vfs;
 use serde::{Deserialize, Serialize};
 
+pub use duties::{Duty, DutyKind};
 pub use protocol::*;
 pub use records::{DriveView, RecordRequest, RecordResponse};
 pub use rsz_addon::Cancel;
@@ -86,6 +89,8 @@ struct Content {
     /// The game with the add-ons.
     vfs: Vfs,
     library: Library,
+    /// The board of duties, once it was asked for.
+    duties: Mutex<Option<Vec<Duty>>>,
     /// How long it took.
     took: Duration,
 }
@@ -98,6 +103,8 @@ pub struct Launcher {
     hardware: OnceLock<Hardware>,
     /// Held while a file of the player is read, changed and written, so that no change is lost.
     changing: Mutex<()>,
+    /// Draws vehicles from the side. Nothing is drawn while a game runs.
+    painter: crate::portraits::Painter,
     /// What was found out and not yet said.
     notices: Mutex<Vec<Notice>>,
 }
@@ -172,6 +179,7 @@ impl Launcher {
             content: Mutex::default(),
             hardware: OnceLock::new(),
             changing: Mutex::default(),
+            painter: crate::portraits::Painter::default(),
             notices: Mutex::default(),
         })
     }
@@ -192,6 +200,11 @@ impl Launcher {
             R::ChooseGame { path } => self.choose_game(&path),
 
             R::Library { reload } => self.library(reload, asker),
+            R::Duties {} => self.duties(),
+            R::Photos {} => Ok(Response::Photos(crate::library::photos(
+                &self.content(false)?.vfs,
+            ))),
+            R::Portrait(wish) => self.portrait(&wish, asker),
             R::Sceneries { search, drivable } => self.sceneries(&search, drivable),
             R::Scenery { file } => self.scenery(&file),
             R::Timetable { name } => self.timetable(&name),

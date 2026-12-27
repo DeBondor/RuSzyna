@@ -7,6 +7,7 @@ use clap::{Args, Parser, Subcommand};
 use rsz_launcher_core::date::Date;
 use rsz_launcher_core::play::{ClockTime, Reach, Role, Weather};
 use rsz_launcher_core::run::SafeMode;
+use rsz_launcher_core::train::Cargo;
 use serde::de::DeserializeOwned;
 
 /// A word of one of the types which are read from JSON.
@@ -59,6 +60,26 @@ pub enum Command {
         /// Look again for files which have changed
         #[arg(long)]
         reload: bool,
+    },
+    /// List every train one can take over, as on a board of departures
+    Duties,
+    /// List the large pictures the game comes with
+    Photos,
+    /// Draw a vehicle from the side and give the file of the picture
+    Portrait {
+        /// The vehicle, as `FOLDER/DEFINITION` below `dynamic`
+        vehicle: String,
+        /// The skin; without it the textures of the model
+        skin: Option<String>,
+        /// What it carries, as `coal:50`
+        #[arg(long, value_name = "KIND:COUNT", value_parser = cargo)]
+        load: Option<Cargo>,
+        /// Show its other side
+        #[arg(long)]
+        turned: bool,
+        /// Pixels per metre, 8 to 128
+        #[arg(long, default_value_t = rsz_launcher_core::portraits::SCALE)]
+        scale: f32,
     },
     /// List sceneries
     Sceneries {
@@ -574,4 +595,14 @@ pub enum ServersCommand {
     Import { from: String },
     /// Write the list into a file
     Export { file: PathBuf },
+}
+
+/// Reads a load as `coal:50`.
+fn cargo(text: &str) -> Result<Cargo, String> {
+    let (kind, count) = text.split_once(':').ok_or("expected KIND:COUNT")?;
+    let count = count.parse().map_err(|error| format!("{count}: {error}"))?;
+    Ok(Cargo {
+        kind: kind.to_owned(),
+        count,
+    })
 }

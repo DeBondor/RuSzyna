@@ -94,8 +94,8 @@ pub struct SaveWish {
     pub name: String,
     /// By hand, or by itself.
     pub kind: SaveKind,
-    /// A small PNG.
-    pub picture: Option<Arc<Vec<u8>>>,
+    /// What was seen then. It is made a PNG on the thread which writes, as that takes a while.
+    pub picture: Option<Arc<rsz_texture::Image>>,
     /// How many of those saved by themselves are kept.
     pub keep: usize,
 }
@@ -198,9 +198,14 @@ impl Saver {
                     game.to_bytes()
                 })
                 .and_then(|bytes| {
-                    let picture = wish.picture.as_deref().map(Vec::as_slice);
+                    // a drive without its picture is still a drive
+                    let picture = wish.picture.as_deref().and_then(|image| {
+                        let png = image.to_png();
+                        png.inspect_err(|error| tracing::warn!("no picture of the drive: {error}"))
+                            .ok()
+                    });
                     let overlay = shelf.overlay.as_deref();
-                    let id = shelf.saves.write(header, &bytes, picture, overlay);
+                    let id = shelf.saves.write(header, &bytes, picture.as_deref(), overlay);
                     let id = id.map_err(|failure| failure.message.en)?;
                     if wish.kind == SaveKind::Automatic
                         && let Err(failure) = shelf.saves.prune(wish.keep)

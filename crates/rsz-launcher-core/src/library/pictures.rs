@@ -9,7 +9,7 @@ use rsz_vfs::{UserDir, Vfs, split_extension};
 use crate::text::{Result, say};
 
 /// The least and the largest side of a small picture.
-const SIDES: std::ops::RangeInclusive<u32> = 16..=1024;
+const SIDES: std::ops::RangeInclusive<u32> = 16..=2560;
 
 /// Makes a small picture of a texture of the game, `png` in the folder `cache`, and gives its place. The next time it is
 /// there already. `path` may be without an ending, or have one of a texture which is there in another format.

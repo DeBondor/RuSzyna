@@ -18,6 +18,11 @@ path = "src/bin/ruszyna/main.rs"
 name = "playing"
 harness = false
 
+# the same: it stands for the program which draws vehicles
+[[test]]
+name = "portraits"
+harness = false
+
 [dependencies]
 rsz-core.workspace = true
 rsz-text.workspace = true

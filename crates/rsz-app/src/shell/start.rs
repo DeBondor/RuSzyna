@@ -312,6 +312,17 @@ pub fn setup(args: &GameArgs, folders: Option<&Folders>) -> Setup {
 /// Runs the program.
 pub fn run(args: Args) -> ExitCode {
     let folders = open_folders(args.game.home.as_deref());
+    if args.portraits {
+        // it works beside the launcher and the game, whose log and marks are not its own
+        log::begin(None);
+        return match crate::portrait::run(&args.game, folders.as_ref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(message) => {
+                tracing::error!("{message}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let logs = folders.as_ref().and_then(|folders| folders.logs().ok());
     log::begin(logs.as_ref().and_then(|logs| LogFile::begin(logs).ok()));
     if let Some(logs) = &logs {
