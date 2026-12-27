@@ -38,7 +38,7 @@ pub struct Stand {
 struct Train {
     wishes: Vec<Wish>,
     run: Option<Run>,
-    /// Its pictures, as soon as all are there. Those of another scale stay until the new ones are.
+    /// Its pictures, as soon as those one sees are there. Those of another scale stay until the new ones are.
     shown: Vec<Likeness>,
 }
 
@@ -137,8 +137,8 @@ impl Convoy {
         cx.notify();
     }
 
-    /// The pictures of the train in this scale, when no more are waited for.
-    fn pictures(&mut self, cx: &mut Context<Self>) -> Option<Vec<Likeness>> {
+    /// The pictures of the train in this scale, when no more are waited for, or when those which are there fill so many metres.
+    fn pictures(&mut self, seen: f32, cx: &mut Context<Self>) -> Option<Vec<Likeness>> {
         let scale = self.scale;
         let train = self.train.as_mut()?;
         for wish in &mut train.wishes {
@@ -148,11 +148,15 @@ impl Convoy {
             let known = train.wishes.iter().map(|wish| likenesses.get(wish, cx));
             known.collect()
         });
-        let mut all = Vec::with_capacity(known.len());
+        let (mut all, mut length) = (Vec::with_capacity(known.len()), 0.0);
         for known in known {
             match known {
-                Known::Coming => return None,
-                Known::There(likeness) => all.push(likeness),
+                Known::Coming if length < seen => return None,
+                Known::Coming => break,
+                Known::There(likeness) => {
+                    length += likeness.length();
+                    all.push(likeness);
+                }
                 // a vehicle nobody could draw is left out rather than the whole train
                 Known::None => {}
             }
@@ -235,7 +239,9 @@ impl Convoy {
         }
         self.way = Some(way);
         let [front, rail, metre] = way.map(|spring| spring.at);
-        let likenesses = self.pictures(cx);
+        // from outside of the window on the left
+        let far = (front - f32::from(stand.room.left())).max(0.0) / metre + 4.0;
+        let likenesses = self.pictures(far, cx);
         let travels = self.travels;
         let mut scene = Scene {
             likenesses: Vec::new(),
@@ -245,13 +251,18 @@ impl Convoy {
             ran: 0.0,
         };
         if let (Some(train), Some(likenesses)) = (&mut self.train, likenesses) {
-            train.shown = likenesses;
+            // while the rest of it comes in another scale, the train keeps its length
+            if likenesses.len() >= train.shown.len() {
+                train.shown = likenesses;
+            }
         }
         if let Some(train) = self.train.as_mut().filter(|train| !train.shown.is_empty()) {
             let lengths: Vec<f32> = train.shown.iter().map(Likeness::length).collect();
+            if let Some(run) = &mut train.run {
+                let there = run.places().count();
+                run.couple(lengths.iter().skip(there).copied());
+            }
             let run = train.run.get_or_insert_with(|| {
-                // from outside of the window on the left
-                let far = (front - f32::from(stand.room.left())).max(0.0) / metre + 4.0;
                 let mut run = Run::new(lengths, (!still && !travels).then_some(far));
                 if travels {
                     run.travel();

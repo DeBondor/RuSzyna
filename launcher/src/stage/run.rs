@@ -79,6 +79,17 @@ impl Run {
         }
     }
 
+    /// Puts more vehicles to the rear, where nobody sees them yet. They go on with those before them.
+    pub fn couple(&mut self, lengths: impl IntoIterator<Item = f32>) {
+        let slack = if self.phase == Phase::Arrives { SLACK } else { 0.0 };
+        for length in lengths {
+            let last = self.vehicles.last().zip(self.lengths.last());
+            let place = last.map_or((0.0, 0.0), |((at, speed), length)| (at - length - slack, *speed));
+            self.vehicles.push(place);
+            self.lengths.push(length);
+        }
+    }
+
     /// What it does now.
     pub fn phase(&self) -> Phase {
         self.phase
@@ -211,6 +222,24 @@ impl Run {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wagons_which_come_later_stand_behind_the_others() {
+        let mut whole = Run::new(vec![19.0, 14.0, 14.0], Some(60.0));
+        let mut coupled = Run::new(vec![19.0], Some(60.0));
+        whole.go_on(0.4);
+        coupled.go_on(0.4);
+        coupled.couple([14.0, 14.0]);
+        while whole.go_on(0.1) | coupled.go_on(0.1) {}
+        let places: Vec<_> = whole.places().zip(coupled.places()).collect();
+        assert_eq!(places.len(), 3);
+        for (one, other) in places {
+            assert!((one - other).abs() < 0.01, "{one} {other}");
+        }
+        let mut nothing = Run::new(Vec::new(), None);
+        nothing.couple([5.0, 6.0]);
+        assert_eq!(nothing.places().collect::<Vec<_>>(), [0.0, -5.0]);
+    }
 
     fn places(run: &Run) -> Vec<f32> {
         run.places().collect()
