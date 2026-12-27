@@ -4525,6 +4525,7 @@ dependencies = [
  "rsz-brakes",
  "rsz-cab",
  "rsz-core",
+ "rsz-discord",
  "rsz-dynamics",
  "rsz-events",
  "rsz-input",
@@ -4644,6 +4645,20 @@ dependencies = [
  "proptest",
  "serde",
  "tempfile",
+]
+
+[[package]]
+name = "rsz-discord"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
 ]
 
 [[package]]

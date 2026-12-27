@@ -64,6 +64,9 @@ const LICENCES: [(&str, &str); 6] = [
     ("Testowo, the folder content", "content/LICENSE-CC0"),
 ];
 
+/// What the game and the launcher tell Discord with: they look for it beside them.
+const DISCORD: &str = "content/discord.toml";
+
 /// A line of what cargo prints with `--message-format=json`.
 #[derive(Deserialize)]
 struct Message {
@@ -117,6 +120,7 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         "content/testowo",
         &workspace.root.join("content/testowo"),
     )?);
+    files.push(Item::file(DISCORD, &workspace.root.join(DISCORD))?);
 
     let mut notices = notices::collect(&sources)?;
     for name in &notices.without_text {
@@ -455,6 +459,22 @@ mod tests {
         let bundled = bundle(programs.into(), String::new(), Vec::new());
         assert!(bundled[0].name.ends_with("/ruszyna-game") && bundled[1].name.ends_with("/rsz-pyhost"));
         assert_eq!(folder(&bundled[0]), folder(&bundled[1]));
+    }
+
+    /// Discord opens a game by a scheme with the number of its application, which macOS reads from the bundle.
+    #[test]
+    fn the_bundle_opens_for_our_application_at_discord() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
+        let text = read(DISCORD);
+        let number = text
+            .lines()
+            .find_map(|line| line.strip_prefix("application = \""))
+            .and_then(|rest| rest.split('"').next())
+            .unwrap();
+        assert!(
+            read("tools/package/macos/Info.plist").contains(&format!("<string>discord-{number}</string>"))
+        );
     }
 
     #[test]

@@ -17,6 +17,7 @@ use crate::screens::{
     Ask, Menu, conductor, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps,
     task, timetable, trains, vehicle, weather,
 };
+use crate::session::scene::SessionScene;
 use crate::session::screens as session;
 use crate::ui::canvas::{Rect, Slot};
 use crate::world::running::facts::rules::RulesFacts;
@@ -179,7 +180,14 @@ impl Game {
             if let Some(session) = &scene.session {
                 let writes = menu == Some(Menu::Chat);
                 let (at, width) = (left.notes, hud::column(&self.ui));
-                session::notes(&mut self.ui, session, self.speech.state(), writes, at, width);
+                session::notes(
+                    &mut self.ui,
+                    &self.session_state,
+                    session,
+                    self.speech.state(),
+                    writes,
+                    (at, width),
+                );
             }
             if let Some((label, corners)) = marked {
                 let whole = self.ui.canvas.whole().max;
@@ -219,6 +227,17 @@ impl Game {
         service
             .and_then(timetable::way)
             .unwrap_or_else(|| self.preview.title.clone())
+    }
+
+    /// What the player leaves when they leave now.
+    fn leaving(&self, session: Option<&SessionScene>) -> session::Leaving {
+        match session {
+            Some(session) if session.leads => session::Leaving::Lead,
+            Some(_) => session::Leaving::Visit,
+            None => session::Leaving::Drive {
+                saves: self.ways.saves.is_some(),
+            },
+        }
     }
 
     /// Where what stands in the lower corner begins.
@@ -271,13 +290,7 @@ impl Game {
             Menu::Quit | Menu::Drive => {
                 let log = scene.facts.log.as_ref();
                 let leaving = menu == Menu::Quit;
-                let how = match &scene.session {
-                    Some(session) if session.leads => session::Leaving::Lead,
-                    Some(_) => session::Leaving::Visit,
-                    None => session::Leaving::Drive {
-                        saves: self.ways.saves.is_some(),
-                    },
-                };
+                let how = self.leaving(scene.session.as_deref());
                 // in a session there is more to say than how the drive went
                 let alone = scene.session.is_none();
                 if leaving && !(alone && log.is_some_and(|log| drive::is_worth_telling(log))) {
@@ -309,6 +322,10 @@ impl Game {
                 session::ended(&mut self.ui, &mut self.session_state, &reason, false)
             }
             Menu::Microphone => session::microphone(&mut self.ui),
+            Menu::Invited => {
+                let how = self.leaving(scene.session.as_deref());
+                session::invited(&mut self.ui, how)
+            }
             Menu::Drives => {
                 let own = scene.session.as_ref().is_none_or(|session| session.leads);
                 session::drives(&mut self.ui, &mut self.session_state, own)

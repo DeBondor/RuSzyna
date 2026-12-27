@@ -7613,6 +7613,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-discord"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml 0.9.12+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
 name = "rsz-dynamics"
 version = "0.1.0"
 dependencies = [
@@ -7657,6 +7669,7 @@ dependencies = [
  "gpui-kit",
  "proptest",
  "rsz-core",
+ "rsz-discord",
  "rsz-input",
  "rsz-launcher-core",
  "rsz-record",

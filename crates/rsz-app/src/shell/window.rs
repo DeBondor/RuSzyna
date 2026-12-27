@@ -199,6 +199,10 @@ impl Shell<'_> {
         game.take_postcards();
         game.set_guard(Arc::clone(&screen.guard));
         game.set_ways(start::ways(&self.args.game, self.folders));
+        // one which is only tried is nobody's business
+        if self.args.quit_after.is_none() {
+            game.set_status(crate::discord::Status::of_program());
+        }
         if let Some(sound) = game.sound() {
             sound.open();
         }

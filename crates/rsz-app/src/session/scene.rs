@@ -12,6 +12,8 @@ use rsz_net::roles::{Permission, Permissions, Role};
 /// The session, whole. Another `Arc` whenever something of it changed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SessionScene {
+    /// Its number, which everybody in it knows.
+    pub number: u64,
     /// This game leads it.
     pub leads: bool,
     /// The player here.
@@ -142,6 +144,7 @@ pub struct ChatLine {
 impl Default for SessionScene {
     fn default() -> Self {
         Self {
+            number: 0,
             leads: false,
             me: rsz_net::HOST,
             permissions: Permissions::NONE,

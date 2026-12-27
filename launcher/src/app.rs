@@ -332,6 +332,10 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
             }
         })
         .detach();
+        // whoever only looks at the window, or tries it, is nobody's business
+        if cli.invented.is_none() && cli.leave_after.is_none() && cli.press.is_none() {
+            crate::friends::follow(&desk, window, cx);
+        }
         act(&cli, &desk, window, cx);
         cx.new(|cx| gpui_kit::base::Root::new(shell, window, cx))
     });

@@ -45,6 +45,8 @@ rsz-core = { path = "../crates/rsz-core" }
 rsz-scenery = { path = "../crates/rsz-scenery" }
 # the invented game is written as the real one is, in its old code page
 rsz-text = { path = "../crates/rsz-text" }
+# what friends see in Discord
+rsz-discord = { path = "../crates/rsz-discord" }
 # GPUI and controls without a look of their own; the versions belong together, and to the shaders in shaders/
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "x11"] }
 futures = { version = "0.3", default-features = false, features = ["std"] }

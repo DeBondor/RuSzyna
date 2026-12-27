@@ -25,7 +25,7 @@ const ROW: f32 = 44.0;
 const LATE: f64 = 1.0;
 
 /// `10:05`, with half a minute as a sign behind it, as timetables have it.
-pub(super) fn clock(time: Option<Clock>) -> String {
+pub fn clock(time: Option<Clock>) -> String {
     let Some(time) = time.filter(|time| time.hour >= 0) else {
         return String::new();
     };
@@ -65,7 +65,7 @@ pub fn lateness(late: f64) -> (Message, u32) {
 }
 
 /// The train and its way: `Os 101 Halny`, `Testowo – Próbowice`.
-fn heading(facts: &ServiceFacts) -> [String; 2] {
+pub fn heading(facts: &ServiceFacts) -> [String; 2] {
     let table = &facts.timetable;
     let parts = [&table.category, &table.train, &table.label];
     let name: Vec<&str> = parts

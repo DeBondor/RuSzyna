@@ -39,6 +39,7 @@ rsz-wildlife.workspace = true
 rsz-ai.workspace = true
 rsz-brakes.workspace = true
 rsz-net.workspace = true
+rsz-discord.workspace = true
 rsz-map.workspace = true
 miniz_oxide = "0.9.1"
 rsz-record.workspace = true

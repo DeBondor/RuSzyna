@@ -58,6 +58,8 @@ pub enum Menu {
     Over,
     /// Whether the microphone may be heard.
     Microphone,
+    /// Whether the player means to go to the session they chose in Discord.
+    Invited,
     /// The saved drives.
     Drives,
     /// Desks, head tracking, other programs.
@@ -138,6 +140,20 @@ pub enum Ask {
     Save(String),
     /// The same, and then out of the program.
     SaveAndQuit,
+    /// To the session which was chosen in Discord.
+    Visit {
+        /// This drive is to be saved before.
+        saves: bool,
+    },
+    /// Not to the session which was chosen in Discord.
+    Stay,
+    /// The answer to a friend who asks in Discord to come.
+    Friend {
+        /// Their number there.
+        id: String,
+        /// They may come.
+        admits: bool,
+    },
     /// On with a saved drive.
     GoOn(String),
     /// Away with a saved drive.

@@ -9,6 +9,7 @@ pub mod camera;
 pub mod clipboard;
 pub mod content;
 pub mod devices;
+pub mod discord;
 pub mod displays;
 pub mod game;
 pub mod live;

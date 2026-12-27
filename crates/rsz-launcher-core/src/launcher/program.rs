@@ -19,6 +19,11 @@ impl Launcher {
     pub(super) fn program_request(&self, request: &Request, asker: Asker<'_>) -> Result<Response> {
         let program = self.own_program()?;
         let _one_at_a_time = lock(&self.changing);
+        if let Request::DiscordLink { application, opens } = request {
+            // it touches no file of the program, so a game may run
+            program.opens_from_discord(application, *opens)?;
+            return Ok(Response::Program(Box::new(program.view()?)));
+        }
         let looks = matches!(request, Request::Program {} | Request::InspectUpdate { .. });
         if !looks && is_playing(&self.folders.logs()?) {
             return Err(say!("program.playing").into());

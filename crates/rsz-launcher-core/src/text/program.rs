@@ -39,6 +39,11 @@ pub(super) const TEXTS: super::Table = &[
         "W tym systemie RuSzyny nie instaluje się stąd.",
     ),
     (
+        "program.no_application",
+        "This isn't the number of an application at Discord.",
+        "To nie jest numer aplikacji na Discordzie.",
+    ),
+    (
         "program.folder_taken",
         "There are files in {path} already. Choose an empty folder.",
         "W {path} są już jakieś pliki. Wybierz pusty folder.",

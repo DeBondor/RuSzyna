@@ -45,12 +45,14 @@ use rsz_net::roles::Role;
 use crate::game::Begin;
 
 /// What is begun in place of the game which is played.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Again {
     /// This saved drive.
     GoOn(String),
     /// The same session once more, with another password if there is one.
     Join(Option<String>),
+    /// The session this code or link leads to.
+    Visit(String),
 }
 
 /// Begins a game anew.

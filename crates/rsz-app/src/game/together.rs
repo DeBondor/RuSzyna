@@ -9,6 +9,7 @@ use rsz_net::roles::Permission;
 use rsz_render::capture::Offscreen;
 use rsz_texture::Image;
 
+use super::friends::After;
 use super::{Game, State};
 use crate::play::Play;
 use crate::screens::Menu;
@@ -129,15 +130,14 @@ impl Game {
     /// A word about saving came: the player may be waiting for it to leave.
     pub(super) fn follow_saving(&mut self, key: &str) {
         let done = key == "save.done";
-        if !self.leaves || !(done || key.starts_with("save.")) {
+        if self.after == After::GoesOn || !(done || key.starts_with("save.")) {
             return;
         }
-        self.leaves = false;
-        if done {
-            self.saved_and_over = true;
-        } else {
+        match std::mem::take(&mut self.after) {
+            After::Visits(way) if done => self.goes = Some(way),
+            _ if done => self.saved_and_over = true,
             // the reason is to be read
-            self.close_menu();
+            _ => self.close_menu(),
         }
     }
 

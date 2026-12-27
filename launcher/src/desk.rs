@@ -638,12 +638,20 @@ impl Desk {
     /// Something the program was given to open: a link is never followed, only shown.
     pub fn opened(&mut self, text: &str, cx: &mut Context<Self>) {
         match link::opened(text) {
-            Opened::Invitation(invitation) => {
+            Opened::Invitation(invitation) => self.invited(&invitation, cx),
+            Opened::Broken => self.tell(Level::Warning, tr(cx, "link.broken"), cx),
+            Opened::Other => {}
+        }
+    }
+
+    /// Shows a way into a session, a code or a link, where the player can take it or leave it.
+    pub fn invited(&mut self, way: &str, cx: &mut Context<Self>) {
+        match link::invitation(way) {
+            Ok(invitation) => {
                 self.go(Screen::Together, cx);
                 cx.emit(News::Invited(invitation));
             }
-            Opened::Broken => self.tell(Level::Warning, tr(cx, "link.broken"), cx),
-            Opened::Other => {}
+            Err(_) => self.tell(Level::Warning, tr(cx, "link.broken"), cx),
         }
     }
 

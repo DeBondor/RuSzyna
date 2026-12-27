@@ -260,6 +260,7 @@ impl Lead {
         let config = session.config();
         let clock = session.world_clock();
         let scene = SessionScene {
+            number: config.session,
             leads: true,
             me: HOST,
             permissions: Permissions::ALL,

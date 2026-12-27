@@ -62,6 +62,8 @@ pub struct State {
     deletes: Option<String>,
     /// The drives, as they were listed last.
     pub drives: Vec<SavedDrive>,
+    /// Friends who ask in Discord to come: their numbers there and their names.
+    pub friends: Vec<(String, String)>,
 }
 
 fn role_key(role: Role) -> Message {
@@ -95,6 +97,9 @@ pub fn session(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<A
     // the rows are wider than their words, which begin where those over them do
     room.min.x -= ui.px(12.0);
     ui.scroll(id, room, |ui, room| {
+        if let Some(answer) = friends(ui, room, &state.friends) {
+            asked = Some(answer);
+        }
         if let Some(act) = requests(ui, room, scene)
             .or(own(ui, room, scene))
             .or(door(ui, room, state, scene))
@@ -107,24 +112,45 @@ pub fn session(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<A
     asked
 }
 
+/// A question with two answers in the list of the session. True for the first of them.
+fn waits(ui: &mut Ui, room: &mut Rect, words: &Message, id: &str, keys: [&str; 2]) -> Option<bool> {
+    let (yes, no) = (ui.tr(keys[0]), ui.tr(keys[1]));
+    let words = ui.say(words).to_owned();
+    let entry = Entry {
+        name: &words,
+        note: "",
+        code: palette::SOFT,
+        quiet: false,
+        shy: None,
+        all: &[
+            (Id::of((id, "yes")), &yes, Look::Main),
+            (Id::of((id, "no")), &no, Look::Plain),
+        ],
+    };
+    inset(ui, room, |ui, room| entry.show(ui, room)).map(|pressed| pressed == 0)
+}
+
+/// Friends who ask in Discord to come. Their game comes by itself once they are let in.
+fn friends(ui: &mut Ui, room: &mut Rect, friends: &[(String, String)]) -> Option<Ask> {
+    let mut asked = None;
+    for (id, name) in friends {
+        let words = say_with("discord.asks_in", &[("name", name)]);
+        let keys = ["session.let_in", "session.keep_out"];
+        if let Some(admits) = waits(ui, room, &words, &format!("friend {id}"), keys) {
+            asked = Some(Ask::Friend {
+                id: id.clone(),
+                admits,
+            });
+        }
+    }
+    asked
+}
+
 /// What waits for an answer.
 fn requests(ui: &mut Ui, room: &mut Rect, scene: &SessionScene) -> Option<SessionAct> {
     let mut asked = None;
     let question = |ui: &mut Ui, room: &mut Rect, words: Message, id: &str, keys: [&str; 2]| {
-        let (yes, no) = (ui.tr(keys[0]), ui.tr(keys[1]));
-        let words = ui.say(&words).to_owned();
-        let entry = Entry {
-            name: &words,
-            note: "",
-            code: palette::SOFT,
-            quiet: false,
-            shy: None,
-            all: &[
-                (Id::of((id, "yes")), &yes, Look::Main),
-                (Id::of((id, "no")), &no, Look::Plain),
-            ],
-        };
-        inset(ui, room, |ui, room| entry.show(ui, room)).map(|pressed| pressed == 0)
+        waits(ui, room, &words, id, keys)
     };
     for (number, name) in &scene.requests {
         let words = say_with("session.asks_in", &[("name", name)]);
@@ -654,7 +680,14 @@ pub fn over(ui: &mut Ui, state: &mut State, scene: &SessionScene, labels: &[Labe
 
 /// How the session is now, as far as somebody has to know: the line, who waits for an answer, whether one is heard. Right-aligned under
 /// each other from `at` on, in rows `width` wide.
-pub fn notes(ui: &mut Ui, scene: &SessionScene, talk: TalkState, writes: bool, at: Vec2, width: f32) {
+pub fn notes(
+    ui: &mut Ui,
+    state: &State,
+    scene: &SessionScene,
+    talk: TalkState,
+    writes: bool,
+    (at, width): (Vec2, f32),
+) {
     ui.over_picture();
     let mut y = at.y;
     // one below the other, each with the lamp of its state
@@ -691,7 +724,8 @@ pub fn notes(ui: &mut Ui, scene: &SessionScene, talk: TalkState, writes: bool, a
         let words = ui.tr("session.paused");
         note(ui, &words, None);
     }
-    let waiting = scene.requests.len()
+    let waiting = state.friends.len()
+        + scene.requests.len()
         + scene.role_wishes.len()
         + usize::from(scene.offered.is_some())
         + usize::from(scene.coupling_asked.is_some());
@@ -781,6 +815,39 @@ pub fn microphone(ui: &mut Ui) -> Option<Ask> {
     }
 }
 
+/// Whether the player means to go to the session they chose in Discord, and leave this one.
+pub fn invited(ui: &mut Ui, how: Leaving) -> Option<Ask> {
+    let title = ui.tr("invited.title");
+    let words = ui.tr(match how {
+        Leaving::Drive { saves: true } => "invited.unsaved",
+        Leaving::Drive { saves: false } => "invited.text",
+        Leaving::Lead => "invited.lead",
+        Leaving::Visit => "invited.visit",
+    });
+    let mut entries = vec![("invited.go", Ask::Visit { saves: false })];
+    if matches!(how, Leaving::Drive { saves: true } | Leaving::Lead) {
+        entries.insert(0, ("invited.save", Ask::Visit { saves: true }));
+    }
+    entries.push(("quit.stay", Ask::Stay));
+    choose(ui, &title, &words, entries, Ask::Stay)
+}
+
+/// A question with an answer in each row. Escape is the last of them.
+fn choose(ui: &mut Ui, title: &str, words: &str, entries: Vec<(&str, Ask)>, escape: Ask) -> Option<Ask> {
+    let below = ways_height(ui, entries.len());
+    let mut room = question(ui, title, words, below);
+    let names: Vec<String> = entries.iter().map(|(key, _)| ui.tr(key)).collect();
+    let all: Vec<(Id, &str)> = entries
+        .iter()
+        .zip(&names)
+        .map(|((key, _), name)| (Id::of(key), name.as_str()))
+        .collect();
+    let gone = ways(ui, &mut room, &all);
+    let asked = gone.and_then(|number| entries.into_iter().nth(number));
+    let leaves = ui.take_key(NavKey::Escape).then_some(escape);
+    asked.map(|(_, ask)| ask).or(leaves)
+}
+
 /// How a game is left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leaving {
@@ -809,18 +876,7 @@ pub fn quit(ui: &mut Ui, how: Leaving) -> Option<Ask> {
         entries.push(("quit.save", Ask::SaveAndQuit));
     }
     entries.push(("quit.leave", Ask::Quit));
-    let below = ways_height(ui, entries.len());
-    let mut room = question(ui, &title, &words, below);
-    let names: Vec<String> = entries.iter().map(|(key, _)| ui.tr(key)).collect();
-    let all: Vec<(Id, &str)> = entries
-        .iter()
-        .zip(&names)
-        .map(|((key, _), name)| (Id::of(key), name.as_str()))
-        .collect();
-    let gone = ways(ui, &mut room, &all);
-    let asked = gone.and_then(|number| entries.into_iter().nth(number));
-    let leaves = ui.take_key(NavKey::Escape).then_some(Ask::Back);
-    asked.map(|(_, ask)| ask).or(leaves)
+    choose(ui, &title, &words, entries, Ask::Back)
 }
 
 /// The saved drives, and saving this one. `can_save`: it is the player's own.
@@ -936,15 +992,26 @@ type Example = (&'static str, Box<dyn FnMut(&mut Ui)>);
 #[cfg(test)]
 pub(crate) fn examples() -> Vec<Example> {
     let quit = |name, how| -> Example { (name, Box::new(move |ui: &mut Ui| drop(quit(ui, how)))) };
+    let invited_now = |name, how| -> Example { (name, Box::new(move |ui: &mut Ui| drop(invited(ui, how)))) };
     vec![
         quit("quit a drive", Leaving::Drive { saves: true }),
         quit("quit without saving", Leaving::Drive { saves: false }),
         quit("quit a session", Leaving::Lead),
         quit("quit a visit", Leaving::Visit),
+        invited_now("called from a drive", Leaving::Drive { saves: true }),
+        invited_now("called without saving", Leaving::Drive { saves: false }),
+        invited_now("called from a session", Leaving::Lead),
+        invited_now("called from a visit", Leaving::Visit),
         ("microphone", Box::new(|ui| drop(microphone(ui)))),
         (
             "session",
-            Box::new(|ui| drop(session(ui, &mut State::default(), &tests::scene()))),
+            Box::new(|ui| {
+                let mut state = State {
+                    friends: vec![("7".into(), "Bartłomiej Dłuższy".into())],
+                    ..State::default()
+                };
+                drop(session(ui, &mut state, &tests::scene()));
+            }),
         ),
         (
             "chat",
@@ -1054,6 +1121,38 @@ mod tests {
             None
         );
         assert_eq!(state.chosen, Some(PlayerId(1)));
+    }
+
+    #[test]
+    fn a_friend_who_asks_in_discord_is_answered_on_the_page_of_the_session() {
+        let (mut ui, scene) = (ui(), scene());
+        let mut state = State {
+            friends: vec![("77".into(), "Ann".into())],
+            ..State::default()
+        };
+        for (word, admits) in [("yes", true), ("no", false)] {
+            let asked = enter(&mut ui, Id::of(("friend 77", word)), |ui| {
+                session(ui, &mut state, &scene)
+            });
+            let id = "77".into();
+            assert_eq!(asked, Some(Ask::Friend { id, admits }));
+        }
+    }
+
+    #[test]
+    fn whoever_is_called_away_may_save_first_or_stay() {
+        let mut ui = ui();
+        let mut answer = |id: &str, how| enter(&mut ui, Id::of(id), |ui| invited(ui, how));
+        let drive = Leaving::Drive { saves: true };
+        assert_eq!(answer("invited.save", drive), Some(Ask::Visit { saves: true }));
+        assert_eq!(answer("invited.go", drive), Some(Ask::Visit { saves: false }));
+        assert_eq!(answer("quit.stay", drive), Some(Ask::Stay));
+        // a guest has nothing to save
+        assert_eq!(answer("invited.save", Leaving::Visit), None);
+        assert_eq!(
+            answer("invited.go", Leaving::Visit),
+            Some(Ask::Visit { saves: false })
+        );
     }
 
     #[test]

@@ -168,6 +168,26 @@ pub(super) const TEXTS: super::Table = &[
         "Gdy jest ich więcej, najstarsze są usuwane. Zapisane przez ciebie pozostają.",
     ),
     (
+        "setting.general.discord",
+        "Status in Discord",
+        "Status w Discordzie",
+    ),
+    (
+        "setting.general.discord.help",
+        "Friends see in Discord what you drive, where to and how fast. Nothing is shown when Discord doesn't run.",
+        "Znajomi widzą w Discordzie, co prowadzisz, dokąd i jak szybko. Gdy Discord nie działa, nic nie jest pokazywane.",
+    ),
+    (
+        "setting.general.discord_joins",
+        "Joining through Discord",
+        "Dołączanie przez Discorda",
+    ),
+    (
+        "setting.general.discord_joins.help",
+        "While you let others into your session, friends can join from your profile in Discord, or ask you to let them in. You answer in the game.",
+        "Gdy wpuszczasz innych do swojej sesji, znajomi mogą dołączyć z Twojego profilu w Discordzie albo poprosić o wpuszczenie. Odpowiadasz w grze.",
+    ),
+    (
         "setting.general.cab_shake",
         "Shaking of the cab",
         "Bujanie kabiny",

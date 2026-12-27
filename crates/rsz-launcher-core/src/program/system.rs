@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{LAUNCHER, Places, program};
+use super::{DISCORD, LAUNCHER, Places, program};
 use crate::text::{Result, io_failure};
 
 /// What is known of the program at the moment.
@@ -32,7 +32,9 @@ mod of_system {
     use super::*;
     use crate::text::{Failure, say};
 
-    const LINK: &str = r"Classes\ruszyna";
+    /// Where the schemes of links are.
+    const CLASSES: &str = "Classes";
+    const LINK: &str = "ruszyna";
     const PROGRAMS: &str = r"Microsoft\Windows\CurrentVersion\Uninstall\RuSzyna";
     const SHORTCUT: &str = "RuSzyna.lnk";
 
@@ -51,11 +53,47 @@ mod of_system {
         })
     }
 
-    fn registered(root: &str) -> Option<String> {
-        let key = CURRENT_USER
-            .open(format!(r"{root}\{LINK}\shell\open\command"))
-            .ok()?;
-        key.get_string("").ok()
+    /// Whether links of this scheme open the launcher in this folder.
+    fn answers(root: &str, folder: &Path, scheme: &str) -> bool {
+        let key = CURRENT_USER.open(format!(r"{root}\{CLASSES}\{scheme}\shell\open\command"));
+        let registered = key.and_then(|key| key.get_string(""));
+        registered.is_ok_and(|registered| registered.eq_ignore_ascii_case(&command(folder)))
+    }
+
+    fn set(entries: &[(String, &str, &str)]) -> Result<()> {
+        for (key, name, value) in entries {
+            let key = CURRENT_USER.create(key).map_err(refused)?;
+            key.set_string(name, value).map_err(refused)?;
+        }
+        Ok(())
+    }
+
+    fn register_scheme(root: &str, folder: &Path, scheme: &str) -> Result<()> {
+        let link = format!(r"{root}\{CLASSES}\{scheme}");
+        let icon = format!("{},0", program(folder, LAUNCHER).display());
+        set(&[
+            (link.clone(), "", "URL:RuSzyna"),
+            (link.clone(), "URL Protocol", ""),
+            (format!(r"{link}\DefaultIcon"), "", &icon),
+            (format!(r"{link}\shell\open\command"), "", &command(folder)),
+        ])
+    }
+
+    fn forget_scheme(root: &str, scheme: &str) -> Result<()> {
+        CURRENT_USER
+            .remove_tree(format!(r"{root}\{CLASSES}\{scheme}"))
+            .map_err(refused)
+    }
+
+    pub fn answer(places: &Places, folder: &Path, scheme: &str, opens: bool) -> Result<()> {
+        let Some(root) = &places.registry else {
+            return Ok(());
+        };
+        match (answers(root, folder, scheme), opens) {
+            (false, true) => register_scheme(root, folder, scheme),
+            (true, false) => forget_scheme(root, scheme),
+            _ => Ok(()),
+        }
     }
 
     pub fn known(places: &Places, folder: &Path) -> Known {
@@ -64,9 +102,9 @@ mod of_system {
                 .as_ref()
                 .is_some_and(|at| is_own(folder, &at.join(SHORTCUT)))
         };
-        let link = places.registry.as_deref().and_then(registered);
+        let root = places.registry.as_deref();
         Known {
-            link: link.is_some_and(|link| link.eq_ignore_ascii_case(&command(folder))),
+            link: root.is_some_and(|root| answers(root, folder, LINK)),
             menu: own(&places.menu),
             desktop: own(&places.desktop),
         }
@@ -87,26 +125,17 @@ mod of_system {
             return Ok(());
         };
         let folder_text = folder.display().to_string();
-        let command = command(folder);
-        let icon = format!("{launcher},0");
         let remove = format!("\"{launcher}\" --remove");
-        let link = format!(r"{root}\{LINK}");
+        register_scheme(root, folder, LINK)?;
         let entry = format!(r"{root}\{PROGRAMS}");
-        for (key, name, value) in [
-            (link.clone(), "", "URL:RuSzyna"),
-            (link.clone(), "URL Protocol", ""),
-            (format!(r"{link}\DefaultIcon"), "", &icon),
-            (format!(r"{link}\shell\open\command"), "", &command),
+        set(&[
             (entry.clone(), "DisplayName", "RuSzyna"),
             (entry.clone(), "DisplayVersion", version),
             (entry.clone(), "Publisher", "RuSzyna"),
             (entry.clone(), "DisplayIcon", &launcher),
             (entry.clone(), "InstallLocation", &folder_text),
             (entry.clone(), "UninstallString", &remove),
-        ] {
-            let key = CURRENT_USER.create(key).map_err(refused)?;
-            key.set_string(name, value).map_err(refused)?;
-        }
+        ])?;
         let entry = CURRENT_USER.create(entry).map_err(refused)?;
         let kilobytes = u32::try_from(bytes >> 10).unwrap_or(u32::MAX);
         for (name, value) in [("EstimatedSize", kilobytes), ("NoModify", 1), ("NoRepair", 1)] {
@@ -126,10 +155,15 @@ mod of_system {
         let Some(root) = &places.registry else {
             return Ok(());
         };
-        if known(places, folder).link {
-            CURRENT_USER
-                .remove_tree(format!(r"{root}\{LINK}"))
-                .map_err(refused)?;
+        let classes = CURRENT_USER.open(format!(r"{root}\{CLASSES}"));
+        let schemes = classes.and_then(|classes| classes.keys().map(Iterator::collect::<Vec<_>>));
+        let ours = schemes.unwrap_or_default().into_iter().filter(|scheme| {
+            // the player may have had several numbers over the years
+            let is_ours = scheme.eq_ignore_ascii_case(LINK) || scheme.starts_with(DISCORD);
+            is_ours && answers(root, folder, scheme)
+        });
+        for scheme in ours {
+            forget_scheme(root, &scheme)?;
         }
         let entry = format!(r"{root}\{PROGRAMS}");
         let at = CURRENT_USER
@@ -187,6 +221,29 @@ mod of_system {
         )
     }
 
+    /// The entry by which Discord opens the launcher. It isn't shown in the menu, which has one already.
+    fn entry_of_scheme(folder: &Path, scheme: &str) -> String {
+        format!(
+            "[Desktop Entry]\nType=Application\nName=RuSzyna\nExec={} %u\nTerminal=false\nNoDisplay=true\n\
+             MimeType=x-scheme-handler/{scheme};\n",
+            quoted(&program(folder, LAUNCHER))
+        )
+    }
+
+    pub fn answer(places: &Places, folder: &Path, scheme: &str, opens: bool) -> Result<()> {
+        let Some(menu) = &places.menu else {
+            return Ok(());
+        };
+        let file = menu.join(format!("{scheme}.desktop"));
+        match (is_own(folder, &file), opens) {
+            (false, true) => write(&file, entry_of_scheme(folder, scheme).as_bytes())?,
+            (true, false) => fs::remove_file(&file).map_err(io_failure(&file))?,
+            _ => return Ok(()),
+        }
+        tell(menu);
+        Ok(())
+    }
+
     fn is_own(folder: &Path, place: &Path) -> bool {
         fs::read_to_string(place).is_ok_and(|text| text.contains(&quoted(&program(folder, LAUNCHER))))
     }
@@ -219,8 +276,14 @@ mod of_system {
     }
 
     pub fn forget(places: &Places, folder: &Path) -> Result<()> {
-        for place in [&places.menu, &places.desktop].into_iter().flatten() {
-            let file = place.join(ENTRY);
+        let own = [&places.menu, &places.desktop].into_iter().flatten();
+        let own = own.map(|place| place.join(ENTRY));
+        let menu = places.menu.iter().filter_map(|menu| fs::read_dir(menu).ok());
+        let from_discord = menu.flatten().flatten().filter(|file| {
+            let name = file.file_name();
+            name.to_string_lossy().starts_with(DISCORD)
+        });
+        for file in own.chain(from_discord.map(|file| file.path())) {
             if is_own(folder, &file) {
                 fs::remove_file(&file).map_err(io_failure(&file))?;
             }
@@ -263,9 +326,14 @@ mod of_system {
         Ok(())
     }
 
+    /// The bundle says itself which links it opens.
+    pub fn answer(_: &Places, _: &Path, _: &str, _: bool) -> Result<()> {
+        Ok(())
+    }
+
     pub fn places() -> Places {
         Places::default()
     }
 }
 
-pub(super) use of_system::{forget, known, places, register};
+pub(super) use of_system::{answer, forget, known, places, register};

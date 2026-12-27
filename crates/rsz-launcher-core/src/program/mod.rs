@@ -37,6 +37,8 @@ pub(crate) fn tests_package(at: &Path, version: &str) -> PathBuf {
 
 /// The window, which shortcuts and links open.
 const LAUNCHER: &str = "ruszyna-launcher";
+/// The beginning of the scheme by which Discord opens a game.
+const DISCORD: &str = "discord-";
 /// What was decided at the installation. It also says that a folder is an installed RuSzyna and no unpacked package.
 const INSTALLED: &str = ".installed.json";
 const MOVING: &str = ".moving.json";
@@ -459,6 +461,26 @@ impl Program {
         for folder in folders.into_iter().rev() {
             let _ = fs::remove_dir(self.folder.join(folder));
         }
+    }
+
+    /// Lets Discord open the launcher when the player goes to somebody there and RuSzyna doesn't run, or stops it. Discord opens
+    /// `discord-<number of the application>://` then, and tells the launcher where to once it is there. The package which was started
+    /// last answers to it. One built from its sources doesn't.
+    pub fn opens_from_discord(&self, application: &str, opens: bool) -> Result<()> {
+        let is_number =
+            (15..=22).contains(&application.len()) && application.bytes().all(|byte| byte.is_ascii_digit());
+        if !is_number {
+            return Err(say!("program.no_application").into());
+        }
+        if Package::of_folder(&self.folder)?.is_none() {
+            return Ok(());
+        }
+        system::answer(
+            &self.places,
+            &self.folder,
+            &format!("{DISCORD}{application}"),
+            opens,
+        )
     }
 
     /// Removes the program and all the system knows of it. Files which aren't ours stay, and their folder with them: the answer says

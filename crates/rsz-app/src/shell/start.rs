@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use rsz_launcher_core::find::{self, Places};
 use rsz_launcher_core::folders::Folders;
@@ -227,8 +227,20 @@ fn begin_with(
 /// How a game begins another one: a saved drive, or the same session again.
 pub fn ways(args: &GameArgs, folders: Option<&Folders>) -> Ways {
     let saves = folders.and_then(|folders| folders.saves().ok()).map(Saves::open);
-    let (own, own_folders) = (args.clone(), folders.cloned());
-    let again = move |again: &Again| match again {
+    // another session takes the place of the one the game was begun with, also for a second try with a password
+    let (own, own_folders) = (Mutex::new(args.clone()), folders.cloned());
+    let again = move |again: &Again| again_with(&own, own_folders.as_ref(), again);
+    Ways {
+        again: Some(Arc::new(again)),
+        saves,
+        visits: args.join.is_some(),
+    }
+}
+
+fn again_with(own: &Mutex<GameArgs>, folders: Option<&Folders>, again: &Again) -> Result<Begin, Message> {
+    let mut own = own.lock().unwrap_or_else(PoisonError::into_inner);
+    let settings = settings_of(folders);
+    match again {
         Again::GoOn(id) => {
             let args = GameArgs {
                 saved: Some(id.clone()),
@@ -238,24 +250,41 @@ pub fn ways(args: &GameArgs, folders: Option<&Folders>) -> Ways {
                 on_foot: false,
                 ..own.clone()
             };
-            let settings = settings_of(own_folders.as_ref());
-            begin(&args, own_folders.as_ref(), &settings)
+            begin(&args, folders, &settings)
         }
         Again::Join(password) => {
-            let visit = VisitWish::of(&own, own_folders.as_ref())?;
+            let visit = VisitWish::of(&own, folders)?;
             let visit = visit.map(|visit| VisitWish {
                 password: password.clone().or(visit.password.clone()),
                 ..visit
             });
-            let settings = settings_of(own_folders.as_ref());
-            begin_with(&own, own_folders.as_ref(), &settings, visit)
+            begin_with(&own, folders, &settings, visit)
         }
-    };
-    Ways {
-        again: Some(Arc::new(again)),
-        saves,
-        visits: args.join.is_some(),
+        Again::Visit(way) => {
+            // nothing of the drive which was played belongs there
+            *own = GameArgs {
+                game: own.game.clone(),
+                player: own.player.clone().or_else(|| name_of(folders)),
+                join: Some(way.clone()),
+                safe_mode: own.safe_mode,
+                home: own.home.clone(),
+                ..GameArgs::default()
+            };
+            let visit = VisitWish::of(&own, folders)?;
+            let visit = visit.map(|visit| VisitWish {
+                password: None,
+                ..visit
+            });
+            begin_with(&own, folders, &settings, visit)
+        }
     }
+}
+
+/// The name the player gave themselves in the launcher. A game which is begun alone isn't told it.
+fn name_of(folders: Option<&Folders>) -> Option<String> {
+    let profile = folders?.profile().ok()?;
+    let (player, _) = rsz_launcher_core::profile::load(&profile).ok()?;
+    Some(player.name).filter(|name| !name.trim().is_empty())
 }
 
 fn open_folders(home: Option<&Path>) -> Option<Folders> {
@@ -417,5 +446,30 @@ mod tests {
                 None => assert_eq!(words.get_name(), "live"),
             }
         }
+    }
+
+    #[test]
+    fn a_session_chosen_in_discord_takes_the_place_of_the_drive() {
+        let own = Mutex::new(GameArgs {
+            game: Some("D:/game".into()),
+            player: Some("Ann".into()),
+            scenery: Some("td.scn".into()),
+            vehicle: Some("EU07-001".into()),
+            saved: Some("2026-12-24-21-04".into()),
+            ..GameArgs::default()
+        });
+        let way = format!("ruszyna://join/{}?at=192.0.2.1:7000", "01".repeat(32));
+        assert!(again_with(&own, None, &Again::Visit(way.clone())).is_ok());
+        let after = own.lock().expect("nobody else has it").clone();
+        assert_eq!(after.join.as_deref(), Some(way.as_str()));
+        assert_eq!(
+            (after.game, after.player),
+            (Some("D:/game".into()), Some("Ann".into()))
+        );
+        assert_eq!((after.scenery, after.vehicle, after.saved), (None, None, None));
+        // a second try, with a password, goes to the same place
+        assert!(again_with(&own, None, &Again::Join(Some("semafor".into()))).is_ok());
+        assert_eq!(own.lock().expect("nobody else has it").join, Some(way));
+        assert!(again_with(&own, None, &Again::Visit("nothing".into())).is_err());
     }
 }

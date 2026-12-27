@@ -1,0 +1,19 @@
+# What RuSzyna shows in Discord.
+
+# The number of our application there (Discord Developer Portal, General Information, Application ID). It is public.
+# Without one nothing is shown.
+application = "1586833552237002976"
+
+# The pictures of the application (Rich Presence, Art Assets): for whatever has none of its own, and for invitations.
+logo = "ruszyna"
+cover = "cover"
+
+# Up to two buttons on the profile. Others see them, the player doesn't. Discord has no room for them while friends can join.
+# [[buttons]]
+# pl = "Pobierz RuSzynę"
+# en = "Get RuSzyna"
+# page = "https://example.org/"
+
+# Which vehicles have a picture of their own, by what their names begin with.
+[vehicles]
+EU07 = { picture = "eu07", page = "https://pl.wikipedia.org/wiki/EU07" }

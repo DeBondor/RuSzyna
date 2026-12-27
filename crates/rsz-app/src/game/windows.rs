@@ -9,6 +9,7 @@ use rsz_launcher_core::text::Message;
 
 use super::show::wants_wipers;
 use super::{Game, State};
+use crate::discord::Status;
 use crate::play::{Play, Seen};
 use crate::screens::levers::Moved;
 use crate::screens::pages::Page;
@@ -60,10 +61,10 @@ impl Windows {
 }
 
 /// What has to be known of the world for what is shown. `hints` is whether the player wants to be told what to do, `begins` whether the
-/// name of the duty is still to be shown.
+/// name of the duty is still to be shown, and `tells` whether friends are told of the train.
 fn wanted(
     panels: &Panels,
-    (hints, begins): (bool, bool),
+    (hints, begins, tells): (bool, bool, bool),
     scene: &Scene,
     menus: &[Menu],
     vehicle: Option<VehicleId>,
@@ -76,6 +77,7 @@ fn wanted(
         service: panels.timetable != Amount::Off
             || begins
             || drives
+            || tells
             || menus
                 .iter()
                 .any(|menu| matches!(menu, Menu::Conductor | Menu::Pause | Menu::Task)),
@@ -206,7 +208,11 @@ impl Game {
         }
         let wanted = wanted(
             &self.windows.panels,
-            (hints, self.windows.duty > 0.0),
+            (
+                hints,
+                self.windows.duty > 0.0,
+                self.status.as_ref().is_some_and(Status::is_on),
+            ),
             &scene,
             &self.menus,
             self.windows.vehicle,
@@ -392,10 +398,10 @@ mod tests {
     fn only_what_is_shown_is_worked_out() {
         let mut scene = Scene::default();
         let panels = Panels::default();
-        let on_foot = wanted(&panels, (true, false), &scene, &[], None);
+        let on_foot = wanted(&panels, (true, false, false), &scene, &[], None);
         assert!(!on_foot.aid && !on_foot.steps && !on_foot.map && on_foot.service);
         scene.drives = true;
-        let driving = wanted(&panels, (true, false), &scene, &[Menu::Map], None);
+        let driving = wanted(&panels, (true, false, false), &scene, &[Menu::Map], None);
         assert!(driving.aid && driving.steps && driving.map && !driving.trains && !driving.log);
         let nothing = Panels {
             aid: Amount::Off,
@@ -407,7 +413,11 @@ mod tests {
             service: true,
             ..Wanted::default()
         };
-        assert_eq!(wanted(&nothing, (false, false), &scene, &[], None), orders);
-        assert!(wanted(&nothing, (false, false), &scene, &[Menu::Quit], None).log);
+        assert_eq!(wanted(&nothing, (false, false, false), &scene, &[], None), orders);
+        assert!(wanted(&nothing, (false, false, false), &scene, &[Menu::Quit], None).log);
+        // who walks and tells their friends where needs the timetable for it
+        scene.drives = false;
+        assert!(!wanted(&nothing, (false, false, false), &scene, &[], None).service);
+        assert!(wanted(&nothing, (false, false, true), &scene, &[], None).service);
     }
 }

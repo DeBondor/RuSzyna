@@ -285,6 +285,7 @@ impl Launcher {
             | R::InspectUpdate { .. }
             | R::UpdateProgram { .. }
             | R::RollBackProgram {}
+            | R::DiscordLink { .. }
             | R::RemoveProgram { .. } => self.program_request(&request, asker),
             R::LastLog { classic } => self.last_log(classic),
         }

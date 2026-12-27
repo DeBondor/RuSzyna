@@ -2,6 +2,7 @@
 //! The game without its window: what happens goes in as [`Event`]s, pictures come out, and what the window has to do is in [`Wants`].
 //! So it runs the same behind a window, for pictures without one, and in tests.
 
+mod friends;
 mod hands;
 mod postcard;
 mod show;
@@ -30,6 +31,7 @@ use rsz_vfs::UserDir;
 use crate::clipboard::Clipboard;
 use crate::content::{LoadFailure, Stage, Wish};
 use crate::devices::{self, Devices};
+use crate::discord::Status;
 use crate::live::LiveWeather;
 use crate::loader::{Files, Loader, Preview};
 use crate::play::{Play, Told};
@@ -195,8 +197,8 @@ pub struct Game {
     clipboard: Clipboard,
     /// Seconds since the drive was saved last.
     unsaved: f64,
-    /// The game is over once the drive is saved.
-    leaves: bool,
+    /// What is done once the drive is saved.
+    after: friends::After,
     saved_and_over: bool,
     /// Why the session is over.
     over: Option<Message>,
@@ -208,6 +210,13 @@ pub struct Game {
     /// Whether drives have a picture taken for the launcher when they begin, and that of this one.
     takes_postcards: bool,
     postcard: postcard::Postcard,
+    /// What friends see in Discord, if they may.
+    status: Option<Status>,
+    since_status: f64,
+    /// The session the player chose there, until they say whether they mean it.
+    chosen: Option<friends::Chosen>,
+    /// The drive is saved, and the player goes to this session.
+    goes: Option<friends::Chosen>,
 }
 
 impl Game {
@@ -272,7 +281,7 @@ impl Game {
             speech: Speech::new(),
             clipboard: Clipboard::default(),
             unsaved: 0.0,
-            leaves: false,
+            after: friends::After::GoesOn,
             saved_and_over: false,
             over: None,
             size: (0, 0),
@@ -280,6 +289,10 @@ impl Game {
             left_out_told: Vec::new(),
             takes_postcards: false,
             postcard: postcard::Postcard::default(),
+            status: None,
+            since_status: 0.0,
+            chosen: None,
+            goes: None,
         };
         game.input.set_context(Context::Walking);
         game.take_settings();
@@ -344,14 +357,16 @@ impl Game {
         let gpu = self.renderer.gpu.clone();
         self.renderer = Renderer::new(&gpu, self.of_renderer());
         self.renderer.measure(self.numbers);
-        (self.over, self.leaves, self.unsaved, self.speed) = (None, false, 0.0, 1.0);
+        (self.over, self.unsaved, self.speed) = (None, 0.0, 1.0);
+        self.after = friends::After::GoesOn;
+        self.saved_and_over = false;
         self.session_state = session::State::default();
         self.windows = windows::Windows::new(self.setup.settings_dir.as_ref());
         self.halted = false;
         self.toasts = hud::Toasts::default();
         self.input.set_suspended(false);
         self.input.set_context(Context::Walking);
-        self.ways.visits = matches!(again, Again::Join(_));
+        self.ways.visits = matches!(again, Again::Join(_) | Again::Visit(_));
         let loader = begin(again).and_then(|begin| {
             self.weather_state = weather::State::new(begin.live_weather);
             self.preview = Preview {
@@ -556,6 +571,7 @@ impl Game {
             sound.set_volumes(&volumes);
             sound.set_mixing(&Mixing::of(&self.settings));
         }
+        self.allow_friends();
         if !self.settings.general.live_weather {
             // who takes the leave back is asked anew
             self.live.allow(false);
@@ -709,6 +725,7 @@ impl Game {
             self.answer(ask);
         }
         self.heard(seconds);
+        self.follow_friends(seconds);
         self.measure(seconds, start.elapsed().as_secs_f64());
     }
 
@@ -836,6 +853,10 @@ impl Game {
             }
             other => other,
         };
+        if self.goes.is_some() {
+            self.chosen = self.goes.take();
+            self.visit();
+        }
     }
 
     fn load(&mut self, loader: Loader) -> State {
@@ -998,8 +1019,24 @@ impl Game {
                 self.close_menu();
             }
             Ask::SaveAndQuit => {
-                self.leaves = true;
+                self.after = friends::After::Over;
                 self.save_drive(String::new(), SaveKind::ByHand);
+            }
+            Ask::Visit { saves: false } => self.visit(),
+            Ask::Visit { saves: true } => {
+                if let Some(chosen) = self.chosen.take() {
+                    self.after = friends::After::Visits(chosen);
+                    self.save_drive(String::new(), SaveKind::ByHand);
+                }
+            }
+            Ask::Stay => {
+                self.chosen = None;
+                self.close_menu();
+            }
+            Ask::Friend { id, admits } => {
+                if let Some(status) = &mut self.status {
+                    status.answer(&id, admits);
+                }
             }
             Ask::GoOn(id) => self.begin_again(&Again::GoOn(id)),
             Ask::DeleteDrive(id) => self.delete_drive(&id),

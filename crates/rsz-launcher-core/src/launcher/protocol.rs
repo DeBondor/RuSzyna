@@ -414,6 +414,14 @@ pub enum Request {
     },
     /// Goes back to the version before the last update.
     RollBackProgram {},
+    /// Lets Discord open the launcher when the player goes to a friend's session there and RuSzyna doesn't run, or stops it. Built from
+    /// its sources RuSzyna changes nothing.
+    DiscordLink {
+        /// The number of RuSzyna's application at Discord.
+        application: String,
+        /// It may be opened.
+        opens: bool,
+    },
     /// Removes RuSzyna from this computer. The folder of the original is put back first. Gives [`Response::Removed`].
     RemoveProgram {
         /// Also all files of the player: settings, saved drives, the log, trains and add-ons.

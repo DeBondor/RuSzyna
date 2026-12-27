@@ -199,6 +199,10 @@ sections! {
         autosaves_kept: u32 = 3,
         /// How strongly a vehicle shakes the view inside it, from 0 (off) to 1 (full).
         cab_shake: f64 = 1.0,
+        /// Friends in Discord see what the player drives.
+        discord: bool = true,
+        /// Friends may come to the session of the player through Discord, or ask to.
+        discord_joins: bool = true,
     }
     /// The picture. A detail without a value goes by the quality.
     Graphics {

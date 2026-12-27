@@ -8,6 +8,7 @@ pub mod assets;
 pub mod backend;
 pub mod desk;
 pub mod format;
+pub mod friends;
 pub mod invented;
 pub mod link;
 pub mod load;

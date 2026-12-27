@@ -356,6 +356,7 @@ impl Visit {
             .unwrap_or_default();
         let clock = session.world_clock();
         let scene = SessionScene {
+            number: session.welcome().map_or(0, |welcome| welcome.session),
             leads: false,
             me,
             permissions,

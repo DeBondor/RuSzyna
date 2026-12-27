@@ -158,6 +158,59 @@ fn installed_updated_taken_back_and_removed() {
     }
 }
 
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn discord_opens_the_launcher_until_the_player_says_no() {
+    const APPLICATION: &str = "123456789012345678";
+    let world = World::new("discord");
+    let answers = |folder: &Path| {
+        let launcher = folder.join(LAUNCHER_FILE).display().to_string();
+        #[cfg(windows)]
+        let command = windows_registry::CURRENT_USER
+            .open(format!(
+                r"{}\Classes\discord-{APPLICATION}\shell\open\command",
+                world.key.0
+            ))
+            .and_then(|key| key.get_string(""))
+            .unwrap_or_default();
+        #[cfg(not(windows))]
+        let command =
+            fs::read_to_string((world.at.path().join("menu")).join(format!("discord-{APPLICATION}.desktop")))
+                .unwrap_or_default();
+        command.contains(&launcher)
+    };
+    let package = world.package("1.0.0", &[]);
+    let portable = Program::at(&package, world.places());
+    portable.opens_from_discord(APPLICATION, true).unwrap();
+    assert!(answers(&package));
+    for wrong in ["", "x", r"1234567890123456\..", "12345678901234567890123"] {
+        assert_eq!(
+            key(portable.opens_from_discord(wrong, true)),
+            "program.no_application",
+            "{wrong}"
+        );
+    }
+
+    // the one which was started last has it, and another one can't take it away
+    let installed = world.install(&package, false);
+    assert!(answers(&package));
+    installed.opens_from_discord(APPLICATION, true).unwrap();
+    assert!(answers(&installed.folder) && !answers(&package));
+    portable.opens_from_discord(APPLICATION, false).unwrap();
+    assert!(answers(&installed.folder));
+    installed.opens_from_discord(APPLICATION, false).unwrap();
+    assert!(!answers(&installed.folder));
+
+    installed.opens_from_discord(APPLICATION, true).unwrap();
+    installed.remove().unwrap();
+    assert!(!answers(&installed.folder));
+    // built from its sources it has no list of files, and nobody asks it
+    let loose = tempfile::tempdir().unwrap();
+    let loose = Program::at(loose.path(), world.places());
+    loose.opens_from_discord(APPLICATION, true).unwrap();
+    assert!(!answers(&loose.folder));
+}
+
 #[test]
 fn a_removed_program_leaves_no_folder() {
     let world = World::new("gone");
