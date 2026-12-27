@@ -325,11 +325,10 @@ pub(super) fn series(types: &BTreeMap<String, VehicleType>, query: &VehicleQuery
 mod tests {
     use super::*;
 
-    fn vehicle(
-        id: &str,
-        kind: VehicleKind,
-        skins: &[(&str, &str, Option<(u32, u8)>)],
-    ) -> (String, VehicleType) {
+    /// The name, the group, and the length of the set with the place in it.
+    type Skin<'a> = (&'a str, &'a str, Option<(u32, u8)>);
+
+    fn vehicle(id: &str, kind: VehicleKind, skins: &[Skin<'_>]) -> (String, VehicleType) {
         let (folder, model) = id.rsplit_once('/').unwrap();
         let skins = skins.iter().map(|(name, group, part)| SkinEntry {
             name: (*name).to_owned(),

@@ -401,8 +401,14 @@ mod tests {
         for fonts in ["launcher/assets/fonts", "crates/rsz-app/assets/fonts"] {
             for entry in std::fs::read_dir(root().join(fonts)).unwrap() {
                 let name = entry.unwrap().file_name().into_string().unwrap();
-                let family = name.split('-').next().unwrap_or_default();
-                let known = |(_, path): &(&str, &str)| path.ends_with(&format!("/{family}-LICENSE.txt"));
+                // InstrumentSansDisplay is a cut of InstrumentSans and under its licence
+                let known = |(_, path): &(&str, &str)| {
+                    let family = path
+                        .rsplit('/')
+                        .next()
+                        .and_then(|file| file.strip_suffix("-LICENSE.txt"));
+                    family.is_some_and(|family| name.starts_with(family))
+                };
                 assert!(LICENCES.iter().any(known), "{fonts}/{name} has no licence");
             }
         }
