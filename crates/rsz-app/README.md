@@ -247,7 +247,7 @@ A drive saved by hand has a picture of what is seen, without the interface and a
 
 `world::running::noises` gathers fifty times a second what there is to hear, as plain data in `Scene::noises`: the state of the vehicles
 within 2750 m of the listener as far as it is heard, what happened in the last seconds (each thing with a number, so a picture may miss
-scenes), the cabs with somebody at their desk near the listener, the sounds the events keep going. `sound::running` plays it on the thread of the game and
+scenes), the cabs with somebody at their desk near the listener, the sounds the events keep going, the rails. `sound::running` plays it on the thread of the game and
 tells through `Ears` where one listens from. Without sound nobody listens, and only the texts of what is spoken are worked out.
 
 | module | what |
@@ -427,8 +427,8 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - A stored drive has the type of the vehicle as its series, where the launcher knows the class of the skin.
 - Playing together was tried on one computer only: neither the internet (codes, hole punching, relays) nor a real local network. A session can't
   be searched for in the game, only made findable. Nobody has heard a voice yet: it was tried with a made-up microphone and without a loudspeaker.
-- **Of the sounds:** the loose cantilevers of the original don't creak, and the rails don't sing before a train: the original makes that
-  sound in code, neither an installation nor the free recordings we found have a real one, and nothing made in code is added any more.
+- **Of the sounds:** the loose cantilevers don't creak. The original plays a file for it, `sounds/siec_trakcyjna/skrzypienie`, which no
+  installation has, so there they are silent as well.
   Nobody has listened to any of it: it was checked by numbers. There is no window to lean out of, so a window of a cab is open only where
   the vehicle has one as a control (`universalN: okno...`).
 - Of the line: the clamps on the wires of a line by types stand still while the wires sway; dust on poles and wires; the crossed pictures of

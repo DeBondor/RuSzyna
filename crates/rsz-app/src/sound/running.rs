@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The running scenery as it is heard: its vehicles, the cabs near the player, what stands beside the line. The world says in
+//! The running scenery as it is heard: its vehicles, the cabs near the player, what stands beside the line, the rails. The world says in
 //! [`NoiseScene`] what there is to hear, and is told where one listens from.
 
 use std::sync::Arc;
 
+use rsz_audio::rail_singing::{RailPoint, RailSinging, Tuning};
 use rsz_audio::{Audio, ListenerPlace, Space, Station};
+use rsz_core::TrackId;
+use rsz_core::glam::DVec3;
 use rsz_vehicle_def::cab::CabSound;
 
 use super::cab::CabSounds;
 use super::scenery::ScenerySounds;
 use super::trains::{self, Tick, Trains};
 use crate::content::Content;
-use crate::world::running::noises::{CabNoise, Ear, Ears, Noise, NoiseScene};
+use crate::world::running::noises::{CabNoise, Ear, Ears, Noise, NoiseScene, nearest_on};
 use crate::world::scene::Scene;
 use crate::world::{Heard, WorldSound};
 
@@ -23,10 +26,14 @@ const LONGEST: f64 = 0.5;
 
 /// The sounds of a [`RunningWorld`](crate::world::running::RunningWorld).
 pub struct RunningSound {
+    content: Arc<Content>,
     ears: Arc<Ears>,
     trains: Trains,
     cab: CabSounds,
     scenery: ScenerySounds,
+    singing: Option<RailSinging>,
+    /// The last look at the rails.
+    rails: u64,
     /// The last thing which was played.
     last: Option<u64>,
     time: f64,
@@ -55,7 +62,10 @@ impl RunningSound {
             trains: Trains::default(),
             cab: CabSounds::new(stations(content)),
             scenery: ScenerySounds::new(content),
+            content: Arc::clone(content),
             ears,
+            singing: None,
+            rails: 0,
             last: None,
             time: 0.0,
             in_tunnel: false,
@@ -97,8 +107,8 @@ impl RunningSound {
         self.cab.step(audio, &cabs.collect::<Vec<_>>(), outside);
         self.happen(audio, noises);
         self.scenery.step(audio, &noises.loops, listener.position);
-        if noises.in_tunnel != self.in_tunnel {
-            self.in_tunnel = noises.in_tunnel;
+        if noises.rails.in_tunnel != self.in_tunnel {
+            self.in_tunnel = noises.rails.in_tunnel;
             let space = if self.in_tunnel {
                 Space::Tunnel
             } else {
@@ -131,6 +141,26 @@ impl RunningSound {
             }
         }
         self.last = noises.happened.last().map_or(self.last, |own| Some(own.number));
+    }
+
+    fn sing(&mut self, audio: &mut Audio, noises: &NoiseScene, dt: f64) {
+        let singing = self
+            .singing
+            .get_or_insert_with(|| RailSinging::new(Tuning::default()));
+        let rails = &noises.rails;
+        let is_new = std::mem::replace(&mut self.rails, rails.number) != rails.number;
+        let network = &self.content.network;
+        let nearest = |id: TrackId, place: DVec3| -> Option<RailPoint> {
+            let path = rails.paths.iter().find(|(own, _)| *own == id);
+            Some(nearest_on(
+                network.track(id)?,
+                id,
+                path.map_or(0, |(_, path)| *path),
+                place,
+            ))
+        };
+        let lines = is_new.then(|| rails.lines.clone());
+        singing.follow(audio, lines, &nearest, dt);
     }
 }
 
@@ -178,6 +208,7 @@ impl WorldSound for RunningSound {
             self.step(audio, scene, noises);
         }
         self.cab.play(audio, &noises.cabs, dt);
+        self.sing(audio, noises, dt);
     }
 
     fn heard(&self, audio: &Audio) -> Vec<Heard> {
@@ -191,6 +222,13 @@ impl WorldSound for RunningSound {
             source,
             level: [1.0; 2],
         }));
+        let rails = self.singing.as_ref().map_or(0.0, RailSinging::loudness);
+        if rails > 0.0 {
+            all.push(Heard {
+                source: "rails".to_owned(),
+                level: [rails as f32, 1.0],
+            });
+        }
         all
     }
 }
