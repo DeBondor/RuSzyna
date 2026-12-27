@@ -114,16 +114,68 @@ sliding in one after another.
 Our own set, drawn on 20 with a line of 1.6 and square ends, like the pictograms at a station. An icon stands alone only where everybody
 knows it (close, search, back) and has a name for the reader and a tip. No icon beside a word which already says it.
 
+## Pages of the launcher
+
+There are two kinds, both in `launcher/src/ui/page.rs`. Start is the only page which is neither. **Drive (`screens/drive*`) is the example
+to follow** for the first kind and for the density, the words and the movement of all.
+
+**A page which tells of something** (Drive, Together, Learn, Log) has a board of 404 on the left with rows of 52, and beside it the picture with the
+name of the chosen one on it (`page::told`, `page::name_on_picture`), and below it the rest, which is scrolled. The picture stays while
+one goes from one of these pages to another, and only what is on it changes. With little room the board and the rest take turns.
+
+**A page to work on** (Train, Add-ons, Settings, Help) has the plain ground. The title stands at the top left with what can be done with all of it at
+the right (`page::work`). Its parts stand below each other on the left (`page::parts`, 220 wide), the work beside them, at most 760 wide for things to set
+and as wide as the window for things to look at.
+
+| Page | What it is |
+|---|---|
+| Train | The player's train on the rail, as large as the window allows, taken apart and put together with the mouse. Below it the vehicles to choose from, as they look, by series. What the train weighs, how long it is and what is wrong with it is one line under the rail. |
+| Together | On the board the drives which are open: when they began, where, how many are in it. Beside it the chosen one: its picture, who is there and what they drive, and Join. The first row of the board is one's own drive, which one opens. A code is typed into the field over the board. |
+| Learn | The lessons in their order, each with its number and whether it was done (a lamp). Beside it the lesson: prose at most 640 wide, keys as they are on a keyboard, and the drive with which it is tried. |
+| Log | The drives one has done, newest first, by months. Beside it the chosen one: its picture, where from and to, the stops with their delays, and speed against distance with the limit as steps. Sums of all drives stand over the board in one line. |
+| Add-ons | What is installed, in the order it is loaded, which can be changed by dragging. The chosen one beside it: what it brings, who made it, what it collides with. A file dropped on the window shows its plan before anything is written. |
+| Settings | Parts at the left with a search over them; things to set in rows without lines. Only what differs from the usual has the sign to put it back. |
+| Help | What goes wrong most and what to do, each as one row which opens in its place; the way to a report. |
+
+- A row says its name and has its control at the right. Rows stand apart by room. There are no lines but between the rows of a table of data.
+- A choice among up to four short words is `segments`; more is `select`; yes or no is `switch`; how much is `Amount`.
+- Something which is being done shows where it was begun, not in the middle of the page.
+- What is dangerous asks once, in a dialog whose button says what will happen.
+
 ## In the game
 
-The game is the picture. The interface has no panels while driving: letters lie on the picture with a soft dark ground behind them that ends in
-nothing. At the edges, never in the middle. What isn't needed now isn't there: the speed is always there, the next stop comes when it matters,
-hints come once.
+The game is the picture. While driving there are no panels: letters lie on the picture over a soft dark ground which ends in nothing. At the edges, never in
+the middle. What isn't needed now isn't there.
 
-- Speed is the largest figure, with the limit of the line beside it and the next one with its distance.
-- Handles are drawn as handles: a short row of notches with the position marked, not "Hamulec pociągu 0.0".
-- Menus in the pause lie over the blurred picture on the left, the world stays visible on the right.
-- The same letters, sizes, colours and times as here.
+**While driving**
+
+- *Bottom left, the speed*: the largest figure (Extra Condensed, 84), `km/h` small beside it. When it is above the limit the figure has the colour
+  `stop`, when the brakes will have to be used soon `caution`.
+- *Bottom, from the speed to the middle, the line ahead*: distance to the right, 0 to 4 km on a scale which is finer near the train. The limit of the line is a
+  step line, the signals stand on it as lamps in the colours they show, stations are written over it, a vehicle ahead is a block. The current speed is
+  a thin line across, so that one sees where it meets a step. This is the one thing a player looks at, and it replaces rows of words.
+- *Bottom right, the handles*: reverser, controller, train brake, locomotive brake, each as a short column of notches with the current one filled and its
+  sign beside it; next to them the pressures of the brake pipe and the cylinders as thin columns with their figure. Current, force and voltage come
+  only when they are switched on in the settings.
+- *Top right*: the clock, and the next stop: its name, when one should be there, how late one is.
+- *Top left, what to do now*: one sentence as a heading, one line which explains it, the key as a key. When it is done it gets its tick and goes away
+  upwards; the next one comes from below. The task of the scenery comes at the beginning and with F3, and not by itself afterwards.
+- *What is said* (radio, dispatcher, the game) comes at the top in the middle for as long as it takes to read, one below the other, at most three.
+- Rows of keys along the edge don't exist. A key is shown with what it does, where it is needed.
+
+**Menus** lie on the left over the picture, which gets darker towards them and stays visible on the right. The pause is the name of the duty as a board, one line of
+facts, and below them the ways to go, as words in the size of a heading, with the mark going from one to the other. A page opened from there takes the
+place of the words and has the way back at its top.
+
+**Windows** (map, trains, vehicle, timetable) lie on the plain ground with a little of the picture around them; the world goes on. The map takes the whole
+window; the train, the stations and the signals are on it as on the schemes railwaymen use.
+
+**Loading** continues the launcher: the same picture, the same name, the train on the rail with the rail running under it. How far it is stands as a line
+under the rail with one short sentence about what is being read. When the world is there the picture opens into it.
+
+- The same letters, sizes, colours and times as in the launcher. Sizes are at 1280x800; they grow with the window and with the setting of the player.
+- Each part of what is seen while driving can be switched off, as before.
+- Everything works with the keyboard and a pad, and nothing takes keys of the vehicle.
 
 ## Before anything is shown to the player
 
