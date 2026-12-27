@@ -105,7 +105,6 @@ impl Together {
                 .child(notice(Level::Fault, message.text(language).to_owned(), cx))
                 .child(look_there("join.look.again", cx)),
             Some(Load::Ready((comparison, message))) => {
-                let words = message.text(language).to_owned();
                 let verdict = if comparison.same {
                     div()
                         .flex()
@@ -113,12 +112,13 @@ impl Together {
                         .gap(u(12.0))
                         .prose()
                         .child(lamp(p.clear, 1.0))
-                        .child(text(words))
+                        // what is played stands above already
+                        .child(text(tr(cx, "join.same")))
                 } else {
                     // what is missing says it best; the sentence stands in where nothing is
                     let missing = comparison.missing.join(", ");
                     let words = if missing.is_empty() {
-                        words
+                        message.text(language).to_owned()
                     } else {
                         trf(cx, "join.missing", &[("names", &missing)]).to_string()
                     };

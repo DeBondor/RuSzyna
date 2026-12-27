@@ -54,6 +54,11 @@ pub(super) const TEXTS: super::Table = &[
     ("join.players", "Playing: {names}", "Grają: {names}"),
     ("join.player", "Playing: {names}", "Gra: {names}"),
     ("join.since", "for {time}", "od {time}"),
+    (
+        "join.same",
+        "You have everything it needs",
+        "Masz wszystko, czego potrzeba",
+    ),
     ("join.missing", "You don't have: {names}", "Nie masz: {names}"),
     ("join.to_addons", "Look in Add-ons", "Poszukaj w Dodatkach"),
     ("join.trains", "Trains of this scenery", "Pociągi w tej scenerii"),

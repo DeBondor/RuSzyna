@@ -684,14 +684,14 @@ fn a_saved_drive_which_crashed_is_what_is_driven_again(cx: &mut TestAppContext) 
 fn a_list_is_chosen_from_with_the_arrows(cx: &mut TestAppContext) {
     let mut look = open(Stand::Ready, cx);
     look.go(Screen::Drive);
-    let before = look.desk(|desk| desk.choice.weather.clone());
+    let before = look.desk(|desk| desk.choice.weather);
     look.tab_to(("weather", 0_usize));
     // the keyboard stands at what holds already, so one step down is the next one
     look.press("enter");
     look.press("down enter");
-    let after = look.desk(|desk| desk.choice.weather.clone());
+    let after = look.desk(|desk| desk.choice.weather);
     assert_ne!(before, after);
     look.press("enter");
     look.press("up enter");
-    assert_eq!(before, look.desk(|desk| desk.choice.weather.clone()));
+    assert_eq!(before, look.desk(|desk| desk.choice.weather));
 }
