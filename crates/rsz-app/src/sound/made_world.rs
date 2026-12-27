@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/mmd.cpp (arc_crackle)
 //! The sounds of our own vehicles and of Testowo, made in code: the files name them, and nobody has recorded them. A recording of the same name
-//! beside the others takes their place. All of them are our own but the crackle of an arc, which is that of the original.
+//! beside the others takes their place. Nothing of an installation ever gets one of them: they are only for the folder of our own vehicles and
+//! for the names of our own scenery.
 
 use std::f32::consts::{PI, TAU};
 
@@ -9,14 +9,58 @@ use rsz_audio::Audio;
 use rsz_core::Rng;
 use rsz_vehicle_def::sound::SoundDef;
 
-use super::made::{Band, RATE, door, finish, loop_round, noise, seconds};
-
-/// The name of the crackle of an arc.
-pub const CRACKLE: &str = "pantograph_arc";
-/// The name of the stroke of a wiper.
-pub const WIPER: &str = "wiper_stroke";
 /// The folder of our own vehicles.
 const VEHICLES: &str = "dynamic/testowo/";
+
+/// Samples a second.
+const RATE: u32 = 24_000;
+fn seconds(length: f32) -> usize {
+    (length * RATE as f32) as usize
+}
+
+fn noise(rng: &mut Rng) -> f32 {
+    rng.range(-1.0, 1.0) as f32
+}
+
+/// Lets a band of the tones through: two poles, tuned while it runs.
+#[derive(Clone, Copy, Default)]
+struct Band {
+    low: f32,
+    band: f32,
+}
+
+impl Band {
+    /// The low tones and those around `frequency`, the narrower the smaller `width` is.
+    fn step(&mut self, input: f32, frequency: f32, width: f32) -> (f32, f32) {
+        let pull = 2.0 * (PI * (frequency / RATE as f32).min(0.16)).sin();
+        self.low += pull * self.band;
+        let high = input - self.low - width * self.band;
+        self.band += pull * high;
+        (self.low, self.band)
+    }
+}
+
+/// Makes the end run into the beginning, so that it can go on for ever.
+fn loop_round(mut sound: Vec<f32>, overlap: usize) -> Vec<f32> {
+    let length = sound.len().saturating_sub(overlap);
+    for index in 0..overlap.min(length) {
+        let share = index as f32 / overlap as f32;
+        // two noises which have nothing to do with each other keep their strength this way
+        sound[index] = sound[index] * share.sqrt() + sound[length + index] * (1.0 - share).sqrt();
+    }
+    sound.truncate(length);
+    sound
+}
+
+/// As the mixer takes it, with its loudest sample at `peak`.
+fn finish(sound: &[f32], peak: f32) -> Vec<i16> {
+    let loudest = sound
+        .iter()
+        .fold(0.0_f32, |most, sample| most.max(sample.abs()))
+        .max(1e-6);
+    let gain = peak / loudest * f32::from(i16::MAX);
+    sound.iter().map(|sample| (sample * gain) as i16).collect()
+}
 
 type Recipe = fn() -> Vec<i16>;
 
@@ -67,7 +111,7 @@ const OWN: &[(&str, Recipe)] = &[
     ("bufferclamp_default", || knock(95.0, 0.22, 0.7, 14)),
     ("lomotpodkucia", flat_wheel),
     ("curve", curve),
-    ("rainsound_default", super::made::rain_on_roof),
+    ("rainsound_default", rain_on_roof),
 ];
 
 /// Which part of a sound with three of them.
@@ -103,32 +147,50 @@ pub fn provide_scenery(audio: &mut Audio, name: &str) {
     }
 }
 
-/// Makes the crackle of an arc, which vehicles have without a file for it.
-pub fn provide_crackle(audio: &mut Audio) {
-    audio.bank().promised(CRACKLE, 22_050, crackle);
-}
-
-/// Makes the stroke of a wiper, which vehicles have without a file for it.
-pub fn provide_wiper(audio: &mut Audio) {
-    audio.bank().promised(WIPER, RATE, wiper);
-}
-
-/// The rubber rubs over the wet glass for the time of a stroke, softly, and the arm knocks at its end.
-fn wiper() -> Vec<i16> {
-    let mut rng = Rng::named(2, "wiper");
-    let mut rubber = Band::default();
-    let length = seconds(0.95);
-    let sound: Vec<f32> = (0..length)
-        .map(|index| {
-            let share = index as f32 / length as f32;
-            // the fastest in the middle of its way
-            let speed = (share * PI).sin();
-            let (low, band) = rubber.step(noise(&mut rng), 260.0 + 420.0 * speed, 0.7);
-            let knock = (-(share - 0.93).abs() * 60.0).exp() * (TAU * 70.0 * at(index)).sin();
-            (low * 0.5 + band * 0.3) * speed + knock * 0.35
+/// Rain on a roof over one: duller, with a drumming.
+fn rain_on_roof() -> Vec<i16> {
+    let mut rng = Rng::named(1, "roof");
+    let (length, overlap) = (seconds(8.0), seconds(1.0));
+    let (mut body, mut ring) = (Band::default(), Band::default());
+    let mut drops = [0.0_f32; 4];
+    let sound = (0..length + overlap)
+        .map(|_| {
+            let input = noise(&mut rng);
+            for drop in &mut drops {
+                if rng.unit() < 0.0025 {
+                    *drop = 0.3 + 0.7 * rng.unit() as f32;
+                }
+                *drop *= 0.992;
+            }
+            let hit: f32 = drops.iter().sum();
+            let (low, _) = body.step(input * (0.25 + hit), 520.0, 0.8);
+            let (_, tin) = ring.step(input * hit, 1150.0, 0.1);
+            low + tin * 0.22
         })
         .collect();
-    finish(&sound, 0.10)
+    finish(&loop_round(sound, overlap), 0.6)
+}
+
+/// A door which slides shut or open: a hiss, and the latch.
+fn door() -> Vec<i16> {
+    let mut rng = Rng::named(1, "door");
+    let length = seconds(1.5);
+    let mut band = Band::default();
+    let sound: Vec<f32> = (0..length)
+        .map(|index| {
+            let time = index as f32 / RATE as f32;
+            let slide = (time / 0.12).min(1.0) * ((1.25 - time) / 0.2).clamp(0.0, 1.0);
+            let (low, tone) = band.step(noise(&mut rng) * slide, 340.0 + 120.0 * time, 0.5);
+            let latch = time - 1.22;
+            let knock = if latch > 0.0 {
+                ((TAU * 145.0 * latch).sin() + 0.5 * (TAU * 410.0 * latch).sin()) * (-latch / 0.035).exp()
+            } else {
+                0.0
+            };
+            low * 0.4 + tone * 0.25 + knock * 0.8
+        })
+        .collect();
+    finish(&sound, 0.6)
 }
 
 fn at(index: usize) -> f32 {
@@ -585,34 +647,6 @@ fn fade(mut sound: Vec<f32>, length: f32) -> Vec<f32> {
     sound
 }
 
-/// The crackle of an arc between the strip of a pantograph and an iced wire: a hiss which flutters with the burning arc, with sharp
-/// cracks, coming on at once and dying away in some tenths of a second.
-fn crackle() -> Vec<i16> {
-    const RATE: f64 = 22_050.0;
-    let mut rng = Rng::named(0x5ea7, "arc");
-    let decay = (-1.0 / (0.0015 * RATE)).exp();
-    let (mut crack, mut hiss) = (0.0_f64, 0.0_f64);
-    (0..(0.35 * RATE) as usize)
-        .map(|index| {
-            let time = index as f64 / RATE;
-            let envelope = if time < 0.004 {
-                time / 0.004
-            } else {
-                (-(time - 0.004) / 0.12).exp()
-            };
-            hiss = rng.range(-1.0, 1.0) - 0.35 * hiss;
-            if rng.unit() < 0.004 {
-                let side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
-                crack = side * (0.6 + 0.4 * rng.unit());
-            }
-            crack *= decay;
-            let flutter = 0.6 + 0.4 * (std::f64::consts::TAU * 97.0 * time).sin();
-            let value = envelope * (0.45 * hiss * flutter + 0.8 * crack);
-            (value.clamp(-1.0, 1.0) * 0.8 * 32_767.0) as i16
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -630,7 +664,6 @@ mod tests {
             assert!(sound.len() > seconds(0.05), "{name}");
             assert_eq!(sound, recipe(), "{name}");
         }
-        assert!(strength(&crackle()) > 250.0);
     }
 
     #[test]

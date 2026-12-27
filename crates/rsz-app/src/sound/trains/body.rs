@@ -129,7 +129,7 @@ impl Rig {
                     Side::Left => 0.5,
                     Side::Right => -0.5,
                 } * stock.definition.fiz.body.width;
-                self.own_door(audio, rsz_core::glam::DVec3::new(across, 1.5, 0.0));
+                self.own_door(audio, rsz_core::glam::DVec3::new(across, 1.5, 0.0), opens);
             } else if !door.opening && !door.closing && self.door_moves.is_some_and(|own| own.0 == side) {
                 self.door_moves = None;
             }

@@ -129,8 +129,8 @@ pub enum Noise {
     Clatter(VehicleId, usize, f32),
     /// A mirror of the cab in use sets off: that of a side, at an end.
     Mirror(VehicleId, Side, End, MirrorMove),
-    /// Somebody opened or shut a door by hand, there in the vehicle.
-    HandDoor(VehicleId, DVec3),
+    /// Somebody opened a door by hand, or shut it, there in the vehicle.
+    HandDoor(VehicleId, DVec3, bool),
     /// In the cab of a vehicle.
     Cab(VehicleId, SoundCue),
     /// A sound of the scenery begins or ends; what goes on is in [`NoiseScene::loops`].
@@ -669,9 +669,9 @@ impl Noises {
         let keys = open.keys().chain(self.hand_doors.keys());
         let moved: std::collections::BTreeSet<_> = keys
             .filter(|key| open.get(key).copied().unwrap_or(false) != was_open(key))
-            .copied()
+            .map(|key| (*key, !was_open(key)))
             .collect();
-        for (vehicle, opening) in moved {
+        for ((vehicle, opening), opens) in moved {
             let Some(seen) = simulation.view().vehicle(vehicle) else {
                 continue;
             };
@@ -685,7 +685,7 @@ impl Noises {
             });
             self.add(
                 now,
-                Noise::HandDoor(vehicle, place.unwrap_or_default() + DVec3::Y),
+                Noise::HandDoor(vehicle, place.unwrap_or_default() + DVec3::Y, opens),
             );
         }
         self.hand_doors = open;

@@ -11,7 +11,7 @@ use rsz_app::content::files::{mount, own_world};
 use rsz_app::game::{Begin, Game, Progress, Setup};
 use rsz_app::world::Act;
 use rsz_app::world::running::RunningMaker;
-use rsz_input::{Command, InputConfig, InputEvent, Phase};
+use rsz_input::{Action, Command, InputConfig, InputEvent, Phase, PlayerAction};
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{Quality, Settings, SoundOutput};
 use rsz_render::capture::Offscreen;
@@ -47,6 +47,19 @@ impl Heard {
     fn key(&mut self, command: Command, phase: Phase) {
         let play = self.game.play().expect("somebody plays");
         play.act(Act::Input(InputEvent::new(command, phase)));
+    }
+
+    /// The body of the player does something, and so many seconds go by.
+    fn player(&mut self, action: PlayerAction, value: f64, seconds: f64) {
+        let play = self.game.play().expect("somebody plays");
+        let mut event = InputEvent::new(Command::HornLowActivate, Phase::Press);
+        (event.action, event.value) = (Action::Player(action), [0.0, value]);
+        play.input(&event);
+        self.pictures(seconds);
+    }
+
+    fn scene(&mut self) -> std::sync::Arc<rsz_app::world::scene::Scene> {
+        std::sync::Arc::clone(self.game.play().expect("somebody plays").scene())
     }
 
     /// Follows the assistant for so many seconds.
@@ -134,6 +147,19 @@ fn play(world: &Path, scenery: &str, vehicle: &str, seconds: f64) -> Option<Hear
     heard.pictures(1.0);
     heard.worst = 0.0;
     heard.obey(seconds);
+    // up from the seat, and a few steps about in the cab while it runs
+    let before = heard.sound.len();
+    heard.player(PlayerAction::Use, 0.0, 1.5);
+    let stands = heard.scene().player.is_some_and(|player| player.avatar.sit < 0.5);
+    for turn in 0..8 {
+        let way = if turn % 2 == 0 { -1.0 } else { 1.0 };
+        heard.player(PlayerAction::Walk, way, 0.8);
+        heard.player(PlayerAction::Walk, 0.0, 0.3);
+    }
+    println!(
+        "walked about in the cab: {stands}, from {:.1} s on",
+        before as f64 / 96_000.0
+    );
     let driven = heard.sound.len();
     heard.key(Command::HornLowActivate, Phase::Press);
     heard.pictures(1.0);

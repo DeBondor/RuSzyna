@@ -2,7 +2,7 @@
 //! How loud the sounds of the game itself are, beside each other and beside recordings: they go into a buffer, no device is opened. Each has to be
 //! heard when its cause is there, and not without it.
 //!
-//! Beside recordings of an installation: `cargo test -p rsz-app --test made_sounds -- --ignored --nocapture`, with `RSZ_MASZYNA_DIR`.
+//! Beside recordings of an installation: `cargo test -p rsz-app --test own_sounds -- --ignored --nocapture`, with `RSZ_MASZYNA_DIR`.
 
 use std::path::PathBuf;
 
@@ -12,6 +12,7 @@ use rsz_app::content::footing::Floor;
 use rsz_app::sound::Sound;
 use rsz_app::ui::UiSound;
 use rsz_app::world::scene::Scene;
+use rsz_app::world::walking::Walking;
 use rsz_audio::{Play, SoundDef, SourceSetup};
 use rsz_core::VehicleId;
 use rsz_core::glam::{DQuat, DVec3, Vec2};
@@ -54,16 +55,25 @@ fn hear(sound: &mut Sound, scene: &Scene, inside: bool) -> Level {
     level(&heard)
 }
 
-/// A sound which was just begun.
-fn once(sound: &mut Sound) -> Level {
+/// A sound which was just begun, in a scene.
+fn once(sound: &mut Sound, scene: &Scene) -> Level {
+    let dt = 1.0 / PICTURES as f64;
     let mut heard = Vec::new();
     for _ in 0..PICTURES {
-        sound.audio.update(1.0 / PICTURES as f64);
+        sound.update(scene, &ears(scene), Some(Floor::Stone), None, dt, dt);
         let mut frames = [0.0; FRAME];
         sound.audio.render(&mut frames);
         heard.extend(frames);
     }
     level(&heard)
+}
+
+/// Where the player of a scene hears from.
+fn ears(scene: &Scene) -> Shot {
+    Shot {
+        position: scene.player.map_or(DVec3::ZERO, |player| player.eyes.position),
+        ..shot(false)
+    }
 }
 
 fn level(heard: &[f32]) -> Level {
@@ -108,24 +118,23 @@ fn table(files: Option<&Vfs>) -> Vec<(String, Level)> {
         let mut own = sound(files.cloned());
         all.push((name.to_owned(), hear(&mut own, &weather(wind, rain), inside)));
     }
-    for floor in [
-        Floor::Earth,
-        Floor::Grass,
-        Floor::Gravel,
-        Floor::Stone,
-        Floor::Wood,
-        Floor::Metal,
-    ] {
+    let player = Walking::new(DVec3::ZERO, 0.0).show(0.0);
+    for speed in [1.5, 2.6, 5.0, 8.0] {
         let mut own = sound(files.cloned());
-        own.of_walk(&WalkEvent::Landed { speed: 4.0 }, Some(floor));
-        all.push((format!("a jump onto {floor:?}"), once(&mut own)));
+        let mut scene = weather(0.0, 0.0);
+        scene.player = player;
+        own.of_walk(&WalkEvent::Landed { speed }, None);
+        all.push((format!("a landing at {speed} m/s"), once(&mut own, &scene)));
     }
     let mut own = sound(files.cloned());
     own.of_ui(&[UiSound::Press]);
-    all.push(("a button of the interface".to_owned(), once(&mut own)));
+    all.push((
+        "a button of the interface".to_owned(),
+        once(&mut own, &weather(0.0, 0.0)),
+    ));
     let mut own = sound(files.cloned());
     own.of_picture();
-    all.push(("a picture taken".to_owned(), once(&mut own)));
+    all.push(("a picture taken".to_owned(), once(&mut own, &weather(0.0, 0.0))));
     all
 }
 
@@ -135,30 +144,56 @@ fn print(all: &[(String, Level)]) {
     }
 }
 
+fn of(all: &[(String, Level)], name: &str) -> Level {
+    let mut found = all.iter().filter(|(own, _)| own.starts_with(name));
+    found.next().unwrap_or_else(|| panic!("no {name}")).1
+}
+
+/// What has to hold with an installation and without one.
+fn check(all: &[(String, Level)]) {
+    for silent in ["nothing, outside", "nothing, inside", "a breeze"] {
+        assert_eq!(of(all, silent).peak, 0.0, "{silent}");
+    }
+    for (name, level) in all {
+        assert!(level.peak < 0.9, "{name} is too loud: {level:?}");
+    }
+    let falls: Vec<_> = all
+        .iter()
+        .filter(|(name, _)| name.starts_with("a landing"))
+        .collect();
+    assert_eq!(falls.len(), 4);
+    for two in falls.windows(2) {
+        assert!(two[1].1.rms > 1.05 * two[0].1.rms, "{two:?}");
+    }
+    let landing = of(all, "a landing at 2.6").rms;
+    assert!(landing > 0.02, "{landing}");
+    // the interface stays behind the world
+    let press = of(all, "a button of the interface");
+    assert!(press.peak > 0.005 && press.rms < 0.15 * landing, "{press:?}");
+    let shutter = of(all, "a picture taken");
+    assert!(shutter.peak > 0.02 && shutter.rms < landing, "{shutter:?}");
+}
+
 #[test]
 fn the_own_sounds_are_heard_with_their_cause_and_not_without_it() {
     let all = table(None);
     print(&all);
-    let of = |name: &str| {
-        all.iter()
-            .find(|(own, _)| own.starts_with(name))
-            .expect("it is there")
-            .1
-    };
-    for silent in ["nothing, outside", "nothing, inside", "a breeze"] {
-        assert_eq!(of(silent).peak, 0.0, "{silent}");
+    check(&all);
+    // no weather is made in code
+    for name in [
+        "wind of 18 m/s, outside",
+        "the strongest rain, outside",
+        "the strongest rain, inside",
+    ] {
+        assert_eq!(of(&all, name).peak, 0.0, "{name}");
     }
-    for (name, level) in &all[3..] {
-        assert!(level.peak > 0.005, "{name}: {level:?}");
-        assert!(level.peak < 0.9, "{name} is too loud: {level:?}");
-    }
-    let outside = of("the strongest rain, outside").rms;
-    assert!(of("drizzle").rms < 0.5 * outside);
-    assert!(
-        of("the strongest rain, inside").rms < 0.75 * outside,
-        "a roof keeps the rain out"
-    );
-    assert!(of("wind of 18 m/s, inside").rms < 0.3 * of("wind of 18 m/s, outside").rms);
+}
+
+#[test]
+fn what_is_only_passed_over_stays_silent() {
+    let mut own = sound(None);
+    own.of_ui(&[UiSound::Move]);
+    assert_eq!(once(&mut own, &weather(0.0, 0.0)).peak, 0.0);
 }
 
 #[test]
@@ -168,7 +203,21 @@ fn beside_the_recordings_of_an_installation() {
         return;
     };
     let files = mount(&game, None, None, false).expect("the files");
-    print(&table(Some(&files)));
+    let all = table(Some(&files));
+    print(&all);
+    check(&all);
+    let rms = |name: &str| of(&all, name).rms;
+    let outside = rms("the strongest rain, outside");
+    assert!(rms("drizzle") > 0.001 && rms("drizzle") < 0.7 * outside);
+    let inside = rms("the strongest rain, inside");
+    assert!(
+        inside > 0.001 && inside < 0.75 * outside,
+        "a roof keeps the rain out"
+    );
+    let storm = rms("wind of 18 m/s, outside");
+    assert!(rms("wind of 8 m/s, outside") < 0.4 * storm);
+    let shut = rms("wind of 18 m/s, inside");
+    assert!(shut > 0.001 && shut < 0.4 * storm, "{shut} {storm}");
     println!("recordings, heard from 3 m:");
     let names = std::env::var("RSZ_SOUNDS").unwrap_or_else(|_| {
         "07]runningnoise.ogg,07]motor.ogg,07]przetw-mid.ogg,07]hiss.ogg,07]stycznik.ogg,07]syrena1-mid.ogg,09]compressor.ogg".into()
@@ -181,6 +230,6 @@ fn beside_the_recordings_of_an_installation() {
         );
         own.audio.bank().wait();
         own.audio.play(source, Play::LOOPING);
-        println!("{name:<60} {:?}", once(&mut own));
+        println!("{name:<60} {:?}", once(&mut own, &weather(0.0, 0.0)));
     }
 }

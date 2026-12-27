@@ -11,16 +11,17 @@ mod power;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use rsz_audio::{Audio, Play, ProofingTable, SampleId, SourceId, SourceSetup};
+use rsz_audio::{Audio, Play, ProofingTable, SourceId, SourceSetup};
 use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
 use rsz_physics::types::Side;
 use rsz_vehicle::destination::Announcement;
 use rsz_vehicle::world::Stock;
 use rsz_vehicle_def::mmd::{Places, SoundSlot};
-use rsz_vehicle_def::sound::{Placement as At, SoundDef};
+use rsz_vehicle_def::sound::{Choice, Placement as At, SoundDef};
 
 use super::made_world;
+use super::recorded;
 use super::voice::{self, Voice};
 use crate::world::Heard;
 use crate::world::running::noises::{Noise, NoiseScene, Said, VehicleNoise};
@@ -32,9 +33,13 @@ const MOST_MADE: usize = 6;
 const PICTURES: f64 = 60.0;
 /// The doors of a vehicle without a sound for them are heard so far, metres.
 const DOOR_RANGE: f32 = 25.0;
-/// The strokes of a wiper, out and back, and how far one without a sound of its own is heard, metres.
+/// The strokes of a wiper, out and back, and how far one without a sound of its own is heard, metres. It has the usual ones of an
+/// installation.
 const WIPER_STROKES: [SoundSlot; 2] = [SoundSlot::WiperFromPark, SoundSlot::WiperToPark];
+const WIPER_FILES: [&str; 2] = ["8522_motorak_wiper_from_park", "8522_motorak_wiper_to_park"];
 const WIPER_RANGE: f32 = 8.0;
+/// The arcs of a pantograph are heard so far, metres.
+const ARC_RANGE: f32 = 250.0;
 
 fn lerp(from: f64, to: f64, share: f64) -> f64 {
     from + (to - from) * share
@@ -95,7 +100,6 @@ pub struct Rig {
     saying: Option<SourceId>,
     /// The doors of a side which move without a sound of their own, and whether they open.
     door_moves: Option<(Side, bool)>,
-    door: Option<SampleId>,
     /// Sources which go as soon as they have sounded.
     passing: Vec<SourceId>,
 }
@@ -131,7 +135,7 @@ impl Rig {
                 .get(SoundSlot::PantographArc)
                 .is_none_or(|own| own.sound.is_empty());
         if has_arcs {
-            waiting.push((voice::reach(250.0), Part::Device(SoundSlot::PantographArc)));
+            waiting.push((voice::reach(ARC_RANGE), Part::Device(SoundSlot::PantographArc)));
         }
         // and those of the wipers
         if stock.parts.wipers > 0 {
@@ -154,7 +158,6 @@ impl Rig {
             said: VecDeque::new(),
             saying: None,
             door_moves: None,
-            door: None,
             passing: Vec::new(),
         }
     }
@@ -233,22 +236,8 @@ impl Rig {
                 let own;
                 let (sound, places) = match device {
                     Some(device) => (&device.sound, Some(&device.places)),
-                    None if WIPER_STROKES.contains(&slot) => {
-                        made_world::provide_wiper(audio);
-                        own = SoundDef {
-                            placement: Some(At::Internal),
-                            range: Some(WIPER_RANGE),
-                            ..SoundDef::single(made_world::WIPER)
-                        };
-                        (&own, None)
-                    }
                     None => {
-                        made_world::provide_crackle(audio);
-                        own = SoundDef {
-                            placement: Some(At::External),
-                            range: Some(250.0),
-                            ..SoundDef::single(made_world::CRACKLE)
-                        };
+                        own = usual(audio, slot);
                         (&own, None)
                     }
                 };
@@ -293,21 +282,17 @@ impl Rig {
         });
     }
 
-    fn own_door(&mut self, audio: &mut Audio, place: DVec3) {
-        let door = *self
-            .door
-            .get_or_insert_with(|| super::made::door_sample(audio.bank()));
-        let source = audio.add_sample(
-            door,
-            SourceSetup {
-                owner: Some(self.vehicle),
-                offset: place,
-                range: DOOR_RANGE,
-                ..SourceSetup::default()
-            },
-        );
-        audio.play(source, Play::ONCE);
-        self.passing.push(source);
+    fn own_door(&mut self, audio: &mut Audio, place: DVec3, opens: bool) {
+        let setup = SourceSetup {
+            owner: Some(self.vehicle),
+            offset: place,
+            range: DOOR_RANGE,
+            ..SourceSetup::default()
+        };
+        if let Some(source) = super::door(audio, opens, setup) {
+            audio.play(source, Play::ONCE);
+            self.passing.push(source);
+        }
     }
 
     /// The announcements, one after another as long as there is voltage.
@@ -383,7 +368,7 @@ impl Rig {
             Noise::Coupler(_, end, sound, loud) => self.coupler(audio, *end, *sound, *loud),
             Noise::Clatter(_, axle, volume) => self.clatter(audio, now, *axle, *volume),
             Noise::Mirror(_, side, end, set_off) => self.mirror(audio, now, (*side, *end), *set_off),
-            Noise::HandDoor(_, place) => self.own_door(audio, *place),
+            Noise::HandDoor(_, place, opens) => self.own_door(audio, *place, *opens),
             Noise::Announcement(_, said) => self.said.extend(said.iter().cloned()),
             _ => {}
         }
@@ -401,6 +386,29 @@ impl Rig {
     }
 }
 
+/// The sound of a device whose vehicle has none for it: a wiper, or the arc of a pantograph. An empty one if there is no recording.
+fn usual(audio: &mut Audio, slot: SoundSlot) -> SoundDef {
+    if let Some(stroke) = WIPER_STROKES.iter().position(|own| *own == slot) {
+        let name = WIPER_FILES[stroke];
+        if audio.bank().find_file(name, None).is_none() {
+            return SoundDef::default();
+        }
+        return SoundDef {
+            placement: Some(At::Internal),
+            range: Some(WIPER_RANGE),
+            ..SoundDef::single(name)
+        };
+    }
+    let arcs = recorded::samples(audio.bank(), "arc").len();
+    let arcs = (0..arcs).map(|number| Choice::One(recorded::name("arc", number)));
+    SoundDef {
+        main: Some(Choice::Any(arcs.collect())),
+        placement: Some(At::External),
+        range: Some(ARC_RANGE),
+        ..SoundDef::default()
+    }
+}
+
 fn range_of(sound: &SoundDef) -> f64 {
     voice::reach(sound.range.unwrap_or(50.0))
 }
@@ -413,7 +421,7 @@ fn vehicle_of(noise: &Noise) -> Option<VehicleId> {
         | Noise::Coupler(vehicle, ..)
         | Noise::Clatter(vehicle, ..)
         | Noise::Mirror(vehicle, ..)
-        | Noise::HandDoor(vehicle, _)
+        | Noise::HandDoor(vehicle, ..)
         | Noise::Announcement(vehicle, _) => Some(*vehicle),
         _ => None,
     }

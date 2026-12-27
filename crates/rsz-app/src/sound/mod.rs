@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What is heard of the game itself: wind, rain, steps, doors, the interface. The sounds of the world come on top of it, from a
-//! [`WorldSound`].
+//! [`WorldSound`]. Nothing of it is made in code: it is a recording of the installation, one the game carries ([`recorded`]), or
+//! silence.
 
 pub mod cab;
 pub(crate) mod ears;
-pub mod made;
+pub mod footfalls;
 pub mod made_world;
 mod rain;
+pub mod recorded;
 pub mod running;
 pub mod scenery;
 pub mod trains;
@@ -15,11 +17,11 @@ pub mod voice;
 use std::collections::{HashMap, HashSet};
 
 use rsz_audio::{
-    Audio, AudioOptions, BankOptions, Bus, Output, OutputMode, OutputNews, Play, SampleId, SourceId,
+    Audio, AudioOptions, BankOptions, Bus, Output, OutputMode, OutputNews, Play, SoundDef, SourceId,
     SourceSetup,
 };
+use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
-use rsz_core::{Frame, VehicleId};
 use rsz_launcher_core::settings::Settings;
 use rsz_vehicle_def::cab::CabSound;
 use rsz_vfs::Vfs;
@@ -30,6 +32,7 @@ use crate::content::footing::Floor;
 use crate::ui::UiSound;
 use crate::world::WorldSound;
 use crate::world::scene::Scene;
+use footfalls::{Footfalls, Gait, Stand};
 use voice::Voice;
 
 /// Doors are heard this far, metres.
@@ -39,8 +42,16 @@ const STRONG_WIND: f32 = 18.0;
 /// A breeze up to this speed isn't heard, m/s: the original has no sound of the wind at all, and on a usual day a steady noise
 /// wherever one goes is only tiring.
 const BREEZE: f32 = 4.0;
-/// How loud the strongest rain on a roof is.
-const ROOF: f32 = 0.35;
+/// The recordings of an installation: the wind outside and inside, the rain on a roof, each with how loud it is at its strongest. That of
+/// the roof is a quiet one.
+const WIND: (&str, f32) = ("wind_cold", 0.9);
+const WIND_INSIDE: (&str, f32) = ("wind_soft_interior", 0.8);
+const ROOF: (&str, f32) = ("rainsound_default", 1.0);
+/// A door by hand, opened and shut, the usual one of the vehicles of an installation.
+const DOORS: [&str; 2] = ["24150_eu07_drzwi_otwarcie", "24150_eu07_drzwi_zamkniecie"];
+/// How loud a button of the interface and a picture taken are.
+const PRESS: f32 = 0.13;
+const SHUTTER: f32 = 0.45;
 /// The sounds follow a change of the weather or of the place in about this many seconds.
 const FOLLOW: f32 = 0.4;
 
@@ -60,9 +71,22 @@ impl rsz_audio::SoundFiles for GameFiles {
 }
 
 /// How loud a wind of this speed is, m/s: nothing up to a breeze, and a storm is the loudest.
-fn wind_level(speed: f32, enclosed: bool) -> f32 {
-    let strength = ((speed - BREEZE) / (STRONG_WIND - BREEZE)).clamp(0.0, 1.0);
-    strength.powf(1.5) * if enclosed { 0.12 } else { 0.6 }
+fn wind_level(speed: f32) -> f32 {
+    ((speed - BREEZE) / (STRONG_WIND - BREEZE))
+        .clamp(0.0, 1.0)
+        .powf(1.5)
+}
+
+/// The recording of a door which opens or shuts by hand, if the installation has it.
+pub(crate) fn door(audio: &mut Audio, opens: bool, setup: SourceSetup) -> Option<SourceId> {
+    let name = DOORS[usize::from(!opens)];
+    recording(audio, name, setup)
+}
+
+/// A recording of the installation by its name. Nothing, and no complaint, if it has none.
+pub(crate) fn recording(audio: &mut Audio, name: &str, setup: SourceSetup) -> Option<SourceId> {
+    audio.bank().find_file(name, None)?;
+    Some(audio.add(&SoundDef::single(name), setup))
 }
 
 /// The volumes the player set, 0 to 1.
@@ -106,85 +130,66 @@ pub struct Sound {
     /// The mixer and its sources.
     pub audio: Audio,
     output: Option<Output>,
-    wind: SourceId,
-    rain: SourceId,
-    roof: SourceId,
-    /// The rain of the installation or of the player, in place of the game's own.
-    recorded_rain: Option<Voice>,
-    /// How loud wind, rain and roof are now.
+    /// The wind outside, that inside and the rain on a roof, as far as the installation has them.
+    around: [Option<SourceId>; 3],
+    /// How loud they are now.
     levels: [f32; 3],
-    steps: HashMap<Floor, Vec<SourceId>>,
-    turn: usize,
-    phase: f64,
-    door: SampleId,
+    /// The rain of the installation or of the player.
+    rain: Option<Voice>,
+    falls: Footfalls,
+    gait: Gait,
+    /// What happened to the player since the last picture.
+    walked: Vec<WalkEvent>,
     doors: HashMap<VehicleId, std::sync::Arc<[f32]>>,
     ending: Vec<SourceId>,
-    press: SourceId,
-    tick: SourceId,
-    shutter: SourceId,
+    press: Option<SourceId>,
+    shutter: Option<SourceId>,
     silent: bool,
     /// What was wrong is told once.
     told: HashSet<String>,
 }
 
-const FLOORS: [Floor; 6] = [
-    Floor::Earth,
-    Floor::Grass,
-    Floor::Gravel,
-    Floor::Stone,
-    Floor::Wood,
-    Floor::Metal,
-];
-
 impl Sound {
-    /// Makes the sounds. Nothing is heard until [`Sound::open`].
+    /// Finds the recordings. Nothing is heard until [`Sound::open`].
     pub fn new(files: Option<Vfs>) -> Self {
         let options = AudioOptions {
             bank: BankOptions::default(),
             ..AudioOptions::default()
         };
         let mut audio = Audio::new(GameFiles(files.clone()), options);
-        let recorded_rain = files.and_then(|files| rain::rain(&mut audio, &files));
-        let around = |bus: Bus| SourceSetup {
-            range: -1.0,
-            bus: Some(bus),
-            ..SourceSetup::default()
+        let rain = files.and_then(|files| rain::rain(&mut audio, &files));
+        let around = [WIND, WIND_INSIDE, ROOF].map(|(name, _)| {
+            let setup = SourceSetup {
+                range: -1.0,
+                bus: Some(Bus::Ambient),
+                ..SourceSetup::default()
+            };
+            let source = recording(&mut audio, name, setup)?;
+            // they come up from silence at their beginning
+            audio.set_start(source, 0.05);
+            Some(source)
+        });
+        let mut of_interface = |set: &str, gain: f32| {
+            let sample = *recorded::samples(audio.bank(), set).first()?;
+            let source = audio.add_sample(sample, SourceSetup::interface());
+            audio.set_gain(source, gain);
+            Some(source)
         };
-        let mut make = |name: &str, samples: Vec<i16>, setup: SourceSetup| {
-            let sample = audio.bank().generated(name, samples, made::RATE);
-            audio.add_sample(sample, setup)
-        };
-        let wind = make("ruszyna_wind", made::wind(), around(Bus::Ambient));
-        let rain = make("ruszyna_rain", made::rain(), around(Bus::Ambient));
-        let roof = make("ruszyna_roof", made::rain_on_roof(), around(Bus::Ambient));
-        let press = make("ruszyna_press", made::press(), SourceSetup::interface());
-        let tick = make("ruszyna_tick", made::tick(), SourceSetup::interface());
-        let shutter = make("ruszyna_shutter", made::shutter(), SourceSetup::interface());
-        let mut steps = HashMap::new();
-        for floor in FLOORS {
-            let own = (0..made::STEPS).map(|number| {
-                let name = format!("ruszyna_step_{floor:?}_{number}").to_lowercase();
-                make(&name, made::step(floor, number), around(Bus::Environment))
-            });
-            steps.insert(floor, own.collect());
-        }
-        let door = made::door_sample(audio.bank());
+        let (press, shutter) = (of_interface("press", PRESS), of_interface("shutter", SHUTTER));
+        let mut falls = Footfalls::default();
+        falls.prepare(&mut audio);
         Self {
             audio,
             output: None,
-            wind,
-            rain,
-            roof,
-            recorded_rain,
+            around,
             levels: [0.0; 3],
-            steps,
-            turn: 0,
-            phase: 0.0,
-            door,
+            rain,
+            falls,
+            gait: Gait::default(),
+            walked: Vec::new(),
             doors: HashMap::new(),
             ending: Vec::new(),
             press,
-            tick,
             shutter,
             silent: false,
             told: HashSet::new(),
@@ -230,35 +235,26 @@ impl Sound {
         }
     }
 
-    /// The clicks of the interface.
+    /// The clicks of the interface: of what is pressed. What is only passed over stays silent.
     pub fn of_ui(&mut self, sounds: &[UiSound]) {
         // many at once are one
-        if sounds.contains(&UiSound::Press) {
-            self.audio.play(self.press, Play::ONCE);
-        } else if sounds.contains(&UiSound::Move) {
-            self.audio.play(self.tick, Play::ONCE);
+        if sounds.contains(&UiSound::Press)
+            && let Some(press) = self.press
+        {
+            self.audio.play(press, Play::ONCE);
         }
     }
 
     /// A picture was taken.
     pub fn of_picture(&mut self) {
-        self.audio.play(self.shutter, Play::ONCE);
-    }
-
-    /// Something happened to the player.
-    pub fn of_walk(&mut self, event: &WalkEvent, floor: Option<Floor>) {
-        if let WalkEvent::Landed { speed } = event {
-            self.step(floor.unwrap_or_default(), (*speed as f32 / 4.0).clamp(0.4, 1.4));
+        if let Some(shutter) = self.shutter {
+            self.audio.play(shutter, Play::ONCE);
         }
     }
 
-    fn step(&mut self, floor: Floor, gain: f32) {
-        self.turn = self.turn.wrapping_add(1);
-        let all = self.steps.get(&floor).or_else(|| self.steps.get(&Floor::Earth));
-        if let Some(source) = all.and_then(|all| all.get(self.turn % all.len().max(1))) {
-            self.audio.set_gain(*source, gain);
-            self.audio.play(*source, Play::ONCE);
-        }
+    /// Something happened to the player. It is heard with the next [`Sound::update`], which knows where they are.
+    pub fn of_walk(&mut self, event: &WalkEvent, _floor: Option<Floor>) {
+        self.walked.push(*event);
     }
 
     /// Goes on with the sounds of a scene heard from a shot. `floor` is what the player stands on, `dt` the time of the world since
@@ -278,32 +274,24 @@ impl Sound {
         let enclosed = shot.inside.is_some() && !noises.is_some_and(|noises| noises.open);
         // up in the air it blows harder
         let height = ((shot.position.y - f64::from(weather.ground)) / 60.0).clamp(0.0, 1.0) as f32;
-        let wind = wind_level(weather.wind.length() * (1.0 + height), enclosed);
+        let wind = wind_level(weather.wind.length() * (1.0 + height));
         let rain = weather.rain.clamp(0.0, 1.0).sqrt();
         // a cab with a recording of the rain on its roof needs no other
         let mut cabs = noises.iter().flat_map(|noises| &noises.cabs);
         let has_roof = cabs.any(|cab| {
             shot.inside == Some(cab.vehicle) && cab.loops.iter().any(|(sound, _)| *sound == CabSound::Rain)
         });
-        let recorded = self.recorded_rain.is_some();
+        let of = |is_heard: bool, level: f32| if is_heard { level } else { 0.0 };
         let wanted = [
-            wind,
-            rain * match (enclosed, recorded) {
-                (true, _) => 0.12,
-                (false, true) => 0.0,
-                (false, false) => 0.8,
-            },
-            // never louder than the rain outside, that of an installation either. The original has it in cabs only, not among the passengers
-            rain * if enclosed && !has_roof { ROOF } else { 0.0 },
+            of(!enclosed, wind * WIND.1),
+            of(enclosed, wind * WIND_INSIDE.1),
+            // the original has it in cabs only, not among the passengers
+            of(enclosed && !has_roof, rain * ROOF.1),
         ];
         let share = (seconds as f32 / FOLLOW).clamp(0.0, 1.0);
-        for ((level, wanted), source) in self
-            .levels
-            .iter_mut()
-            .zip(wanted)
-            .zip([self.wind, self.rain, self.roof])
-        {
+        for ((level, wanted), source) in self.levels.iter_mut().zip(wanted).zip(self.around) {
             *level += (wanted - *level) * share;
+            let Some(source) = source else { continue };
             if *level > 0.005 {
                 self.audio.set_gain(source, *level);
                 self.audio.play(source, Play::LOOPING);
@@ -311,7 +299,7 @@ impl Sound {
                 self.audio.stop(source, true);
             }
         }
-        if let Some(voice) = &mut self.recorded_rain {
+        if let Some(voice) = &mut self.rain {
             if weather.rain > 0.0 && !enclosed {
                 if voice.is_combined {
                     voice.set_pitch(&mut self.audio, f64::from(weather.overcast) - 1.0);
@@ -338,20 +326,22 @@ impl Sound {
     }
 
     fn steps_of(&mut self, scene: &Scene, floor: Option<Floor>) {
+        self.falls.clear(&mut self.audio);
+        let walked = std::mem::take(&mut self.walked);
         let Some(player) = &scene.player else { return };
-        let avatar = &player.avatar;
-        let last = std::mem::replace(&mut self.phase, avatar.phase.rem_euclid(1.0));
-        let walks = avatar.walk.max(avatar.run) > 0.3 && avatar.air < 0.3 && avatar.sit < 0.3;
-        // each foot comes down once in a turn of the phase
-        let half = |phase: f64| (phase * 2.0).floor() as i64;
-        if walks && half(last) != half(self.phase) {
-            let floor = match player.frame {
-                Frame::World => floor.unwrap_or_default(),
-                // linoleum over planks
-                Frame::Vehicle(_) => Floor::Wood,
-            };
-            let quiet = 1.0 - 0.6 * avatar.bend as f32;
-            self.step(floor, (0.35 + 0.45 * avatar.run as f32) * quiet);
+        let stand = Stand::new(scene, player.frame, player.feet, player.yaw, floor);
+        let (falls, audio) = (&mut self.falls, &mut self.audio);
+        for event in walked {
+            match event {
+                WalkEvent::Jumped => falls.jump(audio, scene, &stand),
+                WalkEvent::Landed { speed } => falls.land(audio, scene, &stand, speed),
+                WalkEvent::Climbed => falls.cloth(audio, scene, &stand, 0.4),
+                WalkEvent::Sat(_) | WalkEvent::Stood => falls.cloth(audio, scene, &stand, 0.25),
+                _ => {}
+            }
+        }
+        if let Some(tread) = self.gait.follow(&player.avatar) {
+            falls.tread(audio, scene, &stand, tread);
         }
     }
 
@@ -371,15 +361,15 @@ impl Sound {
             let Some(old) = old.filter(|old| !std::sync::Arc::ptr_eq(old, &vehicle.doors)) else {
                 continue;
             };
-            let begins = old.iter().zip(vehicle.doors.iter()).any(|(old, new)| {
-                // it leaves its place now
-                (*old == 0.0 || *old == 1.0) && *new != *old
-            });
-            if begins {
+            let mut moved = old.iter().zip(vehicle.doors.iter());
+            // it leaves its place now
+            let begins = moved.find(|(old, new)| (**old == 0.0 || **old == 1.0) && new != old);
+            if let Some((old, new)) = begins {
                 let setup = SourceSetup::at(vehicle.motion.pose.position + DVec3::Y * 1.5, DOOR_RANGE);
-                let source = self.audio.add_sample(self.door, setup);
-                self.audio.play(source, Play::ONCE);
-                self.ending.push(source);
+                if let Some(source) = door(&mut self.audio, new > old, setup) {
+                    self.audio.play(source, Play::ONCE);
+                    self.ending.push(source);
+                }
             }
         }
     }
@@ -405,7 +395,6 @@ impl Sound {
 mod tests {
     use super::*;
     use rsz_core::glam::{DQuat, Vec2};
-    use std::sync::Arc;
 
     fn shot(inside: Option<VehicleId>) -> Shot {
         Shot {
@@ -436,29 +425,51 @@ mod tests {
         scene
     }
 
-    #[test]
-    fn a_storm_is_louder_than_a_calm_and_a_coach_keeps_it_out() {
-        let mut sound = Sound::new(None);
+    /// A folder with a hum in place of each of these recordings, so loud.
+    fn with_recordings(names: &[(&str, i16)]) -> (tempfile::TempDir, Sound) {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(folder.path().join("sounds")).expect("a folder");
+        for (name, level) in names {
+            let hum: Vec<i16> = (0..24_000)
+                .map(|at| if at / 40 % 2 == 0 { *level } else { -level })
+                .collect();
+            let file = rsz_audio::encode_wav(&hum, 1, 24_000);
+            std::fs::write(folder.path().join(format!("sounds/{name}.wav")), file).expect("a file");
+        }
+        let files = crate::content::files::mount(folder.path(), None, None, false).expect("the files");
+        let mut sound = Sound::new(Some(files));
         sound.audio.bank().wait();
-        let calm = hear(&mut sound, &of_weather(0.5, 0.0), None);
-        let storm = hear(&mut sound, &of_weather(18.0, 0.0), None);
-        let inside = hear(&mut sound, &of_weather(18.0, 0.0), Some(VehicleId(0)));
-        assert!(
-            storm > 3.0 * calm && storm > 2.0 * inside,
-            "{calm} {storm} {inside}"
-        );
-        let rain = hear(&mut sound, &of_weather(0.0, 1.0), None);
-        assert!(rain > 2.0 * calm, "{rain} {calm}");
+        (folder, sound)
     }
 
     #[test]
-    fn a_usual_day_has_no_noise_of_the_wind() {
-        let mut sound = Sound::new(None);
-        sound.audio.bank().wait();
+    fn a_storm_is_louder_than_a_calm_and_a_coach_keeps_it_out() {
+        let (_folder, mut sound) = with_recordings(&[
+            (WIND.0, 3000),
+            (WIND_INSIDE.0, 1500),
+            (ROOF.0, 1000),
+            ("rain-sound-loop", 3000),
+        ]);
         assert_eq!(hear(&mut sound, &of_weather(BREEZE, 0.0), None), 0.0);
         let fresh = hear(&mut sound, &of_weather(8.0, 0.0), None);
         let storm = hear(&mut sound, &of_weather(STRONG_WIND, 0.0), None);
-        assert!(fresh > 0.0 && storm > 5.0 * fresh, "{fresh} {storm}");
+        let inside = hear(&mut sound, &of_weather(STRONG_WIND, 0.0), Some(VehicleId(0)));
+        assert!(fresh > 0.0 && storm > 4.0 * fresh, "{fresh} {storm}");
+        assert!(inside > 0.0 && storm > 1.5 * inside, "{storm} {inside}");
+        for inside in [None, Some(VehicleId(0))] {
+            assert!(hear(&mut sound, &of_weather(0.0, 1.0), inside) > 0.0);
+        }
+    }
+
+    #[test]
+    fn without_a_recording_there_is_silence_and_no_complaint() {
+        let mut sound = Sound::new(None);
+        sound.audio.bank().wait();
+        for inside in [None, Some(VehicleId(0))] {
+            assert_eq!(hear(&mut sound, &of_weather(STRONG_WIND, 1.0), inside), 0.0);
+        }
+        assert!(door(&mut sound.audio, true, SourceSetup::default()).is_none());
+        assert!(sound.told.is_empty(), "{:?}", sound.told);
     }
 
     #[test]
@@ -478,7 +489,7 @@ mod tests {
     }
 
     #[test]
-    fn a_step_is_heard_when_a_foot_comes_down() {
+    fn a_step_and_a_landing_are_heard_from_the_feet_and_nothing_in_the_air() {
         let mut sound = Sound::new(None);
         sound.audio.bank().wait();
         let mut scene = of_weather(0.0, 0.0);
@@ -486,19 +497,28 @@ mod tests {
             .show(0.0)
             .expect("the player");
         player.avatar.walk = 1.0;
-        let mut turns = Vec::new();
+        let mut counts = Vec::new();
         for phase in [0.1, 0.3, 0.6, 0.9, 1.1] {
             player.avatar.phase = phase;
             scene.player = Some(player);
             sound.steps_of(&scene, Some(Floor::Gravel));
-            turns.push(sound.turn);
+            counts.push(sound.falls.count());
         }
-        assert_eq!(turns, [0, 0, 1, 1, 2]);
+        assert_eq!(counts, [0, 0, 1, 1, 2]);
         player.avatar.air = 1.0;
         player.avatar.phase = 1.6;
         scene.player = Some(player);
         sound.steps_of(&scene, None);
-        assert_eq!(sound.turn, 2, "nobody steps in the air");
-        drop(Arc::new(scene));
+        assert_eq!(sound.falls.count(), 2, "nobody steps in the air");
+        // clothes and the ballast under both feet
+        sound.of_walk(&WalkEvent::Jumped, None);
+        sound.steps_of(&scene, Some(Floor::Gravel));
+        assert_eq!(sound.falls.count(), 4);
+        for (speed, more) in [(0.5, 0), (3.0, 1)] {
+            let before = sound.falls.count();
+            sound.of_walk(&WalkEvent::Landed { speed }, None);
+            sound.steps_of(&scene, Some(Floor::Gravel));
+            assert_eq!(sound.falls.count(), before + more, "at {speed} m/s");
+        }
     }
 }

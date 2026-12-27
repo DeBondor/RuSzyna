@@ -28,6 +28,9 @@ const ONCE: Play = Play {
     event: true,
 };
 
+/// The whistles of an installation.
+const WHISTLES: [&str; 2] = ["gwizdek", "gwizdek02"];
+
 /// A sound of the scenery.
 #[derive(Clone, Debug)]
 struct Spot {
@@ -198,8 +201,13 @@ impl ScenerySounds {
             offset: place,
             ..SourceSetup::default()
         };
-        let sample = super::made::whistle_sample(audio.bank());
-        let source = audio.add_sample(sample, setup);
+        // each has a whistle of their own
+        let first = vehicle.0 as usize % WHISTLES.len();
+        let whistles = WHISTLES.iter().cycle().skip(first).take(WHISTLES.len());
+        let source = whistles
+            .into_iter()
+            .find_map(|name| super::recording(audio, name, setup.clone()));
+        let Some(source) = source else { return };
         audio.play(source, Play::EXCLUSIVE);
         self.conductors.insert(vehicle, source);
     }
