@@ -11,9 +11,9 @@ use rsz_render::windscreen::Pane;
 use super::clearance::{Standing, nearest};
 use super::shape::{Body, EDGE, Grains, Relief, SHORTEST, Shape, Triangle, beside, outside, strip_of};
 use super::sweep::{Pace, Sweep, sweep_of, turns_of, wiper_of};
+use super::view::{is_ahead, view as view_of};
 use super::{PLACES, Wiper};
 use crate::content::pieces::connected;
-use crate::stage::effects::arms;
 use crate::stage::effects::glass::GlassOfCab;
 use crate::stage::effects::known::is_wet;
 
@@ -128,7 +128,7 @@ fn find_among(models: &[&Model], glass: &GlassOfCab, eyes: Vec3, end: End, in_gl
         .iter()
         .map(|pane| Standing::of(models, pane, &moving))
         .collect();
-    let view = arms::view(glass, eyes, end);
+    let view = view_of(glass, eyes, end);
     let made = |(at, shape, sweep): &(usize, Shape, Sweep), pace: Pace| {
         let pane = panes[*at];
         let view = view.map(|view| flat(pane, view).truncate());
@@ -211,7 +211,7 @@ fn panes_ahead(glass: &GlassOfCab, eyes: Vec3, end: End) -> Vec<usize> {
     let ahead = if end == End::Front { 1.0 } else { -1.0 };
     let panes = glass.panes.list().iter().enumerate();
     panes
-        .filter(|(_, pane)| arms::is_ahead(pane, eyes, ahead))
+        .filter(|(_, pane)| is_ahead(pane, eyes, ahead))
         .map(|(number, _)| number)
         .collect()
 }

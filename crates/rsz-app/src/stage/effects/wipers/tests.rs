@@ -5,7 +5,6 @@ use rsz_core::glam::Vec2;
 use rsz_model::{Geometry, Submodel, Surface, Surroundings, Vertex};
 
 use super::*;
-use crate::stage::effects::arms;
 use crate::stage::effects::known::WET;
 
 /// The driver sits to the left, as he sees it.
@@ -102,7 +101,7 @@ fn a_wiper_turns_at_the_end_of_its_arm() {
     // it goes to the side of the driver, and over what he looks through
     let [low, high] = wiper.blade(1.0);
     assert!(low.x.max(high.x) > 0.3, "{low} {high}");
-    let view = arms::view(&glass, EYES, End::Front).expect("there is glass before him");
+    let view = view(&glass, EYES, End::Front).expect("there is glass before him");
     assert!(wiper.wipes(view));
     assert!(!wiper.wipes(GLASS + Vec3::new(0.0, 0.0, 2.0)));
     // the wall stays

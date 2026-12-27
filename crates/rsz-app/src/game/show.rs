@@ -124,7 +124,7 @@ impl Game {
                     let place = Place {
                         drives: scene.drives,
                         aboard: scene.player.is_some_and(|player| player.frame != Frame::World),
-                        wet: wants_wipers(&scene),
+                        wet: wants_wipers(&scene) && play.stage.effects().has_wipers(),
                     };
                     hints(view, place, &key)
                 } else {

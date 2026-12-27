@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Whether every cab of an installation has wipers which go over the glass its driver looks through, whether they are those of its model where
-//! that has some, and whether these go into nothing on their way. Without pictures, so it takes seconds and not hours; `seen::wipers` looks at pictures of some.
+//! Whether the wipers in the models of all cabs of an installation are found, whether they go over the glass the driver looks through, and whether
+//! they go into nothing on their way. Without pictures, so it takes seconds and not hours; `seen::wipers` looks at pictures of some.
 //!
 //! `cargo test -p rsz-app --test wipers -- --ignored --nocapture`, with `RSZ_MASZYNA_DIR`. `RSZ_ONLY` takes the vehicles whose folder or name has
 //! that in it.
@@ -14,11 +14,10 @@ use rsz_app::content::files::mount;
 use rsz_app::content::materials::Materials;
 use rsz_app::content::models::ModelShelf;
 use rsz_app::content::vehicle::VehicleKind;
-use rsz_app::stage::effects::arms;
 use rsz_app::stage::effects::glass::GlassOfCab;
 use rsz_app::stage::effects::known::{Known, dress_glass};
 use rsz_app::stage::effects::wipers::clearance::{depths, nearest, torn};
-use rsz_app::stage::effects::wipers::{Wiper, Wipers, find};
+use rsz_app::stage::effects::wipers::{Wiper, Wipers, find, view};
 use rsz_app::world::scene::VehicleModel;
 use rsz_core::End;
 use rsz_core::glam::Vec3;
@@ -86,13 +85,13 @@ enum Case {
     Model,
     /// Those found in the model go over the glass beside it.
     Beside,
-    /// The model has none, and our own go over what the driver looks through.
-    Own,
+    /// The model has none, so there are none, and the glass stays dry.
+    None,
     /// Those of the content have blades or a picture of their field.
     Content,
     /// No glass is found before the driver, so nothing lies on it either.
     NoGlass,
-    /// There is glass, and nothing wipes it.
+    /// The definition names some, and nothing wipes the glass.
     Blind,
 }
 
@@ -247,19 +246,12 @@ fn look(
             let name = format!("{folder}/{definition} cab {number}");
             ways.lock().expect("no panic").add(&models, &glass, &own, &name);
         }
-        let view = arms::view(&glass, Vec3::from(eyes), end);
-        let arms = &glass.arms_of(&kind)[end.index()];
+        let view = view(&glass, Vec3::from(eyes), end);
         let case = match view {
             None => Case::NoGlass,
             Some(view) if wipers.at(end).any(|wiper| wiper.wipes(view)) => Case::Model,
             Some(_) if wipers.at(end).next().is_some() => Case::Beside,
-            Some(view) if has_own(&kind.def) => {
-                if arms.first().is_some_and(|arm| arm.wipes(&glass, view)) {
-                    Case::Own
-                } else {
-                    Case::Blind
-                }
-            }
+            Some(_) if has_own(&kind.def) => Case::None,
             Some(_) if has_field || blades > 0 => Case::Content,
             Some(_) => Case::Blind,
         };
@@ -285,14 +277,12 @@ fn look(
                     wiper.has_rods
                 );
             }
-            println!("    our own: {arms:.2?}");
         }
-        let wide = view.map_or(0, |_| arms.len());
         let panes = glass.panes.list().len();
         found.push((
             case,
             has_switch,
-            format!("{folder}/{definition} cab {number}: {wide} arms, {panes} panes, eyes {eyes:?}"),
+            format!("{folder}/{definition} cab {number}: {panes} panes, eyes {eyes:?}"),
         ));
     }
     found
@@ -300,7 +290,7 @@ fn look(
 
 #[test]
 #[ignore = "needs a MaSzyna installation"]
-fn every_driver_has_wipers_before_his_eyes() {
+fn the_wipers_of_every_model_are_found() {
     let Some(game) = std::env::var_os("RSZ_MASZYNA_DIR").map(PathBuf::from) else {
         return;
     };
@@ -327,18 +317,18 @@ fn every_driver_has_wipers_before_his_eyes() {
         println!("{case:?}: {name}");
     }
     let knobs = found.iter().filter(|(_, has_switch, _)| *has_switch).count();
-    let [model, beside, own] = [Case::Model, Case::Beside, Case::Own].map(count);
-    let [content, none, blind] = [Case::Content, Case::NoGlass, Case::Blind].map(count);
+    let [model, beside, without] = [Case::Model, Case::Beside, Case::None].map(count);
+    let [content, no_glass, blind] = [Case::Content, Case::NoGlass, Case::Blind].map(count);
     println!(
         "{} definitions, {} different cabs: {content} with wipers of the definition, {model} with those of the model, {beside} with those beside the view, \
-         {own} with our own",
+         {without} without any",
         all.len(),
         found.len()
     );
-    println!("{none} without glass before the driver, {blind} blind; {knobs} have a switch to click");
+    println!("{no_glass} without glass before the driver, {blind} blind; {knobs} have a switch to click");
     assert!(
-        !only.is_empty() || (own + beside) * 20 <= model,
-        "the wipers of the models are missed: {own} and {beside}, {model} found"
+        !only.is_empty() || (without + beside) * 20 <= model,
+        "the wipers of the models are missed: {without} and {beside}, {model} found"
     );
     assert!(
         blind * 50 <= found.len(),

@@ -19,10 +19,8 @@ use rsz_wildlife::glass::{
 };
 
 use super::Round;
-use super::arms::{self, Arms};
 use super::beasts::sky_of;
 use super::known::is_wet;
-use crate::content::vehicle::VehicleKind;
 use crate::world::scene::{VehicleModel, VehicleScene, WeatherScene};
 
 /// The width of a cell of the grid of the insects on the glass, metres.
@@ -90,15 +88,6 @@ impl GlassOfCab {
             }
         }
         Self { panes, sheets }
-    }
-
-    /// Finds places for the wipers of our own of a vehicle. Those of both ends may have one model of a cab, and each its own eyes.
-    pub fn arms_of(&self, kind: &VehicleKind) -> Arms {
-        let cabs = &kind.def.mmd.cabs;
-        [(End::Front, &cabs.front), (End::Rear, &cabs.rear)].map(|(end, cab)| {
-            let eyes = cab.as_ref().and_then(|cab| cab.eyes());
-            eyes.map_or_else(Vec::new, |eyes| arms::stand(self, Vec3::from(eyes), end))
-        })
     }
 
     /// The triangles of the panes which look to an end, in the frame of the model.
@@ -247,9 +236,6 @@ fn blot(
     }
 }
 
-/// The wipers of our own of a kind of vehicle on the glass of a model: the model, and the address of the kind.
-pub type ArmsKey = (ModelId, usize);
-
 /// The glass the player looks through or looked through last.
 #[derive(Debug, Default)]
 pub struct Glass {
@@ -259,12 +245,8 @@ pub struct Glass {
     models: [Option<ModelId>; 2],
     insects: GlassInsects,
     blades: Vec<Blade>,
-    /// The wipers of our own, and whose they are. Nothing: they are being worked out.
-    own: Option<(ArmsKey, Option<Arms>)>,
-    /// Whose places are to be found.
-    wish: Option<(ArmsKey, Arc<GlassOfCab>, Arc<VehicleKind>)>,
-    /// The boxes of their arms.
-    boxes: Vec<Mat4>,
+    /// The cab has wipers.
+    has_wipers: bool,
     wet: Option<Wet>,
     /// When the marks were made, and of how many insects.
     since: f32,
@@ -310,7 +292,7 @@ fn cold(temperature: f32, heated: bool, manned: bool) -> (f32, f32, f32) {
 impl Glass {
     /// Goes on to a scene. True: the marks of the insects are to be made anew.
     pub(super) fn update(&mut self, round: &Round<'_>, sheltered: impl Fn(&VehicleScene) -> f32) -> bool {
-        self.boxes.clear();
+        self.has_wipers = false;
         let riding = match round.scene.player.map(|player| player.frame) {
             Some(Frame::Vehicle(id)) => round.scene.vehicle(id),
             _ => None,
@@ -353,14 +335,11 @@ impl Glass {
             .collect();
         self.insects.wipe(round.scene.time, Some(end), &wipers, channels);
         self.find_blades(round, vehicle);
-        self.find_own(round, vehicle, end);
-        self.wet = Some(wet(
-            vehicle,
-            weather,
-            channels,
-            riding.is_some(),
-            sheltered(vehicle),
-        ));
+        self.has_wipers = self.find_own(round, vehicle, end);
+        // a driver without wipers would soon see nothing of the track, so nothing falls on his glass, as in the original
+        let is_bare = !self.has_wipers && has_driver(vehicle, end);
+        let shelter = if is_bare { 1.0 } else { sheltered(vehicle) };
+        self.wet = Some(wet(vehicle, weather, channels, riding.is_some(), shelter));
         self.since += round.dt;
         let met = self.insects.met()[end];
         let changed = (met - self.made_of).abs() > (self.made_of * 0.02).max(1.0) || met < self.made_of;
@@ -399,11 +378,10 @@ impl Glass {
         }));
     }
 
-    /// The blades of the wipers which are in the models of a vehicle whose definition names none; and where an end has none there either, those of our
-    /// own with their arms.
-    fn find_own(&mut self, round: &Round<'_>, vehicle: &VehicleScene, end: End) {
+    /// The blades of the wipers which are in the models of a vehicle whose definition names none. Gives whether the cab at an end has any.
+    fn find_own(&mut self, round: &Round<'_>, vehicle: &VehicleScene, end: End) -> bool {
         if !has_own(&vehicle.kind.def) {
-            return;
+            return !vehicle.kind.def.mmd.models.wipers.is_empty();
         }
         let known = self
             .models
@@ -412,7 +390,7 @@ impl Glass {
             .filter_map(|model| round.known.get(model));
         let Some(found) = known.filter_map(|known| known.wipers.as_ref()).next() else {
             // the models are being read
-            return;
+            return false;
         };
         let along = |end: End| {
             vehicle
@@ -427,46 +405,12 @@ impl Glass {
             self.blades.extend(lines.map(|[from, to]| Blade { from, to }));
         }
         self.blades.truncate(MOST_BLADES);
-        let is_bare = |end: End| found.at(end).next().is_none();
-        if !is_bare(End::Front) && !is_bare(End::Rear) {
-            return;
-        }
-        let Some((model, glass)) = self
-            .model(round.glass)
-            .and_then(|model| Some((model, round.glass.get(&model)?)))
-        else {
-            return;
-        };
-        let key = (model, Arc::as_ptr(&vehicle.kind) as usize);
-        let Some((_, own)) = self.own.as_ref().filter(|(own, _)| *own == key) else {
-            self.wish = Some((key, Arc::clone(glass), Arc::clone(&vehicle.kind)));
-            self.own = Some((key, None));
-            return;
-        };
-        for (end, arms) in [End::Front, End::Rear].into_iter().zip(own.iter().flatten()) {
-            for arm in arms.iter().filter(|_| is_bare(end)) {
-                self.blades.extend(arm.blade(glass, along(end)));
-                self.boxes.extend(arm.boxes(glass, along(end)));
-            }
-        }
+        found.at(end).next().is_some()
     }
 
-    /// Whose places are to be found on another thread, by [`GlassOfCab::arms_of`].
-    pub fn take_wish(&mut self) -> Option<(ArmsKey, Arc<GlassOfCab>, Arc<VehicleKind>)> {
-        self.wish.take()
-    }
-
-    /// They are found.
-    pub fn set_arms(&mut self, key: ArmsKey, arms: Arms) {
-        if let Some((_, own)) = self.own.as_mut().filter(|(own, _)| *own == key) {
-            *own = Some(arms);
-        }
-    }
-
-    /// The boxes the wipers of our own are drawn with, in the frame of the cab, and where that is.
-    pub fn boxes(&self) -> Option<(&[Mat4], rsz_core::glam::DMat4)> {
-        let wet = self.wet?;
-        (!self.boxes.is_empty()).then_some((self.boxes.as_slice(), wet.transform))
+    /// The cab whose glass it is has wipers.
+    pub fn has_wipers(&self) -> bool {
+        self.has_wipers
     }
 
     /// The vehicle whose glass it is.
@@ -517,6 +461,13 @@ impl Glass {
             ..WetCab::new(wet.transform, &glass.panes)
         })
     }
+}
+
+/// Whether an end of a vehicle has a cab somebody drives from.
+fn has_driver(vehicle: &VehicleScene, end: End) -> bool {
+    let cabs = &vehicle.kind.def.mmd.cabs;
+    let cab = if end == End::Rear { &cabs.rear } else { &cabs.front };
+    cab.as_ref().is_some_and(|cab| cab.eyes().is_some())
 }
 
 /// The wipers the channels of the masks follow in the cab at an end.

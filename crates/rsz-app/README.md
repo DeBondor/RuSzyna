@@ -284,7 +284,6 @@ rest from the `Scene`; `Effects::put_into` lends all of it to the frame.
 | `ground` | snow, water, ice; puddles which fill in a rain and dry in some hours; the roads around, which are kept clear, and the tracks with what came onto them since a train (`ways`, from `Scene::swept`); marks of feet, tyres and flanges |
 | `glass` | the panes of the cab, or of the body where the cab has none; wipers, rain, frost, breath; insects, as spots of their own before the glass |
 | `wipers` | the wipers which are in the model of a vehicle whose definition names none: found by their shape, taken out of what they are a part of, and moved |
-| `arms` | the wipers of our own, for the few vehicles without any in their models: where they stand on the panes, how far they sweep, their arms |
 | `lights` | the lamp of the cab, lit compartments, the cab light goes from wall to wall in, the light at the vehicles; a stop-gap for tunnels on cards which don't work it out |
 | `shelter` | the four nearest of the vehicles, halls and roofs it doesn't rain in |
 | `beasts` | deer, boars, sparrows, ravens, butterflies, flies and moths, drawn by `rsz_render::animals`: the figures of `rsz-wildlife`, or the models of the installation for the movements it has them for |
@@ -310,8 +309,8 @@ Nothing goes through anything: `clearance` keeps the surfaces around the pane, l
 or the frame; two wipers which would meet are one ahead of the other, or turn back sooner (`look::keep_apart`). Where the blade ends up to
 24 cm beside the view of the driver it wipes that much farther than it reaches (45WE). What is found is taken out of its submodel into one of its own when
 the cab or the wet body is read, once for a kind (`WiperShelf`, some tens of milliseconds). The body with moving wipers is drawn for the vehicle the
-player is in and for those within 120 m whose wipers work. `arms` is for the few cabs without any: along the lower edge of the pane before
-the eyes of the driver the arm is taken which wipes the most around the track ahead and parks out of the way.
+player is in and for those within 120 m whose wipers work. A cab whose model has no wipers gets none. Neither rain nor snow
+falls on its glass then, as in the original, for the driver would soon see nothing; and no hint tells of a key for them.
 
 Only the glass of the cab the player sits in, or sat in last, has water. Glass which is no part of a window (`known::on_panes`), as that of a gauge, stays dry. A cab which is switched on blows
 warm air at the glass: no frost and no breath there. At the lowest quality the drops only stand, and no wiper moves them. `tests/seen/wipers.rs` compares

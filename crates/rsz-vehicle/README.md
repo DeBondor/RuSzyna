@@ -21,7 +21,7 @@ the caller carries it out. The only file it reads and writes is that of the odom
   at intervals, slow, fast), and the knob in the model of its cab nobody uses, which goes to what its plate says. `rsz-sim` and `rsz-app` both call it where they read a definition,
   so a server and all its guests come to the same; the physics doesn't know of it. In a car whose
   battery is never on (`BatteryStart=Disabled`) they have the voltage of the train (`world::wipers`). What they move is in `stage::effects::wipers` of `rsz-app`: the
-  wipers of the model.
+  wipers of the model. Where a model has none, nothing is seen of them.
 - Trains push the snow off the tracks at every difficulty (`Network::clear_snow`), also those shown for another machine and those which go
   without their forces, which leave it lying in the original. It holds a vehicle back only with `Settings::snow`.
 - The antennas of the train protection go along under every vehicle which has one: they give its protection what the points beside

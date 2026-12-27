@@ -4,10 +4,12 @@
 //!
 //! The dry picture is taken in the same rain with the glass in a shelter, so nothing but the glass differs.
 
-use std::path::PathBuf;
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
 
 use rsz_app::camera::View;
 use rsz_app::content::Wish;
+use rsz_app::content::files::own_world;
 use rsz_app::world::Act;
 use rsz_app::world::scene::{Scene, WeatherScene};
 use rsz_core::VehicleId;
@@ -158,10 +160,67 @@ pub fn look_out(eye: &mut Eye, id: VehicleId, kind: Kind, speed: f64, name: &str
     Sight { off: without, on }
 }
 
-#[test]
-fn the_wipers_clear_the_view_of_the_driver_in_rain_and_snow() {
+/// Our own locomotive has no wipers. Writes its model once more with one on each pane before a driver: a blade and two rods, which are a part of one
+/// submodel, as in the models of others.
+fn with_wipers(folder: &Path) {
+    let place = "dynamic/testowo/tek4.t3d";
+    let model = own_world().expect("our own world").join(place);
+    let mut text = std::fs::read_to_string(model).expect("the model of the locomotive");
+    // the glass leans back; the file has the length second and the height third
+    let (up, out) = (DVec3::new(0.0, -0.252, 0.968), DVec3::new(0.0, 0.968, 0.252));
+    let mut corners: Vec<DVec3> = Vec::new();
+    for (side, ahead) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+        let at = |[x, y, before]: [f64; 3]| {
+            let place = DVec3::new(side * 0.58 + x, 7.224, 2.811) + up * y + out * before;
+            place * DVec3::new(1.0, ahead, 1.0)
+        };
+        let bars = [
+            ([-0.03, -0.52, 0.05], [-0.39, -0.02, 0.03], 0.012),
+            ([0.03, -0.52, 0.05], [-0.33, -0.02, 0.03], 0.012),
+            ([-0.41, -0.02, 0.03], [-0.31, -0.02, 0.03], 0.012),
+            ([-0.41, -0.32, 0.012], [-0.41, 0.2, 0.012], 0.02),
+        ];
+        for (from, to, width) in bars {
+            let way = (DVec3::from(to) - DVec3::from(from)).normalize();
+            let across = way.cross(DVec3::Z).normalize() * width * 0.5;
+            let edge = |end: [f64; 3], number: usize| {
+                let (x, z) = [(1.0, 0.005), (-1.0, 0.005), (-1.0, -0.005), (1.0, -0.005)][number % 4];
+                at((DVec3::from(end) + across * x + DVec3::Z * z).into())
+            };
+            for side in 0..4 {
+                let [a, b] = [side, side + 1].map(|number| edge(from, number));
+                let [d, c] = [side, side + 1].map(|number| edge(to, number));
+                corners.extend([a, b, c, a, c, d]);
+            }
+        }
+    }
+    let _ = write!(
+        text,
+        "\nparent: none\ntype: mesh\nname: detale\nanim: false\nambient: 255 255 255\ndiffuse: 20 20 20\nspecular: 20 20 20\n\
+         selfillum: false\nwire: false\nwiresize: 1\nopacity: 100\nmap: none\nmaxdistance: -1\nmindistance: 0\ntransform:\n\
+         1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\nnumverts: {}\n",
+        corners.len()
+    );
+    for triangle in corners.as_chunks::<3>().0 {
+        text += "0\n";
+        for DVec3 { x, y, z } in triangle {
+            let _ = writeln!(text, "{x:.4} {y:.4} {z:.4} 0 0");
+        }
+    }
+    let place = folder.join(place);
+    std::fs::create_dir_all(place.parent().expect("a folder")).expect("a folder");
+    std::fs::write(place, text).expect("it can be written");
+}
+
+/// Rain and snow in the cab of our own locomotive, with wipers or as it is.
+fn weathers(has_wipers: bool, mut check: impl FnMut(&mut Eye, Kind, Sight)) {
     let _turn = turn();
+    let overlay = tempfile::tempdir().expect("a folder");
+    if has_wipers {
+        with_wipers(overlay.path());
+    }
     let opening = Opening {
+        overlay: has_wipers.then(|| overlay.path().to_owned()),
         // at the lowest one there is no water which runs
         quality: Quality::Medium,
         ..Opening::default()
@@ -175,12 +234,30 @@ fn the_wipers_clear_the_view_of_the_driver_in_rain_and_snow() {
     let id = eye.vehicle("TEK4-007").id;
     // snow hardly lies on the upright glass of a train which stands
     for (kind, speed) in [(Kind::Precipitation, 0.0), (Kind::Blizzard, 27.8)] {
-        let sight = look_out(&mut eye, id, kind, speed, &format!("wipers-{kind:?}"));
-        println!("{kind:?}: {sight:?}");
+        let name = if has_wipers { "wipers" } else { "bare" };
+        let sight = look_out(&mut eye, id, kind, speed, &format!("{name}-{kind:?}"));
+        println!("{name}, {kind:?}: {sight:?}");
+        check(&mut eye, kind, sight);
+    }
+}
+
+#[test]
+fn the_wipers_clear_the_view_of_the_driver_in_rain_and_snow() {
+    weathers(true, |eye, kind, sight| {
+        assert!(eye.play().stage.effects().has_wipers());
         assert!(sight.off > 2.5, "{kind:?} takes nothing of the view: {sight:?}");
         // without the wipers both are the same, however little the snow takes of upright glass
         assert!(sight.on < sight.off * 0.45, "{kind:?}: {sight:?}");
-    }
+    });
+}
+
+#[test]
+fn a_cab_without_wipers_gets_none_and_its_glass_stays_clear() {
+    weathers(false, |eye, kind, sight| {
+        assert!(!eye.play().stage.effects().has_wipers());
+        // only what falls outside differs; on the glass the rain would take 10 and the snow 50
+        assert!(sight.off < 5.0 && sight.on < 5.0, "{kind:?}: {sight:?}");
+    });
 }
 
 /// Pictures of real vehicles in a real scenery: `RSZ_SCENERY` is its file, `RSZ_VEHICLES` the names of the vehicles with commas between, each with `/2` after

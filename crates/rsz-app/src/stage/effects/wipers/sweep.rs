@@ -11,8 +11,8 @@ use rsz_render::windscreen::Pane;
 use super::clearance::{Grain, Standing, grains_of, lifts};
 use super::rods::{Rods, rods_within, roles_of, to_seams, twins_of};
 use super::shape::{Relief, Shape, Triangle, beside, blade_of, is_like_wiper, pivot_of};
+use super::view::worth;
 use super::{PLACES, Piece, Wiper};
-use crate::stage::effects::arms::worth;
 
 /// Wipers turn by no more than this, radians, and by no less.
 pub(super) const WIDEST: f32 = 1.9;

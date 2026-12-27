@@ -2,7 +2,8 @@
 //! Wipers for the vehicles whose files have none.
 //!
 //! Rain and snow lie on the glass of every cab, but few definitions name wipers. The others get two drives, one for each end, worked by the
-//! same commands and the same physics as those of the content; what they move is found in the models by whoever draws them. It is done where a definition is read, not in the physics: that is compared
+//! same commands and the same physics as those of the content; what they move is found in the models by whoever draws them, and nothing is
+//! drawn where a model has no wipers. It is done where a definition is read, not in the physics: that is compared
 //! with the original. The server and everybody in a session read the same files, so all of them come to the same wipers.
 
 use rsz_vehicle_def::VehicleDef;

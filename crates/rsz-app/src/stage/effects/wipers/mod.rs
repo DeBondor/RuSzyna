@@ -4,15 +4,17 @@
 //! Nearly every model has them, but mostly as a part of something larger: a submodel of "details", or the whole body. The original leaves them
 //! where they are, still. Here they are recognised by their shape: something long and thin which lies on the outside of the glass, and an arm
 //! which goes from it over the edge. What is found turns at the end of the arm, or goes along with two rods, as the wipers of the definitions
-//! which have some do. [`super::arms`] is only for the few models which have none at all.
+//! which have some do. The few models which have none at all get none.
 
 pub mod clearance;
 mod look;
 mod rods;
 mod shape;
 mod sweep;
+mod view;
 
 pub use look::{find, is_named};
+pub use view::view;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
