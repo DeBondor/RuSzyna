@@ -3,32 +3,22 @@
 //! train is; going to another page, the train goes there.
 
 use std::cell::Cell;
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Instant;
 
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Asset as _, Bounds, Context, Corners, ImgResourceLoader, Pixels, RenderImage, Resource, Window, canvas,
-    div, fill, linear_color_stop, linear_gradient, point, px, size,
+    Bounds, Context, Entity, Pixels, Window, canvas, div, fill, linear_color_stop, linear_gradient, point,
+    px, size,
 };
-use rsz_launcher_core::launcher::{Cancel, Request, Response};
-use rsz_launcher_core::portraits::{Portrait, Wish};
+use rsz_launcher_core::portraits::Wish;
 use rsz_launcher_core::train::Car;
 
-use crate::answer;
-use crate::ask::job;
-use crate::backend::Backend;
+use crate::stage::likeness::{Known, Likeness, Likenesses, scale_for, wish};
 use crate::stage::run::{Phase, Run};
 use crate::theme::{ink, palette};
 use crate::ui::motion::{Spring, since};
 
-/// So many are asked for at once. The program draws them one after another; those which are there come at once.
-const AT_ONCE: usize = 4;
-/// So many pictures are held. A long train has few kinds of wagons.
-const HELD: usize = 120;
 /// Seconds for the rail to go to its place on another page.
 const GLIDE: f32 = 0.42;
 
@@ -45,23 +35,6 @@ pub struct Stand {
     pub room: Bounds<Pixels>,
 }
 
-/// A vehicle, and how it was drawn.
-#[derive(Clone)]
-struct Likeness {
-    portrait: Portrait,
-    image: Arc<RenderImage>,
-}
-
-/// What is known of a picture.
-#[derive(Clone)]
-enum Known {
-    /// It is being drawn or read.
-    Asked,
-    There(Likeness),
-    /// There is none.
-    None,
-}
-
 struct Train {
     wishes: Vec<Wish>,
     run: Option<Run>,
@@ -71,13 +44,7 @@ struct Train {
 
 /// The train of the moment.
 pub struct Convoy {
-    backend: Arc<dyn Backend>,
-    known: HashMap<String, Known>,
-    waiting: Vec<Wish>,
-    asked: Vec<Cancel>,
-    /// Goes up when nobody waits any more for what was asked.
-    turn: u64,
-    busy: usize,
+    likenesses: Entity<Likenesses>,
     train: Option<Train>,
     stand: Rc<Cell<Option<Stand>>>,
     /// The front, the rail and the metre, on their way.
@@ -90,15 +57,6 @@ pub struct Convoy {
 
 /// The train as it stands in the window: its head on the right. Of a train which is pushed or led from its other end, that end is the head.
 pub fn facing_right(cars: &[Car], led: usize) -> Vec<Wish> {
-    let wish = |car: &Car, ahead: bool| Wish {
-        folder: car.folder.clone(),
-        model: car.model.clone(),
-        skin: car.skin.clone(),
-        load: car.load.clone(),
-        // the front of a vehicle is on the left of its picture
-        turned: car.turned != ahead,
-        ..Wish::default()
-    };
     if led * 2 >= cars.len().max(1) && led > 0 {
         cars.iter().rev().map(|car| wish(car, false)).collect()
     } else {
@@ -106,20 +64,12 @@ pub fn facing_right(cars: &[Car], led: usize) -> Vec<Wish> {
     }
 }
 
-fn key(wish: &Wish) -> String {
-    serde_json::to_string(wish).unwrap_or_default()
-}
-
 impl Convoy {
     /// An empty rail.
-    pub fn new(backend: Arc<dyn Backend>) -> Self {
+    pub fn new(likenesses: Entity<Likenesses>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&likenesses, |_, _, cx| cx.notify()).detach();
         Self {
-            backend,
-            known: HashMap::new(),
-            waiting: Vec::new(),
-            asked: Vec::new(),
-            turn: 0,
-            busy: 0,
+            likenesses,
             train: None,
             stand: Rc::default(),
             way: None,
@@ -149,7 +99,6 @@ impl Convoy {
             run: None,
             shown: Vec::new(),
         });
-        self.ask_for_all(cx);
         cx.notify();
     }
 
@@ -184,122 +133,26 @@ impl Convoy {
             train.run = None;
         }
         // while a game runs nothing is drawn, and that is no reason to leave a vehicle out for good
-        self.known.retain(|_, known| !matches!(known, Known::None));
-        self.ask_for_all(cx);
+        self.likenesses.update(cx, Likenesses::try_again);
         cx.notify();
     }
 
-    fn ask_for_all(&mut self, cx: &mut Context<Self>) {
-        // nobody waits for the vehicles of the train before
-        self.waiting.clear();
-        self.turn += 1;
-        self.asked.drain(..).for_each(|cancel| cancel.cancel());
-        if self.known.len() > HELD {
-            let wanted: Vec<String> = self
-                .train
-                .iter()
-                .flat_map(|train| &train.wishes)
-                .map(key)
-                .collect();
-            self.known.retain(|key, known| {
-                let keep = wanted.contains(key) || matches!(known, Known::Asked);
-                if let Known::There(likeness) = known
-                    && !keep
-                {
-                    cx.drop_image(likeness.image.clone(), None);
-                }
-                keep
-            });
-        }
-        let Some(train) = &mut self.train else {
-            return;
-        };
-        if self.scale == 0.0 {
-            return;
-        }
+    /// The pictures of the train in this scale, when no more are waited for.
+    fn pictures(&mut self, cx: &mut Context<Self>) -> Option<Vec<Likeness>> {
+        let scale = self.scale;
+        let train = self.train.as_mut()?;
         for wish in &mut train.wishes {
-            wish.scale = self.scale;
+            wish.scale = scale;
         }
-        // the locomotive first
-        for wish in train.wishes.iter().rev() {
-            if !self.known.contains_key(&key(wish)) && !self.waiting.contains(wish) {
-                self.waiting.push(wish.clone());
-            }
-        }
-        self.go_on(cx);
-    }
-
-    /// Asks once more for what the train of now needs and the one before had asked for.
-    fn ask_again(&mut self, cx: &mut Context<Self>) {
-        let wishes = self.train.iter().flat_map(|train| train.wishes.iter().rev());
-        let missing: Vec<Wish> = wishes
-            .filter(|wish| !self.known.contains_key(&key(wish)) && !self.waiting.contains(wish))
-            .cloned()
-            .collect();
-        self.waiting.extend(missing);
-        self.go_on(cx);
-    }
-
-    fn go_on(&mut self, cx: &mut Context<Self>) {
-        while self.busy < AT_ONCE {
-            let Some(wish) = self.waiting.pop() else {
-                return;
-            };
-            let key = key(&wish);
-            self.busy += 1;
-            self.known.insert(key.clone(), Known::Asked);
-            let turn = self.turn;
-            let cancel = job(
-                &self.backend.clone(),
-                Request::Portrait(wish),
-                cx,
-                |_, _, _| (),
-                move |this, result, cx| {
-                    if let Ok(portrait) = answer!(result, Response::Portrait(portrait) => portrait) {
-                        this.read(key, portrait, cx);
-                        return;
-                    }
-                    this.busy -= 1;
-                    if this.turn == turn {
-                        this.known.insert(key, Known::None);
-                    } else {
-                        // it was given up and not found wanting
-                        this.known.remove(&key);
-                        this.ask_again(cx);
-                    }
-                    this.go_on(cx);
-                    cx.notify();
-                },
-            );
-            self.asked.push(cancel);
-        }
-    }
-
-    fn read(&mut self, key: String, portrait: Portrait, cx: &mut Context<Self>) {
-        let path: PathBuf = portrait.file.clone();
-        let load = ImgResourceLoader::load(Resource::Path(path.into()), cx);
-        let load = cx.background_spawn(load);
-        cx.spawn(async move |this, cx| {
-            let image = load.await.ok();
-            let _gone = this.update(cx, |this, cx| {
-                this.busy -= 1;
-                let known = image.map_or(Known::None, |image| Known::There(Likeness { portrait, image }));
-                this.known.insert(key, known);
-                this.go_on(cx);
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// The pictures of the train, when no more are waited for.
-    fn likenesses(&self) -> Option<Vec<Likeness>> {
-        let train = self.train.as_ref()?;
-        let mut all = Vec::with_capacity(train.wishes.len());
-        for wish in &train.wishes {
-            match self.known.get(&key(wish))? {
-                Known::Asked => return None,
-                Known::There(likeness) => all.push(likeness.clone()),
+        let known: Vec<Known> = self.likenesses.update(cx, |likenesses, cx| {
+            let known = train.wishes.iter().map(|wish| likenesses.get(wish, cx));
+            known.collect()
+        });
+        let mut all = Vec::with_capacity(known.len());
+        for known in known {
+            match known {
+                Known::Coming => return None,
+                Known::There(likeness) => all.push(likeness),
                 // a vehicle nobody could draw is left out rather than the whole train
                 Known::None => {}
             }
@@ -366,11 +219,7 @@ impl Convoy {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Scene> {
-        let scale = (stand.metre * factor).clamp(8.0, 128.0);
-        if (self.scale - scale).abs() > 0.01 {
-            self.scale = scale;
-            self.ask_for_all(cx);
-        }
+        self.scale = scale_for(stand.metre, factor);
         let step = since(&mut self.last, cx.background_executor().now());
         let still = cx.reduce_motion();
         let goals = [f32::from(stand.front), f32::from(stand.rail), stand.metre];
@@ -386,7 +235,7 @@ impl Convoy {
         }
         self.way = Some(way);
         let [front, rail, metre] = way.map(|spring| spring.at);
-        let likenesses = self.likenesses();
+        let likenesses = self.pictures(cx);
         let travels = self.travels;
         let mut scene = Scene {
             likenesses: Vec::new(),
@@ -399,11 +248,7 @@ impl Convoy {
             train.shown = likenesses;
         }
         if let Some(train) = self.train.as_mut().filter(|train| !train.shown.is_empty()) {
-            let lengths: Vec<f32> = train
-                .shown
-                .iter()
-                .map(|likeness| likeness.portrait.length as f32)
-                .collect();
+            let lengths: Vec<f32> = train.shown.iter().map(Likeness::length).collect();
             let run = train.run.get_or_insert_with(|| {
                 // from outside of the window on the left
                 let far = (front - f32::from(stand.room.left())).max(0.0) / metre + 4.0;
@@ -454,19 +299,7 @@ impl Scene {
             let line = Bounds::new(point(room.left(), rail), size(room.size.width, px(2.0)));
             window.paint_quad(fill(line, ink(p.quiet)));
             for (likeness, at) in &self.likenesses {
-                let portrait = &likeness.portrait;
-                // a picture of another scale fits for the moment, until its own is there
-                let part = self.metre / portrait.scale.max(1.0);
-                let (width, height) = (portrait.width as f32 * part, portrait.height as f32 * part);
-                let left = self.front + at * self.metre - portrait.to as f32 * part;
-                let top = self.rail + portrait.rail as f32 * part - height;
-                let bounds = Bounds::new(point(whole(left), whole(top)), size(px(width), px(height)));
-                if bounds.right() < room.left() || bounds.left() > room.right() {
-                    continue;
-                }
-                let image = likeness.image.clone();
-                // a picture the card can't take leaves a gap
-                let _lost = window.paint_image(bounds, bounds, Corners::default(), image, 0, false);
+                likeness.paint(self.front + at * self.metre, self.rail, self.metre, window);
             }
             // where the place begins inside of the window the train comes out of the ground, and isn't cut off
             if room.left() > px(0.0) {

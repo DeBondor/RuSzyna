@@ -15,6 +15,7 @@ use crate::logic::home::{DEPARTURES, Next, entry_of, next};
 use crate::logic::saves;
 use crate::screens::saves::Saves;
 use crate::shell::BAR;
+use crate::stage::likeness::HEIGHT;
 use crate::stage::photograph::Place;
 use crate::text::{tr, trf};
 use crate::theme::{ink, look, palette, u};
@@ -22,7 +23,6 @@ use crate::ui::duty::{departure, facts};
 use crate::ui::letters::Letters as _;
 use crate::ui::motion::{MOVE, appeared};
 use crate::ui::states::{bar, failed, notice};
-use crate::ui::vehicle::HEIGHT;
 use crate::ui::{Kind, any, button, heading, main_button, ring, room, scroll, text};
 
 /// The rail lies so high over the foot of its part.

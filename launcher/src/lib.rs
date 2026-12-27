@@ -13,7 +13,6 @@ pub mod link;
 pub mod load;
 pub mod logic;
 pub mod memory;
-pub mod pictures;
 pub mod screens;
 pub mod shell;
 pub mod stage;

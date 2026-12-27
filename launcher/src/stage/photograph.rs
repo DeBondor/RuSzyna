@@ -84,8 +84,7 @@ fn air_of(bytes: &[u8]) -> Air {
     let step = (points / 1000).max(1);
     let linear = |byte: u8| (f32::from(byte) / 255.0).powi(2);
     let (mut a, mut b, mut count) = (0.0_f32, 0.0_f32, 0.0_f32);
-    for point in bytes.chunks_exact(4).step_by(step) {
-        let [blue, green, red, _] = *point else { continue };
+    for [blue, green, red, _] in bytes.as_chunks().0.iter().copied().step_by(step) {
         let (red, green, blue) = (linear(red), linear(green), linear(blue));
         let l = (0.412 * red + 0.536 * green + 0.052 * blue).cbrt();
         let m = (0.212 * red + 0.681 * green + 0.107 * blue).cbrt();

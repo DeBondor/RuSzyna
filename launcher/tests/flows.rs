@@ -257,7 +257,7 @@ fn the_first_start_ends_in_the_first_drive(cx: &mut TestAppContext) {
 fn the_last_drive_is_continued_with_one_click(cx: &mut TestAppContext) {
     let mut look = open(Stand::Ready, cx);
     let before = look.drives();
-    look.click("continue");
+    look.click("go");
     assert_eq!(look.drives(), before + 1);
     assert!(look.desk(|desk| desk.memory.last.is_some()));
 }
@@ -302,12 +302,12 @@ fn a_drive_is_chosen_with_the_keyboard(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_crash_is_told_and_offers_the_safe_mode(cx: &mut TestAppContext) {
     let mut look = open(Stand::Crash, cx);
-    look.click("continue");
+    look.click("go");
     assert!(look.desk(|desk| matches!(desk.dialog, Some(Dialog::Ended(_)))));
     look.within("dialog-0", "to-help");
     assert!(look.desk(|desk| desk.dialog.is_none() && desk.screen == Screen::Help));
     look.go(Screen::Home);
-    look.click("continue");
+    look.click("go");
     look.press("escape");
     assert!(
         look.desk(|desk| desk.dialog.is_none()),
@@ -442,10 +442,10 @@ fn a_page_opens_only_after_a_yes(cx: &mut TestAppContext) {
 fn a_train_is_built_weighed_and_kept(cx: &mut TestAppContext) {
     let mut look = open(Stand::New, cx);
     look.go(Screen::Train);
-    look.click(("vehicle", 0_usize));
-    look.click("add");
-    look.click(("vehicle", 3_usize));
-    look.click("add");
+    look.click("vehicle-search");
+    look.window(|window, cx| window.input("LE12", cx));
+    look.click(("stand", 0_usize));
+    look.click(("stand", 1_usize));
     assert!(look.sees(("car", 0_usize)) && look.sees(("car", 1_usize)) && !look.sees(("car", 2_usize)));
     look.click(("car", 0_usize));
     look.press("alt-right");
@@ -548,10 +548,7 @@ fn a_saved_drive_is_named_gone_on_with_and_deleted(cx: &mut TestAppContext) {
     look.press("n e u enter");
     let first = look.desk(|desk| desk.saves[0].clone());
     assert_eq!((&first.id, first.header.name.as_str()), (&before[0], "neu"));
-    // the last line is shown only when all are asked for
-    assert!(!look.sees(("go-on", 3_usize)));
-    look.click("all-saves");
-    assert!(look.sees(("go-on", 3_usize)));
+    assert!(look.sees(("go-on", 3_usize)), "all of them are there");
     let drives = look.drives();
     look.click(("go-on", 1_usize));
     assert_eq!(

@@ -3,6 +3,7 @@
 //! they take their new place.
 
 pub mod convoy;
+pub mod likeness;
 pub mod photograph;
 pub mod run;
 
@@ -15,6 +16,7 @@ use rsz_launcher_core::train::Car;
 
 use crate::backend::Backend;
 use crate::stage::convoy::{Convoy, facing_right};
+use crate::stage::likeness::Likenesses;
 use crate::stage::photograph::Photograph;
 
 /// What is to be seen: a train, and what is known of it.
@@ -39,6 +41,8 @@ pub struct Sight<'s> {
 pub struct Stage {
     /// The picture behind the window.
     pub photograph: Entity<Photograph>,
+    /// The pictures of the vehicles.
+    pub likenesses: Entity<Likenesses>,
     /// The train on the rail.
     pub convoy: Entity<Convoy>,
     /// All pictures there are.
@@ -48,9 +52,11 @@ pub struct Stage {
 impl Stage {
     /// An empty one.
     pub fn new(backend: Arc<dyn Backend>, cx: &mut App) -> Self {
+        let likenesses = cx.new(|_| Likenesses::new(backend.clone()));
         Self {
-            photograph: cx.new(|_| Photograph::new(backend.clone())),
-            convoy: cx.new(|_| Convoy::new(backend)),
+            photograph: cx.new(|_| Photograph::new(backend)),
+            convoy: cx.new(|cx| Convoy::new(likenesses.clone(), cx)),
+            likenesses,
             photos: Arc::default(),
         }
     }

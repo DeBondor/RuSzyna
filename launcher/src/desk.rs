@@ -8,8 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, SharedString, Window,
-    WindowAppearance,
+    App, AppContext as _, ClipboardItem, Context, EventEmitter, SharedString, Window, WindowAppearance,
 };
 use rsz_launcher_core::launcher::{Event, LibraryState, Request, Response, SettingsView, State};
 use rsz_launcher_core::play::{ClassicStart, Ended, Start, Weather};
@@ -28,7 +27,6 @@ use crate::load::Load;
 use crate::logic::board::{Board, Entry};
 use crate::logic::drive::{Choice, ChosenTrain};
 use crate::memory::{LastDrive, Memory};
-use crate::pictures::Pictures;
 use crate::stage::{Sight, Stage};
 use crate::text::{tr, trf};
 use crate::theme::{self, Air, Look, Palette, ThemeChoice, look};
@@ -229,8 +227,6 @@ pub struct Desk {
     pub toasts: Vec<Toast>,
     /// What waits for the player.
     pub dialog: Option<Dialog>,
-    /// The small pictures.
-    pub pictures: Entity<Pictures>,
     /// Which way the greys lean: the way of the picture behind the window.
     air: Air,
     forced: Forced,
@@ -249,7 +245,6 @@ impl Desk {
         cx: &mut Context<Self>,
     ) -> Self {
         let memory = backend.memory();
-        let pictures = cx.new(|_| Pictures::new(backend.clone()));
         let stage = Stage::new(backend.clone(), cx);
         let mut desk = Self {
             state: Load::Waiting,
@@ -268,7 +263,6 @@ impl Desk {
             game: Game::None,
             toasts: Vec::new(),
             dialog: None,
-            pictures,
             air: Air::default(),
             forced,
             system,
@@ -382,7 +376,6 @@ impl Desk {
             |desk, result, cx| {
                 desk.reading = None;
                 desk.library = answer!(result, Response::Library(library) => library).into();
-                desk.pictures.update(cx, |pictures, cx| pictures.clear(cx));
                 match &desk.library {
                     Load::Failed(message) => desk.board = Load::Failed(message.clone()),
                     _ => desk.read_board(cx),

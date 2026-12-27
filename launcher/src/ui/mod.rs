@@ -12,7 +12,7 @@ pub mod page;
 pub mod rows;
 pub mod signal;
 pub mod states;
-pub mod vehicle;
+pub mod yard;
 
 use std::panic::Location;
 use std::rc::Rc;

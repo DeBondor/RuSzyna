@@ -10,8 +10,8 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Entity, InputEvent as _, KeyUpEvent, Keystroke, OperatingSystem, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, px, size,
+    App, Bounds, Entity, InputEvent as _, KeyUpEvent, Keystroke, OperatingSystem, PlatformInput,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, px, size,
 };
 use rsz_launcher_core::launcher::Options;
 use rsz_launcher_core::text::Language;
@@ -65,7 +65,7 @@ pub struct Cli {
     /// Show invented data and touch nothing of the player: for looking at the window.
     #[arg(long, value_name = "STAND", num_args = 0..=1, default_missing_value = "ready", hide = true)]
     pub invented: Option<Stand>,
-    /// Press these keys when the window is there, as "tab*3 enter wait down".
+    /// Press these keys when the window is there, as "tab*3 enter wait down", and use the mouse, as "click:200,300 down:40,50 move:90,50 up:90,50".
     #[arg(long, value_name = "KEYS", hide = true)]
     pub press: Option<String>,
     /// Drop this file into the window when it is there.
@@ -101,14 +101,76 @@ fn window_size(text: &str) -> Result<(f32, f32), String> {
 pub enum Step {
     /// A key, with what is held.
     Press(Keystroke),
+    /// The mouse, at a place in the window.
+    Mouse(Mouse, f32, f32),
     /// Time for the launcher to answer.
     Wait,
+}
+
+/// What the mouse does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mouse {
+    /// It goes there.
+    Move,
+    /// Its left button is pressed.
+    Down,
+    /// The button is let go.
+    Up,
+}
+
+impl Mouse {
+    fn event(self, x: f32, y: f32, pressed: bool) -> PlatformInput {
+        let position = gpui_kit::point(gpui_kit::px(x), gpui_kit::px(y));
+        let button = gpui_kit::MouseButton::Left;
+        match self {
+            Self::Move => PlatformInput::MouseMove(gpui_kit::MouseMoveEvent {
+                position,
+                pressed_button: pressed.then_some(button),
+                ..Default::default()
+            }),
+            Self::Down => PlatformInput::MouseDown(gpui_kit::MouseDownEvent {
+                button,
+                position,
+                click_count: 1,
+                ..Default::default()
+            }),
+            Self::Up => PlatformInput::MouseUp(gpui_kit::MouseUpEvent {
+                button,
+                position,
+                click_count: 1,
+                ..Default::default()
+            }),
+        }
+    }
+}
+
+fn mouse(word: &str) -> Option<Result<Vec<Step>, String>> {
+    let (what, place) = word.split_once(':')?;
+    let what: &[Mouse] = match what {
+        "move" => &[Mouse::Move],
+        "down" => &[Mouse::Move, Mouse::Down],
+        "up" => &[Mouse::Move, Mouse::Up],
+        "click" => &[Mouse::Move, Mouse::Down, Mouse::Up],
+        _ => return None,
+    };
+    let place = place
+        .split_once(',')
+        .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+    Some(
+        place
+            .map(|(x, y)| what.iter().map(|what| Step::Mouse(*what, x, y)).collect())
+            .ok_or_else(|| format!("no place in {word}")),
+    )
 }
 
 /// Reads `--press`: keys apart by spaces, `wait` for a moment, and `*5` for five times.
 pub fn steps(text: &str) -> Result<Vec<Step>, String> {
     let mut steps = Vec::new();
     for word in text.split_whitespace() {
+        if let Some(moves) = mouse(word) {
+            steps.extend(moves?);
+            continue;
+        }
         let (word, times) = match word.rsplit_once('*') {
             Some((word, times)) if !word.is_empty() => {
                 (word, times.parse().map_err(|_| format!("{word}*{times}"))?)
@@ -221,7 +283,6 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
             // the bar over the picture is ours; it has the buttons of the window where the system has none
             appears_transparent: cfg!(any(windows, target_os = "macos")),
             traffic_light_position: Some(gpui_kit::point(px(16.0), px(17.0))),
-            ..TitlebarOptions::default()
         }),
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
         app_id: Some("ruszyna-launcher".to_owned()),
@@ -304,8 +365,15 @@ fn act(cli: &Cli, desk: &Entity<Desk>, window: &mut Window, cx: &mut App) {
                     let _gone = desk.update(&mut cx.clone(), |_, cx| cx.emit(News::Dropped(drop)));
                     pause(1000).await;
                 }
+                let mut pressed = false;
                 for step in steps {
                     match step {
+                        Step::Mouse(what, x, y) => {
+                            pressed = pressed && what != Mouse::Up || what == Mouse::Down;
+                            let event = what.event(x, y, pressed);
+                            let _gone = cx.clone().update(|window, cx| window.dispatch_event(event, cx));
+                            pause(60).await;
+                        }
                         Step::Wait => pause(700).await,
                         Step::Press(stroke) => {
                             let _gone = cx.clone().update(|window, cx| {
@@ -381,6 +449,19 @@ mod tests {
         assert!(matches!(&read[3], Step::Press(stroke) if stroke.modifiers.control && stroke.key == "2"));
         assert!(matches!(&read[4], Step::Press(stroke) if stroke.key == "*"));
         assert!(steps("tab*x").is_err());
+        let read = steps("down:4,5 move:6,7.5 up:6,8 click:1,2").unwrap();
+        assert_eq!(
+            read[1..3],
+            [
+                Step::Mouse(Mouse::Down, 4.0, 5.0),
+                Step::Mouse(Mouse::Move, 6.0, 7.5)
+            ]
+        );
+        assert_eq!(
+            (read.len(), read[4].clone()),
+            (8, Step::Mouse(Mouse::Up, 6.0, 8.0))
+        );
+        assert!(steps("click:4").is_err());
         assert_eq!(steps("tab*99999999").unwrap().len(), 500);
     }
 }

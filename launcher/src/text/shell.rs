@@ -124,11 +124,6 @@ pub(super) const TEXTS: super::Table = &[
         "scenery|sceneries",
         "sceneria|scenerie|scenerii",
     ),
-    (
-        "count.vehicles",
-        "vehicle to choose from|vehicles to choose from",
-        "pojazd do wyboru|pojazdy do wyboru|pojazdów do wyboru",
-    ),
     ("count.cars", "vehicle|vehicles", "pojazd|pojazdy|pojazdów"),
     (
         "count.switches",

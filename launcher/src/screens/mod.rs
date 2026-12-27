@@ -17,4 +17,3 @@ pub mod saves;
 pub mod settings;
 pub mod together;
 pub mod train;
-pub mod train_parts;

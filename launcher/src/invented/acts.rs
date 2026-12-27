@@ -54,6 +54,7 @@ impl Invented {
             | R::Timetable { .. }
             | R::Document { .. }
             | R::Vehicles(_)
+            | R::VehicleSeries(_)
             | R::Vehicle { .. }
             | R::Picture { .. }
             | R::AddCar { .. }

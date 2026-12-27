@@ -12,11 +12,11 @@ use gpui_kit::{
 };
 
 use crate::shell::BAR;
+use crate::stage::likeness::HEIGHT;
 use crate::stage::photograph::Place;
 use crate::theme::{ink, palette, u};
 use crate::ui::letters::Letters as _;
 use crate::ui::motion::{Along, Mark, Shape};
-use crate::ui::vehicle::HEIGHT;
 use crate::ui::{ring, room, scroll, silent, text};
 
 /// The width of the board.

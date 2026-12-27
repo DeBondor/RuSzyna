@@ -18,6 +18,7 @@ use crate::ui::motion::{Along, Mark, Shape, moved};
 use crate::ui::{floating, icon, reveal, ring, silent, text};
 
 type Pick<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
+type PickOne<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
 
 /// One of a few, side by side. The mark of the chosen one goes from word to word.
 #[derive(IntoElement)]
@@ -349,7 +350,7 @@ fn opening<T: Clone + PartialEq + 'static>(
     label: SharedString,
     options: Vec<(T, SharedString)>,
     chosen: T,
-    pick: Rc<dyn Fn(&T, &mut Window, &mut App)>,
+    pick: PickOne<T>,
     popover: Popover,
 ) -> Popover {
     popover.content(move |_, window, cx| {
