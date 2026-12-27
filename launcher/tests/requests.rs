@@ -33,6 +33,7 @@ fn name(request: &Request) -> &'static str {
         CoupleTrain,
         TurnTrain,
         CheckTrain,
+        TrainRoom,
         SavedTrains,
         SaveTrain,
         RemoveTrain,
