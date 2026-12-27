@@ -212,6 +212,9 @@ impl Launcher {
             R::Vehicles(query) => Ok(Response::Vehicles(
                 self.content(false)?.library.find_vehicles(&query),
             )),
+            R::VehicleSeries(query) => Ok(Response::VehicleSeries(
+                self.content(false)?.library.vehicle_series(&query),
+            )),
             R::Vehicle { id } => self.vehicle(&id),
             R::Picture { path, side } => self.picture(&path, side),
             R::AddCar { .. } | R::CoupleTrain { .. } | R::TurnTrain { .. } | R::CheckTrain { .. } => {

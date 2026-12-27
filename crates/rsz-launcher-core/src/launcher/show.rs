@@ -173,6 +173,12 @@ pub fn show(response: &Response, language: Language) -> String {
             }
             out.say(say!("show.found", shown = found.hits.len(), total = found.total));
         }
+        Response::VehicleSeries(series) => series.iter().for_each(|series| {
+            out.line(format!(
+                "{:<24} {:>5}  {}",
+                series.name, series.count, series.example.id
+            ))
+        }),
         Response::Vehicle(vehicle) => {
             out.line(&vehicle.id);
             if let Some(facts) = &vehicle.facts {

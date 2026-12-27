@@ -388,3 +388,50 @@ fn the_real_one() {
         assert!(library.sceneries.len() > 100 && drivable > 100 && skins > 3000);
     }
 }
+
+/// The series there are, and that a unit of the installation is put together from the front with its joints for good.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_series_of_the_real_one() {
+    let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {
+        return;
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let cache = UserDir::open(folder.path(), &[Path::new(&root)]).unwrap();
+    let (layer, _) = rsz_vfs::open_cached(LayerSource::installation(&root), &cache).unwrap();
+    let vfs = Vfs::new(vec![Arc::new(layer)]).unwrap();
+    let library = Library::load(&vfs, &cache);
+    let start = Instant::now();
+    let series = library.vehicle_series(&VehicleQuery::default());
+    println!("{} series in {:?}", series.len(), start.elapsed());
+    let (mut units, mut parted) = (0, 0);
+    for series in &series {
+        let lengths = 1 + series.example.rest.len();
+        println!("{:?} {} {} x{lengths}", series.kind, series.name, series.count);
+    }
+    let all = library.find_vehicles(&VehicleQuery {
+        limit: usize::MAX,
+        ..VehicleQuery::default()
+    });
+    for hit in all.hits.iter().filter(|hit| !hit.rest.is_empty()) {
+        let rest = hit.rest.iter().map(|part| (&part.id, &part.skin));
+        let mut cars = Vec::new();
+        for (id, skin) in std::iter::once((&hit.id, &hit.skin.name)).chain(rest) {
+            let vehicle = &library.vehicles()[id];
+            let skin = vehicle.skins.iter().find(|known| known.name == *skin).unwrap();
+            cars.push(crate::train::Car::new(
+                vehicle,
+                skin,
+                &std::collections::HashSet::new(),
+            ));
+        }
+        crate::train::couple(&mut cars, &library, true);
+        units += 1;
+        if crate::train::units(&cars).len() != 1 {
+            parted += 1;
+            println!("can be parted: {} {}", hit.id, hit.skin.name);
+        }
+    }
+    println!("{units} units, {parted} which can be parted");
+    assert!(units > 0 && parted < units);
+}

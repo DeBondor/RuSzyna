@@ -8,7 +8,8 @@
 //! - `skin.mat=vehicle,group,picture//v1,name,...` a skin, for one vehicle or for more with a `=` before each;
 //! - `@vehicle=1` it can be driven;
 //! - `*vehicle=3,other` what is coupled to what;
-//! - `**vehicle=previous,from-to` how the skin of a vehicle follows from that of the one before it.
+//! - `**vehicle=previous,from-to` how the skin of a vehicle follows from that of the one before it;
+//! - `^3` from here on every three skins belong together, as the vehicles of a multiple unit.
 //!
 //! The kind holds to the end of its file. In the original it goes on into the next one, in whatever order the files are found.
 
@@ -32,6 +33,9 @@ pub enum VehicleKind {
     Utility,
     Draisine,
     Tram,
+    /// A coach for people.
+    Coach,
+    /// A wagon for goods.
     Carriage,
     Truck,
     Bus,
@@ -60,7 +64,9 @@ impl VehicleKind {
             'o' => Self::Car,
             'h' => Self::Human,
             'f' => Self::Animal,
-            // the letters painted on the carriages
+            // The letters painted on the carriages, and a star for the coaches of all classes. In the original they are one kind, and
+            // the star is none.
+            '*' | 'A' | 'B' | 'D' | 'W' => Self::Coach,
             'A'..='Z' => Self::Carriage,
             _ => Self::Unknown,
         }
@@ -91,6 +97,14 @@ data! {
         pub search: String,
     }
 
+    /// Where a skin stands among those which belong together.
+    pub struct Part {
+        /// The number of the whole within its file.
+        pub whole: u32,
+        /// Its place in there, from the front.
+        pub place: u8,
+    }
+
     /// A skin of a vehicle.
     pub struct Skin {
         /// Its name as a scenery gives it, in lower case and without an ending.
@@ -101,6 +115,8 @@ data! {
         pub picture: Option<String>,
         /// What the file says about it.
         pub info: Option<SkinInfo>,
+        /// The whole it is a part of, as that of a multiple unit. Nothing for a vehicle on its own.
+        pub part: Option<Part>,
     }
 
     /// Behind which vehicle this one may be coupled, and how.
@@ -225,12 +241,14 @@ pub fn read_textures(folder: &str, content: &[u8], diagnostics: &Diagnostics) ->
         database: VehicleDatabase::default(),
         diagnostics,
         at: Location::new(format!("{folder}textures.txt"), 0),
+        together: 1,
+        next: Part::default(),
     };
     let content = content.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(content);
     for line in content.split(|byte| *byte == b'\n') {
         reader.at.line = reader.at.line.saturating_add(1);
-        // the return at the end counts, as in the original
-        if line.len() >= 3 {
+        // the return at the end counts, as in the original, which passes over the marks
+        if line.len() >= 3 || line.starts_with(b"^") {
             reader.line(&decode(line.strip_suffix(b"\r").unwrap_or(line)));
         }
     }
@@ -243,6 +261,10 @@ struct TexturesReader<'r> {
     database: VehicleDatabase,
     diagnostics: &'r Diagnostics,
     at: Location,
+    /// So many skins belong together from here on.
+    together: u8,
+    /// The part the next skin is.
+    next: Part,
 }
 
 /// The parts between the separators; nothing after the last one is no part.
@@ -264,8 +286,12 @@ impl TexturesReader<'_> {
         let mut values = parts(content, '=').peekable();
         let target = values.next().unwrap_or_default();
         if values.peek().is_none() {
-            // `$a`, `^2` and so on are marks for older programs
-            if !content.trim().is_empty() && !content.starts_with(['$', '^']) {
+            if let Some(count) = content.strip_prefix('^') {
+                self.together(count);
+                return;
+            }
+            // `$a` and so on are marks for older programs
+            if !content.trim().is_empty() && !content.starts_with('$') {
                 self.warn(format!(
                     "expected `skin=vehicle,group,picture`, found `{content}`; passed over"
                 ));
@@ -273,6 +299,9 @@ impl TexturesReader<'_> {
             return;
         }
         let info = info.map(|text| self.info(text));
+        let part = (!content.starts_with(['!', '@', '*']))
+            .then(|| self.part())
+            .flatten();
         while let Some(value) = values.next() {
             if values.peek().is_some() && value.ends_with(['!', '@', '*']) {
                 self.warn(format!("a line end is missing after `{value}`"));
@@ -289,9 +318,38 @@ impl TexturesReader<'_> {
                     vehicle.controllable = Some(value.starts_with('1'));
                 }
             } else {
-                self.skin(target, value, info.as_ref());
+                self.skin(target, value, info.as_ref(), part.clone());
             }
         }
+    }
+
+    /// `^3`: so many skins belong together, until another number comes.
+    fn together(&mut self, count: &str) {
+        if self.next.place > 0 {
+            self.next = Part {
+                whole: self.next.whole.saturating_add(1),
+                place: 0,
+            };
+        }
+        self.together = leading_i64(count)
+            .and_then(|(count, _)| u8::try_from(count).ok())
+            .unwrap_or(1);
+    }
+
+    /// Which part of a whole the skin of this line is.
+    fn part(&mut self) -> Option<Part> {
+        if self.together < 2 {
+            return None;
+        }
+        let part = self.next.clone();
+        self.next.place += 1;
+        if self.next.place >= self.together {
+            self.next = Part {
+                whole: part.whole.saturating_add(1),
+                place: 0,
+            };
+        }
+        Some(part)
     }
 
     /// The vehicle of that type, made if it is new. Nothing without a name.
@@ -334,7 +392,7 @@ impl TexturesReader<'_> {
         }
     }
 
-    fn skin(&mut self, target: &str, value: &str, info: Option<&SkinInfo>) {
+    fn skin(&mut self, target: &str, value: &str, info: Option<&SkinInfo>, part: Option<Part>) {
         let mut values = parts(value, ',');
         let mut next = || values.next().unwrap_or_default();
         let (vehicle, group, picture) = (next(), next(), next());
@@ -344,6 +402,7 @@ impl TexturesReader<'_> {
             group: group.to_owned(),
             picture: picture.map(str::to_owned),
             info: info.cloned(),
+            part,
         };
         if let Some(vehicle) = self.vehicle(vehicle) {
             vehicle.skins.push(skin);
@@ -518,6 +577,33 @@ mod tests {
     }
 
     #[test]
+    fn the_skins_of_a_unit_belong_together() {
+        let text = "one=a,x\n^2\n1a=a,x\n1b=b,x\n@a=1\n2a=a,x\n2b=b,x\n3a=a,x\n^1\nfour=a,x\n^300\nfive=a,x\n^2\n6a=a,x\n";
+        let (database, faults) = read(text);
+        assert!(faults.is_empty(), "{faults:?}");
+        let parts = |name: &str| -> Vec<(String, Option<(u32, u8)>)> {
+            let skins = &database.vehicle(FOLDER, name).unwrap().skins;
+            let part = |skin: &Skin| skin.part.as_ref().map(|part| (part.whole, part.place));
+            skins.iter().map(|skin| (skin.name.clone(), part(skin))).collect()
+        };
+        let named = |name: &str, part| (name.to_owned(), part);
+        assert_eq!(
+            parts("a"),
+            [
+                named("one", None),
+                named("1a", Some((0, 0))),
+                named("2a", Some((1, 0))),
+                named("3a", Some((2, 0))),
+                named("four", None),
+                named("five", None),
+                // the third one lacks its second part, and this one isn't it
+                named("6a", Some((3, 0))),
+            ]
+        );
+        assert_eq!(parts("b"), [named("1b", Some((0, 1))), named("2b", Some((1, 1)))]);
+    }
+
+    #[test]
     fn the_kind_is_that_of_the_last_group_before_the_vehicle() {
         let (database, faults) = read("a=one,x\n!b=B,x\nb=two,x\n!c=w,x\nc=three,x\nd=two,x\n");
         assert_eq!(
@@ -527,7 +613,7 @@ mod tests {
         let kind = |name: &str| database.vehicle(FOLDER, name).unwrap().kind;
         assert_eq!(
             [kind("one"), kind("two"), kind("three")],
-            [VehicleKind::Unknown, VehicleKind::Carriage, VehicleKind::Unknown]
+            [VehicleKind::Unknown, VehicleKind::Coach, VehicleKind::Unknown]
         );
     }
 

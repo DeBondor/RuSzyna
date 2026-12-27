@@ -84,6 +84,7 @@ impl Program {
                         cars,
                         vehicle,
                         skin,
+                        rest: Vec::new(),
                         place,
                     },
                 )

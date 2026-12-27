@@ -11,6 +11,7 @@ mod photos;
 mod pictures;
 mod scenery;
 mod search;
+mod shelves;
 pub(crate) mod stored;
 mod vehicles;
 
@@ -24,16 +25,15 @@ use serde::{Deserialize, Serialize};
 pub use local::LocalText;
 pub use photos::{Photo, Subject, photo_for, photos};
 pub use pictures::picture;
-pub use rsz_vehicle_def::textures::{SkinInfo, VehicleKind};
+pub use rsz_vehicle_def::textures::{Part, SkinInfo, VehicleKind};
 pub(crate) use scenery::addon_of;
 pub use scenery::{Document, Scenery, Train};
 pub use search::Search;
-pub use vehicles::{
-    EndFacts, Facts, SkinEntry, Traction, VehicleHit, VehiclePage, VehicleQuery, VehicleType, vehicle_id,
-};
+pub use shelves::{UnitPart, VehicleHit, VehiclePage, VehicleQuery, VehicleSeries};
+pub use vehicles::{EndFacts, Facts, SkinEntry, Traction, VehicleType, vehicle_id};
 
 /// Changed with every change of what is kept, together with the version of the crate.
-const MAGIC: &str = concat!("RSZLIB 2 ", env!("CARGO_PKG_VERSION"), "\n");
+const MAGIC: &str = concat!("RSZLIB 3 ", env!("CARGO_PKG_VERSION"), "\n");
 
 /// What is kept for the next start.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -128,7 +128,12 @@ impl Library {
 
     /// Finds skins.
     pub fn find_vehicles(&self, query: &VehicleQuery) -> VehiclePage {
-        vehicles::find(&self.vehicles.types, query)
+        shelves::find(&self.vehicles.types, query)
+    }
+
+    /// The series the vehicles which fit are of, by kind and name.
+    pub fn vehicle_series(&self, query: &VehicleQuery) -> Vec<VehicleSeries> {
+        shelves::series(&self.vehicles.types, query)
     }
 
     /// The classes of vehicles, and how many skins each has.

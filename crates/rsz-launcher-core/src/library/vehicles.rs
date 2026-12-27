@@ -6,14 +6,12 @@ use std::collections::{BTreeMap, HashMap};
 use rsz_core::End;
 use rsz_text::Diagnostics;
 use rsz_vehicle_def::fiz::{Category, Coupler, EngineKind, FizDef, read_fiz};
-use rsz_vehicle_def::textures::{SkinInfo, VehicleDatabase, VehicleKind, picture_file, read_textures};
+use rsz_vehicle_def::textures::{Part, SkinInfo, VehicleDatabase, VehicleKind, picture_file, read_textures};
 use rsz_vfs::{Vfs, VfsFile};
 use serde::{Deserialize, Serialize};
 
 use super::cache::{Kept, Work, bring_up_to_date};
 use super::scenery::addon_of;
-use super::search::Search;
-use crate::text::plain;
 
 /// What stands at one end of a vehicle.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -117,6 +115,9 @@ pub struct SkinEntry {
     pub picture: Option<String>,
     /// What it shows and who made it.
     pub info: Option<SkinInfo>,
+    /// The whole it is a part of, as that of a multiple unit, by its number among all of them. Nothing for a vehicle on its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
 }
 
 /// A type of vehicle.
@@ -205,10 +206,13 @@ pub(super) fn list(vfs: &Vfs, cache: VehicleCache) -> (Vehicles, VehicleCache, W
         .collect();
     let mut types: BTreeMap<String, VehicleType> = BTreeMap::new();
     // the higher layers stand first, and what is there already stays
+    let mut wholes = 0_u32;
     for (file, database) in texts.iter().zip(&databases) {
         let Some(database) = database else {
             continue;
         };
+        // each file numbers its own
+        let before = wholes;
         let addon = addon_of(file);
         for entry in database.value.vehicles.values() {
             let folder = entry.folder.trim_matches('/');
@@ -227,6 +231,13 @@ pub(super) fn list(vfs: &Vfs, cache: VehicleCache) -> (Vehicles, VehicleCache, W
             }
             found.controllable = found.controllable.or(entry.controllable);
             for skin in &entry.skins {
+                let part = skin.part.as_ref().map(|part| Part {
+                    whole: before.saturating_add(part.whole),
+                    place: part.place,
+                });
+                if let Some(part) = &part {
+                    wholes = wholes.max(part.whole.saturating_add(1));
+                }
                 if found.skins.iter().all(|known| known.name != skin.name) {
                     found.skins.push(SkinEntry {
                         name: skin.name.clone(),
@@ -236,6 +247,7 @@ pub(super) fn list(vfs: &Vfs, cache: VehicleCache) -> (Vehicles, VehicleCache, W
                             .as_ref()
                             .and_then(|name| Some(vfs.find(&picture_file(name))?.path().to_string())),
                         info: skin.info.clone(),
+                        part,
                     });
                 }
             }
@@ -283,50 +295,6 @@ fn bring_up_to_date_by_place<T: Send + Sync>(
     (found, work)
 }
 
-/// What to look for among the vehicles. Everything left out fits all.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct VehicleQuery {
-    /// Words, as [`Search`] takes them.
-    pub search: String,
-    /// Only of these kinds.
-    pub kinds: Vec<VehicleKind>,
-    /// Only of this class.
-    pub group: Option<String>,
-    /// Only of this add-on.
-    pub addon: Option<String>,
-    /// Only those one can drive.
-    pub drivable: bool,
-    /// How many to leave out from the beginning.
-    pub skip: usize,
-    /// The most to give; 0 for 100.
-    pub limit: usize,
-}
-
-/// A skin which fits a query.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct VehicleHit {
-    /// Its vehicle.
-    pub id: String,
-    /// The folder of the vehicle in `dynamic/`.
-    pub folder: String,
-    /// The definition of the vehicle.
-    pub model: String,
-    /// What the vehicle is.
-    pub kind: VehicleKind,
-    /// The skin.
-    pub skin: SkinEntry,
-}
-
-/// Some of the skins which fit, and how many there are.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct VehiclePage {
-    /// All which fit, also those not given here.
-    pub total: usize,
-    /// Those asked for, by kind, class and name.
-    pub hits: Vec<VehicleHit>,
-}
-
 impl VehicleType {
     /// Whether a player can drive it: the author says so, or it has an engine and nobody says anything.
     pub fn is_drivable(&self) -> bool {
@@ -335,52 +303,5 @@ impl VehicleType {
                 .as_ref()
                 .is_some_and(|facts| facts.powered && facts.rail)
         })
-    }
-}
-
-/// Finds skins.
-pub(super) fn find(types: &BTreeMap<String, VehicleType>, query: &VehicleQuery) -> VehiclePage {
-    let search = Search::parse(&query.search);
-    let mut hits: Vec<(&VehicleType, &SkinEntry)> = types
-        .values()
-        .filter(|vehicle| query.kinds.is_empty() || query.kinds.contains(&vehicle.kind))
-        .filter(|vehicle| query.addon.is_none() || vehicle.addon == query.addon)
-        .filter(|vehicle| !query.drivable || vehicle.is_drivable())
-        .flat_map(|vehicle| vehicle.skins.iter().map(move |skin| (vehicle, skin)))
-        .filter(|(_, skin)| {
-            query
-                .group
-                .as_ref()
-                .is_none_or(|group| skin.group.eq_ignore_ascii_case(group))
-        })
-        .filter(|(vehicle, skin)| {
-            let about = skin.info.as_ref();
-            let texts = [
-                skin.name.as_str(),
-                &vehicle.id,
-                &skin.group,
-                about.map_or("", |info| &info.search),
-            ]
-            .map(plain);
-            let texts = texts.each_ref().map(String::as_str);
-            search.fits(&texts, about.and_then(|info| info.revision_year))
-        })
-        .collect();
-    hits.sort_by_key(|(vehicle, skin)| (vehicle.kind, skin.group.to_lowercase(), &skin.name, &vehicle.id));
-    let limit = if query.limit == 0 { 100 } else { query.limit };
-    VehiclePage {
-        total: hits.len(),
-        hits: hits
-            .into_iter()
-            .skip(query.skip)
-            .take(limit)
-            .map(|(vehicle, skin)| VehicleHit {
-                id: vehicle.id.clone(),
-                folder: vehicle.folder.clone(),
-                model: vehicle.model.clone(),
-                kind: vehicle.kind,
-                skin: skin.clone(),
-            })
-            .collect(),
     }
 }

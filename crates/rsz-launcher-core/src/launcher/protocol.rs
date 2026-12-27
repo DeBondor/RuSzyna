@@ -16,7 +16,8 @@ use crate::devices::{DeviceChange, DevicesView, PadPress};
 use crate::diagnosis::{Diagnosis, Repair};
 use crate::find::Found;
 use crate::library::{
-    Document, LocalText, Photo, Scenery, Train, VehicleKind, VehiclePage, VehicleQuery, VehicleType,
+    Document, LocalText, Photo, Scenery, Train, UnitPart, VehicleKind, VehiclePage, VehicleQuery,
+    VehicleSeries, VehicleType,
 };
 use crate::play::{ClassicStart, Ended, Password, Start};
 use crate::portraits::{Portrait, Wish};
@@ -97,6 +98,8 @@ pub enum Request {
     },
     /// Finds skins of vehicles. Gives [`Response::Vehicles`].
     Vehicles(VehicleQuery),
+    /// The series the vehicles which fit are of. Gives [`Response::VehicleSeries`].
+    VehicleSeries(VehicleQuery),
     /// All of a type of vehicle. Gives [`Response::Vehicle`].
     Vehicle {
         /// Its id.
@@ -119,6 +122,9 @@ pub enum Request {
         vehicle: String,
         /// The skin.
         skin: String,
+        /// What belongs to it and stands behind it, as [`VehicleHit::rest`](crate::library::VehicleHit::rest) says.
+        #[serde(default)]
+        rest: Vec<UnitPart>,
         /// Before which one; at the end without a number.
         #[serde(default)]
         place: Option<usize>,
@@ -665,6 +671,7 @@ pub enum Response {
     Timetable(Box<Timetable>),
     Document(DocumentView),
     Vehicles(VehiclePage),
+    VehicleSeries(Vec<VehicleSeries>),
     Vehicle(Box<VehicleType>),
     File(PathBuf),
     Train(Box<TrainView>),

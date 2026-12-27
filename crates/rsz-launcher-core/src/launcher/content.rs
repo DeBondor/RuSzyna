@@ -17,7 +17,7 @@ use super::{
 use crate::library::{Library, Scenery, VehicleKind, picture};
 use crate::portraits::postcards;
 use crate::text::{Level, Message, Notice, Result, plain, say};
-use crate::train::{self, Car, Compositions};
+use crate::train::{self, Car, Compositions, Crew};
 
 /// The largest text shown.
 const LARGEST_TEXT: u64 = 4 << 20;
@@ -239,21 +239,35 @@ impl Launcher {
                 mut cars,
                 vehicle,
                 skin,
+                rest,
                 place,
             } => {
-                let found = library.vehicles().get(&vehicle.to_lowercase());
-                let found = found.ok_or_else(|| say!("library.no_vehicle", id = &vehicle))?;
-                let known = found
-                    .skins
-                    .iter()
-                    .find(|known| known.name.eq_ignore_ascii_case(&skin));
-                let known = known.ok_or_else(|| say!("library.no_skin", skin = &skin, id = &vehicle))?;
-                if cars.len() >= MOST_CARS {
+                if cars.len() + rest.len() >= MOST_CARS {
                     return Err(say!("train.too_many_cars", most = MOST_CARS).into());
                 }
-                let taken: HashSet<String> = cars.iter().map(|car| car.name.to_lowercase()).collect();
+                let mut taken: HashSet<String> = cars.iter().map(|car| car.name.to_lowercase()).collect();
                 let place = place.unwrap_or(cars.len()).min(cars.len());
-                cars.insert(place, Car::new(found, known, &taken));
+                let rest = rest.into_iter().map(|section| (section.id, section.skin));
+                for (behind, (vehicle, skin)) in std::iter::once((vehicle, skin)).chain(rest).enumerate() {
+                    let found = library.vehicles().get(&vehicle.to_lowercase());
+                    let found = found.ok_or_else(|| say!("library.no_vehicle", id = &vehicle))?;
+                    let known = found
+                        .skins
+                        .iter()
+                        .find(|known| known.name.eq_ignore_ascii_case(&skin));
+                    let known = known.ok_or_else(|| say!("library.no_skin", skin = &skin, id = &vehicle))?;
+                    let mut car = Car::new(found, known, &taken);
+                    // whoever puts a train together wants to drive it: the driver goes into the first vehicle which has a place for one
+                    if found.is_drivable()
+                        && cars
+                            .iter()
+                            .all(|car| !matches!(car.crew, Crew::Front | Crew::Rear))
+                    {
+                        car.crew = Crew::Front;
+                    }
+                    taken.insert(car.name.to_lowercase());
+                    cars.insert(place + behind, car);
+                }
                 train::couple(&mut cars, library, true);
                 cars
             }
@@ -349,6 +363,7 @@ fn kind_name(kind: VehicleKind) -> Message {
         K::Utility => say!("kind.utility"),
         K::Draisine => say!("kind.draisine"),
         K::Tram => say!("kind.tram"),
+        K::Coach => say!("kind.coach"),
         K::Carriage => say!("kind.carriage"),
         K::Truck => say!("kind.truck"),
         K::Bus => say!("kind.bus"),
