@@ -9,7 +9,7 @@ use crate::theme::{ink, palette, u};
 use crate::ui::letters::Letters as _;
 use crate::ui::text;
 
-pub const MONO: &str = crate::assets::SEMI;
+pub const MONO: &str = crate::assets::SANS;
 
 pub fn card(_: &App) -> Div {
     div().flex().flex_col()

@@ -33,17 +33,18 @@ of departures: time first, then where to, then the number.
 
 ## Letters
 
-Sofia Sans, made for the signs of a city, in three widths. Nothing else, and no monospaced letters: figures are tabular (`tnum`).
+Instrument Sans, one family for the launcher and the game, with a tighter cut of it for large sizes. Nothing else, and no monospaced letters:
+figures are tabular (`tnum`). The game takes letters which it lacks, as Cyrillic ones, from Sofia Sans; the launcher from the system.
 
 | Role | Family | Size / line | Weight |
 |---|---|---|---|
-| Board: the name of a duty | Extra Condensed | 64 / 60 | 700 |
-| Title of a place or a large section | Extra Condensed | 40 / 42 | 700 |
-| Heading of a group | Extra Condensed | 26 / 30 | 700 |
+| Board: the name of a duty | Display | 50 / 54 | 700 |
+| Title of a place or a large section | Display | 32 / 38 | 700 |
+| Heading of a group | Sans | 20 / 26 | 600 |
 | Lead: one sentence below a board | Sans | 17 / 24 | 500 |
 | Text | Sans | 15 / 22 | 400 |
 | Control, row | Sans | 15 / 20 | 500, chosen 600 |
-| Data: times, numbers, stations in a table | Semi Condensed | 15 / 20 | 500, 600 for the time |
+| Data: times, numbers, stations in a table | Sans, tabular | 15 / 20 | 500, 600 for the time |
 | Note | Sans | 13 / 18 | 500 |
 
 No other sizes. Nothing smaller than 13. Emphasis comes from size and place; bold only as the table says.

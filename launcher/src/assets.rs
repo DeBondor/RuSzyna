@@ -7,11 +7,9 @@ use std::borrow::Cow;
 use gpui_kit::{App, AssetSource, Result, SharedString};
 
 /// The letters of the window.
-pub const SANS: &str = "Sofia Sans";
-/// The same, narrower: times, numbers and tables.
-pub const SEMI: &str = "Sofia Sans Semi Condensed";
-/// The same, narrow as on the signs of a station: names of duties and places.
-pub const EXTRA: &str = "Sofia Sans Extra Condensed";
+pub const SANS: &str = "Instrument Sans";
+/// The same, a little narrower and closer together, for large sizes: names of duties and places.
+pub const DISPLAY: &str = "Instrument Sans Display";
 
 /// The mark of RuSzyna: a rail, cut through. It takes the colour of the text.
 pub const MARK: &str = "pictures/mark.svg";
@@ -137,12 +135,10 @@ impl AssetSource for Assets {
 /// Gives the letters to GPUI.
 pub fn add_fonts(cx: &App) -> Result<()> {
     cx.text_system().add_fonts(vec![
-        Cow::Borrowed(include_bytes!("../assets/fonts/SofiaSans-Regular.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/SofiaSans-Medium.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/SofiaSans-SemiBold.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/SofiaSansSemiCondensed-Medium.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/SofiaSansSemiCondensed-SemiBold.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/SofiaSansExtraCondensed-Bold.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/InstrumentSans-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/InstrumentSans-Medium.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/InstrumentSans-SemiBold.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/InstrumentSansDisplay-Bold.ttf").as_slice()),
     ])
 }
 
@@ -184,10 +180,10 @@ mod tests {
         for entry in std::fs::read_dir(&folder).unwrap() {
             let name = entry.unwrap().file_name().into_string().unwrap();
             if let Some((family, _)) = name.strip_suffix(".ttf").and_then(|name| name.split_once('-')) {
-                // the widths are one family under one licence
-                assert!(family.starts_with("SofiaSans"), "{family}");
-                let licence = std::fs::read_to_string(folder.join("SofiaSans-LICENSE.txt")).unwrap();
-                assert!(licence.contains("SIL OPEN FONT LICENSE Version 1.1"));
+                // the cuts are one family under one licence
+                assert!(family.starts_with("InstrumentSans"), "{family}");
+                let licence = std::fs::read_to_string(folder.join("InstrumentSans-LICENSE.txt")).unwrap();
+                assert!(licence.contains("SIL Open Font License, Version 1.1"));
             }
         }
     }

@@ -5,7 +5,7 @@ use gpui_kit::base::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Entity, Role, Window, WindowControlArea, div, px, svg};
 
-use crate::assets::{EXTRA, Icon, MARK};
+use crate::assets::{DISPLAY, Icon, MARK};
 use crate::desk::{Desk, Screen};
 use crate::text::tr;
 use crate::theme::{ink, palette, u};
@@ -168,7 +168,7 @@ pub fn bar(
                 .when(wide >= ALL_AS_ICONS, |this| {
                     this.child(
                         div()
-                            .font_family(EXTRA)
+                            .font_family(DISPLAY)
                             .font_weight(gpui_kit::FontWeight::BOLD)
                             .text_size(u(23.0))
                             .line_height(u(26.0))

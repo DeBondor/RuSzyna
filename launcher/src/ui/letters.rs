@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use gpui_kit::{FontFeatures, FontWeight, Styled};
 
-use crate::assets::{EXTRA, SANS, SEMI};
+use crate::assets::{DISPLAY, SANS};
 use crate::theme::u;
 
 /// Figures of the same width, so that times and numbers stand below each other.
@@ -19,26 +19,26 @@ fn even_figures() -> FontFeatures {
 pub trait Letters: Styled + Sized {
     /// The name of a duty, as on the board at the end of a platform.
     fn board(self) -> Self {
-        self.font_family(EXTRA)
+        self.font_family(DISPLAY)
             .font_weight(FontWeight::BOLD)
-            .text_size(u(64.0))
-            .line_height(u(60.0))
+            .text_size(u(50.0))
+            .line_height(u(54.0))
     }
 
     /// The title of a place or a large section.
     fn title(self) -> Self {
-        self.font_family(EXTRA)
+        self.font_family(DISPLAY)
             .font_weight(FontWeight::BOLD)
-            .text_size(u(40.0))
-            .line_height(u(42.0))
+            .text_size(u(32.0))
+            .line_height(u(38.0))
     }
 
     /// The heading of a group.
     fn heading(self) -> Self {
-        self.font_family(EXTRA)
-            .font_weight(FontWeight::BOLD)
-            .text_size(u(26.0))
-            .line_height(u(30.0))
+        self.font_family(SANS)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(u(20.0))
+            .line_height(u(26.0))
     }
 
     /// One sentence below a board.
@@ -67,7 +67,7 @@ pub trait Letters: Styled + Sized {
 
     /// Times, numbers, and stations in a table.
     fn data(self) -> Self {
-        self.font_family(SEMI)
+        self.font_family(SANS)
             .font_weight(FontWeight::MEDIUM)
             .font_features(even_figures())
             .text_size(u(15.0))
