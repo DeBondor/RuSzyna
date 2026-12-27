@@ -99,11 +99,12 @@ impl Look<'_> {
 
     /// Goes to a control with the keyboard, and sees to it that it can be seen then.
     #[track_caller]
-    fn tab_to(&mut self, id: &'static str) {
+    fn tab_to(&mut self, id: impl Into<ElementId>) {
+        let id = id.into();
         for _ in 0..100 {
             self.press("tab");
             let found = self.window(|window, _| {
-                let found = window.try_find(id)?;
+                let found = window.try_find(id.clone())?;
                 (found.focused() == Some(true)).then(|| found.visible())
             });
             if let Some(visible) = found {
@@ -677,4 +678,20 @@ fn a_saved_drive_which_crashed_is_what_is_driven_again(cx: &mut TestAppContext) 
     // the same one, and not the last which was chosen from its beginning
     let again = look.desk(|desk| desk.begun.clone()).unwrap().0;
     assert_eq!((again.saved, again.scenery), (Some(id), String::new()));
+}
+
+#[gpui_kit::test]
+fn a_list_is_chosen_from_with_the_arrows(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    look.go(Screen::Drive);
+    let before = look.desk(|desk| desk.choice.weather.clone());
+    look.tab_to(("weather", 0_usize));
+    // the keyboard stands at what holds already, so one step down is the next one
+    look.press("enter");
+    look.press("down enter");
+    let after = look.desk(|desk| desk.choice.weather.clone());
+    assert_ne!(before, after);
+    look.press("enter");
+    look.press("up enter");
+    assert_eq!(before, look.desk(|desk| desk.choice.weather.clone()));
 }

@@ -375,13 +375,13 @@ fn opening<T: Clone + PartialEq + 'static>(
     pick: PickOne<T>,
     popover: Popover,
 ) -> Popover {
-    popover.content(move |_, window, cx| {
+    popover.content(move |shown, window, cx| {
         let p = palette(cx);
         let state = cx.entity();
         // the keyboard goes to what holds, so that the arrows begin there
         let holds = window.use_keyed_state((id, 2_usize), cx, |_, cx| cx.focus_handle());
         let holds = holds.read(cx).clone();
-        if state.read(cx).focus_handle(cx).is_focused(window) {
+        if shown.focus_handle(cx).is_focused(window) {
             holds.focus(window, cx);
         }
         let begin = options

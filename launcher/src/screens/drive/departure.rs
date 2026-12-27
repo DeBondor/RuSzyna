@@ -280,7 +280,7 @@ impl Departure {
     fn choices(&self, all: bool, window: &Window, cx: &mut Context<Self>) -> Vec<gpui_kit::AnyElement> {
         let choice = self.desk.read(cx).choice.clone();
         let wide = |width: f32| div().flex_none().w(u(width));
-        let mut shown = vec![crate::ui::any(wide(92.0).child(captioned(
+        let mut shown = vec![crate::ui::any(wide(116.0).child(captioned(
             "time",
             tr(cx, "ticket.time"),
             &self.time,
@@ -297,7 +297,7 @@ impl Departure {
             ))));
         }
         let of = self.desk.clone();
-        shown.push(crate::ui::any(wide(188.0).child(upwards(
+        shown.push(crate::ui::any(wide(164.0).child(upwards(
             Upwards {
                 id: "weather",
                 label: tr(cx, "ticket.weather"),
@@ -317,7 +317,7 @@ impl Departure {
         }
         if let Some((on, sets)) = self.realisms(cx) {
             let of = self.desk.clone();
-            shown.push(crate::ui::any(wide(148.0).child(upwards(
+            shown.push(crate::ui::any(wide(172.0).child(upwards(
                 Upwards {
                     id: "realism",
                     label: tr(cx, "ticket.realism"),
@@ -329,7 +329,7 @@ impl Departure {
             ))));
         }
         let of = self.desk.clone();
-        shown.push(crate::ui::any(wide(148.0).child(upwards(
+        shown.push(crate::ui::any(wide(132.0).child(upwards(
             Upwards {
                 id: "begin",
                 label: tr(cx, "ticket.begin"),
