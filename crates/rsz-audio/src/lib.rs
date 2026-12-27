@@ -38,7 +38,6 @@ mod opus;
 mod output;
 mod placement;
 mod radio;
-pub mod rail_singing;
 mod reverb;
 mod ring;
 mod scene;

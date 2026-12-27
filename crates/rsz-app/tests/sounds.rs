@@ -511,7 +511,7 @@ fn walls_and_open_doors_count() {
 }
 
 #[test]
-fn the_rails_sing_before_a_train_and_the_bell_rings_at_the_crossing() {
+fn the_bell_rings_at_the_crossing_before_a_train() {
     let world = own_world().expect("our own world");
     let mut played = Played::over(
         &world,
@@ -528,36 +528,21 @@ fn the_rails_sing_before_a_train_and_the_bell_rings_at_the_crossing() {
         pitch: 0.0,
     });
     let engine = played.vehicle(ENGINE);
-    let mut story = Vec::new();
-    let mut sang_at = None;
-    for second in 0..400 {
+    let mut rang_at = None;
+    for _ in 0..400 {
         played.go(1.0);
         let scene = played.scene();
-        let away = scene
-            .vehicle(engine)
-            .expect("it")
-            .motion
-            .pose
-            .position
-            .distance(place);
-        let rails = played
-            .seen
-            .get("rails")
-            .filter(|seen| seen.plays)
-            .map(|seen| seen.gain[1]);
-        if second % 5 == 0 {
-            story.push((second, away.round(), rails));
-        }
-        if rails.is_some() && sang_at.is_none() {
-            sang_at = Some(away);
+        let train = scene.vehicle(engine).expect("it").motion.pose.position;
+        let away = train.distance(place);
+        if played.of_scenery("testowo/dzwonek_przejazdu") == Some(true) && rang_at.is_none() {
+            rang_at = Some(away);
         }
         if away < 40.0 {
             break;
         }
     }
-    println!("{story:?}");
-    let sang_at = sang_at.unwrap_or_else(|| panic!("the rails are silent: {story:?}"));
-    assert!((60.0..1500.0).contains(&sang_at), "{sang_at} m");
+    let rang_at = rang_at.expect("the bell is silent");
+    assert!((60.0..1500.0).contains(&rang_at), "{rang_at} m");
     // it rang while the barriers went down
     assert_eq!(played.of_scenery("testowo/dzwonek_przejazdu"), Some(false));
 }

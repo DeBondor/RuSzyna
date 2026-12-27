@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What is heard of the running scenery, as plain data in the scene: the state of the vehicles in earshot as far as it is heard, what
-//! happened with a noise, the cabs with somebody at their desk, the sounds the events play, the rails, and the texts of what is spoken.
+//! happened with a noise, the cabs with somebody at their desk, the sounds the events play, and the texts of what is spoken.
 //!
 //! Nothing is played here: [`crate::sound::running`] does it on the thread of the game, and tells through [`Ears`] where one listens
 //! from. Without anybody who listens only the texts are worked out.
@@ -36,7 +36,6 @@ use crate::content::loudspeakers;
 
 pub use cab::{BookedSound, CabBook, CabNoise, ReceiverNoise};
 pub use facts::{Brakes, Devices, Doors, Genset, Power, Run, VehicleNoise};
-pub use rails::{RailNoise, nearest_on};
 use speech::{Speech, recording};
 
 /// Nothing is heard from farther away than this, metres: a horn of 100 dB.
@@ -167,8 +166,8 @@ pub struct NoiseScene {
     pub cabs: Vec<CabNoise>,
     /// The sounds of the scenery which go on.
     pub loops: Arc<[SoundId]>,
-    /// The rails beside the listener.
-    pub rails: Arc<RailNoise>,
+    /// The listener is in a tunnel.
+    pub in_tunnel: bool,
     /// A window of the cab, or a door near the player, is open.
     pub open: bool,
 }
@@ -209,7 +208,7 @@ pub struct Noises {
     cues: BTreeMap<VehicleId, [u64; 2]>,
     loops: Arc<[SoundId]>,
     hand_doors: BTreeMap<(VehicleId, u16), bool>,
-    rails: Arc<RailNoise>,
+    in_tunnel: bool,
     speech: Speech,
     scene: Option<Arc<NoiseScene>>,
     /// The vehicle whose receiver was tuned for the first time.
@@ -246,7 +245,7 @@ impl Noises {
             cues: BTreeMap::new(),
             loops: Arc::default(),
             hand_doors: BTreeMap::new(),
-            rails: Arc::default(),
+            in_tunnel: false,
             speech: Speech::default(),
             scene: None,
             tuned: None,
@@ -831,7 +830,7 @@ impl Noises {
             self.loops = loops.into();
         }
         if simulation.frames().is_multiple_of(RAILS) {
-            self.rails = Arc::new(rails::look(simulation, ear.place, simulation.frames()));
+            self.in_tunnel = rails::in_tunnel(simulation, ear.place);
         }
         while self
             .kept
@@ -860,7 +859,7 @@ impl Noises {
             happened,
             cabs,
             loops: Arc::clone(&self.loops),
-            rails: Arc::clone(&self.rails),
+            in_tunnel: self.in_tunnel,
             open: Self::is_open(simulation, around),
         }));
     }
