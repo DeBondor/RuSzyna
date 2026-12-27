@@ -93,16 +93,16 @@ pub(super) const TEXTS: super::Table = &[
     ),
     (
         "ended.safe",
-        "Safe mode is set for the next start. It leaves out what may be the cause.",
-        "Następny start odbędzie się w trybie bezpiecznym. Pominie to, co mogło być przyczyną.",
-    ),
-    (
-        "ended.report",
-        "Help finds the usual causes and writes a report without personal data.",
-        "W Pomocy znajdziesz typowe przyczyny i raport bez danych osobowych.",
+        "Safe mode leaves out what may be the cause.",
+        "Tryb bezpieczny pominie to, co mogło być przyczyną.",
     ),
     ("ended.help", "Go to Help", "Przejdź do Pomocy"),
     ("ended.again", "Drive again", "Jedź ponownie"),
+    (
+        "ended.again.safe",
+        "Drive in safe mode",
+        "Jedź w trybie bezpiecznym",
+    ),
     (
         "library.reading",
         "Reading sceneries and vehicles",
@@ -136,6 +136,5 @@ pub(super) const TEXTS: super::Table = &[
         "nagranie|nagrania|nagrań",
     ),
     ("count.drives", "drive|drives", "jazda|jazdy|jazd"),
-    ("count.actions", "action|actions", "czynność|czynności|czynności"),
     ("count.more", "more|more", "kolejny|kolejne|kolejnych"),
 ];

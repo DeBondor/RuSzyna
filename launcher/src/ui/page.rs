@@ -163,6 +163,9 @@ pub fn name_on_picture(title: SharedString, facts: Option<SharedString>, window:
                 .when(large, |this| this.board())
                 .when(!large, |this| this.title())
                 .line_clamp(2)
+                // the line is lower than the letters: without this the tails of "ą" and "g" are cut off
+                .pb(u(6.0))
+                .mb(u(-6.0))
                 .child(silent(title)),
         )
         .children(facts.map(|facts| div().lead().pt(u(6.0)).text_color(ink(p.soft)).child(text(facts))))

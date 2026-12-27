@@ -15,10 +15,10 @@ use crate::screens::drive::{self, Drive};
 use crate::screens::first::{self, First};
 use crate::screens::help::Help;
 use crate::screens::home::{self, Home};
-use crate::screens::learn::Learn;
-use crate::screens::log::Log;
+use crate::screens::learn::{self, Learn};
+use crate::screens::log::{self, Log};
 use crate::screens::settings::SettingsScreen;
-use crate::screens::together::Together;
+use crate::screens::together::{self, Together};
 use crate::screens::train::Train;
 use crate::stage::photograph::Place;
 use crate::text::tr;
@@ -167,6 +167,9 @@ impl Shell {
             _ if first => first::picture(size),
             Screen::Home => home::picture(size),
             Screen::Drive => drive::picture(size),
+            Screen::Together => together::picture(size),
+            Screen::Learn => learn::picture(size),
+            Screen::Log => log::picture(size),
             // the other pages have the plain ground: the picture is drawn up out of the window
             _ => Place::default(),
         };
@@ -203,7 +206,16 @@ impl Render for Shell {
             Load::Failed(message) => Some(message.clone()),
             _ => None,
         };
-        let under_way = desk.is_playing() && screen != Screen::Drive;
+        // Together tells of the open drive itself
+        let told = screen == Screen::Together
+            && matches!(
+                &desk.game,
+                Game::Running {
+                    invitation: Some(_),
+                    ..
+                }
+            );
+        let under_way = desk.is_playing() && screen != Screen::Drive && !told;
         let content = if let Some(message) = &problem {
             let again = button("again", Kind::Go, None, tr(cx, "again"), cx).on_click(
                 cx.listener(|shell, _, _, cx| shell.desk.update(cx, |desk, cx| desk.ask_state(cx))),

@@ -237,11 +237,14 @@ fn the_first_start_ends_in_the_first_drive(cx: &mut TestAppContext) {
     // a file dropped now and a shortcut to another place don't get in the way
     look.press("ctrl-3");
     assert_eq!(look.desk(|desk| desk.screen), Screen::Home);
+    // it is asked only when the system speaks neither of the two
+    if look.sees(("language", 0_usize)) {
+        look.click(("language", 0_usize));
+    }
     look.click("go-on");
-    look.click("go-on");
-    // the experience has to be told
+    assert!(!look.sees("go-on"), "the experience has to be told");
+    // an answer goes on by itself
     look.click(("experience", 0_usize));
-    look.click("go-on");
     look.click("go-on");
     look.click("set-off");
     assert!(!look.desk(Desk::is_first_start));
@@ -498,17 +501,22 @@ fn a_drive_is_looked_at_and_a_recording_removed(cx: &mut TestAppContext) {
         }
     };
     look.go(Screen::Log);
-    look.press("tab tab tab tab tab tab down enter");
+    // the newest drive is told of at once
     assert!(look.sees("speed-picture") && look.sees("drive-report") && look.sees("rules"));
-    look.click("rules");
+    look.tab_to("rules");
+    look.press("enter");
     assert!(look.desk(|desk| matches!(desk.dialog, Some(Dialog::Read { .. }))));
     look.press("escape");
     assert!(look.desk(|desk| desk.dialog.is_none()));
 
-    look.click(("tabs", 2_usize));
-    assert!(!look.sees("speed-picture"), "the drive went with its list");
+    look.click("driver");
+    assert!(
+        !look.sees("speed-picture"),
+        "the driver has taken the place of the drive"
+    );
     let before = recordings(&look);
-    look.press("tab down enter");
+    look.tab_to("drives");
+    look.press("down enter");
     assert!(look.sees("speed-picture") && look.sees("remove-recording"));
     look.tab_to("remove-recording");
     look.press("enter");

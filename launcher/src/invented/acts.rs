@@ -683,6 +683,8 @@ fn session(invitation: &str, password: bool) -> Result<Response> {
     let comparison = Comparison {
         scenery: "Szumin – Dębowa Góra".to_owned(),
         build: "0.1.0".to_owned(),
+        players: vec!["Ola".to_owned(), "Kuba".to_owned()],
+        seconds: 78 * 60,
         same,
         count: differences.len() as u32,
         differences,

@@ -28,13 +28,13 @@ pub(super) const TEXTS: super::Table = &[
     ("saves.remove.of", "Delete: {name}", "Usuń: {name}"),
     (
         "live.question",
-        "Ask the internet for the weather?",
-        "Zapytać internet o pogodę?",
+        "Get the real weather from the internet?",
+        "Pobrać prawdziwą pogodę z internetu?",
     ),
     (
         "live.body",
-        "The game asks a weather service about the place of the scenery. The service learns that place to about a kilometre, and nothing about you. You can take the consent back in Settings, under General.",
-        "Gra zapyta serwis pogodowy o miejsce scenerii. Serwis pozna to miejsce z dokładnością do około kilometra i niczego o Tobie. Zgodę możesz cofnąć w Ustawieniach, w części Ogólne.",
+        "The game asks a weather service about the place of the scenery, to about a kilometre. The service also sees the address of your computer in the network, as every web page does.\n\nYou can take the consent back in Settings, under General.",
+        "Gra zapyta serwis pogodowy o miejsce scenerii, z dokładnością do około kilometra. Serwis zobaczy też adres sieciowy komputera, jak każda strona internetowa.\n\nZgodę cofniesz w Ustawieniach, w części Ogólne.",
     ),
     ("live.yes", "I agree, set off", "Zgadzam się, ruszaj"),
     (

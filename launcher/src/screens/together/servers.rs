@@ -1,30 +1,48 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The list of servers, and giving it to others.
+//! The invitations which are kept: adding, removing, and taking the whole list from others or giving it to them.
 
 use super::*;
+use crate::ui::ring;
 
 impl Together {
-    pub(super) fn add_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Typed::Whole(invitation) = self.typed(cx) else {
-            return;
-        };
-        let typed = self.server_name.read(cx).value().trim().to_owned();
-        self.server_name
-            .update(cx, |state, cx| state.set_value("", window, cx));
-        let name = if typed.is_empty() {
-            tr(cx, "servers.unnamed").to_string()
-        } else {
-            typed
-        };
-        self.send(Request::AddServer(Server { name, invitation }), cx);
+    /// Keeps the chosen invitation under the name which was typed, or gives one which is kept that name.
+    pub(super) fn keep(&mut self, cx: &mut Context<Self>) {
+        let name = self.fields.server.read(cx).value().trim().to_owned();
+        if let Some(invitation) = self.chosen.clone().filter(|_| !name.is_empty()) {
+            self.send(Request::AddServer(Server { name, invitation }), cx);
+        }
     }
 
-    pub(super) fn import_file(&mut self, cx: &mut Context<Self>) {
+    /// Asks whether an invitation may go: nobody can say it again but the host.
+    pub(super) fn ask_to_remove(&mut self, server: &Server, cx: &mut Context<Self>) {
+        let words = (
+            trf(cx, "servers.remove.question", &[("name", &server.name)]),
+            tr(cx, "servers.remove.about"),
+            tr(cx, "servers.remove"),
+        );
+        let (this, invitation) = (cx.entity().downgrade(), server.invitation.clone());
+        let deed = move |_: &mut Window, cx: &mut App| {
+            let invitation = invitation.clone();
+            let _gone = this.update(cx, |together, cx| {
+                if together.chosen.as_ref() == Some(&invitation) {
+                    together.chosen = None;
+                    together.set_the_stage(cx);
+                }
+                // the same one may still stand in the field over the board
+                together.guest = None;
+                together.send(Request::RemoveServer { invitation }, cx);
+            });
+        };
+        self.desk
+            .update(cx, |desk, cx| desk.question(words, true, deed, cx));
+    }
+
+    fn import_file(&mut self, cx: &mut Context<Self>) {
         let asked = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some(tr(cx, "servers.import")),
+            prompt: Some(tr(cx, "servers.from_file")),
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = asked.await else {
@@ -39,19 +57,17 @@ impl Together {
     }
 
     pub(super) fn import_address(&mut self, cx: &mut Context<Self>) {
-        let typed = self.address.read(cx).value().trim().to_owned();
-        if crate::link::page(&typed).is_none() || !typed.starts_with("https://") {
-            self.desk.update(cx, |desk, cx| {
-                desk.tell(Level::Warning, tr(cx, "servers.address.wrong"), cx)
-            });
+        let typed = self.fields.address.read(cx).value().trim().to_owned();
+        if crate::link::page(&typed).is_none() {
+            let words = tr(cx, "servers.address.wrong");
+            self.desk
+                .update(cx, |desk, cx| desk.tell(Level::Warning, words, cx));
             return;
         }
-        self.from_address = false;
         self.send(Request::ImportServers { from: typed }, cx);
-        cx.notify();
     }
 
-    pub(super) fn export(&mut self, cx: &mut Context<Self>) {
+    fn export(&mut self, cx: &mut Context<Self>) {
         let asked = cx.prompt_for_new_path(&home(), Some("ruszyna.servers"));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(to))) = asked.await else {
@@ -71,181 +87,89 @@ impl Together {
         .detach();
     }
 
-    pub(super) fn server(&self, place: usize, server: &Server, cx: &mut Context<Self>) -> Div {
+    /// Taking a list in and giving it away, over a quiet button at the foot of the board.
+    pub(super) fn exchange(&self, cx: &mut Context<Self>) -> gpui_kit::base::Popover {
         let p = palette(cx);
-        let (invitation, gone) = (server.invitation.clone(), server.invitation.clone());
-        div()
-            .flex()
-            .items_center()
-            .border_b_1()
-            .border_color(ink(p.line))
-            .child(
-                Button::new(("server", place))
-                    .accessibility_label(trf(cx, "servers.take", &[("name", &server.name)]))
-                    .flex_1()
-                    .min_w_0()
-                    .justify_start()
-                    .gap(u(10.0))
-                    .px(u(4.0))
-                    .py(u(9.0))
-                    .rounded(u(2.0))
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(ink(p.raised)))
-                    .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
-                    .on_click(cx.listener(move |together, _, window, cx| {
-                        together.invited(&invitation, window, cx);
-                        together.sent = false;
-                    }))
-                    .child(icon(Icon::Globe, 17.0).text_color(ink(p.soft)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(u(15.0))
-                            .line_height(u(20.0))
-                            .child(silent(server.name.clone())),
-                    ),
-            )
-            .child(
-                icon_button(
-                    ("server-away", place),
-                    Icon::Bin,
-                    trf(cx, "servers.remove", &[("name", &server.name)]),
-                    cx,
-                )
-                .on_click(cx.listener(move |together, _, _, cx| {
-                    let invitation = gone.clone();
-                    together.send(Request::RemoveServer { invitation }, cx);
-                })),
-            )
+        let words = tr(cx, "servers.list");
+        let trigger = gpui_kit::base::Button::new("exchange")
+            .accessibility_label(words.clone())
+            .h(u(36.0))
+            .px(u(10.0))
+            .rounded(u(6.0))
+            .control()
+            .text_color(ink(p.soft))
+            .cursor_pointer()
+            .hover(move |style| style.bg(ink(p.hover)).text_color(ink(p.ink)))
+            .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
+            .child(silent(words));
+        let of = cx.entity();
+        gpui_kit::base::Popover::new("list-of-servers")
+            .anchor(gpui_kit::Anchor::BottomLeft)
+            .offset(gpui_kit::px(8.0))
+            .trigger(trigger)
+            .content(move |_, window, cx| {
+                let popover = cx.entity();
+                let content = of.update(cx, |together, cx| together.exchanging(&popover, window, cx));
+                crate::ui::floating(cx).child(content)
+            })
     }
 
-    pub(super) fn servers(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let whole = matches!(self.typed(cx), Typed::Whole(_)) && self.side == Side::Join;
-        let list = match &self.servers {
-            Load::Waiting => any(waiting(tr(cx, "servers.reading"), None, cx)),
-            Load::Failed(message) => any(failed(message, None, cx)),
-            Load::Ready((servers, said)) => {
-                let (servers, said) = (servers.clone(), said.clone());
-                let rows: Vec<_> = servers
-                    .iter()
-                    .enumerate()
-                    .map(|(place, server)| self.server(place, server, cx))
-                    .collect();
-                let none = rows.is_empty();
-                let content = div()
-                    .flex()
-                    .flex_col()
-                    .children(notices("server-notices", &said, cx))
-                    .children(rows);
-                if none && said.is_empty() {
-                    any(empty(
-                        tr(cx, "servers.none"),
-                        tr(cx, "servers.none.about"),
-                        None,
-                        cx,
-                    ))
-                } else {
-                    any(scroll("servers", &self.server_scroll, content))
-                }
-            }
+    fn exchanging(
+        &self,
+        popover: &Entity<gpui_kit::base::PopoverState>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let p = palette(cx);
+        let close = |popover: &Entity<gpui_kit::base::PopoverState>| {
+            let popover = popover.clone();
+            move |window: &mut Window, cx: &mut App| popover.update(cx, |state, cx| state.dismiss(window, cx))
         };
-        let has = self
-            .servers
-            .ready()
-            .is_some_and(|(servers, _)| !servers.is_empty());
-        card(cx)
-            .p(u(14.0))
-            .gap(u(10.0))
-            .child(title(tr(cx, "servers.title"), cx))
-            // the names stand under the title, the ground of a row reaches a little further
+        let (of_file, of_address, of_export) = (close(popover), close(popover), close(popover));
+        let address = field("address", None, &self.fields.address, window, cx).bg(ink(p.hover));
+        div()
+            .flex()
+            .flex_col()
+            .w(u(340.0))
+            .gap(u(16.0))
+            .p(u(16.0))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .flex_1()
-                    .min_h(u(150.0))
-                    .mx(u(-9.0))
-                    .child(list),
+                    .gap(u(6.0))
+                    .child(faint(tr(cx, "servers.address"), cx))
+                    .child(div().flex().gap(u(8.0)).child(address.flex_1().min_w_0()).child(
+                        button("import-now", Kind::Plain, None, tr(cx, "servers.fetch"), cx).on_click(
+                            cx.listener(move |together, _, window, cx| {
+                                together.import_address(cx);
+                                of_address(window, cx);
+                            }),
+                        ),
+                    )),
             )
-            .when(whole, |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .gap(u(8.0))
-                        .child(div().flex_1().min_w_0().child(field(
-                            "server-name",
-                            None,
-                            &self.server_name,
-                            window,
-                            cx,
-                        )))
-                        .child(
-                            button(
-                                "add-server",
-                                Kind::Plain,
-                                Some(Icon::Plus),
-                                tr(cx, "servers.add"),
-                                cx,
-                            )
-                            .on_click(cx.listener(|together, _, window, cx| together.add_server(window, cx))),
-                        ),
-                )
-            })
-            .when(self.from_address, |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .gap(u(8.0))
-                        .child(div().flex_1().min_w_0().child(field(
-                            "address",
-                            None,
-                            &self.address,
-                            window,
-                            cx,
-                        )))
-                        .child(
-                            button("import-now", Kind::Plain, None, tr(cx, "servers.fetch"), cx)
-                                .on_click(cx.listener(|together, _, _, cx| together.import_address(cx))),
-                        ),
-                )
-            })
             .child(
-                wrap(6.0)
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    // the words of the buttons stand under those of the rest
+                    .ml(u(-10.0))
                     .child(
-                        button(
-                            "import-file",
-                            Kind::Quiet,
-                            Some(Icon::Folder),
-                            tr(cx, "servers.from_file"),
-                            cx,
-                        )
-                        .on_click(cx.listener(|together, _, _, cx| together.import_file(cx))),
+                        button("import-file", Kind::Quiet, None, tr(cx, "servers.from_file"), cx).on_click(
+                            cx.listener(move |together, _, window, cx| {
+                                of_file(window, cx);
+                                together.import_file(cx);
+                            }),
+                        ),
                     )
                     .child(
-                        button(
-                            "import-address",
-                            Kind::Quiet,
-                            Some(Icon::Globe),
-                            tr(cx, "servers.from_address"),
-                            cx,
-                        )
-                        .on_click(cx.listener(|together, _, _, cx| {
-                            together.from_address = !together.from_address;
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        button(
-                            "export",
-                            Kind::Quiet,
-                            Some(Icon::Outside),
-                            tr(cx, "servers.export"),
-                            cx,
-                        )
-                        .disabled(!has)
-                        .on_click(cx.listener(|together, _, _, cx| together.export(cx))),
+                        button("export", Kind::Quiet, None, tr(cx, "servers.export"), cx)
+                            .disabled(self.saved().is_empty())
+                            .on_click(cx.listener(move |together, _, window, cx| {
+                                of_export(window, cx);
+                                together.export(cx);
+                            })),
                     ),
             )
     }
