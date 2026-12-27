@@ -16,7 +16,7 @@ use sysinfo::{CpuRefreshKind, Disks, Pid, ProcessRefreshKind, ProcessesToUpdate,
 pub use gpu::CardKind;
 
 use crate::date::Date;
-use crate::text::{Level, Notice, Value, say};
+use crate::text::{Level, Message, Notice, Value, say};
 
 /// A driver older than this, in days, gets a warning.
 const OLD_DRIVER: i64 = 3 * 365;
@@ -124,12 +124,14 @@ impl Hardware {
             ),
             format!(
                 "hardware: ram: {} total, {} available",
-                size(self.memory),
-                size(self.free_memory)
+                size(self.memory).en,
+                size(self.free_memory).en
             ),
         ];
         for (number, card) in self.cards.iter().enumerate() {
-            let memory = card.memory.map_or_else(|| "unknown memory".to_owned(), size);
+            let memory = card
+                .memory
+                .map_or_else(|| "unknown memory".to_owned(), |memory| size(memory).en);
             let driver = card.driver.as_deref().unwrap_or("unknown");
             let date = card
                 .driver_date
@@ -247,16 +249,21 @@ pub fn language() -> Option<String> {
     }
 }
 
-/// A size for a person to read: `512 MiB`, `7.9 GiB`.
-pub fn size(bytes: u64) -> String {
+/// A size for a person to read: `512 MiB`, `7.9 GiB`, and `7,9 GiB` in Polish.
+pub fn size(bytes: u64) -> Message {
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
-    if bytes < MIB {
+    let en = if bytes < MIB {
         format!("{} KiB", bytes.div_ceil(1 << 10))
     } else if bytes < GIB {
         format!("{} MiB", (bytes + MIB / 2) / MIB)
     } else {
         format!("{:.1} GiB", bytes as f64 / GIB as f64)
+    };
+    Message {
+        key: String::new(),
+        pl: en.replace('.', ","),
+        en,
     }
 }
 
@@ -386,8 +393,9 @@ mod tests {
     #[test]
     fn sizes_and_names() {
         let sizes = [0, 1500, 128 << 20, 1023 << 20, 1 << 30, 12 << 30, 17_058_000_000].map(size);
+        assert_eq!(sizes[6].pl, "15,9 GiB");
         assert_eq!(
-            sizes,
+            sizes.map(|size| size.en),
             [
                 "0 KiB", "2 KiB", "128 MiB", "1023 MiB", "1.0 GiB", "12.0 GiB", "15.9 GiB"
             ]

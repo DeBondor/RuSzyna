@@ -277,7 +277,7 @@ invitation and a name in each line, from a disk or an address the player gives.
 ```json
 {"id":24,"request":{"do":"look_at_session","invitation":"ABCD-EFGH-JKLM","password":"secret"}}
 {"id":24,"event":{"event":"host_asked"}}
-{"id":24,"response":{"is":"session","data":{"comparison":{"scenery":"line.scn","build":"0.1.0","same":true,"differences":[],"count":0,"missing":[]},"message":{"key":"session.same","pl":"Sesja gra na line.scn i wszystko, czego potrzebuje, jest na tym komputerze.","en":"The session plays line.scn, and everything it needs is here."}}}}
+{"id":24,"response":{"is":"session","data":{"comparison":{"scenery":"line.scn","build":"0.1.0","players":["Mia"],"seconds":1260,"same":true,"differences":[],"count":0,"missing":[]},"message":{"key":"session.same","pl":"Sesja gra na line.scn i wszystko, czego potrzebuje, jest na tym komputerze.","en":"The session plays line.scn, and everything it needs is here."}}}}
 {"id":25,"request":{"do":"play","session":{"mode":"join","invitation":"ABCD-EFGH-JKLM","password":"secret"}}}
 {"id":26,"request":{"do":"import_servers","from":"https://example.org/servers.txt"}}
 ```

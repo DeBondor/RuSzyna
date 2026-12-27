@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use rsz_net::content::{Difference, Differences, Manifest};
+use rsz_net::message::Presence;
 use rsz_net::{Client, ClientEvent, Invitation, JoinConfig, NetConfig};
 use rsz_vfs::Vfs;
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,8 @@ use crate::text::{Language, Message, Result, say};
 const PATIENCE: Duration = Duration::from_secs(40);
 /// How long to wait for the host to let the player in.
 const PATIENCE_ASKED: Duration = Duration::from_secs(180);
+/// How long to wait, once let in, to be told who is there: what is played is known already.
+const PATIENCE_PLAYERS: Duration = Duration::from_millis(1500);
 const PAUSE: Duration = Duration::from_millis(50);
 
 /// What was seen of a session.
@@ -26,6 +29,10 @@ pub struct Seen {
     pub build: String,
     /// What it needs.
     pub content: Manifest,
+    /// Who plays there, the host first. Empty when the host didn't say it in time.
+    pub players: Vec<String>,
+    /// How long it has been going on, s.
+    pub seconds: u32,
 }
 
 /// What this computer has of what a session needs.
@@ -35,6 +42,12 @@ pub struct Comparison {
     pub scenery: String,
     /// The version of the game of the host.
     pub build: String,
+    /// Who plays there, the host first.
+    #[serde(default)]
+    pub players: Vec<String>,
+    /// How long it has been going on, s.
+    #[serde(default)]
+    pub seconds: u32,
     /// All is there: the player can go in.
     pub same: bool,
     /// What differs, the first ones.
@@ -64,16 +77,32 @@ pub fn peek(
         Client::join(config).map_err(|error| say!("session.no_network", reason = error.to_string()))?;
     let mut until = Instant::now() + PATIENCE;
     let mut asking = false;
+    let mut found = None;
     loop {
         let event = client.lock().next_event();
         match event {
             Some(ClientEvent::Welcome(welcome)) => {
-                return Ok(Seen {
+                let seen = Seen {
                     scenery: scenery_of(&welcome.scenario).to_owned(),
                     build: welcome.build.to_string(),
                     content: welcome.content,
-                });
+                    players: Vec::new(),
+                    seconds: welcome.time.clamp(0.0, f64::from(u32::MAX)) as u32,
+                };
+                found = Some((seen, welcome.player));
+                until = Instant::now() + PATIENCE_PLAYERS;
             }
+            Some(ClientEvent::Players) => {
+                if let Some((mut seen, own)) = found {
+                    let client = client.lock();
+                    let others = client.players().iter();
+                    let others = others.filter(|one| one.id != own && one.presence != Presence::Away);
+                    seen.players = others.map(|one| one.name.to_string()).collect();
+                    return Ok(seen);
+                }
+            }
+            // what was asked for is known, whatever comes now
+            Some(ClientEvent::Ended(_)) if let Some((seen, _)) = found => return Ok(seen),
             Some(ClientEvent::Asking) => {
                 asking = true;
                 until = Instant::now() + PATIENCE_ASKED;
@@ -95,6 +124,9 @@ pub fn peek(
                     return Err(say!("error.cancelled").into());
                 }
                 if Instant::now() > until {
+                    if let Some((seen, _)) = found {
+                        return Ok(seen);
+                    }
                     return Err(say!("session.too_long").into());
                 }
                 std::thread::sleep(PAUSE);
@@ -114,6 +146,8 @@ pub fn compare(seen: &Seen, vfs: &Vfs, version: &str, addons: &[AddonLabel]) -> 
     Comparison {
         scenery: seen.scenery.clone(),
         build: seen.build.clone(),
+        players: seen.players.clone(),
+        seconds: seen.seconds,
         same: differences.is_empty(),
         missing: missing.collect(),
         differences: differences

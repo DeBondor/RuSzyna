@@ -63,6 +63,8 @@ fn offered(vfs: &Vfs, addons: &[AddonLabel]) -> Seen {
         scenery: scenery.file.clone(),
         build: "0.1".to_owned(),
         content,
+        players: Vec::new(),
+        seconds: 0,
     }
 }
 
@@ -152,6 +154,7 @@ fn looking_at_a_session_on_this_computer() {
         content: offered(&vfs, &[]).content,
         scenario: "$try.scn".to_owned(),
         password: Some("open".to_owned()),
+        player: Some("Mia".to_owned()),
         ..HostConfig::default()
     };
     let host = Host::open(config, here()).unwrap();
@@ -167,6 +170,7 @@ fn looking_at_a_session_on_this_computer() {
     };
     let seen = look(Some("open"), &mut |_| true).unwrap();
     assert_eq!(seen.scenery, "try.scn");
+    assert_eq!(seen.players, ["Mia"], "the host, and not who only looks");
     assert!(compare(&seen, &vfs, "1.0", &[]).same);
     let refused = look(Some("wrong"), &mut |_| true).unwrap_err().message;
     assert!(
