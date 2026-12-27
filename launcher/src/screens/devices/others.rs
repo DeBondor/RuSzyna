@@ -2,28 +2,71 @@
 //! The desk on a serial port, head tracking and the motion platform.
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Div, SharedString, Window, div};
-use rsz_launcher_core::devices::{DeviceChange, DevicesView};
+use gpui_kit::{AnyElement, App, Context, Div, SharedString, Window, div};
+use rsz_launcher_core::devices::{DeskView, DeviceChange, DevicesView, HeadView, MotionView};
 
 use super::Devices;
 use crate::text::{tr, trf, trn};
 use crate::theme::u;
 use crate::ui::choice::{select, switch};
 use crate::ui::input::field;
-use crate::ui::old::title;
-use crate::ui::{any, faint, wrap};
+use crate::ui::page::row;
+use crate::ui::{any, heading};
+
+/// How wide a list or a field is.
+const CONTROL: f32 = 264.0;
+
+/// Rows below their heading.
+fn group(name: SharedString, rows: Vec<AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .child(heading(name).pb(u(4.0)))
+        .children(rows)
+}
 
 impl Devices {
     /// The desk, the head and the platform.
-    pub(super) fn others(&mut self, view: &DevicesView, window: &Window, cx: &mut Context<Self>) -> Div {
-        let (desk, head, motion) = (&view.desk, &view.head, &view.motion);
-        let (of_port, of_baud, of_desk) = (cx.entity(), cx.entity(), cx.entity());
-        let (of_head, of_window, of_motion) = (cx.entity(), cx.entity(), cx.entity());
-        let mut ports: Vec<(String, SharedString)> = desk
-            .ports
-            .iter()
-            .map(|port| (port.clone(), port.clone().into()))
-            .collect();
+    pub(super) fn others(&self, view: &DevicesView, window: &Window, cx: &mut Context<Self>) -> [Div; 3] {
+        [
+            self.desk_part(&view.desk, cx),
+            self.head_part(&view.head, window, cx),
+            self.motion_part(&view.motion, window, cx),
+        ]
+    }
+
+    /// Yes or no in a row, which makes a change of the devices.
+    fn yes_or_no(
+        &self,
+        id: &'static str,
+        words: (&'static str, Option<&'static str>),
+        on: bool,
+        change: impl Fn(bool, &Self, &App) -> DeviceChange + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let this = cx.entity();
+        let name = tr(cx, words.0);
+        let take = move |on, _: &mut Window, cx: &mut App| {
+            this.update(cx, |devices, cx| {
+                let change = change(on, devices, cx);
+                devices.change(change, cx);
+            });
+        };
+        let control = switch(id, "".into(), on, take, cx).accessibility_label(name.clone());
+        any(row(
+            (id, 1_usize),
+            name,
+            words.1.map(|key| tr(cx, key)),
+            control,
+            cx,
+        ))
+    }
+
+    fn desk_part(&self, desk: &DeskView, cx: &mut Context<Self>) -> Div {
+        let (of_port, of_baud) = (cx.entity(), cx.entity());
+        let ports = desk.ports.iter();
+        let mut ports: Vec<(String, SharedString)> =
+            ports.map(|port| (port.clone(), port.clone().into())).collect();
         if !desk.ports.contains(&desk.port) {
             let shown = match desk.port.is_empty() {
                 true => tr(cx, "desk.no_port"),
@@ -31,155 +74,121 @@ impl Devices {
             };
             ports.insert(0, (desk.port.clone(), shown));
         }
-        let labelled = |key: &'static str, width: f32, inner: AnyElement, cx: &Context<Self>| {
-            div()
-                .flex()
-                .flex_col()
-                .w(u(width))
-                .gap(u(4.0))
-                .child(faint(tr(cx, key), cx))
-                .child(inner)
-        };
-        let port_field = any(select(
+        let change = |enabled, port, baud| DeviceChange::Desk { enabled, port, baud };
+        let port = select(
             "desk-port",
             tr(cx, "desk.port"),
             ports,
             &desk.port,
             move |port, _, cx| {
-                let change = DeviceChange::Desk {
-                    enabled: None,
-                    port: Some(port.clone()),
-                    baud: None,
-                };
+                let change = change(None, Some(port.clone()), None);
                 of_port.update(cx, |devices, cx| devices.change(change, cx));
             },
             cx,
-        ));
-        let baud_field = any(select(
+        );
+        let bauds = desk.bauds.iter().map(|baud| (*baud, baud.to_string().into()));
+        let baud = select(
             "desk-baud",
             tr(cx, "desk.baud"),
-            desk.bauds
-                .iter()
-                .map(|baud| (*baud, baud.to_string().into()))
-                .collect(),
+            bauds.collect(),
             &desk.baud,
             move |baud, _, cx| {
-                let change = DeviceChange::Desk {
-                    enabled: None,
-                    port: None,
-                    baud: Some(*baud),
-                };
+                let change = change(None, None, Some(*baud));
                 of_baud.update(cx, |devices, cx| devices.change(change, cx));
             },
             cx,
-        ));
-        let desk_part = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(u(8.0))
-            .child(title(tr(cx, "desk.title"), cx))
-            .child(faint(tr(cx, "desk.about"), cx))
-            .child(
-                wrap(14.0)
-                    .child(labelled("desk.port", 220.0, port_field, cx))
-                    .child(labelled("desk.baud", 150.0, baud_field, cx)),
-            )
-            .child(switch(
+        );
+        let switches = trn(cx, "count.switches", desk.switches);
+        let rows = vec![
+            self.yes_or_no(
                 "desk-on",
-                tr(cx, "desk.on"),
+                ("desk.on", Some("desk.about")),
                 desk.enabled,
-                move |on, _, cx| {
-                    let change = DeviceChange::Desk {
-                        enabled: Some(on),
-                        port: None,
-                        baud: None,
-                    };
-                    of_desk.update(cx, |devices, cx| devices.change(change, cx));
-                },
+                move |on, _, _| change(Some(on), None, None),
                 cx,
-            ))
-            .child(faint(trn(cx, "count.switches", desk.switches), cx));
-        let head_part = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(u(8.0))
-            .child(title(tr(cx, "head.title"), cx))
-            .child(faint(tr(cx, "head.about"), cx))
-            .child(switch(
+            ),
+            any(row(
+                "row-port",
+                tr(cx, "desk.port"),
+                Some(switches),
+                div().w(u(CONTROL)).child(port),
+                cx,
+            )),
+            any(row(
+                "row-baud",
+                tr(cx, "desk.baud"),
+                None,
+                div().w(u(CONTROL)).child(baud),
+                cx,
+            )),
+        ];
+        group(tr(cx, "desk.title"), rows)
+    }
+
+    fn head_part(&self, head: &HeadView, window: &Window, cx: &mut Context<Self>) -> Div {
+        let mut rows = vec![
+            self.yes_or_no(
                 "head-on",
-                tr(cx, "head.on"),
+                ("head.on", Some("head.about")),
                 head.enabled,
-                move |on, _, cx| {
-                    of_head.update(cx, |devices, cx| {
-                        let port = devices.head_port.read(cx).value().trim().parse().ok();
-                        let change = DeviceChange::Head {
-                            enabled: Some(on),
-                            port,
-                            window: None,
-                        };
-                        devices.change(change, cx);
-                    });
+                |on, devices, cx| DeviceChange::Head {
+                    enabled: Some(on),
+                    port: devices.head_port.read(cx).value().trim().parse().ok(),
+                    window: None,
                 },
                 cx,
-            ))
-            .child(switch(
+            ),
+            self.yes_or_no(
                 "head-window",
-                tr(cx, "head.window"),
+                ("head.window", None),
                 head.window,
-                move |on, _, cx| {
-                    let change = DeviceChange::Head {
-                        enabled: None,
-                        port: None,
-                        window: Some(on),
-                    };
-                    of_window.update(cx, |devices, cx| devices.change(change, cx));
+                |on, _, _| DeviceChange::Head {
+                    enabled: None,
+                    port: None,
+                    window: Some(on),
                 },
                 cx,
-            ))
-            .when(head.port.is_some(), |this| {
-                let inner = any(field("head-port", None, &self.head_port, window, cx));
-                this.child(labelled("head.port", 150.0, inner, cx))
-            });
-        let address = any(field("motion-address", None, &self.address, window, cx));
-        let port = any(field("motion-port", None, &self.port, window, cx));
-        let motion_part = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(u(8.0))
-            .child(title(tr(cx, "motion.title"), cx))
-            .child(faint(tr(cx, "motion.about"), cx))
-            .child(
-                wrap(14.0)
-                    .child(labelled("motion.address", 220.0, address, cx))
-                    .child(labelled("motion.port", 110.0, port, cx)),
-            )
-            .child(switch(
+            ),
+        ];
+        // a joystick which stands for the head has none
+        if head.port.is_some() {
+            let port = field("head-port", None, &self.head_port, window, cx);
+            let port = div().w(u(120.0)).child(port);
+            rows.push(any(row("row-head-port", tr(cx, "head.port"), None, port, cx)));
+        }
+        group(tr(cx, "head.title"), rows)
+    }
+
+    fn motion_part(&self, motion: &MotionView, window: &Window, cx: &mut Context<Self>) -> Div {
+        let address = field("motion-address", None, &self.address, window, cx);
+        let port = field("motion-port", None, &self.port, window, cx);
+        let rows = vec![
+            self.yes_or_no(
                 "motion-on",
-                tr(cx, "motion.on"),
+                ("motion.on", Some("motion.about")),
                 motion.enabled,
-                move |on, _, cx| {
-                    of_motion.update(cx, |devices, cx| {
-                        let change = DeviceChange::Motion {
-                            enabled: Some(on),
-                            address: Some(devices.address.read(cx).value().trim().to_owned()),
-                            port: devices.port.read(cx).value().trim().parse().ok(),
-                        };
-                        devices.change(change, cx);
-                    });
+                |on, devices, cx| DeviceChange::Motion {
+                    enabled: Some(on),
+                    address: Some(devices.address.read(cx).value().trim().to_owned()),
+                    port: devices.port.read(cx).value().trim().parse().ok(),
                 },
                 cx,
-            ));
-        div()
-            .flex()
-            .flex_col()
-            .gap(u(24.0))
-            .max_w(u(760.0))
-            .p(u(14.0))
-            .child(desk_part)
-            .child(head_part)
-            .child(motion_part)
+            ),
+            any(row(
+                "row-address",
+                tr(cx, "motion.address"),
+                None,
+                div().w(u(CONTROL)).child(address),
+                cx,
+            )),
+            any(row(
+                "row-motion-port",
+                tr(cx, "motion.port"),
+                None,
+                div().w(u(120.0)).child(port),
+                cx,
+            )),
+        ];
+        group(tr(cx, "motion.title"), rows)
     }
 }

@@ -2,11 +2,70 @@
 //! Texts of the add-ons.
 
 pub(super) const TEXTS: super::Table = &[
+    ("addons.part.installed", "Installed", "Zainstalowane"),
+    ("addons.part.shared", "Shared files", "Wspólne pliki"),
+    ("addons.part.check", "Check of the game", "Sprawdzenie gry"),
+    ("addons.part.original", "Original MaSzyna", "Oryginalna MaSzyna"),
     (
-        "addons.about",
-        "Drop a zip or 7z file anywhere in this window. You will see first what it brings.",
-        "Upuść plik zip albo 7z gdziekolwiek w oknie. Najpierw zobaczysz, co przynosi.",
+        "addons.order",
+        "When two have the same file, the upper one wins.",
+        "Gdy dwa mają ten sam plik, wygrywa wyższy.",
     ),
+    (
+        "addons.carry",
+        "Drag it, or press Alt with an arrow",
+        "Przeciągnij albo naciśnij Alt ze strzałką",
+    ),
+    ("addons.kinds", "Contains", "Zawiera"),
+    ("addons.authors", "Authors", "Autorzy"),
+    ("addons.files", "file|files", "plik|pliki|plików"),
+    ("addons.hides", "Hides files of", "Zasłania pliki"),
+    ("addons.hidden_by", "Hidden by", "Zasłania go"),
+    ("addons.licence", "Licence", "Licencja"),
+    ("addons.from", "From the file", "Z pliku"),
+    ("addons.documents", "To read", "Do przeczytania"),
+    (
+        "addons.drop_old.title",
+        "Delete the other versions of {name}?",
+        "Usunąć inne wersje dodatku {name}?",
+    ),
+    (
+        "addons.drop_old.body",
+        "Only the one the game uses stays. You can't go back to the others after that.",
+        "Zostanie tylko ta, której używa gra. Do pozostałych nie będzie powrotu.",
+    ),
+    (
+        "addons.checking",
+        "Checking files and references",
+        "Sprawdzam pliki i powiązania",
+    ),
+    (
+        "addons.whole.no_game",
+        "There is no game to check yet. Point at its folder in the settings.",
+        "Nie ma jeszcze gry do sprawdzenia. Wskaż jej folder w ustawieniach.",
+    ),
+    (
+        "overlap.about",
+        "Of a file which several add-ons have, the game sees that of the upper one.",
+        "Gdy kilka dodatków ma ten sam plik, gra widzi ten z wyższego.",
+    ),
+    (
+        "overlap.none",
+        "No two add-ons have the same file.",
+        "Żadne dwa dodatki nie mają tego samego pliku.",
+    ),
+    (
+        "overlap.hides",
+        "{top} hides files of {others}",
+        "{top} zasłania pliki {others}",
+    ),
+    (
+        "classic.what",
+        "{added} new files, {replaced} replaced, {size} in all",
+        "Nowe pliki: {added}, zastąpione: {replaced}, razem {size}",
+    ),
+    ("plan.close", "Close", "Zamknij"),
+    ("plan.on", "Next file", "Następny plik"),
     ("addons.choose", "Choose a file", "Wybierz plik"),
     ("addons.reading", "Looking at the add-ons", "Przeglądam dodatki"),
     ("addons.none", "No add-ons yet", "Nie ma jeszcze dodatków"),
@@ -25,35 +84,17 @@ pub(super) const TEXTS: super::Table = &[
         "That isn't an add-on. Drop a zip or 7z file.",
         "To nie jest dodatek. Upuść plik zip albo 7z.",
     ),
-    ("addons.on", "on", "włączony"),
-    ("addons.off", "off", "wyłączony"),
     ("addons.enabled", "{name} is used", "Używaj: {name}"),
-    (
-        "addons.order",
-        "The upper one wins when two add-ons have the same file. Alt with an arrow moves the chosen one.",
-        "Gdy dwa dodatki mają ten sam plik, wygrywa wyższy. Alt ze strzałką przesuwa wybrany.",
-    ),
-    (
-        "addons.hidden",
-        "hidden file|hidden files",
-        "zasłonięty plik|zasłonięte pliki|zasłoniętych plików",
-    ),
     (
         "addons.installed",
         "{name} is installed.",
         "Zainstalowano: {name}.",
     ),
     ("addons.undo", "Undo it", "Cofnij instalację"),
-    ("addons.up", "Higher", "Wyżej"),
-    ("addons.down", "Lower", "Niżej"),
-    ("addons.back", "All add-ons", "Wszystkie dodatki"),
-    ("addons.by", "By {authors}", "Autorzy: {authors}"),
+    ("addons.back", "Back to the list", "Wróć do listy"),
     ("addons.version", "Version", "Wersja"),
-    ("addons.files", "Files", "Pliki"),
     ("addons.size", "Size", "Rozmiar"),
-    ("addons.since", "Installed", "Zainstalowany"),
-    ("addons.licence", "Licence: {licence}", "Licencja: {licence}"),
-    ("addons.from", "From the file {archive}", "Z pliku {archive}"),
+    ("addons.since", "Since", "Od"),
     ("addons.page", "Page of the author", "Strona autora"),
     (
         "addons.scripts",
@@ -68,11 +109,6 @@ pub(super) const TEXTS: super::Table = &[
     ("addons.roll_back", "Go back to it", "Wróć do niej"),
     ("addons.drop_old", "Delete the other versions", "Usuń inne wersje"),
     ("addons.check", "Check", "Sprawdź"),
-    (
-        "addons.checking",
-        "Checking files and references",
-        "Sprawdzam pliki i powiązania",
-    ),
     ("addons.uninstall", "Uninstall", "Odinstaluj"),
     (
         "addons.uninstall.title",
@@ -84,7 +120,6 @@ pub(super) const TEXTS: super::Table = &[
         "All its versions are deleted. The files of MaSzyna aren't touched.",
         "Znikną wszystkie jego wersje. Pliki MaSzyny pozostaną nietknięte.",
     ),
-    ("addons.whole", "The whole game", "Cała gra"),
     (
         "addons.whole.about",
         "Looks for missing textures, sounds and vehicles in the game and all add-ons. It takes a few minutes.",
@@ -114,16 +149,6 @@ pub(super) const TEXTS: super::Table = &[
         "Sprawdzanie przerwano, więc może być tego więcej.",
     ),
     (
-        "overlap.title",
-        "The same file in several add-ons",
-        "Ten sam plik w kilku dodatkach",
-    ),
-    (
-        "overlap.about",
-        "The first of each line is the one the game sees.",
-        "Gra widzi ten, który stoi pierwszy.",
-    ),
-    (
         "overlap.same",
         "All have the same file",
         "Wszystkie mają taki sam plik",
@@ -132,16 +157,6 @@ pub(super) const TEXTS: super::Table = &[
         "overlap.merged",
         "The entries of all are used",
         "Używane są wpisy ze wszystkich",
-    ),
-    (
-        "overlap.harmless",
-        "of them take nothing away|of them take nothing away",
-        "z nich niczego nie zabiera|z nich niczego nie zabierają|z nich niczego nie zabiera",
-    ),
-    (
-        "classic.title",
-        "Add-ons in the original MaSzyna",
-        "Dodatki w oryginalnej MaSzynie",
     ),
     (
         "classic.about",
@@ -172,8 +187,6 @@ pub(super) const TEXTS: super::Table = &[
         "The folder has these add-ons already.",
         "Te dodatki są już w folderze.",
     ),
-    ("classic.added", "New files", "Nowe pliki"),
-    ("classic.replaced", "Replaced files", "Zastąpione pliki"),
     (
         "classic.scripts",
         "program among them, which the original runs without any limits|programs among them, which the original runs without any limits",
@@ -181,8 +194,8 @@ pub(super) const TEXTS: super::Table = &[
     ),
     (
         "classic.consent",
-        "May the launcher write to the folder of the game?",
-        "Czy launcher może pisać w folderze gry?",
+        "Write files to the folder of MaSzyna?",
+        "Zapisać pliki w folderze MaSzyny?",
     ),
     (
         "classic.consent.addons",
@@ -194,7 +207,7 @@ pub(super) const TEXTS: super::Table = &[
         "For your own train a copy of the scenario goes into {folder}. It is taken out when the game ends.",
         "Dla Twojego składu kopia scenariusza trafi do {folder}. Zniknie po zakończeniu gry.",
     ),
-    ("classic.consent.yes", "Yes, write there", "Tak, zapisz"),
+    ("classic.consent.yes", "Write the files", "Zapisz pliki"),
     ("plan.looking", "Looking into {archive}", "Zaglądam do {archive}"),
     ("plan.installing", "Installing {name}", "Instaluję {name}"),
     (
@@ -221,8 +234,8 @@ pub(super) const TEXTS: super::Table = &[
         "Wybierz jeden z folderów. Po pozostałe możesz później wrócić do tego samego pliku.",
     ),
     ("plan.root", "The whole file", "Cały plik"),
-    ("plan.sceneries", "Sceneries in it", "Scenerie w środku"),
-    ("plan.vehicles", "Vehicles in it", "Pojazdy w środku"),
+    ("plan.sceneries", "Sceneries", "Scenerie"),
+    ("plan.vehicles", "Vehicles", "Pojazdy"),
     ("plan.readme", "Words of the author", "Od autora"),
     (
         "plan.of",

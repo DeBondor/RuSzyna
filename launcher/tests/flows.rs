@@ -478,12 +478,9 @@ fn a_setting_is_changed_and_found(cx: &mut TestAppContext) {
     look.window(|window, cx| window.input("no such thing at all", cx));
     assert!(!look.sees("suggest"), "only what was found is shown");
     look.press("escape");
-    // the page with the look of the window is the last one
-    let last = (0..20_usize)
-        .take_while(|place| look.sees(("page", *place)))
-        .last();
-    look.click(("page", last.unwrap()));
-    look.click(("theme", 2_usize));
+    // the look of the window is among the interface
+    look.click(("part", 3_usize));
+    look.window(|window, cx| window.within("theme").click(("option", 2_usize), cx));
     assert_eq!(
         look.desk(|desk| desk.memory.theme),
         rsz_launcher::theme::ThemeChoice::Light
@@ -616,8 +613,8 @@ fn the_weather_of_now_needs_a_yes_once(cx: &mut TestAppContext) {
 fn a_button_of_a_pad_gets_another_use(cx: &mut TestAppContext) {
     let mut look = open(Stand::Ready, cx);
     look.go(Screen::Settings);
-    look.click(("page", 6_usize));
-    assert!(look.sees("controls") || look.sees("listen"));
+    look.click(("part", 6_usize));
+    assert!(look.sees(("does", 0_usize)));
     let west = |look: &Look<'_>| match look.ask(Request::Devices {
         place: Place::Driving,
     }) {
@@ -632,8 +629,13 @@ fn a_button_of_a_pad_gets_another_use(cx: &mut TestAppContext) {
         other => panic!("{other:?}"),
     };
     assert_eq!(west(&look), (Some("hornlowactivate".to_owned()), false));
-    // the invented player presses that button
-    look.click("listen");
+    let place = match look.ask(Request::Devices {
+        place: Place::Driving,
+    }) {
+        Response::Devices(view) => view.pads[0].buttons.iter().position(|row| row.button == "west"),
+        other => panic!("{other:?}"),
+    };
+    look.click(("does", place.unwrap()));
     look.click("no-use");
     assert_eq!(west(&look), (None, true));
     look.click("reset-pad");

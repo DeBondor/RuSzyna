@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Div, PathPromptOptions, div};
+use gpui_kit::{AnyElement, Context, Div, PathPromptOptions, SharedString, div};
 use rsz_launcher_core::launcher::{Request, Response};
 use rsz_launcher_core::program::{ProgramState, ProgramView, UpdateRelation, UpdateView};
 use rsz_launcher_core::text::Level;
@@ -12,16 +12,15 @@ use rsz_launcher_core::text::Level;
 use super::SettingsScreen;
 use crate::answer;
 use crate::ask::{ask, job};
-use crate::assets::Icon;
 use crate::desk::Progress;
 use crate::format;
 use crate::load::Load;
 use crate::text::{tr, trf};
 use crate::theme::{look, u};
 use crate::ui::choice::switch;
-use crate::ui::old::title;
+use crate::ui::page::row;
 use crate::ui::states::{bar, notice, notices};
-use crate::ui::{Kind, button, faint, text, wrap};
+use crate::ui::{Kind, any, button, wrap};
 
 /// What the settings know of the program.
 pub struct OwnProgram {
@@ -222,21 +221,18 @@ impl SettingsScreen {
         );
     }
 
-    /// The part of the page about the program.
-    pub(super) fn program_part(&mut self, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        let frame = div()
-            .flex()
-            .flex_col()
-            .gap(u(8.0))
-            .child(title(tr(cx, "program.title"), cx));
+    /// The version of the program and how it is here. An unpacked one can be installed right there, and what takes a while is told there.
+    pub(super) fn version_row(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if let Some(progress) = &self.program.working {
-            return frame.child(bar(tr(cx, "program.working"), progress.as_ref(), cx));
+            return any(div()
+                .py(u(12.0))
+                .child(bar(tr(cx, "program.working"), progress.as_ref(), cx)));
         }
         let view = match &self.program.view {
-            Load::Waiting => return frame,
+            Load::Waiting => return any(div().h(u(52.0))),
             Load::Failed(message) => {
-                return frame.child(notice(Level::Warning, message.text(language).to_owned(), cx));
+                let words = message.text(look(cx).language).to_owned();
+                return any(div().py(u(12.0)).child(notice(Level::Warning, words, cx)));
             }
             Load::Ready(view) => view.clone(),
         };
@@ -245,110 +241,108 @@ impl SettingsScreen {
             ProgramState::Portable => "program.portable",
             ProgramState::Loose => "program.loose",
         };
-        let folder = view.folder.display().to_string();
-        let frame = frame
-            .child(div().text_size(u(15.5)).line_height(u(21.0)).child(text(trf(
+        let name = trf(cx, about, &[("version", &view.version)]);
+        let folder = view.folder.display().to_string().into();
+        let no_link = view.state == ProgramState::Installed && !view.link;
+        any(div()
+            .flex()
+            .flex_col()
+            .child(row("row-version", name, Some(folder), div(), cx))
+            .children(notices("program-notices", &view.notices, cx).map(|notices| notices.pb(u(12.0))))
+            .when(no_link, |this| {
+                this.child(notice(Level::Note, tr(cx, "program.no_link"), cx).pb(u(12.0)))
+            })
+            .when(view.state == ProgramState::Portable, |this| {
+                this.child(self.install_row(&view, cx))
+            }))
+    }
+
+    /// An unpacked program can be installed.
+    fn install_row(&self, view: &ProgramView, cx: &mut Context<Self>) -> Div {
+        let target = view.target.as_ref().map(|target| target.display().to_string());
+        let about = trf(
+            cx,
+            "program.install.about",
+            &[("folder", &target.unwrap_or_default())],
+        );
+        let of_desktop = cx.entity();
+        let desktop = switch(
+            "desktop-shortcut",
+            "".into(),
+            self.program.desktop,
+            move |on, _, cx| {
+                of_desktop.update(cx, |settings, cx| {
+                    settings.program.desktop = on;
+                    cx.notify();
+                });
+            },
+            cx,
+        )
+        .accessibility_label(tr(cx, "program.desktop"));
+        let deed = button("install", Kind::Plain, None, tr(cx, "program.install"), cx).on_click(cx.listener(
+            |settings, _, _, cx| {
+                let request = Request::InstallProgram {
+                    from: None,
+                    to: None,
+                    desktop: settings.program.desktop,
+                };
+                settings.change_program(request, "program.install.done", cx);
+            },
+        ));
+        div()
+            .flex()
+            .flex_col()
+            .child(row(
+                "row-install",
+                tr(cx, "program.install.name"),
+                Some(about),
+                deed,
                 cx,
-                about,
-                &[("version", &view.version)],
-            ))))
-            .child(faint(folder, cx))
-            .children(notices("program-notices", &view.notices, cx));
-        match view.state {
-            ProgramState::Loose => frame,
-            ProgramState::Portable => {
-                let target = view
-                    .target
-                    .map(|target| target.display().to_string())
-                    .unwrap_or_default();
-                let of_desktop = cx.entity();
-                frame
-                    .child(faint(
-                        trf(cx, "program.install.about", &[("folder", &target)]),
-                        cx,
-                    ))
-                    .child(switch(
-                        "desktop-shortcut",
-                        tr(cx, "program.desktop"),
-                        self.program.desktop,
-                        move |on, _, cx| {
-                            of_desktop.update(cx, |settings, cx| {
-                                settings.program.desktop = on;
-                                cx.notify();
-                            });
-                        },
-                        cx,
-                    ))
-                    .child(
-                        div().flex().child(
-                            button(
-                                "install",
-                                Kind::Plain,
-                                Some(Icon::Down),
-                                tr(cx, "program.install"),
-                                cx,
-                            )
-                            .on_click(cx.listener(|settings, _, _, cx| {
-                                let request = Request::InstallProgram {
-                                    from: None,
-                                    to: None,
-                                    desktop: settings.program.desktop,
-                                };
-                                settings.change_program(request, "program.install.done", cx);
-                            })),
-                        ),
-                    )
-            }
-            ProgramState::Installed => frame
-                .when(!view.link, |this| {
-                    this.child(notice(Level::Note, tr(cx, "program.no_link"), cx))
-                })
-                .child(
-                    wrap(8.0)
-                        .child(
-                            button(
-                                "update",
-                                Kind::Plain,
-                                Some(Icon::Reload),
-                                tr(cx, "program.update"),
-                                cx,
-                            )
-                            .on_click(cx.listener(|settings, _, _, cx| settings.choose_update(cx))),
-                        )
-                        .children(view.previous.as_ref().map(|previous| {
-                            let words = trf(cx, "program.roll_back", &[("version", previous)]);
-                            button("roll-back", Kind::Plain, Some(Icon::Undo), words, cx).on_click(
-                                cx.listener(|settings, _, _, cx| {
-                                    settings.change_program(
-                                        Request::RollBackProgram {},
-                                        "program.rolled_back",
-                                        cx,
-                                    );
-                                }),
-                            )
-                        }))
-                        .child(
-                            button(
-                                "remove-program",
-                                Kind::Grave,
-                                Some(Icon::Bin),
-                                tr(cx, "program.remove"),
-                                cx,
-                            )
-                            .on_click(cx.listener(|settings, _, _, cx| settings.ask_removal(false, cx))),
-                        )
-                        .child(
-                            button(
-                                "remove-all",
-                                Kind::Grave,
-                                Some(Icon::Bin),
-                                tr(cx, "program.remove.files"),
-                                cx,
-                            )
-                            .on_click(cx.listener(|settings, _, _, cx| settings.ask_removal(true, cx))),
-                        ),
+            ))
+            .child(row("row-desktop", tr(cx, "program.desktop"), None, desktop, cx))
+    }
+
+    /// What is there of the program, when it is installed and nothing is being done with it.
+    fn installed(&self) -> Option<&ProgramView> {
+        let view = self.program.view.ready()?;
+        (self.program.working.is_none() && view.state == ProgramState::Installed).then_some(&**view)
+    }
+
+    /// Updating from a file, and going back to the version from before.
+    pub(super) fn update_row(&self, name: SharedString, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let previous = self.installed()?.previous.clone();
+        let back = previous.map(|previous| {
+            let words = trf(cx, "program.roll_back", &[("version", &previous)]);
+            button("roll-back", Kind::Quiet, None, words, cx).on_click(cx.listener(|settings, _, _, cx| {
+                settings.change_program(Request::RollBackProgram {}, "program.rolled_back", cx);
+            }))
+        });
+        let deeds = wrap(8.0).children(back).child(
+            button("update", Kind::Plain, None, tr(cx, "program.update"), cx)
+                .on_click(cx.listener(|settings, _, _, cx| settings.choose_update(cx))),
+        );
+        let about = tr(cx, "program.update.about");
+        Some(any(row("row-update", name, Some(about), deeds, cx)))
+    }
+
+    /// Removing the program, with the files of the player or without them.
+    pub(super) fn removal_row(&self, name: SharedString, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.installed()?;
+        let deeds = wrap(8.0)
+            .child(
+                button(
+                    "remove-all",
+                    Kind::Grave,
+                    None,
+                    tr(cx, "program.remove.files"),
+                    cx,
                 )
-                .child(faint(tr(cx, "program.update.about"), cx)),
-        }
+                .on_click(cx.listener(|settings, _, _, cx| settings.ask_removal(true, cx))),
+            )
+            .child(
+                button("remove-program", Kind::Grave, None, tr(cx, "program.remove"), cx)
+                    .on_click(cx.listener(|settings, _, _, cx| settings.ask_removal(false, cx))),
+            );
+        Some(any(row("row-remove", name, None, deeds, cx)))
     }
 }

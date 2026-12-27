@@ -155,7 +155,8 @@ fn every_request_is_sent_from_somewhere() {
         };
         names.into_iter().filter(|name| !sent(name)).collect()
     };
-    // the texts of the window are its own; those of the launcher come inside its answers
-    assert_eq!(unsent("Request", requests), ["Texts"]);
+    // the texts of the window are its own; those of the launcher come inside its answers. The window listens to all pads at once,
+    // the program without a window waits for one
+    assert_eq!(unsent("Request", requests), ["Texts", "WaitForPad"]);
     assert_eq!(unsent("RecordRequest", records), [""; 0]);
 }

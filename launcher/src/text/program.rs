@@ -34,6 +34,9 @@ pub(super) const TEXTS: super::Table = &[
         "Skrót także na pulpicie",
     ),
     ("program.install", "Install", "Zainstaluj"),
+    ("program.install.name", "Installation", "Instalacja"),
+    ("program.updates", "Update", "Aktualizacja"),
+    ("program.removal", "Removal of RuSzyna", "Usunięcie RuSzyny"),
     (
         "program.install.done",
         "RuSzyna {version} is installed",

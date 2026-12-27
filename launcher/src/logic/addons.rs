@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Putting in add-ons: from the file which was dropped to the finished installation, step by step.
 
+pub mod order;
+
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
-use rsz_launcher_core::addons::{AddonView, Archive, PlanView, RelationKind, ScriptChoice};
+use rsz_launcher_core::addons::{Archive, PlanView, RelationKind, ScriptChoice};
 use rsz_launcher_core::text::Message;
 
 use crate::desk::Progress;
@@ -200,19 +202,6 @@ pub fn file_name(path: &Path) -> String {
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
-/// The order of the add-ons after one has moved up or down. The last of the list is the one on top, whose files hide those of
-/// the others.
-pub fn moved(addons: &[AddonView], id: &str, up: bool) -> Option<Vec<String>> {
-    let mut ids: Vec<String> = addons.iter().map(|addon| addon.id.clone()).collect();
-    let from = ids.iter().position(|known| known == id)?;
-    let to = if up { from + 1 } else { from.checked_sub(1)? };
-    if to >= ids.len() {
-        return None;
-    }
-    ids.swap(from, to);
-    Some(ids)
-}
-
 /// The key of the sentence which says what the archive is to what is there.
 pub fn relation(kind: RelationKind) -> &'static str {
     match kind {
@@ -347,18 +336,5 @@ mod tests {
         assert_eq!((installed.id.as_str(), installed.name.as_str()), ("a", "A"));
         assert!(installed.other_before);
         assert!(!Installed::of(&plan()).other_before);
-    }
-
-    #[test]
-    fn add_ons_change_places() {
-        let addons = ["a", "b", "c"].map(|id| AddonView {
-            id: id.to_owned(),
-            ..AddonView::default()
-        });
-        assert_eq!(moved(&addons, "b", true).unwrap(), ["a", "c", "b"]);
-        assert_eq!(moved(&addons, "b", false).unwrap(), ["b", "a", "c"]);
-        assert_eq!(moved(&addons, "c", true), None);
-        assert_eq!(moved(&addons, "a", false), None);
-        assert_eq!(moved(&addons, "x", false), None);
     }
 }

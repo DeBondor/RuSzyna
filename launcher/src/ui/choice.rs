@@ -7,8 +7,8 @@ use std::rc::Rc;
 use gpui_kit::base::{A11yDisabledExt as _, Button, Popover, Switch, SwitchThumb, SwitchTrack};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Div, DragMoveEvent, ElementId, Empty, FocusHandle, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Role, ScrollHandle, SharedString, Window, canvas, div, px, relative,
+    App, Bounds, Div, DragMoveEvent, ElementId, Empty, FocusHandle, Focusable as _, KeyDownEvent,
+    MouseButton, MouseDownEvent, Pixels, Role, ScrollHandle, SharedString, Window, canvas, div, px, relative,
 };
 
 use crate::assets::Icon;
@@ -247,6 +247,20 @@ pub fn select<T: Clone + PartialEq + 'static>(
     pick: impl Fn(&T, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Popover {
+    select_or_follow(id, label, options, chosen, true, pick, cx)
+}
+
+/// As [`select`], for what may follow something else. While it does, and is not the player's `own`, it stands back: softer words at the
+/// right edge and no ground, so that among many of them those which were chosen are seen.
+pub fn select_or_follow<T: Clone + PartialEq + 'static>(
+    id: &'static str,
+    label: SharedString,
+    options: Vec<(T, SharedString)>,
+    chosen: &T,
+    own: bool,
+    pick: impl Fn(&T, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Popover {
     let p = palette(cx);
     let shown = options.iter().find(|(value, _)| value == chosen);
     let shown = shown.map(|(_, name)| name.clone()).unwrap_or_default();
@@ -261,12 +275,20 @@ pub fn select<T: Clone + PartialEq + 'static>(
         .pl(u(12.0))
         .pr(u(10.0))
         .rounded(u(6.0))
-        .bg(ink(p.raised))
+        .when(own, |this| this.bg(ink(p.raised)))
+        .when(!own, |this| this.text_color(ink(p.soft)))
         .control()
         .cursor_pointer()
         .hover(move |style| style.bg(ink(p.hover)))
         .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
-        .child(div().flex_1().min_w_0().truncate().child(silent(shown)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .when(!own, |this| this.text_right())
+                .child(silent(shown)),
+        )
         .child(icon(Icon::Down, 14.0).text_color(ink(p.quiet)));
     opening(
         id,
@@ -356,6 +378,16 @@ fn opening<T: Clone + PartialEq + 'static>(
     popover.content(move |_, window, cx| {
         let p = palette(cx);
         let state = cx.entity();
+        // the keyboard goes to what holds, so that the arrows begin there
+        let holds = window.use_keyed_state((id, 2_usize), cx, |_, cx| cx.focus_handle());
+        let holds = holds.read(cx).clone();
+        if state.read(cx).focus_handle(cx).is_focused(window) {
+            holds.focus(window, cx);
+        }
+        let begin = options
+            .iter()
+            .position(|(value, _)| *value == chosen)
+            .unwrap_or(0);
         let rows = options.into_iter().enumerate().map(|(place, (value, name))| {
             let (pick, state, on) = (pick.clone(), state.clone(), value == chosen);
             Button::new(("option", place))
@@ -373,6 +405,7 @@ fn opening<T: Clone + PartialEq + 'static>(
                 .cursor_pointer()
                 .hover(move |style| style.bg(ink(p.hover)))
                 .focus_visible(move |style| style.bg(ink(p.chosen)))
+                .when(place == begin, |this| this.track_focus(&holds))
                 .on_click(move |_, window, cx| {
                     pick(&value, window, cx);
                     state.update(cx, |state, cx| state.dismiss(window, cx));

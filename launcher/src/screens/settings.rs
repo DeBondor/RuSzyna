@@ -1,60 +1,104 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The settings: what the launcher's core says there is, in sections, with presets and a search; and those of the window.
+//! The settings: what the launcher's core says there is, in parts and under headings, with large sets for those who don't want to choose
+//! one by one, and a search over all of it. The keys, the devices and what concerns the program itself are parts like the others.
 
 mod control;
+mod found;
 mod program;
+mod sets;
+mod window;
 
 use std::collections::HashMap;
 
-use gpui_kit::base::Button;
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, PathPromptOptions, ScrollHandle,
-    SharedString, Subscription, Window, div,
+    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, PathPromptOptions, ScrollHandle,
+    SharedString, Stateful, Subscription, Window, div,
 };
 use rsz_launcher_core::launcher::{Request, Response, SettingsView};
-use rsz_launcher_core::settings::{Quality, Realism, Setting, SettingKind};
+use rsz_launcher_core::settings::{Quality, Setting};
 use rsz_launcher_core::text::{Language, Level};
 use serde_json::Value as Json;
 
+use self::found::Own;
 use self::program::OwnProgram;
 use crate::answer;
 use crate::ask::{Line, ask};
 use crate::assets::Icon;
 use crate::desk::{Desk, News, Screen};
 use crate::load::{Load, Turn};
-use crate::logic::settings::{as_json, is_changed, number, shown, shown_number, stepped};
+use crate::logic::settings::{SECTIONS, grouped};
 use crate::screens::devices::Devices;
 use crate::screens::keys::KeyMap;
 use crate::text::{tr, trf};
-use crate::theme::{ThemeChoice, ink, look, palette, u};
-use crate::ui::choice::{Amount, segments, select, switch};
+use crate::theme::{look, u};
+use crate::ui::choice::select;
 use crate::ui::input::{field, name, search_state};
-use crate::ui::old::{card, head, title};
-use crate::ui::states::{empty, failed, notice, notices, waiting};
-use crate::ui::{Kind, any, button, faint, icon_button, ring, room, scroll, silent, text, wrap};
+use crate::ui::motion::{PAGE, appeared};
+use crate::ui::page::{is_two, parts, work};
+use crate::ui::states::{failed, notices, waiting};
+use crate::ui::{Kind, any, button, heading, scroll};
 
-/// A page of the settings.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Page {
-    /// A section of the core, by its id.
-    Section(String),
+/// How wide things to set are at most: a control stays near its name.
+const WORK: f32 = 760.0;
+
+/// A part of the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Part {
+    /// A section of the core, by its place in [`SECTIONS`].
+    Section(usize),
     /// The keys.
     Keys,
     /// Gamepads, desks and other devices.
     Devices,
-    /// The window of the launcher and the game it uses.
-    Window,
+    /// The program itself and the game it uses.
+    Program,
+}
+
+impl Part {
+    /// All, in the order they are shown.
+    fn all() -> impl Iterator<Item = Self> {
+        let sections = (0..SECTIONS.len()).map(Self::Section);
+        sections.chain([Self::Keys, Self::Devices, Self::Program])
+    }
+
+    /// The id of its section, if it is one.
+    fn section(self) -> Option<&'static str> {
+        match self {
+            Self::Section(place) => SECTIONS.get(place).copied(),
+            _ => None,
+        }
+    }
+
+    /// The part of a section.
+    fn of(section: &str) -> Option<Self> {
+        SECTIONS.iter().position(|id| *id == section).map(Self::Section)
+    }
+
+    fn name(self, view: &SettingsView, cx: &App) -> SharedString {
+        match self {
+            Self::Section(_) => {
+                let id = self.section().unwrap_or_default();
+                let section = view.sections.iter().find(|section| section.id == id);
+                let name = section.map(|section| section.name.text(look(cx).language).to_owned());
+                name.unwrap_or_else(|| id.to_owned()).into()
+            }
+            Self::Keys => tr(cx, "settings.keys"),
+            Self::Devices => tr(cx, "settings.devices"),
+            Self::Program => tr(cx, "settings.program"),
+        }
+    }
 }
 
 /// The settings.
 pub struct SettingsScreen {
     desk: Entity<Desk>,
-    page: Page,
+    part: Part,
+    /// Counts the parts which were opened, so that each comes in anew.
+    visit: usize,
     search: Entity<InputState>,
     found: Option<Load<Vec<Setting>>>,
-    advanced: bool,
     keys: Entity<KeyMap>,
     devices: Entity<Devices>,
     program: OwnProgram,
@@ -75,6 +119,12 @@ impl SettingsScreen {
         let devices = cx.new(|cx| Devices::new(desk.clone(), window, cx));
         let watching = vec![
             cx.observe(&desk, |_, _, cx| cx.notify()),
+            cx.observe(&keys, |settings, _, cx| {
+                // what was found among the keys
+                if settings.found.is_some() {
+                    cx.notify();
+                }
+            }),
             cx.subscribe(&desk, |settings, _, news, cx| {
                 if *news == News::Went(Screen::Settings) {
                     settings.desk.update(cx, |desk, cx| desk.ask_settings(cx));
@@ -82,6 +132,7 @@ impl SettingsScreen {
             }),
             cx.subscribe(&search, |settings, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
+                    settings.scroll.set_offset(gpui_kit::Point::default());
                     settings.look_for(cx);
                 }
             }),
@@ -93,14 +144,10 @@ impl SettingsScreen {
             .is_some_and(|state| state.game.is_none());
         let mut settings = Self {
             desk,
-            page: if no_game {
-                Page::Window
-            } else {
-                Page::Section("general".to_owned())
-            },
+            part: if no_game { Part::Program } else { Part::Section(0) },
+            visit: 0,
             search,
             found: None,
-            advanced: false,
             keys,
             devices,
             program: OwnProgram::default(),
@@ -125,8 +172,13 @@ impl SettingsScreen {
         });
     }
 
+    /// What is typed into the search.
+    fn typed(&self, cx: &App) -> String {
+        self.search.read(cx).value().trim().to_owned()
+    }
+
     fn look_for(&mut self, cx: &mut Context<Self>) {
-        let typed = self.search.read(cx).value().trim().to_owned();
+        let typed = self.typed(cx);
         let turn = self.turn.anew();
         if typed.is_empty() {
             self.found = None;
@@ -175,12 +227,15 @@ impl SettingsScreen {
     fn send_now(&mut self, request: Request, cx: &mut Context<Self>) {
         // the language is a part of the state, and all texts of the core follow it
         let language = matches!(&request, Request::ChangeSetting { id, .. } if id == "general.language")
-            || matches!(&request, Request::ResetSetting { id: None });
+            || matches!(&request, Request::ResetSetting { id } if id.as_deref().is_none_or(|id| id == "general.language"));
         ask(
             &self.desk.read(cx).backend(),
             request,
             cx,
             move |settings, result, cx| {
+                if language {
+                    settings.desk.update(cx, |desk, cx| desk.ask_state(cx));
+                }
                 if let Some(next) = settings.line.after() {
                     settings.send_now(next, cx);
                     return;
@@ -193,9 +248,6 @@ impl SettingsScreen {
                             desk.ask_settings(cx);
                         }
                     }
-                    if language {
-                        desk.ask_state(cx);
-                    }
                     cx.emit(News::SettingsChanged);
                 });
                 settings.look_for(cx);
@@ -203,348 +255,32 @@ impl SettingsScreen {
         );
     }
 
-    fn import(&mut self, cx: &mut Context<Self>) {
-        ask(
-            &self.desk.read(cx).backend(),
-            Request::ImportSettings {},
-            cx,
-            |settings, result, cx| {
-                settings.desk.update(cx, |desk, cx| {
-                    match answer!(result, Response::Imported(imported) => imported) {
-                        Ok(imported) => {
-                            let count = crate::text::trn(cx, "settings.imported", imported.settings.len());
-                            desk.tell(Level::Note, count, cx);
-                            for notice in &imported.notices {
-                                desk.tell_notice(notice, cx);
-                            }
-                        }
-                        Err(message) => desk.tell_failure(&message, cx),
-                    }
-                    desk.ask_settings(cx);
-                    desk.ask_state(cx);
-                });
-                settings.keys.update(cx, |keys, cx| keys.load(cx));
-            },
-        );
-    }
-
-    fn reset_all(&mut self, cx: &mut Context<Self>) {
-        let words = (
-            tr(cx, "settings.reset_all"),
-            tr(cx, "settings.reset_all.body"),
-            tr(cx, "settings.reset_all.yes"),
-        );
-        let this = cx.entity().downgrade();
-        self.desk.update(cx, |desk, cx| {
-            desk.question(
-                words,
-                true,
-                move |_, cx| {
-                    let _gone = this.update(cx, |this, cx| this.send(Request::ResetSetting { id: None }, cx));
-                },
-                cx,
-            );
-        });
-    }
-
-    fn choose_game(&mut self, cx: &mut Context<Self>) {
-        choose_game(&self.desk, cx);
-    }
-
-    fn realism(&self, view: &SettingsView, cx: &mut Context<Self>) -> Div {
-        let this = cx.entity();
-        let presets = [
-            (Realism::Easy, "realism.easy", "realism.easy.about"),
-            (Realism::Usual, "realism.usual", "realism.usual.about"),
-            (Realism::Full, "realism.full", "realism.full.about"),
-        ];
-        let about = presets
-            .iter()
-            .find(|(preset, ..)| *preset == view.realism)
-            .map_or("realism.own", |(.., about)| about);
-        div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(u(6.0))
-            .py(u(10.0))
-            .child(segments(
-                "realism",
-                tr(cx, "realism.title"),
-                presets.map(|(preset, name, _)| (preset, tr(cx, name))),
-                Some(view.realism),
-                move |realism, _, cx| {
-                    this.update(cx, |settings, cx| {
-                        settings.send(Request::SetRealism { realism }, cx)
-                    });
-                },
-                cx,
-            ))
-            .child(faint(tr(cx, about), cx))
-    }
-
-    fn suggestion(&self, view: &SettingsView, cx: &mut Context<Self>) -> Div {
-        let quality = tr(cx, quality_name(view.suggested));
-        let reason = view.reason.text(look(cx).language).to_owned();
-        wrap(14.0)
-            .py(u(10.0))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(u(260.0))
-                    .child(notice(
-                        Level::Note,
-                        trf(cx, "settings.suggested", &[("quality", &quality)]),
-                        cx,
-                    ))
-                    .child(faint(reason, cx).pl(u(26.0))),
-            )
-            .child(
-                button(
-                    "suggest",
-                    Kind::Plain,
-                    Some(Icon::Check),
-                    tr(cx, "settings.take_suggested"),
-                    cx,
-                )
-                .on_click(cx.listener(|settings, _, _, cx| settings.send(Request::SuggestSettings {}, cx))),
-            )
-    }
-
-    /// What concerns the launcher: its look and the game it uses.
-    fn window_page(&mut self, cx: &mut Context<Self>) -> Div {
-        let program = self.program_part(cx);
-        let desk = self.desk.read(cx);
-        let memory = desk.memory.clone();
-        let game = desk.state.ready().and_then(|state| state.game.clone());
-        let home = desk.state.ready().map(|state| state.home.clone());
-        let (of_theme, of_motion) = (self.desk.clone(), self.desk.clone());
-        let themes = [
-            (ThemeChoice::System, tr(cx, "theme.system")),
-            (ThemeChoice::Dark, tr(cx, "theme.dark")),
-            (ThemeChoice::Light, tr(cx, "theme.light")),
-        ];
-        div()
-            .flex()
-            .flex_col()
-            .gap(u(14.0))
-            .child(title(tr(cx, "settings.look"), cx))
-            .child(div().flex().child(segments(
-                "theme",
-                tr(cx, "theme.title"),
-                themes,
-                Some(memory.theme),
-                move |theme, _, cx| {
-                    of_theme.update(cx, |desk, cx| desk.remember(|memory| memory.theme = theme, cx));
-                },
-                cx,
-            )))
-            .child(switch(
-                "motion",
-                tr(cx, "settings.reduced_motion"),
-                memory.reduced_motion,
-                move |on, _, cx| {
-                    of_motion.update(cx, |desk, cx| {
-                        desk.remember(|memory| memory.reduced_motion = on, cx)
-                    });
-                },
-                cx,
-            ))
-            .child(title(tr(cx, "settings.game"), cx))
-            .child(match &game {
-                Some(game) => div()
-                    .flex()
-                    .flex_col()
-                    .gap(u(6.0))
-                    .child(
-                        div()
-                            .text_size(u(15.5))
-                            .line_height(u(21.0))
-                            .child(text(game.found.root.display().to_string())),
-                    )
-                    .children(game.version.clone().map(|version| faint(version, cx)))
-                    .children(notices("game-findings", &game.found.check.findings, cx)),
-                None => div().child(notice(Level::Warning, tr(cx, "nogame.about"), cx)),
-            })
-            .child(
-                wrap(8.0)
-                    .child(
-                        button(
-                            "choose-game",
-                            Kind::Plain,
-                            Some(Icon::Folder),
-                            tr(cx, "settings.choose_game"),
-                            cx,
-                        )
-                        .on_click(cx.listener(|settings, _, _, cx| settings.choose_game(cx))),
-                    )
-                    .child(
-                        button(
-                            "find-games",
-                            Kind::Plain,
-                            Some(Icon::Search),
-                            tr(cx, "settings.find_game"),
-                            cx,
-                        )
-                        .on_click(cx.listener(|settings, _, _, cx| find_game(&settings.desk, cx))),
-                    )
-                    .child(
-                        button(
-                            "reload",
-                            Kind::Plain,
-                            Some(Icon::Reload),
-                            tr(cx, "settings.reload"),
-                            cx,
-                        )
-                        .disabled(game.is_none())
-                        .on_click(cx.listener(|settings, _, _, cx| {
-                            settings.desk.update(cx, |desk, cx| desk.read_library(true, cx));
-                        })),
-                    ),
-            )
-            .child(program)
-            .child(title(tr(cx, "settings.original"), cx))
-            .child(faint(tr(cx, "settings.import.about"), cx))
-            .child(
-                div().flex().child(
-                    button(
-                        "import",
-                        Kind::Plain,
-                        Some(Icon::Right),
-                        tr(cx, "settings.import"),
-                        cx,
-                    )
-                    .disabled(game.is_none())
-                    .on_click(cx.listener(|settings, _, _, cx| settings.import(cx))),
-                ),
-            )
-            .child(title(tr(cx, "settings.files"), cx))
-            .children(home.map(|home| {
-                let shown = home.display().to_string();
-                div().flex().flex_col().gap(u(8.0)).child(faint(shown, cx)).child(
-                    div().flex().child(
-                        button(
-                            "open-home",
-                            Kind::Plain,
-                            Some(Icon::Outside),
-                            tr(cx, "settings.open_folder"),
-                            cx,
-                        )
-                        .on_click(move |_, _, cx| cx.reveal_path(&home)),
-                    ),
-                )
-            }))
-            .child(
-                div().flex().child(
-                    button(
-                        "reset-all",
-                        Kind::Grave,
-                        Some(Icon::Undo),
-                        tr(cx, "settings.reset_all"),
-                        cx,
-                    )
-                    .on_click(cx.listener(|settings, _, _, cx| settings.reset_all(cx))),
-                ),
-            )
-    }
-
-    fn pages(&self, view: &SettingsView, cx: &App) -> Vec<(Page, SharedString)> {
-        let language = look(cx).language;
-        let mut pages: Vec<_> = view
-            .sections
-            .iter()
-            .map(|section| {
-                (
-                    Page::Section(section.id.clone()),
-                    section.name.text(language).to_owned().into(),
-                )
-            })
-            .collect();
-        pages.push((Page::Keys, tr(cx, "settings.keys")));
-        pages.push((Page::Devices, tr(cx, "settings.devices")));
-        pages.push((Page::Window, tr(cx, "settings.window")));
-        pages
-    }
-
-    fn content(&mut self, view: &SettingsView, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        if let Some(found) = self.found.clone() {
-            return match found {
-                Load::Waiting => div(),
-                Load::Failed(message) => {
-                    div().child(notice(Level::Fault, message.text(language).to_owned(), cx))
-                }
-                Load::Ready(found) if found.is_empty() => div().child(empty(
-                    tr(cx, "settings.none"),
-                    tr(cx, "settings.none.about"),
-                    None,
-                    cx,
-                )),
-                Load::Ready(found) => div().flex().flex_col().children(
-                    found
-                        .iter()
-                        .map(|setting| self.row(setting, cx))
-                        .collect::<Vec<_>>(),
-                ),
-            };
+    /// Brings settings back to what is usual.
+    fn put_back(&mut self, ids: impl IntoIterator<Item = String>, cx: &mut Context<Self>) {
+        for id in ids {
+            self.send(Request::ResetSetting { id: Some(id) }, cx);
         }
-        let Page::Section(id) = self.page.clone() else {
-            return self.window_page(cx);
-        };
-        let Some(section) = view
-            .sections
-            .iter()
-            .find(|section| section.id == id)
-            .or(view.sections.first())
-        else {
-            return div();
-        };
-        let first = match id.as_str() {
-            "realism" => Some(self.realism(view, cx)),
-            "graphics" => Some(self.suggestion(view, cx)),
-            _ => None,
-        };
-        let hidden = section.settings.iter().any(|setting| setting.advanced);
-        let rows: Vec<_> = shown(&section.settings, self.advanced)
-            .map(|setting| self.row(setting, cx))
-            .collect();
-        let this = cx.entity();
-        div()
-            .flex()
-            .flex_col()
-            .children(notices("settings-notices", &view.notices, cx))
-            .children(first)
-            .children(rows)
-            .when(hidden, |parent| {
-                parent.child(div().flex().py(u(12.0)).child(switch(
-                    "advanced",
-                    tr(cx, "settings.advanced"),
-                    self.advanced,
-                    move |on, _, cx| {
-                        this.update(cx, |settings, cx| {
-                            settings.advanced = on;
-                            cx.notify();
-                        });
-                    },
-                    cx,
-                )))
-            })
     }
 
-    /// Goes to the page about the program and asks whether it is to be removed.
+    /// Goes to the part about the program and asks whether it is to be removed.
     pub fn remove(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.go(Page::Window, window, cx);
+        self.go(Part::Program, window, cx);
         self.ask_removal(false, cx);
     }
 
-    fn go(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
-        if page == Page::Window {
+    fn go(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+        if part == Part::Program {
             self.ask_program(cx);
         }
-        if page == Page::Devices {
+        if part == Part::Devices {
             self.devices.update(cx, |devices, cx| devices.load(window, cx));
+        } else {
+            self.devices.update(cx, |devices, _| devices.leave());
         }
-        self.page = page;
+        if self.part != part || self.found.is_some() {
+            self.visit += 1;
+        }
+        self.part = part;
         self.found = None;
         self.turn.anew();
         self.search
@@ -552,6 +288,59 @@ impl SettingsScreen {
         self.scroll.set_offset(gpui_kit::Point::default());
         cx.notify();
     }
+
+    /// The settings of a section under their headings, with the sets before them where there are some.
+    fn section(
+        &mut self,
+        id: &'static str,
+        view: &SettingsView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let section = view.sections.iter().find(|section| section.id == id);
+        let settings = section.map_or(&[][..], |section| &section.settings);
+        let sets = match id {
+            "realism" => Some(self.rules(view, cx)),
+            "graphics" => Some(self.quality(view, settings, cx)),
+            _ => None,
+        };
+        let mut groups: Vec<_> = grouped(id, settings)
+            .into_iter()
+            .map(|(heading, settings)| {
+                let rows: Vec<_> = settings.iter().map(|setting| self.row(setting, cx)).collect();
+                group(heading.map(|key| tr(cx, key)), rows)
+            })
+            .collect();
+        if id == "interface" {
+            let own = [Own::Theme, Own::Motion];
+            let own = own.into_iter().filter_map(|own| self.own_row(own, window, cx));
+            let own: Vec<_> = own.collect();
+            groups.push(group(Some(tr(cx, "settings.look")), own));
+        }
+        parted()
+            // what was wrong in the file is told where one comes in
+            .children(
+                (id == "general")
+                    .then(|| notices("settings-notices", &view.notices, cx))
+                    .flatten(),
+            )
+            .children(sets)
+            .children(groups)
+    }
+}
+
+/// What stands apart from each other by room.
+fn parted() -> Div {
+    div().flex().flex_col().gap(u(28.0)).pb(u(40.0))
+}
+
+/// Rows below their heading, if they have one.
+fn group(name: Option<SharedString>, rows: impl IntoIterator<Item = impl IntoElement>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .children(name.map(|name| heading(name).pb(u(4.0))))
+        .children(rows)
 }
 
 /// The key of the name of a quality.
@@ -597,144 +386,126 @@ pub fn take_game(desk: &mut Desk, path: std::path::PathBuf, cx: &mut Context<Des
     );
 }
 
-/// Looks for the game and takes the first which can be used.
-fn find_game(desk: &Entity<Desk>, cx: &mut Context<SettingsScreen>) {
-    desk.update(cx, |desk, cx| {
-        ask(
-            &desk.backend(),
-            Request::FindGames {},
-            cx,
-            |desk, result, cx| match answer!(result, Response::Games(games) => games) {
-                Ok(games) => match games.into_iter().find(|game| game.check.is_usable()) {
-                    Some(game) => take_game(desk, game.root, cx),
-                    None => desk.tell(Level::Warning, tr(cx, "first.game.none"), cx),
-                },
-                Err(message) => desk.tell_failure(&message, cx),
-            },
-        );
-    });
-}
-
 impl Render for SettingsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.language != look(cx).language {
             self.name_fields(window, cx);
             self.look_for(cx);
         }
-        let p = palette(cx);
-        let wide = room(window, cx) >= 1000.0;
-        let low = f32::from(window.viewport_size().height) / look(cx).scale < 560.0;
-        let searching = self.found.is_some();
-        let frame = div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .gap(u(14.0))
-            .p(u(18.0))
-            .when(!low, |this| {
-                this.child(head(tr(cx, "nav.settings"), tr(cx, "settings.about"), cx))
-            });
+        let title = tr(cx, "nav.settings");
         let view = match &self.desk.read(cx).settings {
             Load::Waiting => {
-                return frame.child(
-                    card(cx)
-                        .flex_1()
-                        .child(waiting(tr(cx, "settings.reading"), None, cx)),
-                );
+                let waiting = waiting(tr(cx, "settings.reading"), None, cx);
+                return work(title, None, div().px(u(16.0)).child(waiting));
             }
             Load::Failed(message) => {
-                let again = button("again", Kind::Plain, Some(Icon::Reload), tr(cx, "again"), cx).on_click(
-                    cx.listener(|settings, _, _, cx| {
-                        settings.desk.update(cx, |desk, cx| desk.ask_settings(cx))
-                    }),
-                );
-                return frame.child(card(cx).flex_1().child(failed(message, Some(again), cx)));
+                let again = button("again", Kind::Plain, None, tr(cx, "again"), cx).on_click(cx.listener(
+                    |settings, _, _, cx| settings.desk.update(cx, |desk, cx| desk.ask_settings(cx)),
+                ));
+                let failed = failed(message, Some(again), cx);
+                return work(title, None, div().px(u(16.0)).child(failed));
             }
             Load::Ready(view) => view.clone(),
         };
-        let pages: Vec<_> = self
-            .pages(&view, cx)
-            .into_iter()
-            .enumerate()
-            .map(|(place, (page, name))| {
-                let on = !searching && self.page == page;
-                Button::new(("page", place))
-                    .role(gpui_kit::Role::Tab)
-                    .aria_selected(on)
-                    .accessibility_label(name.clone())
-                    .selected(on)
-                    .justify_start()
-                    .when(wide, |this| this.w_full())
-                    .px(u(12.0))
-                    .py(u(8.0))
-                    .rounded(u(2.0))
-                    .border_l_4()
-                    .border_color(ink(if on { p.ink } else { p.ground }))
-                    .when(on, |this| this.bg(ink(p.raised)).font_weight(FontWeight::BOLD))
-                    .text_size(u(15.5))
-                    .line_height(u(21.0))
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(ink(p.raised)))
-                    .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
-                    .on_click(
-                        cx.listener(move |settings, _, window, cx| settings.go(page.clone(), window, cx)),
-                    )
-                    .child(silent(name))
-            })
-            .collect();
-        let pages = div()
-            .id("pages")
-            .role(gpui_kit::Role::TabList)
-            .aria_label(tr(cx, "nav.settings"))
-            .flex()
-            .gap(u(2.0))
-            .map(|this| if wide { this.flex_col() } else { this.flex_wrap() })
-            .children(pages);
+        let searching = self.found.is_some();
+        let two = is_two(window, cx);
+        let all: Vec<_> = Part::all().map(|part| (part, part.name(&view, cx))).collect();
+        let shown = (!searching).then_some(self.part);
+        let this = cx.entity();
         let search = field("search-settings", Some(Icon::Search), &self.search, window, cx);
-        let content: AnyElement = if self.page == Page::Keys && !searching {
-            any(self.keys.clone())
-        } else if self.page == Page::Devices && !searching {
-            any(self.devices.clone())
-        } else {
-            let content = self.content(&view, cx);
-            any(scroll(
-                "settings",
-                &self.scroll.clone(),
-                content.max_w(u(860.0)).px(u(10.0)),
-            ))
+        let content: AnyElement = match (self.part, searching) {
+            (Part::Keys, false) => any(self.keys.clone()),
+            (Part::Devices, false) => any(self.devices.clone()),
+            (part, _) => {
+                let content = if searching {
+                    self.found_part(&view, window, cx)
+                } else if let Some(id) = part.section() {
+                    self.section(id, &view, window, cx)
+                } else {
+                    self.program_page(window, cx)
+                };
+                // the words of the rows stand where the large sets begin theirs
+                let content = content.max_w(u(WORK + 38.0)).pl(u(12.0)).pr(u(26.0));
+                any(scroll("settings", &self.scroll.clone(), content))
+            }
         };
-        frame.child(
-            card(cx)
-                .flex_1()
-                .min_h_0()
-                .map(|this| if wide { this.flex_row() } else { this })
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_none()
-                        .gap(u(10.0))
-                        .p(u(10.0))
-                        .border_color(ink(p.line))
-                        .map(|this| {
-                            if wide {
-                                this.w(u(240.0)).h_full().border_r_1()
-                            } else {
-                                this.border_b_1()
-                            }
-                        })
-                        .child(search)
-                        .child(pages),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .child(content),
-                ),
-        )
+        let arrived = appeared(ElementId::from(("settings-part", self.visit)), PAGE, window, cx);
+        let content = div()
+            .id("settings-content")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .opacity(arrived)
+            .child(content);
+        let pick = move |part, window: &mut Window, cx: &mut App| {
+            this.update(cx, |settings, cx| settings.go(part, window, cx));
+        };
+        if two {
+            let parts = parts("pages", title.clone(), all, shown, pick);
+            let side = div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(u(220.0))
+                .gap(u(16.0))
+                // level with the first line of the work
+                .pt(u(5.0))
+                .child(search)
+                .child(parts);
+            let both = div()
+                .flex()
+                .size_full()
+                .pl(u(40.0))
+                .gap(u(32.0))
+                .child(side)
+                .child(content);
+            return work(title, None, both);
+        }
+        // the parts are a list one opens, beside the search
+        let deeds = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .justify_end()
+            .gap(u(8.0))
+            .child(div().w(u(220.0)).child(search))
+            .child(div().w(u(200.0)).child(select(
+                "pages",
+                title.clone(),
+                all.into_iter().map(|(part, name)| (Some(part), name)).collect(),
+                &shown,
+                move |part, window, cx| {
+                    if let Some(part) = part {
+                        pick(*part, window, cx);
+                    }
+                },
+                cx,
+            )));
+        let content = div().flex().size_full().pl(u(23.0)).child(content);
+        work(title, Some(any(deeds)), content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rsz_launcher_core::settings::{Settings, sections};
+
+    use super::*;
+
+    #[test]
+    fn every_section_of_the_core_is_a_part() {
+        let ids: Vec<_> = sections(&Settings::default())
+            .into_iter()
+            .map(|section| section.id)
+            .collect();
+        let shown: Vec<_> = Part::all().filter_map(Part::section).collect();
+        assert_eq!(shown, ids);
+        assert!(
+            ids.iter()
+                .all(|id| Part::of(id).and_then(Part::section) == Some(id.as_str()))
+        );
+        assert_eq!(Part::of("no such section"), None);
     }
 }

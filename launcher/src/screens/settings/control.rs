@@ -1,191 +1,212 @@
 // SPDX-License-Identifier: MPL-2.0
 //! How each kind of setting is changed, and its row.
 
+use gpui_kit::base::Popover;
+use rsz_launcher_core::settings::{Choice, SettingKind};
+
 use super::*;
+use crate::logic::settings::{
+    SIZES, Sentence, as_json, costs, is_changed, number, offered, sentence, shown_number, stepped, stops,
+    with_unit,
+};
+use crate::ui::choice::{Amount, segments, select_or_follow, switch};
+use crate::ui::icon_button;
+use crate::ui::page::row;
+
+/// How wide a list or a bar is: they stand below each other.
+const CONTROL: f32 = 264.0;
+/// So many letters of a few words fit beside each other.
+const BESIDE: usize = 32;
 
 impl SettingsScreen {
-    /// The control of a setting.
-    pub(super) fn control(&mut self, setting: &Setting, cx: &mut Context<Self>) -> AnyElement {
-        let look = look(cx);
-        let language = look.language;
-        let id = setting.id.clone();
+    /// The row of a setting.
+    pub(super) fn row(&mut self, setting: &Setting, cx: &mut Context<Self>) -> Stateful<Div> {
+        if setting.id == "graphics.width" {
+            return self.size_row(cx);
+        }
+        let language = look(cx).language;
         let name = SharedString::from(setting.name.text(language).to_owned());
+        let sentence = match sentence(&setting.id) {
+            Sentence::None => None,
+            Sentence::Core => Some(setting.help.text(language).to_owned()),
+            Sentence::Own(key) => Some(tr(cx, key).to_string()),
+        };
+        let costs = costs(&setting.id).map(|key| tr(cx, key).to_string());
+        let about: Vec<_> = sentence.into_iter().chain(costs).collect();
+        let about = (!about.is_empty()).then(|| SharedString::from(about.join(" ")));
+        let undo = is_changed(setting).then(|| vec![setting.id.clone()]);
+        let control = self.control(setting, name.clone(), cx);
+        self.whole_row(&setting.id, name, about, undo, control, cx)
+    }
+
+    /// A row with the sign to put it back left of its control. The place of the sign is kept, so that nothing jumps when a value changes.
+    fn whole_row(
+        &self,
+        id: &str,
+        name: SharedString,
+        about: Option<SharedString>,
+        undo: Option<Vec<String>>,
+        control: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let undo = undo.map(|ids| {
+            let words = trf(cx, "settings.reset", &[("name", &name)]);
+            let id = SharedString::from(format!("reset-{id}"));
+            icon_button(id, Icon::Undo, words, cx)
+                .on_click(cx.listener(move |settings, _, _, cx| settings.put_back(ids.clone(), cx)))
+        });
+        let id = SharedString::from(format!("row-{id}"));
+        let control = div()
+            .flex()
+            .items_center()
+            .gap(u(8.0))
+            .child(div().flex_none().size(u(36.0)).children(undo))
+            .child(control);
+        row(id, name, about, control, cx)
+    }
+
+    /// The width and the height of the picture, which are one thing to choose.
+    pub(super) fn size_row(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        const IDS: [&str; 2] = ["graphics.width", "graphics.height"];
+        let of = |id: &str| {
+            let view = self.desk.read(cx).settings.ready()?;
+            let mut all = view.sections.iter().flat_map(|section| &section.settings);
+            Some(number(all.find(|setting| setting.id == id)?) as u32)
+        };
+        let now = (of(IDS[0]).unwrap_or(0), of(IDS[1]).unwrap_or(0));
+        let mut sizes = SIZES.to_vec();
+        if !sizes.contains(&now) {
+            sizes.push(now);
+            sizes.sort_unstable();
+        }
+        let side = |pixels: u32| match pixels {
+            0 => "–".to_owned(),
+            pixels => pixels.to_string(),
+        };
+        let name = tr(cx, "settings.size");
+        let options = sizes.into_iter().map(|size| {
+            let words = match size {
+                (0, 0) => tr(cx, "settings.size.screen"),
+                (width, height) => format!("{} × {}", side(width), side(height)).into(),
+            };
+            (size, words)
+        });
         let this = cx.entity();
-        let change = move |value: Json, cx: &mut gpui_kit::App| {
+        let control = select(
+            "choice",
+            name.clone(),
+            options.collect(),
+            &now,
+            move |(width, height), _, cx| {
+                this.update(cx, |settings, cx| {
+                    settings.change(IDS[0], (*width).into(), cx);
+                    settings.change(IDS[1], (*height).into(), cx);
+                });
+            },
+            cx,
+        );
+        let undo = (now != (0, 0)).then(|| IDS.map(str::to_owned).to_vec());
+        let control = any(div().id("size").w(u(CONTROL)).child(control));
+        self.whole_row(IDS[0], name, None, undo, control, cx)
+    }
+
+    /// The control of a setting.
+    fn control(&mut self, setting: &Setting, name: SharedString, cx: &mut Context<Self>) -> AnyElement {
+        let language = look(cx).language;
+        let id = setting.id.clone();
+        let element = ElementId::from(SharedString::from(setting.id.clone()));
+        let this = cx.entity();
+        let change = move |value: Json, cx: &mut App| {
             this.update(cx, |settings, cx| settings.change(&id, value, cx));
         };
-        let element = gpui_kit::ElementId::from(SharedString::from(setting.id.clone()));
-        if setting.id == "interface.scale" {
-            let now = number(setting);
-            let near = SCALES.iter().position(|scale| (scale - now).abs() < 0.03);
-            let options = SCALES.iter().enumerate();
-            let options: Vec<_> = options
-                .map(|(place, scale)| (place, crate::format::percent(*scale, language).into()))
-                .collect();
-            return any(segments(
-                "scale",
-                name,
-                options,
-                near,
-                move |place, _, cx| {
-                    if let Some(scale) = SCALES.get(place) {
-                        change((*scale).into(), cx);
-                    }
-                },
-                cx,
-            ));
-        }
+        let quality = setting
+            .by_quality
+            .then(|| (Json::Null, tr(cx, "settings.by_quality")));
+        let own = !setting.by_quality || !setting.value.is_null();
+        let list = |options: Vec<(Json, SharedString)>, chosen: &Json| -> Popover {
+            let pick = move |value: &Json, _: &mut Window, cx: &mut App| change(value.clone(), cx);
+            select_or_follow("choice", name.clone(), options, chosen, own, pick, cx)
+        };
+        let wide = |list| any(div().id(element.clone()).w(u(CONTROL)).child(list));
         match &setting.kind {
             SettingKind::Switch if setting.by_quality => {
-                let options = [
-                    (None, tr(cx, "settings.by_quality")),
-                    (Some(true), tr(cx, "settings.on")),
-                    (Some(false), tr(cx, "settings.off")),
+                let answers = [
+                    (true.into(), tr(cx, "settings.on")),
+                    (false.into(), tr(cx, "settings.off")),
                 ];
-                any(div().id(element).child(segments(
-                    "three",
-                    name,
-                    options,
-                    Some(setting.value.as_bool()),
-                    move |on, _, cx| change(on.map_or(Json::Null, Json::Bool), cx),
-                    cx,
-                )))
+                wide(list(quality.into_iter().chain(answers).collect(), &setting.value))
             }
             SettingKind::Switch => {
                 let on = setting.value.as_bool().unwrap_or_default();
-                any(
-                    switch(element, "".into(), on, move |on, _, cx| change(on.into(), cx), cx)
-                        .accessibility_label(name),
-                )
+                let id = setting.id.clone();
+                let this = cx.entity();
+                let change = move |on: bool, _: &mut Window, cx: &mut App| {
+                    this.update(cx, |settings, cx| settings.change(&id, on.into(), cx));
+                };
+                any(switch(element, "".into(), on, change, cx).accessibility_label(name))
             }
             SettingKind::Choice { choices } => {
-                let mut options: Vec<(Json, SharedString)> = Vec::new();
-                if setting.by_quality {
-                    options.push((Json::Null, tr(cx, "settings.by_quality")));
+                let word = |choice: &Choice| SharedString::from(choice.name.text(language).to_owned());
+                let letters: usize = choices.iter().map(|choice| word(choice).chars().count()).sum();
+                if own && !setting.by_quality && choices.len() <= 4 && letters <= BESIDE {
+                    let options = choices.iter().map(word).enumerate();
+                    let values: Vec<_> = choices.iter().map(|choice| choice.value.clone()).collect();
+                    let chosen = values.iter().position(|value| setting.value == value.as_str());
+                    let id = setting.id.clone();
+                    let this = cx.entity();
+                    let change = move |place: usize, _: &mut Window, cx: &mut App| {
+                        if let Some(value) = values.get(place).cloned() {
+                            this.update(cx, |settings, cx| settings.change(&id, value.into(), cx));
+                        }
+                    };
+                    return any(segments(element, name, options, chosen, change, cx));
                 }
-                options.extend(choices.iter().map(|choice| {
-                    (
-                        choice.value.clone().into(),
-                        choice.name.text(language).to_owned().into(),
-                    )
-                }));
-                any(div().id(element).w(u(230.0)).child(select(
-                    "choice",
-                    name,
-                    options,
-                    &setting.value,
-                    move |value, _, cx| change(value.clone(), cx),
-                    cx,
-                )))
+                let choices = choices
+                    .iter()
+                    .map(|choice| (Json::from(choice.value.clone()), word(choice)));
+                wide(list(quality.into_iter().chain(choices).collect(), &setting.value))
             }
             SettingKind::Number { least, most, .. } => {
                 let value = number(setting);
-                let auto = setting.by_quality && setting.value.is_null();
+                if let Some(stops) = stops(&setting.id) {
+                    let now = setting.value.as_f64();
+                    let mut chosen = Json::Null;
+                    let mut options: Vec<_> = quality.into_iter().collect();
+                    for stop in offered(&stops, now) {
+                        let words = match stops.none {
+                            Some(key) if stop == 0.0 => tr(cx, key),
+                            _ => with_unit(stop, stops.unit, language).into(),
+                        };
+                        let stop_as_json = as_json(setting, stop);
+                        if now.is_some_and(|now| (now - stop).abs() < 0.004) {
+                            chosen = stop_as_json.clone();
+                        }
+                        options.push((stop_as_json, words));
+                    }
+                    return wide(list(options, &chosen));
+                }
                 let focus = self
                     .amounts
                     .entry(setting.id.clone())
                     .or_insert_with(|| cx.focus_handle())
                     .clone();
-                let (of_step, of_change, of_auto) = (setting.clone(), setting.clone(), setting.clone());
-                let shown = if auto {
-                    tr(cx, "settings.auto")
-                } else {
-                    shown_number(setting, value, language).into()
+                let (of_step, of_change) = (setting.clone(), setting.clone());
+                let amount = Amount {
+                    id: "amount".into(),
+                    label: name.clone(),
+                    value,
+                    range: (*least, *most),
+                    shown: shown_number(setting, value, language).into(),
                 };
-                let (change, to_auto) = (change.clone(), change);
-                any(div()
-                    .id(element)
-                    .flex()
-                    .flex_col()
-                    .w(u(270.0))
-                    .gap(u(4.0))
-                    .child(
-                        Amount {
-                            id: "amount".into(),
-                            label: name,
-                            value,
-                            range: (*least, *most),
-                            shown,
-                        }
-                        .show(
-                            &focus,
-                            move |value, up| stepped(&of_step, value, up),
-                            move |value, _, cx| change(as_json(&of_change, value), cx),
-                            cx,
-                        ),
-                    )
-                    .when(setting.by_quality, |this| {
-                        this.child(switch(
-                            "auto",
-                            tr(cx, "settings.by_quality"),
-                            auto,
-                            move |on, _, cx| {
-                                let value = if on {
-                                    Json::Null
-                                } else {
-                                    as_json(&of_auto, number(&of_auto))
-                                };
-                                to_auto(value, cx);
-                            },
-                            cx,
-                        ))
-                    }))
+                let id = setting.id.clone();
+                let this = cx.entity();
+                let take = move |value, _: &mut Window, cx: &mut App| {
+                    let value = as_json(&of_change, value);
+                    this.update(cx, |settings, cx| settings.change(&id, value, cx));
+                };
+                let bar = amount.show(&focus, move |value, up| stepped(&of_step, value, up), take, cx);
+                any(div().id(element).w(u(CONTROL)).child(bar))
             }
         }
     }
-
-    pub(super) fn row(&mut self, setting: &Setting, cx: &mut Context<Self>) -> Div {
-        let p = palette(cx);
-        let language = look(cx).language;
-        let control = self.control(setting, cx);
-        let id = setting.id.clone();
-        let name = setting.name.text(language).to_owned();
-        let reset = is_changed(setting).then(|| {
-            let words = trf(cx, "settings.reset", &[("name", &name)]);
-            icon_button(SharedString::from(format!("reset-{id}")), Icon::Undo, words, cx).on_click(
-                cx.listener(move |settings, _, _, cx| {
-                    let id = Some(id.clone());
-                    settings.send(Request::ResetSetting { id }, cx);
-                }),
-            )
-        });
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_x(u(18.0))
-            .gap_y(u(6.0))
-            .py(u(11.0))
-            .border_b_1()
-            .border_color(ink(p.line))
-            .child(
-                div()
-                    .id(SharedString::from(format!("about-{}", setting.id)))
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w(u(250.0))
-                    .child(
-                        div()
-                            .text_size(u(15.5))
-                            .line_height(u(21.0))
-                            .font_weight(FontWeight::BOLD)
-                            .child(text(name)),
-                    )
-                    .child(faint(setting.help.text(language).to_owned(), cx)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(u(14.0))
-                    .child(control)
-                    // the place of the button is kept, so that nothing jumps when a value changes
-                    .child(div().flex_none().size(u(34.0)).children(reset)),
-            )
-    }
 }
-
-/// The sizes of the interface which are offered.
-pub(super) const SCALES: [f64; 6] = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0];

@@ -1,79 +1,98 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The keys of the game: which key does what, and how to give an action another one by pressing it.
+//! The keys of the game: a list of what can be done with its keys, in which the new key is pressed right in the row, and the keyboard
+//! itself, on which it is seen what is free.
+
+mod board;
+mod lines;
+mod row;
 
 use gpui_kit::base::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Div, Entity, FocusHandle, FontWeight, Role, ScrollHandle, Subscription,
-    UniformListScrollHandle, Window, div,
+    AnyElement, App, Context, Div, Entity, FocusHandle, KeyDownEvent, ModifiersChangedEvent, ScrollStrategy,
+    Subscription, UniformListScrollHandle, Window, div,
 };
-use rsz_input::Chord;
+use rsz_input::{Chord, Modifiers};
 use rsz_launcher_core::launcher::{Request, Response};
 use rsz_launcher_core::settings::keys::{KeyChange, KeyRow, Keys, Place};
-use rsz_launcher_core::text::{Language, Level, Message};
+use rsz_launcher_core::text::{Language, Message};
 
+use self::lines::{Line as Listed, Wanted, lines, words};
 use crate::answer;
-use crate::ask::ask;
+use crate::ask::{Line, ask};
 use crate::assets::Icon;
 use crate::desk::Desk;
 use crate::load::{Load, Turn};
 use crate::logic::settings::{chord, on_keypad};
-use crate::screens::learn::cap;
-use crate::text::{tr, trf, trn};
+use crate::text::{tr, trn};
 use crate::theme::{ink, look, palette, u};
 use crate::ui::choice::{Amount, segments, select, switch};
 use crate::ui::input::{field, name, search_state};
-use crate::ui::old::title;
+use crate::ui::key::caps;
+use crate::ui::letters::Letters as _;
+use crate::ui::page::{is_two, row as page_row};
 use crate::ui::rows::Rows;
-use crate::ui::states::{empty, failed, notice, waiting};
-use crate::ui::{Kind, any, badge, button, faint, icon_button, room, scroll, text, wrap};
+use crate::ui::states::{empty, failed, waiting};
+use crate::ui::{Kind, any, button, height, icon_button, room, silent, wrap};
 
 /// The least and the most the mouse turns the view, 1 being usual.
 const MOUSE: (f64, f64) = (0.1, 5.0);
 
-/// A new key for an action, on its way.
-#[derive(Clone, Debug, PartialEq)]
-enum Capture {
-    /// The next key which is pressed is taken.
-    Listening { action: String },
-    /// It was pressed. `keypad` is the same on the numeric keypad, if there is one.
-    Pressed {
-        action: String,
-        chord: Chord,
-        keypad: Option<Chord>,
-        on_keypad: bool,
-        /// Something else has it already.
-        taken: Option<Message>,
-    },
-    /// A key the game doesn't know.
-    Unknown { action: String },
+/// What is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shown {
+    /// The keys at the controls or on foot.
+    Keys(Place),
+    /// How the mouse turns the view.
+    Mouse,
 }
 
-/// How many keys of an action stand in its row, so that they leave room for its name. The rest is told beside the list.
-fn fitting(labels: &[&str]) -> usize {
-    const ROOM: usize = 26;
-    let mut taken = 0;
-    let fit = labels.iter().take_while(|label| {
-        taken += label.chars().count() + 1;
-        taken <= ROOM
-    });
-    fit.count().max(labels.len().min(1))
+/// The keys of one place, and what each action is found by.
+#[derive(Default)]
+struct Loaded {
+    keys: Load<Box<Keys>>,
+    words: Vec<String>,
+}
+
+/// A new key for an action, on its way.
+#[derive(Clone, Debug, PartialEq)]
+struct Capture {
+    action: String,
+    /// The key it takes the place of.
+    instead: Option<String>,
+    at: At,
+}
+
+/// How far a new key has come.
+#[derive(Clone, Debug, PartialEq)]
+enum At {
+    /// The next key which is pressed is taken.
+    Listening,
+    /// The key was pressed, and nobody can tell from that whether it was the one on the numeric keypad.
+    Which(Chord, Chord),
+    /// Something else has it already.
+    Taken(Chord, Message),
+    /// A key the game doesn't know. The next one is taken.
+    Unknown,
 }
 
 /// The keys of the game.
 pub struct KeyMap {
     desk: Entity<Desk>,
-    place: Place,
+    shown: Shown,
     search: Entity<InputState>,
-    keys: Load<Box<Keys>>,
+    driving: Loaded,
+    walking: Loaded,
+    wanted: Wanted,
+    lines: Vec<Listed>,
     chosen: Option<String>,
-    /// With little room the layout and the mouse stand in the place of the list.
-    more: bool,
     capture: Option<Capture>,
     listening: Option<Subscription>,
+    /// The modifiers which were pressed on the drawn keyboard.
+    held: Modifiers,
     mouse: FocusHandle,
     list: (FocusHandle, UniformListScrollHandle),
-    side: ScrollHandle,
+    line: Line,
     turn: Turn,
     language: Language,
     _watching: Vec<Subscription>,
@@ -87,22 +106,26 @@ impl KeyMap {
             cx.observe(&desk, |_, _, cx| cx.notify()),
             cx.subscribe(&search, |keys, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
-                    keys.load(cx);
+                    keys.wanted.typed = keys.search.read(cx).value().trim().to_owned();
+                    keys.sort(cx);
                 }
             }),
         ];
         let mut keys = Self {
             desk,
-            place: Place::Driving,
+            shown: Shown::Keys(Place::Driving),
             search,
-            keys: Load::Waiting,
+            driving: Loaded::default(),
+            walking: Loaded::default(),
+            wanted: Wanted::default(),
+            lines: Vec::new(),
             chosen: None,
-            more: false,
             capture: None,
             listening: None,
+            held: Modifiers::NONE,
             mouse: cx.focus_handle(),
             list: (cx.focus_handle(), UniformListScrollHandle::new()),
-            side: ScrollHandle::new(),
+            line: Line::default(),
             turn: Turn::default(),
             language: look(cx).language,
             _watching: watching,
@@ -121,469 +144,486 @@ impl KeyMap {
         });
     }
 
-    /// Asks for the keys, those which fit the search.
+    /// The place whose keys are shown; the mouse has those of the cab.
+    fn place(&self) -> Place {
+        match self.shown {
+            Shown::Keys(place) => place,
+            Shown::Mouse => Place::Driving,
+        }
+    }
+
+    fn loaded(&self, place: Place) -> &Loaded {
+        match place {
+            Place::Driving => &self.driving,
+            Place::Walking => &self.walking,
+        }
+    }
+
+    fn keys(&self) -> Option<&Keys> {
+        self.loaded(self.place()).keys.ready().map(|keys| &**keys)
+    }
+
+    /// The row of the chosen action.
+    fn chosen_row(&self) -> Option<&KeyRow> {
+        let chosen = self.chosen.as_ref()?;
+        self.keys()?.rows.iter().find(|row| row.action == *chosen)
+    }
+
+    /// Asks for all keys. They are searched here, so that the list follows each letter.
     pub fn load(&mut self, cx: &mut Context<Self>) {
         let turn = self.turn.anew();
-        let request = Request::Keys {
-            place: self.place,
-            search: self.search.read(cx).value().trim().to_owned(),
-        };
-        ask(
-            &self.desk.read(cx).backend(),
-            request,
-            cx,
-            move |keys, result, cx| {
+        for place in [Place::Driving, Place::Walking] {
+            let search = String::new();
+            let request = Request::Keys { place, search };
+            let backend = self.desk.read(cx).backend();
+            ask(&backend, request, cx, move |keys, result, cx| {
                 if keys.turn.is(turn) {
-                    keys.keys = answer!(result, Response::Keys(keys) => keys).into();
-                    cx.notify();
+                    let result = answer!(result, Response::Keys(keys) => keys);
+                    keys.take(place, result.into(), cx);
                 }
-            },
-        );
+            });
+        }
+    }
+
+    fn take(&mut self, place: Place, keys: Load<Box<Keys>>, cx: &mut Context<Self>) {
+        let words = keys.ready().map(|keys| keys.rows.iter().map(words).collect());
+        let words = words.unwrap_or_default();
+        let loaded = Loaded { keys, words };
+        match place {
+            Place::Driving => self.driving = loaded,
+            Place::Walking => self.walking = loaded,
+        }
+        self.sort(cx);
+    }
+
+    /// Makes the lines of the list anew.
+    fn sort(&mut self, cx: &mut Context<Self>) {
+        let loaded = self.loaded(self.place());
+        let keys = loaded.keys.ready();
+        let lines = keys.map(|keys| lines(keys, &loaded.words, &self.wanted));
+        self.lines = lines.unwrap_or_default();
+        cx.notify();
+    }
+
+    /// The actions which fit a search over all settings.
+    pub(super) fn found(&self, typed: &str) -> Vec<(Place, KeyRow)> {
+        let wanted = Wanted {
+            typed: typed.to_owned(),
+            ..Wanted::default()
+        };
+        let mut found = Vec::new();
+        for place in [Place::Driving, Place::Walking] {
+            let loaded = self.loaded(place);
+            let Some(keys) = loaded.keys.ready() else {
+                continue;
+            };
+            let rows = lines(keys, &loaded.words, &wanted).into_iter();
+            found.extend(rows.filter_map(|line| match line {
+                Listed::Action(at) => Some((place, keys.rows.get(at)?.clone())),
+                Listed::Heading(_) => None,
+            }));
+        }
+        found
+    }
+
+    /// Shows an action in the whole list.
+    pub(super) fn show(&mut self, place: Place, action: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop(cx);
+        self.shown = Shown::Keys(place);
+        self.search
+            .update(cx, |state, cx| state.set_value("", window, cx));
+        self.wanted = Wanted::default();
+        self.sort(cx);
+        let rows = self.keys().map_or(&[][..], |keys| &keys.rows);
+        let is_it = |line: &Listed| match line {
+            Listed::Action(at) => rows.get(*at).is_some_and(|row| row.action == action),
+            Listed::Heading(_) => false,
+        };
+        if let Some(at) = self.lines.iter().position(is_it) {
+            self.list.1.scroll_to_item(at, ScrollStrategy::Center);
+        }
+        self.chosen = Some(action);
+        self.list.0.focus(window, cx);
     }
 
     fn change(&mut self, change: KeyChange, cx: &mut Context<Self>) {
-        let request = Request::ChangeKeys {
-            place: self.place,
-            change,
+        let place = self.place();
+        let request = Request::ChangeKeys { place, change };
+        if let Some(request) = self.line.take(request) {
+            self.send(request, cx);
+        }
+    }
+
+    fn send(&mut self, request: Request, cx: &mut Context<Self>) {
+        let backend = self.desk.read(cx).backend();
+        let (of, given) = match &request {
+            Request::ChangeKeys { place, change } => (*place, given(change)),
+            _ => return,
         };
-        ask(&self.desk.read(cx).backend(), request, cx, |keys, result, cx| {
+        ask(&backend, request, cx, move |keys, result, cx| {
+            let next = keys.line.after();
+            let last = next.is_none();
+            if let Some(next) = next {
+                keys.send(next, cx);
+            }
             match answer!(result, Response::Keys(keys) => keys) {
-                Ok(_) => {
-                    keys.stop(cx);
-                    // the answer has all keys, and the list only those of the search
-                    keys.load(cx);
-                }
-                Err(message) if message.key == "keys.taken" => {
-                    if let Some(Capture::Pressed { taken, .. }) = &mut keys.capture {
-                        *taken = Some(message);
+                Ok(all) => {
+                    if given.is_some() {
+                        keys.arrived(cx);
+                    }
+                    if last {
+                        keys.take(of, Load::Ready(all), cx);
+                        // the layout and the mouse are the same in both places
+                        keys.load(cx);
                     }
                 }
-                Err(message) => keys.desk.update(cx, |desk, cx| desk.tell_failure(&message, cx)),
+                Err(message) if message.key == "keys.taken" => {
+                    if let (Some(capture), Some(chord)) = (&mut keys.capture, given) {
+                        capture.at = At::Taken(chord, message);
+                        keys.listening = None;
+                    }
+                }
+                Err(message) => {
+                    keys.stop(cx);
+                    keys.desk.update(cx, |desk, cx| desk.tell_failure(&message, cx));
+                    keys.load(cx);
+                }
             }
             cx.notify();
         });
     }
 
-    /// Takes the next key, whatever it is: also those which move through the window.
-    fn listen(&mut self, action: String, cx: &mut Context<Self>) {
-        self.capture = Some(Capture::Listening { action });
+    /// The new key was taken. The one it takes the place of goes.
+    fn arrived(&mut self, cx: &mut Context<Self>) {
+        let capture = self.capture.take();
+        self.listening = None;
+        self.held = Modifiers::NONE;
+        let Some(Capture {
+            action,
+            instead: Some(chord),
+            ..
+        }) = capture
+        else {
+            return;
+        };
+        self.change(KeyChange::Remove { action, chord }, cx);
+    }
+
+    /// Takes the next key, whatever it is: also those which move through the window. Escape leaves; it can be given on the drawn keyboard.
+    fn listen(&mut self, action: String, instead: Option<String>, cx: &mut Context<Self>) {
+        self.capture = Some(Capture {
+            action,
+            instead,
+            at: At::Listening,
+        });
         let this = cx.entity().downgrade();
         self.listening = Some(cx.intercept_keystrokes(move |event, _, cx| {
             let stroke = event.keystroke.clone();
             cx.stop_propagation();
             let _gone = this.update(cx, |keys, cx| {
-                let Some(Capture::Listening { action }) = keys.capture.clone() else {
-                    return;
-                };
                 let pressed = &stroke.modifiers;
-                keys.capture = Some(
-                    match chord(&stroke.key, pressed.control, pressed.shift, pressed.alt) {
-                        Some(chord) => Capture::Pressed {
-                            action,
-                            chord,
-                            keypad: on_keypad(chord),
-                            on_keypad: false,
-                            taken: None,
-                        },
-                        None => Capture::Unknown { action },
+                if stroke.key == "escape" && !pressed.modified() {
+                    keys.stop(cx);
+                    return;
+                }
+                let chord = chord(&stroke.key, pressed.control, pressed.shift, pressed.alt);
+                match chord {
+                    Some(chord) => match on_keypad(chord) {
+                        Some(keypad) => {
+                            keys.listening = None;
+                            keys.reached(At::Which(chord, keypad), cx);
+                        }
+                        None => keys.give(chord, false, cx),
                     },
-                );
-                keys.listening = None;
-                cx.notify();
+                    None => keys.reached(At::Unknown, cx),
+                }
             });
         }));
+        cx.notify();
+    }
+
+    fn reached(&mut self, at: At, cx: &mut Context<Self>) {
+        if let Some(capture) = &mut self.capture {
+            capture.at = at;
+        }
         cx.notify();
     }
 
     fn stop(&mut self, cx: &mut Context<Self>) {
         self.capture = None;
         self.listening = None;
+        self.held = Modifiers::NONE;
         cx.notify();
     }
 
-    fn take_pressed(&mut self, take: bool, cx: &mut Context<Self>) {
-        let Some(Capture::Pressed {
-            action,
-            chord,
-            keypad,
-            on_keypad,
-            ..
-        }) = self.capture.clone()
-        else {
+    /// Whether an action waits for its key.
+    fn waits(&self) -> bool {
+        self.capture.is_some()
+    }
+
+    /// Gives a key to the action which waits for one. `take` says that it may be taken away from another.
+    fn give(&mut self, chord: Chord, take: bool, cx: &mut Context<Self>) {
+        let Some(capture) = &self.capture else {
             return;
         };
-        let chord = if on_keypad { keypad.unwrap_or(chord) } else { chord };
         let change = KeyChange::Add {
-            action,
+            action: capture.action.clone(),
             chord: chord.to_string(),
             take,
         };
         self.change(change, cx);
     }
 
-    fn row(&self, place: usize, cx: &mut Context<Self>) -> AnyElement {
-        let language = look(cx).language;
-        let p = palette(cx);
-        let Some(row) = self.keys.ready().and_then(|keys| keys.rows.get(place)) else {
-            return any(div());
-        };
-        let labels: Vec<_> = row.keys.iter().map(|key| key.label.text(language)).collect();
-        let shown = fitting(&labels);
-        let caps = labels
-            .iter()
-            .take(shown)
-            .enumerate()
-            .map(|(place, label)| div().id(("cap", place)).child(cap((*label).to_owned(), cx)));
-        let caps: Vec<_> = caps.collect();
-        let more = labels.len() - shown;
-        let none = caps.is_empty();
-        any(div()
-            .flex()
-            .items_center()
-            .gap(u(8.0))
-            .h(u(48.0))
-            .px(u(10.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(u(15.0))
-                            .line_height(u(20.0))
-                            .truncate()
-                            .child(text(row.name.text(language).to_owned())),
-                    )
-                    .child(
-                        faint(row.group.text(language).to_owned(), cx)
-                            .truncate()
-                            .text_size(u(12.5))
-                            .line_height(u(16.0)),
-                    ),
-            )
-            .when(row.changed, |this| {
-                this.child(badge(tr(cx, "keys.changed"), p.soft))
-            })
-            .children(caps)
-            .when(more > 0, |this| this.child(faint(format!("+{more}"), cx)))
-            .when(none, |this| this.child(faint(tr(cx, "keys.none"), cx))))
-    }
-
-    fn capturing(&self, capture: &Capture, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        let p = palette(cx);
-        let action = match capture {
-            Capture::Listening { action } | Capture::Unknown { action } | Capture::Pressed { action, .. } => {
-                action.clone()
-            }
-        };
-        let cancel = button("cancel", Kind::Plain, None, tr(cx, "cancel"), cx)
-            .on_click(cx.listener(|keys, _, _, cx| keys.stop(cx)));
-        let again = button("press-again", Kind::Plain, None, tr(cx, "keys.other"), cx)
-            .on_click(cx.listener(move |keys, _, _, cx| keys.listen(action.clone(), cx)));
-        let frame = div()
-            .flex()
-            .flex_col()
-            .gap(u(10.0))
-            .p(u(12.0))
-            .rounded(u(3.0))
-            .border_2()
-            .border_color(ink(p.ink))
-            .bg(ink(p.raised));
-        match capture {
-            Capture::Listening { .. } => frame
-                .child(
-                    div()
-                        .id("listening")
-                        .role(Role::Status)
-                        .text_size(u(17.0))
-                        .line_height(u(23.0))
-                        .font_weight(FontWeight::BOLD)
-                        .child(text(tr(cx, "keys.press"))),
-                )
-                .child(faint(tr(cx, "keys.press.about"), cx))
-                .child(div().flex().child(cancel)),
-            Capture::Unknown { .. } => frame
-                .child(notice(Level::Warning, tr(cx, "keys.unknown"), cx))
-                .child(wrap(8.0).child(again).child(cancel)),
-            Capture::Pressed {
-                chord,
-                keypad,
-                on_keypad,
-                taken,
-                ..
-            } => {
-                let shown = if *on_keypad {
-                    keypad.unwrap_or(*chord)
-                } else {
-                    *chord
-                };
-                let this = cx.entity();
-                let is_taken = taken.is_some();
-                frame
-                    .child(
-                        div()
-                            .flex()
-                            .child(cap(shown.to_string(), cx).text_size(u(19.0)).line_height(u(28.0))),
-                    )
-                    .when(keypad.is_some(), |parent| {
-                        parent.child(switch(
-                            "keypad",
-                            tr(cx, "keys.keypad"),
-                            *on_keypad,
-                            move |on, _, cx| {
-                                this.update(cx, |keys, cx| {
-                                    if let Some(Capture::Pressed { on_keypad, taken, .. }) = &mut keys.capture
-                                    {
-                                        *on_keypad = on;
-                                        *taken = None;
-                                    }
-                                    cx.notify();
-                                });
-                            },
-                            cx,
-                        ))
-                    })
-                    .children(
-                        taken
-                            .as_ref()
-                            .map(|taken| notice(Level::Warning, taken.text(language).to_owned(), cx)),
-                    )
-                    .child(
-                        wrap(8.0)
-                            .child(
-                                button(
-                                    "take-key",
-                                    Kind::Go,
-                                    None,
-                                    tr(cx, if is_taken { "keys.take_away" } else { "keys.use" }),
-                                    cx,
-                                )
-                                .on_click(cx.listener(move |keys, _, _, cx| keys.take_pressed(is_taken, cx))),
-                            )
-                            .child(again)
-                            .child(cancel),
-                    )
-            }
-        }
-    }
-
-    fn one(&self, row: &KeyRow, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        let (to_add, to_reset) = (row.action.clone(), row.action.clone());
-        let keys: Vec<_> = row
-            .keys
-            .iter()
-            .enumerate()
-            .map(|(place, key)| {
-                let label = key.label.text(language).to_owned();
-                let (action, chord) = (row.action.clone(), key.chord.clone());
-                div()
-                    .id(("one", place))
-                    .flex()
-                    .items_center()
-                    .gap(u(8.0))
-                    .child(cap(label.clone(), cx))
-                    .child(
-                        icon_button(
-                            "away",
-                            Icon::Close,
-                            trf(cx, "keys.remove", &[("key", &label)]),
-                            cx,
-                        )
-                        .on_click(cx.listener(move |keys, _, _, cx| {
-                            let change = KeyChange::Remove {
-                                action: action.clone(),
-                                chord: chord.clone(),
-                            };
-                            keys.change(change, cx);
-                        })),
-                    )
-            })
-            .collect();
-        let none = keys.is_empty();
-        let capture = self.capture.clone();
-        div()
-            .flex()
-            .flex_col()
-            .gap(u(10.0))
-            .child(title(row.name.text(language).to_owned(), cx))
-            .child(faint(row.help.text(language).to_owned(), cx))
-            .when(none, |this| this.child(faint(tr(cx, "keys.none"), cx)))
-            .children(keys)
-            .map(|this| match capture {
-                Some(capture) => this.child(self.capturing(&capture, cx)),
-                None => this.child(
-                    wrap(8.0)
-                        .child(
-                            button("add-key", Kind::Plain, Some(Icon::Plus), tr(cx, "keys.add"), cx)
-                                .on_click(cx.listener(move |keys, _, _, cx| keys.listen(to_add.clone(), cx))),
-                        )
-                        .when(row.changed, |this| {
-                            this.child(
-                                button(
-                                    "reset-key",
-                                    Kind::Plain,
-                                    Some(Icon::Undo),
-                                    tr(cx, "keys.reset"),
-                                    cx,
-                                )
-                                .on_click(cx.listener(
-                                    move |keys, _, _, cx| {
-                                        let action = to_reset.clone();
-                                        keys.change(KeyChange::Reset { action }, cx);
-                                    },
-                                )),
-                            )
-                        }),
-                ),
-            })
-    }
-
-    /// The layout, the mouse and keys wanted by several, when no action is chosen.
-    fn all(&self, keys: &Keys, cx: &mut Context<Self>) -> Div {
-        let language = look(cx).language;
-        let (sensitivity, inverted) = (keys.mouse_sensitivity, keys.mouse_inverted);
-        let (of_layout, of_mouse, of_inverted) = (cx.entity(), cx.entity(), cx.entity());
-        let layouts = keys
-            .layouts
-            .iter()
-            .map(|layout| (layout.id.clone(), layout.name.text(language).to_owned().into()))
-            .collect();
-        let help = keys
-            .layouts
-            .iter()
-            .find(|layout| layout.id == keys.layout)
-            .map(|layout| layout.help.text(language).to_owned());
-        let collisions: Vec<_> = keys
-            .collisions
-            .iter()
-            .enumerate()
-            .map(|(place, collision)| {
-                let actions: Vec<_> = collision
-                    .actions
-                    .iter()
-                    .map(|action| action.text(language))
-                    .collect();
-                div()
-                    .id(("collision", place))
-                    .flex()
-                    .items_center()
-                    .gap(u(8.0))
-                    .child(cap(collision.key.label.text(language).to_owned(), cx))
-                    .child(faint(actions.join(" / "), cx).flex_1().min_w_0())
-            })
-            .collect();
-        div()
-            .flex()
-            .flex_col()
-            .gap(u(10.0))
-            .child(title(tr(cx, "keys.layout"), cx))
-            .child(select(
-                "layout",
-                tr(cx, "keys.layout"),
-                layouts,
-                &keys.layout,
-                move |layout, _, cx| {
-                    let layout = layout.clone();
-                    of_layout.update(cx, |keys, cx| keys.ask_layout(layout, cx));
-                },
-                cx,
-            ))
-            .children(help.map(|help| faint(help, cx)))
-            .child(title(tr(cx, "keys.mouse"), cx))
-            .child(
-                Amount {
-                    id: "mouse".into(),
-                    label: tr(cx, "keys.sensitivity"),
-                    value: sensitivity,
-                    range: MOUSE,
-                    shown: crate::format::percent(sensitivity, language).into(),
-                }
-                .show(
-                    &self.mouse,
-                    |value, up| {
-                        let steps = value * 10.0;
-                        let steps = if up {
-                            (steps + 1e-6).floor() + 1.0
-                        } else {
-                            (steps - 1e-6).ceil() - 1.0
-                        };
-                        (steps / 10.0).clamp(MOUSE.0, MOUSE.1)
-                    },
-                    move |sensitivity, _, cx| {
-                        of_mouse.update(cx, |keys, cx| {
-                            if let Some(keys) = keys.keys.ready_mut() {
-                                keys.mouse_sensitivity = sensitivity;
-                            }
-                            keys.change(
-                                KeyChange::Mouse {
-                                    sensitivity,
-                                    inverted,
-                                },
-                                cx,
-                            );
-                        });
-                    },
-                    cx,
-                ),
-            )
-            .child(switch(
-                "inverted",
-                tr(cx, "keys.inverted"),
-                inverted,
-                move |inverted, _, cx| {
-                    of_inverted.update(cx, |keys, cx| {
-                        keys.change(
-                            KeyChange::Mouse {
-                                sensitivity,
-                                inverted,
-                            },
-                            cx,
-                        )
-                    });
-                },
-                cx,
-            ))
-            .when(!collisions.is_empty(), |this| {
-                this.child(title(tr(cx, "keys.collisions"), cx))
-                    .child(faint(tr(cx, "keys.collisions.about"), cx))
-                    .children(collisions)
-            })
-            .child(faint(tr(cx, "keys.how"), cx))
-    }
-
     /// Another layout takes away what the player has set, so it is asked for.
     fn ask_layout(&mut self, layout: String, cx: &mut Context<Self>) {
+        let language = look(cx).language;
+        let help = self.keys().and_then(|keys| {
+            let layout = keys.layouts.iter().find(|one| one.id == layout)?;
+            Some(layout.help.text(language).to_owned())
+        });
+        let body = format!("{} {}", help.unwrap_or_default(), tr(cx, "keys.layout.body"));
         let words = (
             tr(cx, "keys.layout.title"),
-            tr(cx, "keys.layout.body"),
+            body.trim().to_owned().into(),
             tr(cx, "keys.layout.yes"),
         );
         let this = cx.entity().downgrade();
         self.desk.update(cx, |desk, cx| {
-            desk.question(
-                words,
-                true,
-                move |_, cx| {
-                    let layout = layout.clone();
-                    let _gone = this.update(cx, |keys, cx| keys.change(KeyChange::Layout { layout }, cx));
-                },
-                cx,
-            );
+            let deed = move |_: &mut Window, cx: &mut App| {
+                let layout = layout.clone();
+                let _gone = this.update(cx, |keys, cx| keys.change(KeyChange::Layout { layout }, cx));
+            };
+            desk.question(words, true, deed, cx);
         });
     }
 
-    fn choose(&mut self, place: usize, cx: &mut Context<Self>) {
-        self.chosen = self
-            .keys
-            .ready()
-            .and_then(|keys| keys.rows.get(place))
-            .map(|row| row.action.clone());
-        self.side.set_offset(gpui_kit::Point::default());
-        self.stop(cx);
+    fn choose(&mut self, line: usize, cx: &mut Context<Self>) {
+        let action = match self.lines.get(line) {
+            Some(Listed::Action(at)) => self.keys().and_then(|keys| keys.rows.get(*at)),
+            _ => None,
+        };
+        let action = action.map(|row| row.action.clone());
+        if action.is_some() && action != self.chosen {
+            self.chosen = action;
+            self.stop(cx);
+        }
+    }
+
+    /// Enter on a row: what the row asks for just now.
+    fn open(&mut self, line: usize, cx: &mut Context<Self>) {
+        self.choose(line, cx);
+        match self.capture.as_ref().map(|capture| capture.at.clone()) {
+            Some(At::Taken(chord, _)) => self.give(chord, true, cx),
+            Some(At::Which(chord, _)) => self.give(chord, false, cx),
+            _ => {
+                if let Some(action) = self.chosen.clone() {
+                    self.listen(action, None, cx);
+                }
+            }
+        }
+    }
+
+    /// What is over the list: where the keys work, the search, those wanted by several, and the layout.
+    fn head(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let language = look(cx).language;
+        let this = cx.entity();
+        let places = segments(
+            "place",
+            tr(cx, "keys.place"),
+            [
+                (Shown::Keys(Place::Driving), tr(cx, "keys.driving")),
+                (Shown::Keys(Place::Walking), tr(cx, "keys.walking")),
+                (Shown::Mouse, tr(cx, "keys.mouse")),
+            ],
+            Some(self.shown),
+            move |shown, _, cx| {
+                this.update(cx, |keys, cx| {
+                    keys.shown = shown;
+                    keys.chosen = None;
+                    keys.wanted.key = None;
+                    keys.wanted.clashes = false;
+                    keys.list.1.scroll_to_item(0, ScrollStrategy::Top);
+                    keys.stop(cx);
+                    keys.sort(cx);
+                });
+            },
+            cx,
+        );
+        let head = wrap(12.0).child(places);
+        let Some(keys) = self.keys().filter(|_| self.shown != Shown::Mouse) else {
+            return head;
+        };
+        let search = field("search-keys", Some(Icon::Search), &self.search, window, cx);
+        let count = keys.collisions.len();
+        let clashes = (count > 0).then(|| {
+            let kind = if self.wanted.clashes {
+                Kind::Plain
+            } else {
+                Kind::Quiet
+            };
+            button("clashes", kind, None, trn(cx, "keys.clashes", count), cx)
+                .aria_toggled(if self.wanted.clashes {
+                    gpui_kit::Toggled::True
+                } else {
+                    gpui_kit::Toggled::False
+                })
+                .on_click(cx.listener(|keys, _, _, cx| {
+                    keys.wanted.clashes = !keys.wanted.clashes;
+                    keys.sort(cx);
+                }))
+        });
+        let layouts = keys.layouts.iter().map(|layout| {
+            let name = layout.name.text(language).to_owned();
+            (layout.id.clone(), name.into())
+        });
+        let of_layout = cx.entity();
+        let now = keys.layout.clone();
+        let layout = select(
+            "layout",
+            tr(cx, "keys.layout"),
+            layouts.collect(),
+            &keys.layout,
+            move |layout, _, cx| {
+                if *layout != now {
+                    let layout = layout.clone();
+                    of_layout.update(cx, |keys, cx| keys.ask_layout(layout, cx));
+                }
+            },
+            cx,
+        );
+        let layout = div()
+            .flex()
+            .items_center()
+            .gap(u(8.0))
+            .child(
+                div()
+                    .control()
+                    .text_color(ink(palette(cx).soft))
+                    .child(silent(tr(cx, "keys.layout"))),
+            )
+            .child(div().w(u(170.0)).child(layout));
+        head.child(div().flex_1().min_w(u(180.0)).max_w(u(280.0)).child(search))
+            .children(clashes)
+            .child(div().flex_1())
+            .child(layout)
+    }
+
+    /// How the mouse turns the view.
+    fn mouse(&self, keys: &Keys, cx: &mut Context<Self>) -> Div {
+        let language = look(cx).language;
+        let (sensitivity, inverted) = (keys.mouse_sensitivity, keys.mouse_inverted);
+        let (of_mouse, of_inverted) = (cx.entity(), cx.entity());
+        let step = |value: f64, up: bool| {
+            let steps = value * 10.0;
+            let steps = if up {
+                (steps + 1e-6).floor() + 1.0
+            } else {
+                (steps - 1e-6).ceil() - 1.0
+            };
+            (steps / 10.0).clamp(MOUSE.0, MOUSE.1)
+        };
+        let change = |sensitivity, inverted| KeyChange::Mouse {
+            sensitivity,
+            inverted,
+        };
+        let speed = Amount {
+            id: "mouse".into(),
+            label: tr(cx, "keys.sensitivity"),
+            value: sensitivity,
+            range: MOUSE,
+            shown: crate::format::percent(sensitivity, language).into(),
+        };
+        let speed = speed.show(
+            &self.mouse,
+            step,
+            move |sensitivity, _, cx| {
+                of_mouse.update(cx, |keys, cx| {
+                    // it follows the pointer, and not the file
+                    if let Some(keys) = keys.driving.keys.ready_mut() {
+                        keys.mouse_sensitivity = sensitivity;
+                    }
+                    keys.change(change(sensitivity, inverted), cx);
+                });
+            },
+            cx,
+        );
+        let turned = switch(
+            "inverted",
+            "".into(),
+            inverted,
+            move |inverted, _, cx| {
+                of_inverted.update(cx, |keys, cx| keys.change(change(sensitivity, inverted), cx));
+            },
+            cx,
+        );
+        let turned = turned.accessibility_label(tr(cx, "keys.inverted"));
+        div()
+            .flex()
+            .flex_col()
+            .max_w(u(772.0))
+            // under the names of the actions
+            .pl(u(12.0))
+            .child(page_row(
+                "row-speed",
+                tr(cx, "keys.sensitivity"),
+                None,
+                div().w(u(264.0)).child(speed),
+                cx,
+            ))
+            .child(page_row(
+                "row-inverted",
+                tr(cx, "keys.inverted"),
+                None,
+                turned,
+                cx,
+            ))
+    }
+
+    /// The actions, or a word on why there are none.
+    fn list(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.lines.is_empty() {
+            let free = self.wanted.key.filter(|_| self.wanted.typed.is_empty());
+            let words = match free {
+                Some(_) => (tr(cx, "keys.is_free"), tr(cx, "keys.is_free.about")),
+                None => (tr(cx, "keys.nothing"), tr(cx, "keys.nothing.about")),
+            };
+            return any(div().ml(u(-12.0)).child(empty(words.0, words.1, None, cx)));
+        }
+        let rows = self.keys().map_or(&[][..], |keys| &keys.rows);
+        let chosen = self.chosen.as_ref().and_then(|chosen| {
+            let is_it = |line: &Listed| match line {
+                Listed::Action(at) => rows.get(*at).is_some_and(|row| row.action == *chosen),
+                Listed::Heading(_) => false,
+            };
+            self.lines.iter().position(is_it)
+        });
+        let (of_row, of_pick, of_open, of_heading) =
+            (cx.entity(), cx.entity(), cx.entity(), self.lines.clone());
+        let rows = Rows {
+            id: "actions",
+            label: tr(cx, "settings.keys"),
+            count: self.lines.len(),
+            chosen,
+            heading: Some(std::rc::Rc::new(move |line| {
+                matches!(of_heading.get(line), Some(Listed::Heading(_)))
+            })),
+        };
+        any(rows.show(
+            &self.list.0,
+            &self.list.1,
+            move |line, _, cx| of_row.update(cx, |keys, cx| keys.row(line, cx)),
+            move |line, _, cx| of_pick.update(cx, |keys, cx| keys.choose(line, cx)),
+            move |line, _, cx| of_open.update(cx, |keys, cx| keys.open(line, cx)),
+            cx,
+        ))
+    }
+}
+
+/// The key a change gives to an action.
+fn given(change: &KeyChange) -> Option<Chord> {
+    match change {
+        KeyChange::Add { chord, .. } => chord.parse().ok(),
+        _ => None,
     }
 }
 
@@ -592,167 +632,84 @@ impl Render for KeyMap {
         if self.language != look(cx).language {
             self.name_fields(window, cx);
         }
-        let p = palette(cx);
-        let wide = room(window, cx) >= 1200.0;
-        let frame = div().flex().flex_col().flex_1().min_h_0().size_full();
-        let keys = match &self.keys {
+        let frame = div()
+            .id("keys")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .size_full()
+            .gap(u(16.0))
+            .pt(u(5.0))
+            .pl(u(5.0))
+            .pr(u(32.0));
+        let keys = match &self.loaded(self.place()).keys {
             Load::Waiting => return frame.child(waiting(tr(cx, "settings.reading"), None, cx)),
             Load::Failed(message) => {
-                let again = button("again", Kind::Plain, Some(Icon::Reload), tr(cx, "again"), cx)
+                let again = button("again", Kind::Plain, None, tr(cx, "again"), cx)
                     .on_click(cx.listener(|keys, _, _, cx| keys.load(cx)));
                 return frame.child(failed(message, Some(again), cx));
             }
             Load::Ready(keys) => keys.clone(),
         };
-        let chosen = self
-            .chosen
-            .as_ref()
-            .and_then(|chosen| keys.rows.iter().position(|row| row.action == *chosen));
-        let whole = !wide && (chosen.is_some() || self.more);
-        let this = cx.entity();
-        let places = segments(
-            "place",
-            tr(cx, "keys.place"),
-            [
-                (Place::Driving, tr(cx, "keys.driving")),
-                (Place::Walking, tr(cx, "keys.walking")),
-            ],
-            Some(self.place),
-            move |place, _, cx| {
-                this.update(cx, |keys, cx| {
-                    keys.place = place;
-                    keys.chosen = None;
-                    keys.load(cx);
-                });
-            },
-            cx,
-        );
-        let list = if keys.rows.is_empty() {
-            any(empty(
-                tr(cx, "keys.nothing"),
-                tr(cx, "keys.nothing.about"),
-                None,
-                cx,
-            ))
-        } else {
-            let (of_row, of_pick, of_open) = (cx.entity(), cx.entity(), cx.entity());
-            let rows = Rows {
-                id: "actions",
-                label: tr(cx, "settings.keys"),
-                count: keys.rows.len(),
-                chosen,
-                heading: None,
-            };
-            any(rows.show(
-                &self.list.0,
-                &self.list.1,
-                move |place, _, cx| of_row.update(cx, |keys, cx| keys.row(place, cx)),
-                move |place, _, cx| of_pick.update(cx, |keys, cx| keys.choose(place, cx)),
-                move |place, _, cx| {
-                    of_open.update(cx, |keys, cx| {
-                        keys.choose(place, cx);
-                        if let Some(action) = keys.chosen.clone() {
-                            keys.listen(action, cx);
-                        }
-                    });
+        let frame = frame.child(self.head(window, cx));
+        if self.shown == Shown::Mouse {
+            return frame.child(self.mouse(&keys, cx));
+        }
+        // the keyboard is drawn where the list keeps enough room for itself
+        let wide = room(window, cx) - if is_two(window, cx) { 292.0 } else { 23.0 } - 40.0;
+        let high = height(window, cx);
+        let unit = (wide / board::ACROSS)
+            .min((high - 420.0) / board::DOWN / 1.2)
+            .min(38.0);
+        let real = window.modifiers();
+        let held = Modifiers {
+            shift: self.held.shift || real.shift,
+            ctrl: self.held.ctrl || real.control,
+            alt: self.held.alt || real.alt,
+        };
+        let board = (unit >= 27.0).then(|| self.board(&keys, unit, held, cx));
+        let only = self.wanted.key.map(|key| {
+            let label = key.label(match look(cx).language {
+                Language::Polish => rsz_input::Language::Polish,
+                Language::English => rsz_input::Language::English,
+            });
+            let all = icon_button("all-keys", Icon::Close, tr(cx, "keys.back"), cx).on_click(cx.listener(
+                |keys, _, _, cx| {
+                    keys.wanted.key = None;
+                    keys.sort(cx);
                 },
-                cx,
-            ))
-        };
-        let back = button("back", Kind::Quiet, Some(Icon::Left), tr(cx, "keys.back"), cx).on_click(
-            cx.listener(|keys, _, _, cx| {
-                keys.chosen = None;
-                keys.more = false;
-                keys.stop(cx);
-            }),
-        );
-        let side = match chosen.and_then(|chosen| keys.rows.get(chosen)) {
-            Some(row) => div()
+            ));
+            div()
                 .flex()
-                .flex_col()
-                .gap(u(10.0))
-                .child(div().flex().child(back))
-                .child(self.one(row, cx)),
-            None => div()
-                .flex()
-                .flex_col()
-                .gap(u(10.0))
-                .when(whole, |this| this.child(div().flex().child(back)))
-                .child(self.all(&keys, cx)),
-        };
-        let side = (wide || whole).then(|| scroll("keys-side", &self.side, side.p(u(12.0))));
-        // with little room the layout and the mouse have a page of their own
-        let more = (!wide && !whole).then(|| {
-            button(
-                "layout-and-mouse",
-                Kind::Plain,
-                Some(Icon::Settings),
-                tr(cx, "keys.more"),
-                cx,
-            )
-            .on_click(cx.listener(|keys, _, _, cx| {
-                keys.more = true;
-                cx.notify();
-            }))
+                .items_center()
+                .gap(u(8.0))
+                .pl(u(12.0))
+                .child(div().control().child(silent(tr(cx, "keys.only"))))
+                .child(caps(&label, cx))
+                .child(all)
         });
         frame
-            .when(!whole, |this| {
-                this.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(u(10.0))
-                        .p(u(10.0))
-                        .border_b_1()
-                        .border_color(ink(p.line))
-                        .child(places)
-                        .child(div().flex_1().min_w(u(180.0)).child(field(
-                            "search-keys",
-                            Some(Icon::Key),
-                            &self.search,
-                            window,
-                            cx,
-                        )))
-                        .children(more)
-                        .child(faint(trn(cx, "count.actions", keys.rows.len()), cx)),
-                )
-            })
+            // the layer of the keyboard follows the keys which are really held
+            .on_modifiers_changed(cx.listener(|_, _: &ModifiersChangedEvent, _, cx| cx.notify()))
+            .on_key_down(cx.listener(|keys, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" && (keys.waits() || keys.wanted.key.is_some()) {
+                    cx.stop_propagation();
+                    keys.wanted.key = None;
+                    keys.stop(cx);
+                    keys.sort(cx);
+                }
+            }))
+            .children(board)
+            .children(only)
             .child(
                 div()
                     .flex()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .when(!whole, |this| {
-                        this.child(div().flex().flex_col().flex_1().min_w_0().h_full().child(list))
-                    })
-                    .children(side.map(|side| {
-                        let column = div().flex().flex_col().h_full().child(side);
-                        if whole {
-                            column.flex_1().min_w_0()
-                        } else {
-                            column
-                                .flex_none()
-                                .w(u(350.0))
-                                .border_l_1()
-                                .border_color(ink(p.line))
-                        }
-                    })),
+                    .pb(u(16.0))
+                    .child(self.list(cx)),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_leave_room_for_the_name() {
-        assert_eq!(fitting(&[]), 0);
-        assert_eq!(fitting(&["F4"]), 1);
-        assert_eq!(fitting(&["Num +", "Kółko myszy w górę"]), 2);
-        assert_eq!(fitting(&["Shift + Num +", "Shift + Kółko myszy w górę"]), 1);
-        assert_eq!(fitting(&["Ctrl + Shift + Alt + Page Down and more"]), 1);
     }
 }

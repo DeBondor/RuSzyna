@@ -1,33 +1,73 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The add-ons: what is there, in which order, and what can be done with each.
 
-use std::path::PathBuf;
+mod list;
+mod whole;
 
-use gpui_kit::base::Button;
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Instant;
+
 use gpui_kit::base::input::InputState;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, Context, Div, Entity, FontWeight, KeyDownEvent, PathPromptOptions, ScrollHandle,
-    Subscription, Window, div,
+    AnyElement, App, Bounds, Context, Div, ElementId, Entity, PathPromptOptions, Pixels, ScrollHandle,
+    SharedString, Subscription, Window, div,
 };
 use rsz_launcher_core::addons::{AddonCheck, AddonView, AddonsView, Archive};
 use rsz_launcher_core::classic::{ClassicPlan, Consent};
 use rsz_launcher_core::launcher::{Cancel, Request, Response};
 use rsz_launcher_core::text::Level;
 
+use self::list::{Ground, ROW};
 use crate::answer;
 use crate::ask::{Line, ask, job};
-use crate::assets::Icon;
 use crate::desk::{Desk, Progress};
 use crate::load::Load;
-use crate::logic::addons::{Flow, Installed, Step, dropped, moved};
-use crate::text::{tr, trf, trn};
-use crate::theme::{ink, look, palette, u};
-use crate::ui::choice::switch;
+use crate::logic::addons::order::Order;
+use crate::logic::addons::{Flow, Installed, Step, dropped};
+use crate::text::{tr, trf};
+use crate::theme::{look, u};
+use crate::ui::choice::select;
 use crate::ui::input::field_state;
-use crate::ui::old::{card, head, mark};
-use crate::ui::states::{bar, empty, failed, notice, waiting};
-use crate::ui::{Kind, any, badge, button, faint, icon, ring, room, scroll, silent};
+use crate::ui::letters::Letters as _;
+use crate::ui::motion::{PAGE, appeared};
+use crate::ui::page::{is_two, parts, work};
+use crate::ui::states::{empty, failed, notices, waiting};
+use crate::ui::{Kind, any, button, room, scroll, text};
+
+/// How wide the list is where the chosen one stands beside it.
+const LIST: f32 = 380.0;
+/// With less room than this beside the parts the list and the chosen one take turns.
+const BOTH: f32 = 760.0;
+/// How wide what is read is at most.
+const WORK: f32 = 760.0;
+
+/// A part of the page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+enum Part {
+    /// What is installed.
+    #[default]
+    Installed,
+    /// The files several of them have.
+    Shared,
+    /// The check of the whole game.
+    Check,
+    /// The add-ons in the folder of the original.
+    Original,
+}
+
+impl Part {
+    fn name(self, cx: &App) -> SharedString {
+        match self {
+            Self::Installed => tr(cx, "addons.part.installed"),
+            Self::Shared => tr(cx, "addons.part.shared"),
+            Self::Check => tr(cx, "addons.part.check"),
+            Self::Original => tr(cx, "addons.part.original"),
+        }
+    }
+}
 
 /// What takes a while and can be stopped.
 pub(super) struct Work {
@@ -39,7 +79,21 @@ pub(super) struct Work {
 pub struct Addons {
     pub(super) desk: Entity<Desk>,
     pub(super) view: Load<Box<AddonsView>>,
-    pub(super) chosen: Option<String>,
+    part: Part,
+    /// Counts the parts and add-ons which were opened, so that each comes in anew.
+    visit: usize,
+    chosen: Option<String>,
+    /// The one beside the list while none was chosen: it stays when others go above it.
+    beside: Option<String>,
+    /// The rows of the list, one of which may be carried.
+    order: Order,
+    /// Where the rows are in the window.
+    rows: Rc<Cell<Bounds<Pixels>>>,
+    /// When the list was drawn before.
+    last: Option<Instant>,
+    ground: Option<Ground>,
+    /// The click which comes was for carrying a row or for its switch, and chooses nothing.
+    meant_otherwise: bool,
     /// The archives on their way into the game.
     pub(super) flow: Flow,
     pub(super) flow_work: Option<Cancel>,
@@ -51,13 +105,13 @@ pub struct Addons {
     /// The last check, and of what.
     pub(super) check: Option<(Option<String>, Load<Box<AddonCheck>>)>,
     pub(super) checking: Option<Work>,
-    pub(super) classic: Option<Load<Box<ClassicPlan>>>,
-    pub(super) applying: Option<Work>,
+    classic: Option<Load<Box<ClassicPlan>>>,
+    applying: Option<Work>,
     line: Line,
     /// Something of what was sent changes the content of the game.
     changes: bool,
     scroll: ScrollHandle,
-    pub(super) side: ScrollHandle,
+    side: ScrollHandle,
     pub(super) plan_scroll: ScrollHandle,
     _watching: Vec<Subscription>,
 }
@@ -71,7 +125,15 @@ impl Addons {
         let mut addons = Self {
             desk,
             view: Load::Waiting,
+            part: Part::default(),
+            visit: 0,
             chosen: None,
+            beside: None,
+            order: Order::new(ROW),
+            rows: Rc::default(),
+            last: None,
+            ground: None,
+            meant_otherwise: false,
             flow: Flow::default(),
             flow_work: None,
             stopping: false,
@@ -133,10 +195,56 @@ impl Addons {
         let there = |id: &String| view.addons.iter().any(|addon| addon.id == *id);
         self.chosen = self.chosen.take().filter(there);
         self.view = Load::Ready(view);
+        // what is carried just now stays in the hand
+        if !self.order.is_pressed() || !self.has_same(self.order.ids()) {
+            self.take_order();
+        }
         if changed {
             self.classic = None;
             self.desk.update(cx, |desk, cx| desk.read_library(false, cx));
         }
+    }
+
+    /// Whether these are all add-ons there are, in whatever order.
+    fn has_same(&self, ids: &[String]) -> bool {
+        self.view.ready().is_some_and(|view| {
+            view.addons.len() == ids.len() && view.addons.iter().all(|addon| ids.contains(&addon.id))
+        })
+    }
+
+    /// Shows one of the add-ons, or the list where there is no room for both.
+    fn choose(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        if self.chosen != id {
+            self.visit += 1;
+        }
+        self.chosen = id;
+        self.side.set_offset(gpui_kit::Point::default());
+        cx.notify();
+    }
+
+    fn open(&mut self, part: Part, cx: &mut Context<Self>) {
+        if self.part != part {
+            self.visit += 1;
+        }
+        self.part = part;
+        self.choose(None, cx);
+    }
+
+    /// Switches one on or off. It is shown at once.
+    fn enable(&mut self, id: &str, enabled: bool, cx: &mut Context<Self>) {
+        if let Some(view) = self.view.ready_mut()
+            && let Some(addon) = view.addons.iter_mut().find(|addon| addon.id == id)
+        {
+            addon.enabled = enabled;
+        }
+        let id = id.to_owned();
+        self.send(Request::EnableAddon { id, enabled }, true, cx);
+        cx.notify();
+    }
+
+    /// The last installation was of this one, and can't be undone any more.
+    pub(super) fn forget_installed(&mut self, id: &str) {
+        self.installed = self.installed.take().filter(|installed| installed.id != id);
     }
 
     /// Takes the files somebody dropped or chose.
@@ -248,7 +356,8 @@ impl Addons {
                     Ok(view) => {
                         addons.changes = false;
                         addons.take_view(view, true, cx);
-                        addons.chosen = Some(installed.id.clone());
+                        addons.open(Part::Installed, cx);
+                        addons.choose(Some(installed.id.clone()), cx);
                         addons.installed = Some(installed);
                         addons.go_on(cx);
                     }
@@ -273,19 +382,6 @@ impl Addons {
         }
     }
 
-    pub(super) fn order(&mut self, id: &str, up: bool, cx: &mut Context<Self>) {
-        let ids = self.view.ready().and_then(|view| moved(&view.addons, id, up));
-        if let Some(ids) = ids {
-            // shown at once, as the player may move it by several places
-            if let Some(view) = self.view.ready_mut() {
-                view.addons
-                    .sort_by_key(|addon| ids.iter().position(|id| *id == addon.id));
-            }
-            self.send(Request::OrderAddons { ids }, true, cx);
-            cx.notify();
-        }
-    }
-
     pub(super) fn uninstall(&mut self, addon: &AddonView, cx: &mut Context<Self>) {
         let words = (
             trf(cx, "addons.uninstall.title", &[("name", &addon.name)]),
@@ -300,7 +396,7 @@ impl Addons {
                 move |_, cx| {
                     let id = id.clone();
                     let _gone = this.update(cx, |this, cx| {
-                        this.installed = this.installed.take().filter(|installed| installed.id != id);
+                        this.forget_installed(&id);
                         this.send(Request::UninstallAddon { id }, true, cx);
                     });
                 },
@@ -338,7 +434,7 @@ impl Addons {
     }
 
     /// Asks what putting the add-ons into the original would do.
-    pub(super) fn plan_classic(&mut self, cx: &mut Context<Self>) {
+    fn plan_classic(&mut self, cx: &mut Context<Self>) {
         self.classic = Some(Load::Waiting);
         ask(
             &self.desk.read(cx).backend(),
@@ -353,7 +449,7 @@ impl Addons {
     }
 
     /// Puts the add-ons into the folder of the original, once the player has agreed to its name.
-    pub(super) fn apply_classic(&mut self, cx: &mut Context<Self>) {
+    fn apply_classic(&mut self, cx: &mut Context<Self>) {
         let Some(Load::Ready(plan)) = &self.classic else {
             return;
         };
@@ -412,7 +508,7 @@ impl Addons {
         cx.notify();
     }
 
-    pub(super) fn undo_classic(&mut self, cx: &mut Context<Self>) {
+    fn undo_classic(&mut self, cx: &mut Context<Self>) {
         ask(
             &self.desk.read(cx).backend(),
             Request::ClassicUndo {},
@@ -433,307 +529,204 @@ impl Addons {
         );
     }
 
-    fn row(&self, place: usize, addon: &AddonView, cx: &mut Context<Self>) -> Div {
-        let p = palette(cx);
-        let on = self.chosen.as_ref() == Some(&addon.id);
-        let worst = addon
-            .notices
-            .iter()
-            .map(|notice| notice.level)
-            .max()
-            .filter(|worst| *worst != Level::Note);
-        let kinds: Vec<_> = addon
-            .kinds
-            .iter()
-            .map(|kind| kind.text(look(cx).language).to_owned())
-            .collect();
-        let mut about = kinds.join(", ");
-        if !addon.version.is_empty() {
-            about = if about.is_empty() {
-                addon.version.clone()
-            } else {
-                format!("{} · {about}", addon.version)
-            };
-        }
-        let state = tr(cx, if addon.enabled { "addons.on" } else { "addons.off" });
-        let (id, of_keys, of_switch) = (addon.id.clone(), addon.id.clone(), addon.id.clone());
-        let this = cx.entity();
-        let body = Button::new(("addon", place))
-            .accessibility_label(format!("{}, {about}, {state}", addon.name))
-            .selected(on)
-            .flex_1()
-            .min_w_0()
-            .justify_start()
-            .gap(u(12.0))
-            .py(u(9.0))
-            .px(u(10.0))
-            .rounded(u(2.0))
-            .cursor_pointer()
-            .focus_visible(move |style| ring(style, ink(p.ink), ink(p.ground)))
-            .on_click(cx.listener(move |addons, _, _, cx| {
-                addons.chosen = Some(id.clone());
-                addons.side.set_offset(gpui_kit::Point::default());
-                cx.notify();
-            }))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(u(15.5))
-                            .line_height(u(21.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(ink(if addon.enabled { p.ink } else { p.soft }))
-                            .truncate()
-                            .child(silent(addon.name.clone())),
-                    )
-                    .child(
-                        div()
-                            .text_size(u(13.5))
-                            .line_height(u(18.0))
-                            .text_color(ink(p.soft))
-                            .truncate()
-                            .child(silent(about)),
-                    ),
-            )
-            .children(worst.map(|worst| {
-                let (sign, colour, _) = crate::ui::states::level(worst, cx);
-                icon(sign, 17.0).text_color(ink(colour))
-            }))
-            .when(addon.scripts > 0, |this| {
-                this.child(icon(Icon::Script, 16.0).text_color(ink(p.soft)))
-            });
-        div()
+    /// What was installed last, with the way back.
+    fn done(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let installed = self.installed.as_ref()?;
+        let words = trf(cx, "addons.installed", &[("name", &installed.name)]);
+        Some(any(div()
+            .id("installed")
+            .role(gpui_kit::Role::Status)
             .flex()
+            .flex_wrap()
             .items_center()
-            .gap(u(8.0))
-            .pr(u(12.0))
-            .border_b_1()
-            .border_color(ink(p.line))
-            .relative()
-            .pl(u(4.0))
-            .when(on, |this| this.bg(ink(p.raised)))
-            .child(mark(on, cx))
-            .on_key_down(cx.listener(move |addons, event: &KeyDownEvent, _, cx| {
-                let key = event.keystroke.key.as_str();
-                if event.keystroke.modifiers.alt && matches!(key, "up" | "down") {
-                    cx.stop_propagation();
-                    addons.order(&of_keys, key == "up", cx);
-                }
-            }))
-            .child(body)
-            .when(!addon.enabled, |this| this.child(badge(state, p.soft)))
+            .gap(u(12.0))
+            .pb(u(12.0))
+            .pl(u(5.0))
+            .control()
+            .child(div().min_w_0().child(text(words)))
             .child(
-                switch(
-                    ("enabled", place),
-                    "".into(),
-                    addon.enabled,
-                    move |enabled, _, cx| {
-                        this.update(cx, |addons, cx| {
-                            let id = of_switch.clone();
-                            addons.send(Request::EnableAddon { id, enabled }, true, cx);
-                        });
-                    },
-                    cx,
-                )
-                .accessibility_label(trf(cx, "addons.enabled", &[("name", &addon.name)])),
-            )
-    }
-
-    fn list(&mut self, cx: &mut Context<Self>) -> Div {
-        let p = palette(cx);
-        let body = match &self.view {
-            Load::Waiting => any(waiting(tr(cx, "addons.reading"), None, cx)),
-            Load::Failed(message) => {
-                let again = button("again", Kind::Plain, Some(Icon::Reload), tr(cx, "again"), cx)
-                    .on_click(cx.listener(|addons, _, _, cx| addons.load(cx)));
-                any(failed(message, Some(again), cx))
-            }
-            Load::Ready(view) if view.addons.is_empty() => {
-                let choose = button(
-                    "choose-first",
-                    Kind::Go,
-                    Some(Icon::Plus),
-                    tr(cx, "addons.choose"),
-                    cx,
-                )
-                .on_click(cx.listener(|addons, _, _, cx| addons.choose_files(cx)));
-                any(empty(
-                    tr(cx, "addons.none"),
-                    tr(cx, "addons.none.about"),
-                    Some(choose),
-                    cx,
-                ))
-            }
-            Load::Ready(view) => {
-                // the one whose files win stands on top
-                let addons: Vec<_> = view.addons.iter().rev().cloned().collect();
-                let rows: Vec<_> = addons
-                    .iter()
-                    .enumerate()
-                    .map(|(place, addon)| self.row(place, addon, cx))
-                    .collect();
-                any(scroll(
-                    "addons",
-                    &self.scroll.clone(),
-                    div().flex().flex_col().children(rows),
-                ))
-            }
-        };
-        let done = self.installed.as_ref().map(|installed| {
-            div()
-                .id("installed")
-                .role(gpui_kit::Role::Status)
-                .flex()
-                .items_center()
-                .gap(u(10.0))
-                .p(u(10.0))
-                .border_b_1()
-                .border_color(ink(p.line))
-                .bg(ink(p.raised))
-                .child(icon(Icon::Check, 18.0).text_color(ink(p.clear)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(u(14.5))
-                        .line_height(u(20.0))
-                        .child(crate::ui::text(trf(
-                            cx,
-                            "addons.installed",
-                            &[("name", &installed.name)],
-                        ))),
-                )
-                .child(
-                    button(
-                        "undo-install",
-                        Kind::Plain,
-                        Some(Icon::Undo),
-                        tr(cx, "addons.undo"),
-                        cx,
-                    )
+                button("undo-install", Kind::Plain, None, tr(cx, "addons.undo"), cx)
                     .on_click(cx.listener(|addons, _, _, cx| addons.undo(cx))),
-                )
-        });
-        card(cx)
-            .size_full()
-            .children(done)
-            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+            )))
     }
 
-    fn below(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let view = self.view.ready().filter(|view| !view.addons.is_empty())?;
-        Some(
+    /// What is installed, with the chosen one beside it or in its place.
+    fn installed(&mut self, both: bool, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let whole = div().flex().flex_1().min_w_0().min_h_0();
+        let view = match &self.view {
+            Load::Waiting => {
+                return whole.child(waiting(tr(cx, "addons.reading"), None, cx).pt(u(4.0)).pl(u(12.0)));
+            }
+            Load::Failed(message) => {
+                let again = button("again", Kind::Plain, None, tr(cx, "again"), cx)
+                    .on_click(cx.listener(|addons, _, _, cx| addons.load(cx)));
+                return whole.child(failed(message, Some(again), cx).pt(u(4.0)).pl(u(12.0)));
+            }
+            Load::Ready(view) => view,
+        };
+        let told = notices("addons-notices", &view.notices, cx).map(|told| told.pl(u(5.0)).pb(u(16.0)));
+        let done = self.done(cx);
+        let column = whole.flex_col().children(told).children(done);
+        let Some(first) = view.addons.last() else {
+            let choose = button("choose-first", Kind::Go, None, tr(cx, "addons.choose"), cx)
+                .on_click(cx.listener(|addons, _, _, cx| addons.choose_files(cx)));
+            let nothing = empty(
+                tr(cx, "addons.none"),
+                tr(cx, "addons.none.about"),
+                Some(choose),
+                cx,
+            );
+            return column.child(nothing.pt(u(4.0)).pl(u(12.0)));
+        };
+        // beside the list there is always one
+        let there = |id: &String| view.addons.iter().any(|addon| addon.id == *id);
+        let before = self.beside.take().filter(there);
+        let chosen = self.chosen.clone();
+        let chosen = chosen.or_else(|| both.then(|| before.unwrap_or_else(|| first.id.clone())));
+        self.beside.clone_from(&chosen);
+        let addon = view
+            .addons
+            .iter()
+            .find(|addon| Some(&addon.id) == chosen.as_ref());
+        let addon = addon.cloned();
+        let list = (both || addon.is_none()).then(|| {
+            let rows = self.list(chosen.as_ref(), window, cx);
+            let list = div().flex().flex_col().h_full().min_h_0().child(rows);
+            if both {
+                list.flex_none().w(u(LIST))
+            } else {
+                list.flex_1().min_w_0()
+            }
+        });
+        let side = addon.map(|addon| {
+            let arrived = appeared(ElementId::from(("addon-side", self.visit)), PAGE, window, cx);
+            let content = self.one(&addon, cx);
+            // alone it stands under the title, or where the names of the list were
+            let content = if both {
+                content.max_w(u(WORK))
+            } else {
+                content.max_w(u(WORK + 12.0)).pl(u(12.0))
+            };
+            div()
+                .id("addon")
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .opacity(arrived)
+                .child(scroll("addon-side", &self.side.clone(), content.pr(u(16.0))))
+        });
+        column.child(
             div()
                 .flex()
-                .flex_none()
-                .flex_wrap()
-                .items_center()
-                .gap(u(10.0))
-                .child(faint(tr(cx, "addons.order"), cx).flex_1().min_w(u(260.0)))
-                .when(view.hidden > 0, |this| {
-                    this.child(
-                        button(
-                            "overlaps",
-                            Kind::Plain,
-                            Some(Icon::Copy),
-                            trn(cx, "addons.hidden", view.hidden),
-                            cx,
-                        )
-                        .on_click(cx.listener(|addons, _, _, cx| {
-                            addons.chosen = None;
-                            addons.side.set_offset(gpui_kit::Point::default());
-                            cx.notify();
-                        })),
-                    )
-                }),
+                .flex_1()
+                .min_h_0()
+                .gap(u(24.0))
+                .children(list)
+                .children(side),
         )
+    }
+
+    /// The parts there are: only a game with the original program has a folder to put add-ons into.
+    fn parts(&self, cx: &App) -> Vec<Part> {
+        let state = self.desk.read(cx).state.ready();
+        let game = state.and_then(|state| state.game.as_ref());
+        let original = game.is_some_and(|game| game.found.check.has_program);
+        let mut parts = vec![Part::Installed, Part::Shared, Part::Check];
+        parts.extend(original.then_some(Part::Original));
+        parts
     }
 }
 
 impl Render for Addons {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let wide = room(window, cx) >= 1000.0;
-        let choose = button(
-            "choose",
-            Kind::Plain,
-            Some(Icon::Plus),
-            tr(cx, "addons.choose"),
-            cx,
-        )
-        .on_click(cx.listener(|addons, _, _, cx| addons.choose_files(cx)));
-        let body: AnyElement = if self.flow.is_open() {
-            self.plan(window, cx)
-        } else {
-            // with little room the side shows below what was chosen, as a page of its own
-            let beside = wide || self.chosen.is_some();
-            let whole = !wide && self.chosen.is_some();
-            let list = (!whole).then(|| self.list(cx));
-            let side = beside.then(|| self.side(whole, cx));
-            any(div()
-                .flex()
-                .flex_1()
-                .min_h_0()
-                .gap(u(14.0))
-                .children(list.map(|list| div().flex_1().min_w_0().h_full().child(list)))
-                .children(side.map(|side| {
-                    let side = div().h_full().child(side);
-                    if whole {
-                        side.flex_1().min_w_0()
-                    } else {
-                        side.flex_none().w(u(430.0))
-                    }
-                })))
+        if self.flow.is_open() {
+            return self.plan(window, cx);
+        }
+        let title = tr(cx, "nav.addons");
+        let all = self.parts(cx);
+        if !all.contains(&self.part) {
+            self.part = Part::Installed;
+        }
+        let two = is_two(window, cx);
+        let beside = room(window, cx) - 80.0 - if two { 252.0 } else { 0.0 };
+        let both = beside >= BOTH;
+        // where they take turns the chosen one is a page of its own, with the way back in place of the title
+        let alone = self.part == Part::Installed && !both && self.chosen.is_some();
+        let part = self.part;
+        let content = match part {
+            Part::Installed => self.installed(both, window, cx),
+            Part::Shared => self.sheet("addons-shared", |addons, cx| addons.shared(cx), window, cx),
+            Part::Check => self.sheet("addons-check", |addons, cx| addons.whole_check(cx), window, cx),
+            Part::Original => self.sheet("addons-original", |addons, cx| addons.original(cx), window, cx),
         };
-        let below = if self.flow.is_open() { None } else { self.below(cx) };
-        let checking = self.checking.as_ref().map(|work| {
-            card(cx).flex_none().p(u(12.0)).child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(u(14.0))
-                    .child(div().flex_1().min_w_0().child(bar(
-                        tr(cx, "addons.checking"),
-                        work.progress.as_ref(),
-                        cx,
-                    )))
-                    .child(
-                        button("stop-check", Kind::Plain, None, tr(cx, "stop"), cx).on_click(cx.listener(
-                            |addons, _, _, _| {
-                                if let Some(work) = &addons.checking {
-                                    work.cancel.cancel();
-                                }
-                            },
-                        )),
-                    ),
-            )
+        let is_empty = self.view.ready().is_some_and(|view| view.addons.is_empty());
+        let choose = (!is_empty || part != Part::Installed).then(|| {
+            button("choose", Kind::Plain, None, tr(cx, "addons.choose"), cx)
+                .on_click(cx.listener(|addons, _, _, cx| addons.choose_files(cx)))
         });
-        let notices = self
-            .view
-            .ready()
-            .map(|view| view.notices.clone())
-            .unwrap_or_default();
-        div()
-            .id("addons-screen")
+        let this = cx.entity();
+        let names: Vec<_> = all.iter().map(|part| (*part, part.name(cx))).collect();
+        let pick = move |part, _: &mut Window, cx: &mut App| {
+            this.update(cx, |addons, cx| addons.open(part, cx));
+        };
+        let back = alone.then(|| {
+            button("back", Kind::Plain, None, tr(cx, "addons.back"), cx)
+                .on_click(cx.listener(|addons, _, _, cx| addons.choose(None, cx)))
+        });
+        if two {
+            let parts = parts("addons-parts", title.clone(), names, Some(part), pick);
+            let deeds = div().flex().gap(u(8.0)).children(back).children(choose);
+            let both = div()
+                .flex()
+                .size_full()
+                .pl(u(40.0))
+                .pr(u(16.0))
+                .gap(u(32.0))
+                .child(div().flex_none().pt(u(5.0)).child(parts))
+                .child(content);
+            return work(title, Some(any(deeds)), both);
+        }
+        let which = select(
+            "addons-parts",
+            title.clone(),
+            names,
+            &part,
+            move |part, window, cx| pick(*part, window, cx),
+            cx,
+        );
+        let deeds = div()
             .flex()
-            .flex_col()
-            .size_full()
-            .gap(u(14.0))
-            .p(u(18.0))
-            .child(
-                head(tr(cx, "nav.addons"), tr(cx, "addons.about"), cx)
-                    .when(!self.flow.is_open(), |this| this.child(choose)),
-            )
-            .children(
-                notices
-                    .first()
-                    .map(|first| notice(first.level, first.message.text(look(cx).language).to_owned(), cx)),
-            )
-            .children(checking)
-            .child(body)
-            .children(below)
+            .flex_1()
+            .min_w_0()
+            .justify_end()
+            .gap(u(8.0))
+            .children(back)
+            .when(!alone, |this| {
+                this.child(div().w(u(200.0)).child(which)).children(choose)
+            });
+        let content = div().flex().size_full().pl(u(23.0)).pr(u(16.0)).child(content);
+        work(title, Some(any(deeds)), content)
+    }
+}
+
+impl Addons {
+    /// A part which is read from the top to the bottom.
+    fn sheet(
+        &mut self,
+        id: &'static str,
+        content: impl FnOnce(&mut Self, &mut Context<Self>) -> Div,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let arrived = appeared(ElementId::from((id, self.visit)), PAGE, window, cx);
+        let content = content(self, cx).max_w(u(WORK + 12.0)).pl(u(12.0));
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .opacity(arrived)
+            .child(scroll(id, &self.side.clone(), content))
     }
 }
