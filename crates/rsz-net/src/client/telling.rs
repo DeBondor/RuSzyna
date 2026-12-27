@@ -35,6 +35,10 @@ impl ClientSession {
             self.board.forget_pieces();
             self.settle();
             self.events.add(ClientEvent::World(state));
+            // the host takes nothing about the game from somebody who is on their way back
+            if let Some(radio) = self.radio {
+                self.send(ClientMessage::Radio(radio));
+            }
         }
         Some(())
     }

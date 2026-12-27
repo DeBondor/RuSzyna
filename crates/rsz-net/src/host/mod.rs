@@ -47,6 +47,8 @@ use limits::Limits;
 const MOST_BACKLOG: usize = 16 * 1024 * 1024;
 /// Parts of large things go out while less than this waits, bytes.
 const PART_BACKLOG: usize = 64 * 1024;
+/// The part of the rate through the relays which the state of the world gets while others behind them play.
+const STATE_SHARE: f64 = 0.6;
 /// Messages kept for somebody whose world is on its way.
 const MOST_HELD: usize = 50_000;
 /// How often everybody is told the pings, and the clock and the weather, s.
@@ -100,6 +102,8 @@ struct Connection {
     acks: AckKeeper,
     view: Option<DVec3>,
     backlog: usize,
+    /// Through a relay, or straight. None until the transport has said it.
+    relayed: Option<bool>,
     round_trip: f64,
     messages: RateLimit,
     bytes: RateLimit,
@@ -154,6 +158,8 @@ pub struct HostSession {
     voices: Inbox<Voice>,
     requests: u32,
     state_limit: RateLimit,
+    /// The same for those behind a relay.
+    relay_limit: RateLimit,
     bans: Vec<Ban>,
     strikes: joining::Tries,
     /// The game was asked for the world and hasn't begun, or packs it.
@@ -209,6 +215,7 @@ impl HostSession {
                 // a chunk of the state has to fit in
                 (0.1 * config.state_rate).max(4.0 * BLOB_PART as f64),
             ),
+            relay_limit: RateLimit::new(config.relay_rate, crate::state::MOST_CHUNK as f64),
             bans: std::mem::take(&mut config.bans),
             strikes: joining::Tries::default(),
             world_asked: false,
@@ -264,6 +271,7 @@ impl HostSession {
         let Some(player) = connection.player else {
             return;
         };
+        tracing::info!(player = player.0, ?reason, "the connection of a player is over");
         if reason == CloseReason::Goodbye {
             self.remove(player);
         } else {
@@ -334,6 +342,22 @@ impl HostSession {
         if backlog > MOST_BACKLOG {
             self.close(conn, CloseReason::Lost);
         }
+    }
+
+    /// Whether somebody is reached through a relay, and not straight: they get less then, see [`HostConfig::relay_rate`].
+    pub fn set_relayed(&mut self, conn: ConnId, relayed: bool) {
+        if let Some(connection) = self.connections.get_mut(&conn) {
+            connection.relayed = Some(relayed);
+        }
+    }
+
+    /// Those behind a relay who play, and whether the state of the world is on its way to one.
+    fn behind_relays(&self) -> (usize, bool) {
+        let all = self.connections.values().filter(|one| one.relayed == Some(true));
+        all.fold((0, false), |(playing, coming), one| {
+            let plays = usize::from(one.stage == Stage::Playing);
+            (playing + plays, coming || one.state.is_some())
+        })
     }
 
     /// The players who are connected.
@@ -592,6 +616,10 @@ impl HostSession {
     }
 
     fn send_parts(&mut self) {
+        let (playing, _) = self.behind_relays();
+        let share = if playing > 0 { STATE_SHARE } else { 1.0 };
+        self.relay_limit
+            .set(share * self.config.relay_rate, crate::state::MOST_CHUNK as f64);
         let all: Vec<ConnId> = self.connections.keys().copied().collect();
         for conn in all {
             let Some(connection) = self.connections.get_mut(&conn) else {
@@ -611,7 +639,11 @@ impl HostSession {
                     }
                 } else if let Some(state) = &mut connection.state
                     && let Some(size) = state.next_size()
-                    && self.state_limit.take(self.now, size as f64)
+                    && if connection.relayed == Some(true) {
+                        self.relay_limit.take(self.now, size as f64)
+                    } else {
+                        self.state_limit.take(self.now, size as f64)
+                    }
                     && let Some(part) = state.next_part()
                 {
                     (HostMessage::StatePart(part), size)
@@ -688,6 +720,8 @@ impl HostSession {
             ClientMessage::Ready(manifest) if stage == Stage::Loading => self.on_ready(conn, &manifest),
             ClientMessage::Ready(_) => return None,
             ClientMessage::StateWanted(ranges) => self.on_state_wanted(conn, &ranges)?,
+            // whoever comes back says at once how their radio is set
+            ClientMessage::Radio(set) => self.on_radio(player, set),
             _ if !playing => return None,
             ClientMessage::TakeTrain(vehicle) => self.take(player, vehicle),
             ClientMessage::LeaveSeat(mode) => self.leave(player, mode),
@@ -695,7 +729,6 @@ impl HostSession {
             ClientMessage::OfferTrain(to) => self.offer(player, to),
             ClientMessage::Change(change) => self.on_change(player, change),
             ClientMessage::Operate(operation) => self.operate(player, operation),
-            ClientMessage::Radio(set) => self.on_radio(player, set),
             ClientMessage::RadioSignal(signal) => self.on_radio_signal(player, signal),
             ClientMessage::Moderate(wish) => self.on_moderation(player, wish),
             ClientMessage::AllowCoupling(to) => self.allow(player, to),
@@ -738,6 +771,7 @@ impl Connection {
             acks: AckKeeper::default(),
             view: None,
             backlog: 0,
+            relayed: None,
             round_trip: 0.1,
             messages: RateLimit::new(500.0, 2000.0),
             // the state of a train has to pass at once

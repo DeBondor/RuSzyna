@@ -9,6 +9,7 @@ mod directory;
 mod host;
 mod line;
 mod nearby;
+mod nearest;
 
 pub use client::{Client, JoinConfig};
 pub use host::{Host, Listing, Traffic};
@@ -61,6 +62,8 @@ pub struct NetConfig {
     /// The address (URL) of the directory where the codes are kept. None: the one of iroh for `Reach::Internet`, and otherwise none, so there
     /// are no codes.
     pub directory: Option<String>,
+    /// Never straight, only through a relay: to try how a session is for those who have no other way.
+    pub only_relayed: bool,
 }
 
 impl std::fmt::Debug for NetConfig {
@@ -70,6 +73,7 @@ impl std::fmt::Debug for NetConfig {
             .field("reach", &self.reach)
             .field("port", &self.port)
             .field("directory", &self.directory)
+            .field("only_relayed", &self.only_relayed)
             .finish_non_exhaustive()
     }
 }
@@ -207,6 +211,11 @@ async fn endpoint(config: &NetConfig, key: SecretKey, listens: bool) -> Result<E
             .clear_address_lookup()
             .address_lookup(iroh::address_lookup::PkarrResolver::n0_dns())
             .address_lookup(iroh::address_lookup::DnsAddressLookup::n0_dns()),
+    };
+    let builder = if config.only_relayed {
+        builder.clear_ip_transports()
+    } else {
+        builder
     };
     let builder = builder.secret_key(key).transport_config(transport());
     let builder = if listens {

@@ -32,3 +32,5 @@ rsz-audio.workspace = true
 rsz-wildlife.workspace = true
 # a small directory for the codes, on this computer
 tokio = { workspace = true, features = ["io-util"] }
+# RUST_LOG=info shows by which relay the test over the internet goes
+tracing-subscriber.workspace = true

@@ -150,6 +150,19 @@ and never longer than a minute. A frame is what `SpeechEncoder` of `rsz-audio` m
 ports 48620 to 48623 and answers whoever asks from a local address. It tells its public key, the name of the scenario without the
 folder, how many play and whether there is a password; no names of people or computers. The one who asks sends a random number.
 
+### Behind a relay
+
+Whoever can't be reached straight (a router which gives every destination another port, as many mobile networks do) goes through a public relay of
+iroh. Two things about them, measured on 27 December 2026:
+
+- They let some 45 KiB in a second through for each host, all its players together. At 38 KiB/s the way there and back took 64 ms, at 46 0.8 s, at 54
+  5 s with a part lost, and then the connection breaks. So all who are behind a relay get `HostConfig::relay_rate` together, 34 KiB/s, for
+  what moves and for the state of the world: 400 KB of it take 12 s.
+- iroh finds the nearest one by UDP, which the relays in Europe and Asia didn't answer, though they carry everything else: players in Poland met in
+  America. `net::nearest` measures again and keeps the host reachable at the nearest one; the note under the code leads there.
+
+The log of the host says by which way each player comes.
+
 ## Tests
 
 ```sh
@@ -157,9 +170,10 @@ cargo test -p rsz-net
 cargo test -p rsz-net --test sessions -- --ignored --nocapture          # 200 random sessions on bad lines
 cargo test -p rsz-net --test localhost -- --ignored --nocapture forty   # all trains near each other
 cargo test -p rsz-net --test crowd -- --nocapture                       # 16 players: the numbers below
+RUST_LOG=info cargo test -p rsz-net --test internet -- --ignored --nocapture  # over the public relays and the public directory
 ```
 
-Nothing leaves the computer: the real endpoints and the search bind to 127.0.0.1, without relays, and the directory of the codes is a
+Apart from the last one nothing leaves the computer: the real endpoints and the search bind to 127.0.0.1, without relays, and the directory of the codes is a
 small imitation in the test.
 
 **16 players, 8 of them driving 8 vehicles each**, on `VirtualNet`: 150 to 180 ms each way, 5 % of the packets lost. With 60 cars, the
@@ -201,7 +215,7 @@ The errors are this small because the speeds are constant.
 
 Never tried:
 
-- the internet: hole punching, relays, the public directory of the codes, routers. Everything ran on 127.0.0.1;
+- hole punching through all kinds of routers;
 - the search in a real local network: the broadcast itself, firewalls, several networks at once. IPv6 isn't searched;
 - loss and delay on real sockets: only `VirtualNet` has them, and it doesn't imitate the congestion control of QUIC;
 - sessions of hours, and more than 8 clients on sockets;

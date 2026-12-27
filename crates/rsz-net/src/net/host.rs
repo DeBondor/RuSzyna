@@ -4,19 +4,20 @@
 use super::directory::Directory;
 use super::line::{self, Line};
 use super::nearby::{self, Nearby, NearbyError};
+use super::nearest::{self, Near};
 use super::*;
 use crate::code::{Invitation, SessionCode};
 use crate::host::{HostConfig, HostOutput, HostSession};
 use crate::session::{ConnId, PeerAddress};
 use crate::wire::{MAX_CLIENT_MESSAGE, MAX_HELLO};
-use iroh::Watcher;
 use iroh::endpoint::{Connection, Incoming, IncomingAddr};
+use iroh::{EndpointAddr, Watcher};
 use rsz_core::PlayerId;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 
 /// Handshakes at the same time, and from how many on the address of who comes is checked first: then nobody can start one in the
 /// name of somebody else.
@@ -25,6 +26,8 @@ const EASY_HANDSHAKES: usize = 8;
 /// How often the note in the directory is renewed.
 const RENEWED: Duration = Duration::from_secs(240);
 const RETRIED: Duration = Duration::from_secs(15);
+/// How often is looked by which way the players are reached.
+const LOOK: Duration = Duration::from_secs(1);
 
 /// Whether a session can be found by its code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,7 +88,17 @@ impl Host {
                 let own = SessionCode::of_host(key.public().as_bytes());
                 code = Some(own);
                 listing.store(Listing::Pending as u8, Ordering::Relaxed);
-                tokio::spawn(keep_listed(directory, own, endpoint.clone(), listing.clone()));
+                let (found, near) = watch::channel(None);
+                if net.reach == Reach::Internet {
+                    tokio::spawn(nearest::stay_near(endpoint.clone(), found));
+                }
+                tokio::spawn(keep_listed(
+                    directory,
+                    own,
+                    endpoint.clone(),
+                    listing.clone(),
+                    near,
+                ));
             }
             tokio::spawn(accept(endpoint.clone(), shared.clone(), lines.clone()));
             tokio::spawn(drive(shared.clone(), lines.clone()));
@@ -328,11 +341,17 @@ async fn serve(
 async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines) {
     let mut tick = tokio::time::interval(TICK);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut ways: HashMap<ConnId, String> = HashMap::new();
+    let mut looked = Instant::now();
     loop {
         let ticked = tokio::select! {
             _ = tick.tick() => true,
             () = shared.wake.notified() => false,
         };
+        if looked.elapsed() > LOOK {
+            looked = Instant::now();
+            tell_ways(&lines, &mut ways);
+        }
         let mut outputs = Vec::new();
         {
             let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
@@ -341,6 +360,7 @@ async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines) {
             if ticked {
                 for (conn, line) in lines.iter() {
                     session.set_line(*conn, line.waiting(), line.round_trip());
+                    session.set_relayed(*conn, !line.is_direct());
                 }
                 session.update(shared.now());
             }
@@ -371,11 +391,36 @@ async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines) {
     }
 }
 
+/// Writes into the log by which way each connection goes, when it's another one than before.
+fn tell_ways(lines: &Lines, ways: &mut HashMap<ConnId, String>) {
+    let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
+    ways.retain(|conn, _| lines.contains_key(conn));
+    for (conn, line) in lines.iter() {
+        if let Some(way) = line.way()
+            && ways.get(conn) != Some(&way)
+        {
+            let round_trip = line.round_trip();
+            tracing::info!(conn = conn.0, way, round_trip, "the way to a player");
+            ways.insert(*conn, way);
+        }
+    }
+}
+
 /// Keeps the note in the directory right: when the relay changes, and before it's forgotten.
-async fn keep_listed(directory: Directory, code: SessionCode, endpoint: Endpoint, listing: Arc<AtomicU8>) {
+async fn keep_listed(
+    directory: Directory,
+    code: SessionCode,
+    endpoint: Endpoint,
+    listing: Arc<AtomicU8>,
+    mut near: Near,
+) {
     let mut address = endpoint.watch_addr();
     loop {
         let own = endpoint.addr();
+        let own = match &*near.borrow_and_update() {
+            Some(near) => EndpointAddr::new(own.id).with_relay_url(near.clone()),
+            None => own,
+        };
         let next = if own.is_empty() {
             RETRIED
         } else if directory.publish(code, &own).await {
@@ -387,6 +432,8 @@ async fn keep_listed(directory: Directory, code: SessionCode, endpoint: Endpoint
         };
         tokio::select! {
             () = tokio::time::sleep(next) => {}
+            // when nobody looks for one any more, the note is only renewed
+            Ok(()) = near.changed() => {}
             changed = address.updated() => {
                 if changed.is_err() {
                     return;

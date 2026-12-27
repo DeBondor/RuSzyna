@@ -143,7 +143,7 @@ impl Lead {
             reach: reach(wish.reach),
             port: wish.port,
             key: files::key(wish.keep.as_ref(), KEY),
-            directory: None,
+            ..NetConfig::default()
         };
         let host = Host::open(config, net).map_err(|error| Message::from(error.sentence()))?;
         files::keep_key(wish.keep.as_ref(), KEY, &host.key());

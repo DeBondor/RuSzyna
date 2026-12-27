@@ -10,6 +10,7 @@ use rsz_net::crew::HOST;
 use rsz_net::fleet::Coupling;
 use rsz_net::host::{HostConfig, HostEvent};
 use rsz_net::message::*;
+use rsz_net::radio::{RadioKind, RadioSet};
 use rsz_net::roles::Role;
 use rsz_net::virtual_net::LineQuality;
 
@@ -226,6 +227,106 @@ fn a_lost_driver_gets_the_train_back() {
     assert!(play.run_until(20.0, |play| ended(play, one) == Some(Ended::Lost)));
     // the train is free again
     play.take(viewer, 0);
+}
+
+/// The public relays let some 45 KiB in a second through for a host, and what is more waits there until the connection breaks.
+#[test]
+fn whoever_is_behind_a_relay_isnt_flooded() {
+    let mut play = Play::new(config(), trains(60, 4), 13);
+    let mut rng = Rng::named(13, "ballast");
+    // it can't be packed, as large as the state of a line of 60 km
+    play.host.ballast = (0..400_000).map(|_| rng.next_u64() as u8).collect();
+    for train in 0..60 {
+        play.set_speed(None, train * 4, 20.0);
+    }
+    let straight = play.enter(1, LineQuality::GOOD);
+    let mut behind = Vec::new();
+    let mut most = 0.0_f64;
+    for number in 2..=3 {
+        let one = play.join(client(number), LineQuality::GOOD);
+        play.net.clients[one].relayed = true;
+        behind.push(one);
+        for second in 0..40 {
+            let sent = |play: &Play| -> usize { behind.iter().map(|one| play.net.traffic(*one).0).sum() };
+            let before = sent(&play);
+            play.run(4.0);
+            most = most.max((sent(&play) - before) as f64 / 4.0);
+            if play.session(one).stage() == ClientStage::Playing && second > 5 {
+                break;
+            }
+        }
+        assert_eq!(play.session(one).stage(), ClientStage::Playing);
+    }
+    let most = most / 1024.0;
+    assert!((20.0..43.0).contains(&most), "{most} KiB/s");
+    // those who are reached straight get what they need meanwhile
+    assert!(play.session(straight).replicas().train(VehicleId(0)).is_some());
+}
+
+/// Whoever comes back says how their radio is set. That is no reason to send them out, however soon it comes.
+#[test]
+fn who_comes_back_with_a_radio_stays() {
+    const ON: RadioSet = RadioSet {
+        on: true,
+        kind: RadioKind::Cab,
+        channel: 3,
+    };
+    // with a state of the world which is all there already, and with one which has to come again
+    for ballast in [0, 300_000] {
+        let mut play = Play::new(config(), trains(1, 1), 11);
+        play.host.ballast = vec![7; ballast];
+        let one = play.enter(1, LineQuality::BAD);
+        play.take(one, 0);
+        play.session(one).set_radio(ON);
+        play.run(1.0);
+        for time in 1..=4 {
+            play.net.clients[one].cut = true;
+            play.run(18.0);
+            assert_eq!(play.session(one).stage(), ClientStage::Reconnecting);
+            play.net.clients[one].cut = false;
+            // each time another state, or it would be the one which is there
+            play.host.ballast.extend([time; 9]);
+            assert!(
+                play.run_until(15.0, |play| play.session(one).stage() == ClientStage::Playing),
+                "{ballast}: {time}, {:?}",
+                ended(&play, one)
+            );
+            play.run(2.0);
+            assert_eq!(
+                play.session(one).stage(),
+                ClientStage::Playing,
+                "{ballast}: {time}"
+            );
+        }
+        assert_eq!(ended(&play, one), None);
+    }
+}
+
+/// A game of before says it as soon as it is let in again, before it has the world.
+#[test]
+fn a_radio_which_comes_too_early_is_taken() {
+    let mut play = Play::new(config(), trains(1, 1), 12);
+    let one = play.join(client(1), LineQuality::GOOD);
+    // let in, and the scenery isn't read yet
+    for _ in 0..50 {
+        play.net.step(0.01);
+    }
+    assert_eq!(play.session(one).stage(), ClientStage::Loading);
+    let conn = play
+        .net
+        .host
+        .connections()
+        .first()
+        .map(|(conn, _)| *conn)
+        .unwrap();
+    let radio = ClientMessage::Radio(RadioSet::default()).encode();
+    let now = play.net.now;
+    play.net.host.receive(conn, &radio, now);
+    assert_eq!(play.net.host.connections().len(), 1);
+    // anything about the world is still out of its order
+    let take = ClientMessage::TakeTrain(VehicleId(0)).encode();
+    play.net.host.receive(conn, &take, now);
+    assert_eq!(play.net.host.connections().len(), 0);
 }
 
 #[test]

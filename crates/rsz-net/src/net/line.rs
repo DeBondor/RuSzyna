@@ -3,6 +3,7 @@
 
 use super::{HANDSHAKE, LAST_WORDS};
 use crate::session::CloseReason;
+use iroh::TransportAddr;
 use iroh::endpoint::{Connection, ConnectionError, RecvStream, SendStream, VarInt};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -68,6 +69,16 @@ impl Line {
             .paths()
             .iter()
             .any(|path| path.is_selected() && path.remote_addr().is_ip())
+    }
+
+    /// Which way is used, for the log: the relay, or that it goes straight. Addresses of players are nobody's business.
+    pub fn way(&self) -> Option<String> {
+        let paths = self.connection.paths();
+        let used = paths.iter().find(|path| path.is_selected())?;
+        Some(match used.remote_addr() {
+            TransportAddr::Relay(relay) => relay.to_string(),
+            _ => "straight".to_owned(),
+        })
     }
 
     /// Seconds there and back on the way which is used.

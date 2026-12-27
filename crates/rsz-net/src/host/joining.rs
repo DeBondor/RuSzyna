@@ -376,12 +376,18 @@ impl HostSession {
         let connection = self.connections.get_mut(&conn)?;
         // once only: the same state again and again would fill the line
         let state = connection.offered.take()?;
-        connection.state = Some(StateSender::new(state, ranges)?);
+        let sender = StateSender::new(state, ranges)?;
+        let is_here = sender.is_done();
+        connection.state = Some(sender);
         connection.stage = Stage::Receiving;
         connection.since = self.now;
         let player = connection.player?;
         if let Some(member) = self.member_mut(player) {
             member.offered = true;
+        }
+        if is_here {
+            // they have all of it already and play from now on: what they say next may be in the same moment
+            self.world_has_gone(conn);
         }
         Some(())
     }
@@ -404,6 +410,7 @@ impl HostSession {
         let returned = self
             .member_mut(player)
             .is_some_and(|member| std::mem::replace(&mut member.played, true));
+        tracing::info!(player = player.0, returned, "a player is in the world");
         self.events.add(if returned {
             HostEvent::PlayerReturned { player }
         } else {
@@ -502,6 +509,13 @@ impl HostSession {
         };
         self.outputs.push_back(HostOutput::Close { conn, reason });
         if let Some(player) = connection.player {
+            let silent = self.now - connection.heard;
+            tracing::info!(
+                player = player.0,
+                ?reason,
+                silent,
+                "the connection of a player is given up"
+            );
             if reason == CloseReason::Goodbye {
                 self.remove(player);
             } else {

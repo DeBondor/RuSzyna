@@ -122,6 +122,8 @@ pub struct VirtualClient {
     pub line: LineQuality,
     /// The line is cut: nothing goes through, and neither side is told.
     pub cut: bool,
+    /// The host reaches them through a relay.
+    pub relayed: bool,
     peer: PeerAddress,
     wire: Option<Wire>,
 }
@@ -171,6 +173,7 @@ impl VirtualNet {
             session: ClientSession::new(config, self.now + Self::skew(index)),
             line,
             cut: false,
+            relayed: false,
             wire: None,
         });
         index
@@ -232,6 +235,7 @@ impl VirtualNet {
             wire.down.backlog(now),
             Some(2.0 * client.line.delay + client.line.jitter),
         );
+        self.host.set_relayed(wire.conn, client.relayed);
         for bytes in wire.down.come_messages(now) {
             client.session.receive(&bytes, own);
         }

@@ -6,11 +6,14 @@ use super::line::{self, Line};
 use super::*;
 use crate::channel::ChannelRule;
 use crate::client::{ClientConfig, ClientOutput, ClientSession, Ended};
-use crate::code::Invitation;
+use crate::code::{Invitation, SessionCode};
 use crate::motion::Playout;
 use crate::wire::MAX_HOST_MESSAGE;
-use iroh::{EndpointAddr, EndpointId, TransportAddr};
+use iroh::{EndpointAddr, EndpointId, RelayUrl, TransportAddr};
 use std::sync::Arc;
+
+/// Whoever has a link waits so long for the relays of the host, and then does without them.
+const RELAYS_WITHIN: Duration = Duration::from_secs(3);
 
 /// Who joins, and where.
 #[derive(Clone, Debug)]
@@ -203,13 +206,29 @@ async fn drive(shared: Arc<Shared<ClientSession>>, current: Arc<Mutex<Current>>,
 }
 
 impl Way {
+    /// The relays the host is at, by its note in the directory: a link has only addresses, and there may be no way straight to them.
+    async fn relays_of(&self, host: [u8; 32]) -> Vec<RelayUrl> {
+        let Some(directory) = &self.directory else {
+            return Vec::new();
+        };
+        let look = async {
+            // it takes some tenths of a second on purpose
+            let code = tokio::task::spawn_blocking(move || SessionCode::of_host(&host));
+            directory.look_up(code.await.ok()?).await.ok()
+        };
+        let found = tokio::time::timeout(RELAYS_WITHIN, look).await.ok().flatten();
+        found.map_or_else(Vec::new, |found| found.relay_urls().cloned().collect())
+    }
+
     async fn find(&self) -> Result<EndpointAddr, Ended> {
         match &self.invitation {
             Invitation::Direct { host, addresses } => {
                 let id = EndpointId::from_bytes(host).map_err(|_| Ended::Unreachable)?;
+                let straight = addresses.iter().copied().map(TransportAddr::Ip);
+                let relays = self.relays_of(*host).await;
                 Ok(EndpointAddr::from_parts(
                     id,
-                    addresses.iter().copied().map(TransportAddr::Ip),
+                    straight.chain(relays.into_iter().map(TransportAddr::Relay)),
                 ))
             }
             Invitation::Code(code) => {

@@ -272,6 +272,9 @@ impl HostSession {
             .config
             .player_rate
             .min(self.config.upload_rate / playing.len().max(1) as f64);
+        let (behind, is_coming) = self.behind_relays();
+        let share = if is_coming { 1.0 - STATE_SHARE } else { 1.0 };
+        let relayed_limit = limit.min(share * self.config.relay_rate / behind.max(1) as f64);
         let (world, session) = (self.world_time(), self.clock.time());
         for (conn, player) in playing {
             let mut points: Vec<DVec3> = [self.place_of(player), self.place_of_seat(player)]
@@ -290,7 +293,11 @@ impl HostSession {
                 points: &points,
                 backlog: connection.backlog,
                 round_trip: connection.round_trip,
-                limit,
+                limit: if connection.relayed == Some(true) {
+                    relayed_limit
+                } else {
+                    limit
+                },
                 refresh: REFRESH,
             };
             for bytes in connection.stream.take(&request, &self.board, &self.fleet) {

@@ -47,6 +47,10 @@ pub struct HostConfig {
     /// Bytes in a second of the state of the world, to all who come in together: without a limit it would fill the line at the expense
     /// of those who play.
     pub state_rate: f64,
+    /// Bytes in a second of both to all who are reached through a relay together. The public relays let some 45 KiB in a second through
+    /// for each host. A little more and it waits there: measured on 27 December 2026, 38 KiB/s came after 64 ms there and back, 46 after
+    /// 0.8 s and 54 after 5 s, with a part of it lost. The rest is for voices and for what packets have around them.
+    pub relay_rate: f64,
     pub playout: Playout,
     pub bans: Vec<Ban>,
     /// The channels of other crates, and who may send on them.
@@ -75,6 +79,7 @@ impl Default for HostConfig {
             player_rate: 40.0 * 1024.0,
             upload_rate: 512.0 * 1024.0,
             state_rate: 1536.0 * 1024.0,
+            relay_rate: 34.0 * 1024.0,
             playout: Playout::default(),
             bans: Vec::new(),
             channels: ChannelRule::usual(),

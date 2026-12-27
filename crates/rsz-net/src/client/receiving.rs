@@ -145,9 +145,6 @@ impl ClientSession {
         if let Some(manifest) = self.manifest.clone() {
             self.ready(manifest);
         }
-        if let Some(radio) = self.radio {
-            self.send(ClientMessage::Radio(radio));
-        }
     }
 
     fn on_change(&mut self, by: PlayerId, change: WorldChange) {

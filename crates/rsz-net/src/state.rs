@@ -18,7 +18,7 @@ use std::sync::Arc;
 pub const MAX_STATE: usize = 64 * 1024 * 1024;
 /// The sizes of a chunk, unpacked: the last one of a section may be shorter.
 const LEAST_CHUNK: usize = 8 * 1024;
-const MOST_CHUNK: usize = 32 * 1024;
+pub(crate) const MOST_CHUNK: usize = 32 * 1024;
 /// A place is a cut if these bits of the hash of what is before it are 0: so chunks are of 16 KiB in the middle.
 const CUT: u64 = (LEAST_CHUNK as u64 - 1) << 40;
 /// A state of the largest size has at most so many.

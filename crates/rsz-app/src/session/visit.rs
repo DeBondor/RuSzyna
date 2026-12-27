@@ -168,6 +168,7 @@ pub fn knock(wish: VisitWish, watch: &Watch) -> Result<Arrival, LoadFailure> {
                 });
             }
             Some(ClientEvent::Asking) => {
+                tracing::info!("at the door, the host is asked");
                 watch.at(Stage::Asked, 0.0);
                 until = Instant::now() + Duration::from_secs_f64(PATIENCE_ASKED);
             }
@@ -520,8 +521,12 @@ fn hear(common: &mut Common, session: &ClientSession, event: ClientEvent, left: 
         ClientEvent::Chat { from, scope, text } => common.hear(session.players(), from, scope, &text),
         ClientEvent::Offered { vehicle, by } => common.offered = Some((vehicle, by)),
         ClientEvent::CouplingAsked { by, .. } => common.coupling_asked = Some(by),
-        ClientEvent::ConnectionLost => common.news.push(News::Say(say("session.line_lost"))),
+        ClientEvent::ConnectionLost => {
+            tracing::warn!("the connection with the host is lost");
+            common.news.push(News::Say(say("session.line_lost")));
+        }
         ClientEvent::Returned { kept, .. } => {
+            tracing::info!(kept, "the connection with the host is back");
             common.offered = None;
             common.coupling_asked = None;
             let key = if kept {

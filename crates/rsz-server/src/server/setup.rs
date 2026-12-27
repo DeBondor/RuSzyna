@@ -265,6 +265,7 @@ impl Setup {
             port: self.port,
             key: Some(self.secret_key),
             directory: session.directory.clone(),
+            only_relayed: false,
         };
         let host = Host::open(host_config, net_config)?;
         if self.port.is_none()
