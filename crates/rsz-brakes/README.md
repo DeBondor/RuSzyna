@@ -80,6 +80,8 @@ What looks like a mistake in the original and stays, because the times of the tr
 - While the control reservoir of an ESt, KE, LSt, EP or CV1 fills, the pipe gets 0.96 of that air instead of losing it. The
   ESt3 and ESt4 of the game, the EStED and the Westinghouse valve have the sign right.
 - The releaser of the LSt and the EStED changes the control reservoir but not the impulse chamber it is evened out with.
+- The nozzle of the release of an ESt3 or ESt4 lets air in, which comes from nowhere, while the cylinders are less than
+  0.08 bar over the pressure asked for. The pressure settles at those 0.08 bar, so a vehicle gained about two litres at most in the random test.
 - The pressure of the electropneumatic brakes comes from nowhere; the air in the cylinders is taken from a reservoir.
 - The relays of an ESt3 or ESt4 go by the speed, the load and the independent brake of the step before.
 - The CV1 lets nothing out by the releaser. The chamber of the CV1-L-TR never gets the air of the pipe, so it doesn't brake

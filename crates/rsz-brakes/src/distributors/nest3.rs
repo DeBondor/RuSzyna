@@ -115,6 +115,33 @@ impl Nest3 {
         }
     }
 
+    /// What the nozzle of the release lets out of the cylinders in a step, l at 1 bar.
+    ///
+    /// Less than 0.08 bar over the pressure asked for its opening is under zero, and it lets air in which comes from nowhere:
+    /// the pressure settles 0.08 bar over the one asked for, from below as well. So does the original, and the bits are
+    /// compared with it, so it stays.
+    fn release_flow(&self, braked: f64, target: f64, goods: f64, dt: f64) -> f64 {
+        // without a step asked for it releases to nothing
+        let rest = if target > 0.0 { target + 0.1 } else { 0.0 };
+        pf(0.0, braked, self.charger.nozzles.emptying(goods)) * dt * (0.1 + 4.9 * min(0.2, braked - rest))
+    }
+
+    /// The air [`Nest3::release_flow`] makes in the next step, l at 1 bar, for the tests which count the air.
+    #[cfg(test)]
+    pub(super) fn made_by_releasing(&self, dt: f64) -> f64 {
+        let chamber = self.base.chamber.pressure();
+        let braked = self.relays.pressure(&self.base.cylinder);
+        let control = self.control.pressure();
+        let goods = f64::from(self.base.delay.contains(BrakeDelays::G));
+        let mut next = self.clone();
+        next.update_status(braked, chamber, control);
+        if next.base.status.contains(BrakeStatus::HOLD) {
+            return 0.0;
+        }
+        let flow = next.release_flow(braked, next.target(control, chamber), goods, dt);
+        (-flow).max(0.0)
+    }
+
     /// The state of the main valve, the accelerator and the closing valve (`CheckState`).
     fn update_status(&mut self, braked: f64, chamber: f64, control: f64) {
         if braked < 0.25 && chamber + 0.08 > control {
@@ -271,11 +298,7 @@ impl Distributor for Nest3 {
 
         let target = self.target(control, chamber);
         if !self.base.status.contains(BrakeStatus::HOLD) {
-            // without a step asked for it releases to nothing
-            let rest = if target > 0.0 { target + 0.1 } else { 0.0 };
-            let flow = pf(0.0, braked, self.charger.nozzles.emptying(goods))
-                * dt
-                * (0.1 + 4.9 * min(0.2, braked - rest));
+            let flow = self.release_flow(braked, target, goods, dt);
             self.relays.flow(-flow);
         }
         if self.base.status.contains(BrakeStatus::APPLY)

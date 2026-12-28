@@ -3,12 +3,14 @@
 //! between nothing and the highest one around, and the air in the pipe and the reservoirs is never more than what came
 //! from outside.
 //!
-//! The original makes a little air in three places, and the port with it, so the tests allow for as much:
+//! The original makes a little air in four places, and the port with it, so the tests allow for as much:
 //! - filling the control reservoir of the ESt, KE, LSt, EP and CV1 valves, the pipe gets 0.96 of the air instead of losing
 //!   it (`fill_control`);
 //! - the releaser of the LSt and the EStED evens the control reservoir out with the impulse chamber, whose air stays;
 //! - the impulse chamber of the ESt4R and the pressure of the electropneumatic brakes come from nowhere. The first is left
-//!   out of the count here, the second is no reservoir.
+//!   out of the count here, the second is no reservoir;
+//! - the nozzle of the release of the ESt lets air in when the cylinders are a little under the pressure it stops at
+//!   (`Nest3::release_flow`). This is counted step by step.
 //!
 //! The CV1-L-TR is left out: the air its pipe loses goes nowhere, and comes from nowhere, as its chamber never gets it.
 
@@ -64,6 +66,8 @@ struct Closed {
     /// The capacity of the control reservoir, l, and the air it has got.
     control_capacity: f64,
     control: f64,
+    /// The air made by the nozzle of the release of the ESt, l.
+    released: f64,
 }
 
 impl Closed {
@@ -84,6 +88,7 @@ impl Closed {
                 15.0
             },
             control: 0.0,
+            released: 0.0,
         }
     }
 
@@ -131,6 +136,9 @@ impl Closed {
 
     fn step(&mut self) {
         let control = self.control_air();
+        if let AnyDistributor::Nest3(valve) = &self.valve {
+            self.released += valve.made_by_releasing(0.01);
+        }
         let given = self.valve.step(&DistributorInput {
             pipe: self.pipe.pressure(),
             dt: 0.01,
@@ -196,7 +204,7 @@ fn check(reference: &Reference, events: &[Event]) -> Result<(), TestCaseError> {
                 );
             }
         }
-        let allowed = start + closed.received + made * closed.control;
+        let allowed = start + closed.received + made * closed.control + closed.released;
         let now = closed.air(left_out);
         prop_assert!(
             now <= allowed + 1e-6,
