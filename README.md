@@ -44,7 +44,7 @@ other five within 4.3 · 10⁻⁷.
 
 | What is checked | Result |
 | --- | --- |
-| Automatic tests | 5,790 run on 28 December 2026, those of the launcher among them. All passed, one of them only at the second try: it looks through a windscreen in a blizzard, and no snow lay on the glass. That was a fault of the game with many pictures a second, repaired since. 541 more need an installation of MaSzyna or take long, and are run by hand |
+| Automatic tests | 5,910 run in the night to 29 December 2026, those of the launcher among them, and all passed. 545 more need an installation of MaSzyna or take long, and are run by hand |
 | The scenarios with which MaSzyna tests itself | 117 of 158 pass. 29 fail only because they look for a line of MaSzyna's log which ours never has, 2 fail for other reasons, 2 are marked there as expected to fail, 8 were left out as slow or for want of a file |
 | Every kind of cab in an installation, 190 of them | Each moving part is moved and the drawn picture compared: 13,613 of 13,786 change it. The mouse moves 6,740 controls |
 
