@@ -114,7 +114,7 @@ pub fn coming(shown: &Shown<'_>, most: usize) -> Vec<Thing> {
         let at = signal.at - gone;
         let gives_speed = matches!(signal.lamps.upper, Glass::Green | Glass::Orange);
         // leave to go by a white light is told as such, and its limit beside it
-        signal_at = Some(at).filter(|_| signal.lamps.upper != Glass::White);
+        signal_at = (signal.lamps.upper != Glass::White).then_some(at);
         let limit =
             lower.filter(|(place, speed)| gives_speed && (place - at).abs() < TOGETHER && *speed >= 1.0);
         all.push(Thing {
