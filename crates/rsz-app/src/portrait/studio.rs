@@ -102,6 +102,7 @@ fn settings() -> Settings {
         precipitation: 0,
         stars: 0,
         upload_bytes: 1 << 30,
+        upload_time: f32::INFINITY,
         memory_budget: ON_CARD,
         picture: PictureSettings {
             occlusion_directions: 4,

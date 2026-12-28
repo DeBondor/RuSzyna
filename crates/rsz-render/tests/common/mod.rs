@@ -45,6 +45,7 @@ pub fn plain_settings() -> Settings {
         auto_exposure: false,
         bloom: false,
         upload_bytes: 1 << 30,
+        upload_time: f32::INFINITY,
         anti_aliasing: AntiAliasing::None,
         picture: rsz_render::picture::PictureSettings::nothing(),
         ground: rsz_render::ground::GroundSettings::nothing(),

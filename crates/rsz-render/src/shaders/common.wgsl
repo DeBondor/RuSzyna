@@ -17,7 +17,7 @@ struct Frame {
     camera_move: vec4f,
     // width, height, and 1 over them
     size: vec4f,
-    // seconds (wrapped), seconds since the last picture, number of the picture, offset of the mipmap levels
+    // seconds (wrapped), seconds the world went on since the last picture, number of the picture, offset of the mipmap levels
     time: vec4f,
     // place of the camera in a repeating box of 1024 m, and its height over the ground of the fog
     anchor: vec4f,

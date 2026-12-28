@@ -16,11 +16,9 @@ pub mod wipers;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rsz_core::Pose;
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_render::frame::{Frame as Picture, Instance, Lamp, Shelter};
 use rsz_render::lamps::{DarkPlaces, LampEffectInput};
-use rsz_render::nature::Pusher;
 use rsz_render::particles::{Emitter, ParticleInput};
 use rsz_render::picture::{Carried, PictureInput};
 use rsz_render::sky_volume::CloudLayer;
@@ -47,8 +45,6 @@ use smoke::Smoke;
 const CARRIED: f64 = 80.0;
 /// The most of them the renderer takes.
 const MOST_CARRIED: usize = 8;
-/// Vehicles nearer than this bend the grass, metres.
-const PUSHES: f64 = 60.0;
 
 /// What a round needs of the stage.
 pub(super) struct Round<'r> {
@@ -91,7 +87,6 @@ pub struct Effects {
     beasts: Beasts,
     layers: Vec<CloudLayer>,
     carried: Vec<Carried>,
-    pushers: Vec<Pusher>,
     /// Another number whenever something which stands still came or went.
     still: u64,
 }
@@ -108,7 +103,6 @@ impl Effects {
             beasts: Beasts::new(seed, quality),
             layers: Vec::new(),
             carried: Vec::new(),
-            pushers: Vec::new(),
             still: 0,
         }
     }
@@ -167,15 +161,11 @@ impl Effects {
 
     fn follow_vehicles(&mut self, round: &Round<'_>) {
         self.carried.clear();
-        self.pushers.clear();
         let mut near: Vec<(f64, usize)> = Vec::new();
         for (number, vehicle) in round.scene.vehicles.iter().enumerate() {
             let away = vehicle.motion.pose.position.distance(round.eye);
             if away < CARRIED && vehicle.motion.velocity.length_squared() > 1e-4 {
                 near.push((away, number));
-            }
-            if away < PUSHES {
-                self.pushers.push(pusher(vehicle));
             }
         }
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -223,8 +213,6 @@ impl Effects {
         glass: &'p HashMap<ModelId, Arc<GlassOfCab>>,
     ) -> Picture<'p> {
         let of_cab = self.glass.model(glass).and_then(|model| glass.get(&model));
-        let mut nature = picture.nature;
-        nature.pushers = &self.pushers;
         Picture {
             shade: self.lights.shade(),
             picture: PictureInput {
@@ -246,7 +234,6 @@ impl Effects {
             windscreen: WindscreenInput {
                 cab: self.glass.input(of_cab),
             },
-            nature,
             upscaling: UpscalingInput {
                 work,
                 ..UpscalingInput::default()
@@ -259,18 +246,4 @@ impl Effects {
 /// Whether the renderer finds dark places by itself.
 pub(super) fn finds_dark_places(renderer: &Renderer) -> bool {
     renderer.gpu.takes_effects() && renderer.settings().lamp_effects.dark_places != DarkPlaces::Off
-}
-
-/// The box of a vehicle which bends the grass beside it with the air it drags along.
-fn pusher(vehicle: &crate::world::scene::VehicleScene) -> Pusher {
-    let pose: Pose = vehicle.motion.pose;
-    let (width, height) = vehicle.kind.cross();
-    let half = DVec3::new(width, height, vehicle.kind.length()) * 0.5;
-    Pusher {
-        centre: pose.to_parent(DVec3::Y * half.y),
-        rotation: pose.rotation,
-        half: half.as_vec3(),
-        velocity: vehicle.motion.velocity.as_vec3(),
-        weight: 0.0,
-    }
 }

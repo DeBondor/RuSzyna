@@ -342,6 +342,8 @@ fn round_of(known: &mut Vec<([u8; 3], ModelId)>, resources: &mut Resources, colo
     });
     let id = resources.model(&format!("made/wire/{key:?}"));
     resources.supply_model(id, round(material));
+    // nobody else has it, and it is made only once
+    resources.keep_model(id);
     known.push((key, id));
     id
 }

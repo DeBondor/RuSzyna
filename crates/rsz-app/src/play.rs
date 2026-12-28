@@ -2,7 +2,7 @@
 //! A scenery which is played: the world behind the line, what of it is on the card, the camera, and the player's hands.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rsz_core::glam::{DQuat, DVec2, DVec3, Vec2};
 use rsz_core::{Frame, Pose};
@@ -560,17 +560,24 @@ impl Play {
     /// Ends the recording of the drive and gives its log. The world has a second for it; one which hangs keeps nobody from leaving.
     pub fn end_drive(&mut self) -> Option<Box<Ended>> {
         self.act(Act::EndDrive);
+        let ended = self.wait_for(Duration::from_secs(1), |told| match told {
+            Told::News(News::Ended(ended)) => Some(ended.clone()),
+            _ => None,
+        });
+        ended.flatten().map(|ended| ended.0)
+    }
+
+    /// Lets the world go on until it tells something. What it was is no longer among [`Play::take_told`]. Nothing when it takes longer, or the
+    /// world has stopped.
+    pub fn wait_for<T>(&mut self, longest: Duration, is_it: impl Fn(&Told) -> Option<T>) -> Option<T> {
         let begun = Instant::now();
-        while begun.elapsed().as_secs_f64() < 1.0 && self.is_running() {
+        while begun.elapsed() < longest && self.is_running() {
             self.advance(0.0);
-            let ended = self
-                .told
-                .iter()
-                .position(|told| matches!(told, Told::News(News::Ended(_))));
-            if let Some(Told::News(News::Ended(ended))) = ended.map(|place| self.told.remove(place)) {
-                return ended.map(|ended| ended.0);
+            let place = self.told.iter().position(|told| is_it(told).is_some());
+            if let Some(place) = place {
+                return is_it(&self.told.remove(place));
             }
-            std::thread::sleep(std::time::Duration::from_millis(2));
+            std::thread::sleep(Duration::from_millis(2));
         }
         None
     }
@@ -619,6 +626,11 @@ impl Play {
         }
     }
 
+    /// The next picture has nothing to do with the last one, which is long ago.
+    pub fn cut(&mut self) {
+        self.cut = true;
+    }
+
     /// Looks from a place with the free camera.
     pub fn look_from(&mut self, place: Bookmark) {
         self.camera.go_to(place);
@@ -636,9 +648,9 @@ impl Play {
         std::mem::take(&mut self.told)
     }
 
-    /// Goes on by some seconds of the clock on the wall. `patient` is for what is hidden behind a loading screen, or has no window.
-    pub fn update(&mut self, renderer: &mut Renderer, seconds: f64, patient: bool) {
-        let begun = Instant::now();
+    /// Goes on by some seconds of the clock on the wall with all which needs no graphics card: the world, the hands of the player and the
+    /// camera, where the ears are. Returns the seconds the world went on. [`Play::update`] does it, too.
+    pub fn go_on(&mut self, seconds: f64) -> f64 {
         let free = !self.camera.view().walks();
         self.controls.forward = if free { 0.0 } else { self.walk[1] as f32 };
         self.controls.right = if free { 0.0 } else { self.walk[0] as f32 };
@@ -686,6 +698,15 @@ impl Play {
         self.leaning.lean(&scene, &mut self.shot, &self.steering, seconds);
         self.shot.position += self.shot.rotation * self.head.offset;
         self.shot.rotation *= DQuat::from_mat3(&self.head.rotation());
+        passed
+    }
+
+    /// Goes on by some seconds of the clock on the wall. `patient` is for what is hidden behind a loading screen, or has no window.
+    pub fn update(&mut self, renderer: &mut Renderer, seconds: f64, patient: bool) {
+        let begun = Instant::now();
+        renderer.resources.set_patient(patient);
+        let passed = self.go_on(seconds);
+        let scene = Arc::clone(&self.scene);
         let start = Instant::now();
         self.stage.update(
             renderer,
@@ -868,6 +889,7 @@ impl Play {
             },
             time: self.time,
             elapsed: seconds as f32,
+            stands: scene.pace.paused || scene.pace.speed == 0.0,
             sky: sky::sky(&scene.weather),
             fog: sky::fog(&scene.weather),
             weather,

@@ -422,6 +422,58 @@ fn grass_is_pressed_down() {
     );
 }
 
+/// Feet press the grass down, and it gets up again, however many pictures a second there are.
+#[test]
+fn pressed_grass_gets_up_as_soon_with_many_pictures_a_second_as_with_few() {
+    let feet = Pusher {
+        centre: DVec3::new(0.0, 0.9, -5.0),
+        rotation: DQuat::IDENTITY,
+        half: Vec3::new(1.2, 0.9, 1.2),
+        velocity: Vec3::ZERO,
+        weight: 1.0,
+    };
+    let mut found = Vec::new();
+    for rate in [30.0_f32, 240.0] {
+        let Some(mut stage) = Stage::new((160, 90), natural()) else {
+            return;
+        };
+        let tiles = meadow(&mut stage, 1);
+        let kinds = [GrassKind {
+            height: 0.6,
+            ..GrassKind::default()
+        }];
+        let mut pass = |seconds: f32, pushers: &[Pusher]| {
+            for _ in 0..(seconds * rate) as u32 {
+                stage.draw(&Frame {
+                    camera: over_the_ground(),
+                    sky: noon(),
+                    elapsed: 1.0 / rate,
+                    nature: NatureInput {
+                        tiles: &tiles,
+                        kinds: &kinds,
+                        pushers,
+                        ..NatureInput::default()
+                    },
+                    ..Frame::default()
+                });
+            }
+            stage.read()
+        };
+        let upright = pass(1.0, &[]);
+        let pressed = pass(0.5, &[feet]);
+        let later = pass(20.0, &[]);
+        later.save(&format!("nature got up {rate}"));
+        let [down, left] = [&pressed, &later].map(|picture| picture.changed(&upright, 12));
+        println!("{rate} a second: {down} pixels pressed, {left} still after 20 s");
+        assert!(down > 200, "{down}");
+        found.push(left as f32 / down as f32);
+    }
+    assert!(
+        found[1] < 0.75 && (found[0] - found[1]).abs() < 0.12,
+        "the share which still differs after 20 s: {found:?}"
+    );
+}
+
 /// Everything is worked out from the camera: 100 km away the picture is the same.
 #[test]
 fn far_from_the_origin_the_land_looks_the_same() {

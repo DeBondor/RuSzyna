@@ -27,8 +27,7 @@ use crate::world::scene::{Scene, Usable};
 
 impl Game {
     /// Puts the interface together. Returns what the player asked for on it.
-    pub(super) fn interface(&mut self, target: &Target<'_>, seconds: f64) -> Option<Ask> {
-        let size = Vec2::new(target.size.0 as f32, target.size.1 as f32);
+    pub(super) fn interface(&mut self, size: Vec2, seconds: f64) -> Option<Ask> {
         let held = self.pending.held;
         let mut input = std::mem::take(&mut self.pending);
         self.pending.held = held;

@@ -227,3 +227,129 @@ fn missing_things_leave_the_rest_alone() {
         after.changed(&picture, 6)
     );
 }
+
+/// Textures come one part at a time when a frame has no time for more, and all of them do.
+#[test]
+fn a_frame_sends_no_longer_than_it_may_and_nothing_starves() {
+    const PART: u64 = 1 << 20;
+    let settings = Settings {
+        upload_time: 0.0,
+        ..plain_settings()
+    };
+    let Some(mut stage) = Stage::new((64, 64), settings) else {
+        return;
+    };
+    let side = 1024_u32;
+    let mut instances = Vec::new();
+    for number in 0..4_u32 {
+        let name = format!("large {number}");
+        let texture = stage.renderer.resources.texture(&name, Role::Diffuse);
+        let texels = (0..side * side).flat_map(|_| [20, 200, 20, 255]).collect();
+        let prepared = PreparedTexture::of_rgba(side, side, texels).expect("a texture");
+        stage.renderer.resources.supply_texture(texture, prepared);
+        let material = stage
+            .renderer
+            .resources
+            .material(MaterialDesc::of_texture(texture));
+        let model = stage.model(&name, plate(Vec2::splat(9.0)), material);
+        let place = at(0.0, 0.0, 10.0 + f64::from(number));
+        instances.push(thing(u64::from(number), model, place));
+    }
+    let frame = Frame {
+        camera: north(),
+        sky: noon(),
+        instances: &instances,
+        ..Frame::default()
+    };
+    let (mut frames, mut sent) = (0, 0);
+    loop {
+        let stats = stage.draw(&frame);
+        // a part of a model and one of a texture
+        assert!(stats.uploaded <= 2 * PART, "{} bytes in a frame", stats.uploaded);
+        assert!(stats.uploaded > 0, "nothing in frame {frames}, and more waits");
+        sent += stats.uploaded;
+        frames += 1;
+        if !stage.renderer.resources.holdings().busy {
+            break;
+        }
+        assert!(frames < 200, "it never ends");
+    }
+    assert!(
+        sent > 4 * u64::from(side * side) * 4,
+        "{sent} bytes: all four of them"
+    );
+    // behind a loading screen only the bytes count
+    let texture = stage.renderer.resources.texture("one more", Role::Diffuse);
+    let texels = (0..side * side).flat_map(|_| [20, 20, 200, 255]).collect();
+    let prepared = PreparedTexture::of_rgba(side, side, texels).expect("a texture");
+    stage.renderer.resources.supply_texture(texture, prepared);
+    stage.renderer.resources.set_patient(true);
+    assert!(stage.draw(&frame).uploaded > 5 * PART);
+}
+
+/// A model made in code, which nobody could give again, is there for who looks away and back.
+#[test]
+fn a_model_which_is_kept_never_leaves() {
+    let settings = Settings {
+        memory_budget: 0,
+        ..plain_settings()
+    };
+    let Some(mut stage) = Stage::new((32, 32), settings) else {
+        return;
+    };
+    let kept = stage.plate(Vec2::splat(9.0), [30, 200, 30, 255]);
+    let other = stage.plate(Vec2::splat(8.0), [30, 200, 30, 255]);
+    stage.renderer.resources.keep_model(kept);
+    let of = |model| [thing(1, model, at(0.0, 0.0, 10.0))];
+    let look = |stage: &mut Stage, instances: &[frame::Instance], frames: u32| {
+        for _ in 0..frames {
+            stage.draw(&Frame {
+                camera: north(),
+                sky: noon(),
+                instances,
+                ..Frame::default()
+            });
+        }
+        stage.renderer.resources.take_requests()
+    };
+    look(&mut stage, &of(kept), 3);
+    look(&mut stage, &of(other), 3);
+    look(&mut stage, &[], 120);
+    let models = |requests: Vec<Request>| {
+        let wanted = requests.into_iter().map(|request| request.wanted);
+        wanted
+            .filter(|wanted| matches!(wanted, Wanted::Model(_)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(models(look(&mut stage, &of(other), 2)), [Wanted::Model(other)]);
+    assert_eq!(models(look(&mut stage, &of(kept), 2)), []);
+}
+
+/// What has just come isn't thrown out before anybody could see it, however little room there is.
+#[test]
+fn a_model_which_has_just_come_is_there_to_be_seen() {
+    let settings = Settings {
+        memory_budget: 0,
+        ..plain_settings()
+    };
+    let Some(mut stage) = Stage::new((32, 32), settings) else {
+        return;
+    };
+    let look = |stage: &mut Stage, instances: &[frame::Instance], frames: u32| {
+        for _ in 0..frames {
+            stage.draw(&Frame {
+                camera: north(),
+                sky: noon(),
+                instances,
+                ..Frame::default()
+            });
+        }
+    };
+    // long after the beginning: what was never seen was last seen then
+    look(&mut stage, &[], 120);
+    let model = stage.plate(Vec2::splat(9.0), [30, 200, 30, 255]);
+    look(&mut stage, &[thing(1, model, at(0.0, 0.0, 10.0))], 3);
+    let requests = stage.renderer.resources.take_requests();
+    assert!(requests.is_empty(), "it is asked for again: {requests:?}");
+    assert!(is_green(stage.read().middle()), "{:?}", stage.read().middle());
+}

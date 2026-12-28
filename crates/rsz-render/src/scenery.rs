@@ -4,6 +4,7 @@
 
 use glam::DVec3;
 
+use crate::buffers::filled;
 use crate::frame::{Instance, Wire};
 use crate::gpu::Gpu;
 use crate::ids::{ModelId, SectionId};
@@ -48,6 +49,8 @@ pub(crate) struct Section {
     reach: f32,
     pub farthest: f32,
     settled: bool,
+    /// Its things only stand for now: [`Scenery::add_changing`].
+    pub changing: bool,
 }
 
 impl Section {
@@ -112,13 +115,26 @@ impl Section {
 pub struct Scenery {
     sections: Vec<Option<Section>>,
     free: Vec<u32>,
-    /// Counts what came and went.
+    /// Counts what came and went of what lasts.
     pub(crate) changes: u64,
 }
 
 impl Scenery {
     /// Adds a piece: best a square of some hundred metres. The instances must not move; their `id` is not looked at.
-    pub fn add(&mut self, gpu: &Gpu, mut instances: Vec<Instance>, wires: &[Wire]) -> SectionId {
+    pub fn add(&mut self, gpu: &Gpu, instances: Vec<Instance>, wires: &[Wire]) -> SectionId {
+        self.changes += 1;
+        self.put(gpu, instances, wires, false)
+    }
+
+    /// Adds things which stand as they are for now, but may change: lamps, clocks. They look as they do among those of a [`Frame`], and are
+    /// only sent once: they make no place dark and keep no snow away, for that is worked out from what stays as it is.
+    ///
+    /// [`Frame`]: crate::Frame
+    pub fn add_changing(&mut self, gpu: &Gpu, instances: Vec<Instance>) -> SectionId {
+        self.put(gpu, instances, &[], true)
+    }
+
+    fn put(&mut self, gpu: &Gpu, mut instances: Vec<Instance>, wires: &[Wire], changing: bool) -> SectionId {
         instances.retain(|instance| instance.transform.is_finite());
         // the same models are drawn together, and lying together they are faster to go through
         instances.sort_by_key(|instance| instance.model);
@@ -142,14 +158,8 @@ impl Scenery {
             .iter()
             .filter_map(|wire| WireData::new(wire, origin))
             .collect();
-        let buffer = (!data.is_empty()).then(|| {
-            use wgpu::util::DeviceExt;
-            gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("wires"),
-                contents: bytemuck::cast_slice(&data),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
+        let contents: &[u8] = bytemuck::cast_slice(&data);
+        let buffer = (!data.is_empty()).then(|| filled(gpu, "wires", wgpu::BufferUsages::VERTEX, contents));
         let section = Section {
             origin,
             instances,
@@ -159,8 +169,8 @@ impl Scenery {
             reach: 0.0,
             farthest: f32::INFINITY,
             settled: false,
+            changing,
         };
-        self.changes += 1;
         let place = self.free.pop().unwrap_or(self.sections.len() as u32);
         match self.sections.get_mut(place as usize) {
             Some(slot) => *slot = Some(section),
@@ -172,9 +182,9 @@ impl Scenery {
     /// Takes a piece away.
     pub fn remove(&mut self, id: SectionId) {
         if let Some(slot) = self.sections.get_mut(id.index())
-            && slot.take().is_some()
+            && let Some(section) = slot.take()
         {
-            self.changes += 1;
+            self.changes += u64::from(!section.changing);
             self.free.push(id.0);
         }
     }

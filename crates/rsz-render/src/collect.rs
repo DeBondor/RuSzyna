@@ -175,6 +175,8 @@ struct Placed<'a> {
     now: Mat4,
     /// It never moves.
     still: bool,
+    /// It stays as it is: it belongs to what makes places dark and keeps the snow away, and to the shadows which are drawn once.
+    lasts: bool,
     /// How far it went since the depth was seen by which things are hidden.
     went: f32,
 }
@@ -230,14 +232,15 @@ impl Collector {
                     instance,
                     now,
                     still: false,
+                    lasts: false,
                     went: 0.0,
                 },
             );
         }
     }
 
-    /// Adds a thing which never moves.
-    pub fn add_still(&mut self, eye: &Eye<'_>, resources: &mut Resources, instance: &Instance) {
+    /// Adds a thing which never moves. `lasts`: nor will it change in any other way.
+    pub fn add_still(&mut self, eye: &Eye<'_>, resources: &mut Resources, instance: &Instance, lasts: bool) {
         let now = eye.camera.relative(&instance.transform);
         self.place(
             eye,
@@ -246,6 +249,7 @@ impl Collector {
                 instance,
                 now,
                 still: true,
+                lasts,
                 went: 0.0,
             },
         );
@@ -255,7 +259,11 @@ impl Collector {
         self.counts.looked_at += 1;
         self.turned_bones.clear();
         let Placed {
-            instance, now, still, ..
+            instance,
+            now,
+            still,
+            lasts,
+            ..
         } = placed;
         let origin = now.w_axis.truncate();
         let distance_squared = origin.length_squared();
@@ -318,7 +326,7 @@ impl Collector {
         if instance.shadows {
             let inside = instance.place == Surrounding::Inside;
             for (index, map) in eye.shadows.iter().enumerate().take(64) {
-                if !map.casts.take(still, inside) {
+                if !map.casts.take(lasts, inside) {
                     continue;
                 }
                 // what is smaller than a texel leaves no mark

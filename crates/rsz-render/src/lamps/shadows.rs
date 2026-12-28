@@ -291,7 +291,7 @@ impl LampShadows {
         }
         let version = look.frame.lamp_effects.still_version;
         for place in &mut self.places {
-            place.age += look.elapsed;
+            place.age += look.clock();
             // other scenery: the old maps serve until it is their turn
             if place.version != version && place.age.is_finite() {
                 (place.age, place.version) = (1e6, version);
@@ -478,7 +478,7 @@ impl LampShadows {
         for lamp in &candidates {
             if let Some(place) = lamp.place.and_then(|index| self.places.get_mut(index)) {
                 place.chosen = look.number;
-                place.presence = (place.presence + look.elapsed / COMING).min(1.0);
+                place.presence = (place.presence + look.clock() / COMING).min(1.0);
                 place.lamp = Some(lamp.placed);
             }
         }

@@ -143,6 +143,21 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     made
 }
 
+/// The same with no more textures and models than the card has room for: the pictures it draws into, and other programs, need the rest.
+/// What the player has chosen themselves holds. `card`: bytes of its memory, if it tells.
+pub fn within_card(
+    mut made: rsz_render::Settings,
+    settings: &Settings,
+    card: Option<u64>,
+) -> rsz_render::Settings {
+    if settings.graphics.memory.is_none()
+        && let Some(card) = card
+    {
+        made.memory_budget = made.memory_budget.min(card / 3 * 2);
+    }
+    made
+}
+
 /// How far the scenery is kept.
 pub fn reach(settings: &Settings) -> Reach {
     let graphics = &settings.graphics;
@@ -242,6 +257,21 @@ mod tests {
             (medium.shadow_size, medium.shadow_cascades)
         );
         assert_eq!((&made.ground, &made.particles), (&low.ground, &low.particles));
+    }
+
+    #[test]
+    fn no_more_is_kept_than_the_card_has_room_for_unless_the_player_wants_it() {
+        const GB: u64 = 1 << 30;
+        let mut settings = Settings::default();
+        settings.graphics.quality = Quality::Ultra;
+        let kept =
+            |settings: &Settings, card| within_card(of_renderer(settings), settings, card).memory_budget;
+        assert_eq!(kept(&settings, None), 6 * GB, "the card doesn't tell");
+        assert_eq!(kept(&settings, Some(24 * GB)), 6 * GB);
+        let small = kept(&settings, Some(4 * GB));
+        assert!((5 * GB / 2..3 * GB).contains(&small), "{small}");
+        settings.graphics.memory = Some(3584);
+        assert_eq!(kept(&settings, Some(4 * GB)), 3584 << 20);
     }
 
     #[test]

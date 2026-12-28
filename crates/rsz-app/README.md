@@ -90,7 +90,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | --- | --- |
 | `content` | `Content::load` reads a scenery on the thread of the loading: with progress (`Watch`), stopped at any moment, faults in the log and in `Report`. The triangles are packed and go to a temporary file when they are many. |
 | `world` | the line. `Scene` is all that is drawn and heard of a moment, `Act` what the player does, `News` what happened. `Runner` steps the world and the player on foot; `WorldThread` does it on a thread of its own and hands out two scenes blended to the time of a picture. |
-| `stage` | keeps ground, tracks, models and the forms to walk on around the camera. Threads make them, the picture takes them in helpings of 3 ms, and lets go of what is far. |
+| `stage` | keeps ground, tracks, models and the forms to walk on around the camera. Threads make them, the picture takes them in helpings of 3 ms, and lets go of what is far. Models with lamps, a clock or seasons are sent with each picture only while something of them changes (`objects::lively`); after some seconds without a change they are sent once, by `Scenery::add_changing`, and look the same. The livery of a kind of vehicles which comes for the first time is read by a thread, too. |
 | `stage::figures` | the people of the installation the players look like (`models/posers`), with the bones found in them. The role chooses the clothes: a vest for who shunts, a suit for conductors and dispatchers. |
 | `stage::line` | the line from near: `rails` (tracks in 3D), `wires`, `built` (lines by types, power lines, new roads), `growth` (ground of heights, grass), `ahead` (what the train comes to). See "The line" below. |
 | `camera` | eyes, behind the person, along the train from its front and its rear, at its wheels, around the train, from above, beside a coupling, at the track, free. |
@@ -101,7 +101,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `discord` | what friends see in Discord: `words` makes the lines and pictures of a moment, `game::friends` finds the moment and answers who asks to come. The line itself is `rsz-discord`. |
 | `game::hours` | the time at Steam, counted by `rsz-playtime` in a process of its own (`--playtime`). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
-| `shell` | window, pacing of the frames, a lost card, the guard against crashes of the graphics driver (`guard`), the log, the terminal the game was started from (`console`), `--headless-frames`. |
+| `shell` | window, pacing of the frames, a lost card (`recovery`: five tries with growing pauses, then the drive is saved and the game ends), the guard against crashes of the graphics driver (`guard`), the log, the terminal the game was started from (`console`), `--headless-frames`. |
 
 `tests/running.rs` sits down in a locomotive and drives it off by nothing but the keys the panel names; with `-- --ignored` it does the same
 in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
@@ -111,6 +111,18 @@ temporary files).
 What a setting, a key, a sound or an event ends in is checked to the end by `tests/taken.rs` (nobody forgot an action or a sound), `tests/unread.rs`
 (keys, in the picture), `settings::tests` (each setting changes something), `tests/on_foot.rs` (every step is heard as the foot comes down), `tests/own_sounds.rs` (how loud the sounds of the game itself are; `--ignored` beside
 recordings) and `tests/scenery_events.rs` (what events do to models; `--ignored` goes through all sceneries of an installation in three minutes).
+
+## When nobody sees it, and when the card is gone or full
+
+- **Folded up or covered.** The window calls `Game::frame_unseen` ten times a second in the place of `Game::frame`: all goes on but the drawing. What was
+  held is let go with the focus, the sound and the pause are as `sound.in_background` and `interface.pause_in_background` say. That pause stops
+  the world of who plays alone; in a session there is none, whoever leads it (`tests/unseen.rs`).
+- **A lost card** is asked for at once, and again after 1, 2, 4 and 8 seconds (`shell::recovery`); after a minute of pictures the count begins anew.
+  Until then `Game::frame_without_card` lets the world of who plays alone stand still, and a session go on. When all tries fail the drive is
+  saved as it is by itself from time to time, and the game ends with a fault, which the launcher shows.
+- **A full card.** A texture or a model which finds no room makes the renderer keep less and take textures in half their size. Anything else
+  which finds none makes the game begin on the card anew, as after a loss, with half as much on it. The player is told once
+  (`say.card_full`). Unless the player chose `graphics.memory`, textures and models get two thirds of the memory of the card at most.
 
 ## The simulation behind the line
 

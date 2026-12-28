@@ -150,6 +150,7 @@ fn main() -> Result<(), Failure> {
     let gpu = Gpu::headless(&GpuOptions::default())?;
     let settings = Settings {
         upload_bytes: 256 << 20,
+        upload_time: f32::INFINITY,
         ..Settings::of(wish.quality)
     };
     let mut renderer = Renderer::new(&gpu, settings);

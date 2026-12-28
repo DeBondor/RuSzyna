@@ -438,7 +438,7 @@ impl Effect for SkyVolume {
         if let Some(clouds) = self.clouds.as_mut().filter(|_| self.air.camera.z > 0.0) {
             let wind = look.frame.sky_volume.wind;
             let wind = if wind.is_finite() { wind } else { Vec2::ZERO };
-            let blown = Vec3::new(wind.x, 0.0, wind.y) * look.pace;
+            let blown = Vec3::new(wind.x, 0.0, wind.y) * look.went;
             let scale = look.settings.render_scale;
             let part = |side: u32| ((side as f32 * scale).round() as u32).max(1);
             let now = clouds::Now {

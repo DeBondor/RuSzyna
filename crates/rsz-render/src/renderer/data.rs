@@ -35,7 +35,7 @@ impl Renderer {
         };
         data.time = Vec4::new(
             frame.time.rem_euclid(4096.0) as f32,
-            look.pace,
+            look.went,
             (look.number % 4096) as f32,
             bias,
         );

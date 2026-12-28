@@ -22,6 +22,27 @@ fn make(gpu: &Gpu, label: &str, usage: wgpu::BufferUsages, size: u64) -> wgpu::B
     })
 }
 
+/// A buffer with something in it. Unlike one which is mapped as it is made, one the card has no room for ends nothing.
+pub(crate) fn filled(gpu: &Gpu, label: &str, usage: wgpu::BufferUsages, contents: &[u8]) -> wgpu::Buffer {
+    // the card takes whole words
+    let whole = contents.len() & !3;
+    let buffer = make(
+        gpu,
+        label,
+        usage,
+        (contents.len() as u64).next_multiple_of(4).max(4),
+    );
+    if whole > 0 {
+        gpu.queue.write_buffer(&buffer, 0, &contents[..whole]);
+    }
+    if whole < contents.len() {
+        let mut last = [0; 4];
+        last[..contents.len() - whole].copy_from_slice(&contents[whole..]);
+        gpu.queue.write_buffer(&buffer, whole as u64, &last);
+    }
+    buffer
+}
+
 impl Growing {
     pub fn new(gpu: &Gpu, label: &'static str, usage: wgpu::BufferUsages) -> Self {
         // room for one of the largest things kept in any of them

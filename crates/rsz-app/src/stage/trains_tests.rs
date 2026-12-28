@@ -146,3 +146,70 @@ fn snow_lies_on_a_vehicle_only_in_winter() {
         assert!(look(VehicleModel::Attachment(0)).is_empty());
     }
 }
+
+/// The files of the livery of a kind which comes for the first time are read by other threads: nothing of it is drawn before.
+#[test]
+fn a_new_livery_is_asked_for_and_not_read_while_a_picture_is_made() {
+    use crate::content::files::{mount, own_world};
+    use crate::content::{Watch, Wish};
+    let options = rsz_render::GpuOptions::default();
+    let Ok(gpu) = rsz_render::Gpu::headless(&options) else {
+        println!("SKIPPED, there is no graphics card");
+        return;
+    };
+    let files = mount(&own_world().expect("our own world"), None, None, false).expect("its files");
+    let wish = Wish {
+        scenery: "testowo_spacer.scn".into(),
+        seed: 1,
+        ..Wish::default()
+    };
+    let content = Content::load(files, &wish, &Watch::default()).expect("it can be read");
+    let low = rsz_render::Settings::of(rsz_render::Quality::Low);
+    let mut renderer = Renderer::new(&gpu, low);
+    let painted = VehicleKind {
+        folder: "dynamic/testowo/".into(),
+        skin: Some("tek4_mieta".into()),
+        ..kind()
+    };
+    let scene = scene(painted, Vec::new(), Works::default());
+    let (mut trains, mut book) = (Trains::default(), Book::default());
+    let (infos, mut sources, known) = (HashMap::new(), HashMap::new(), HashMap::new());
+    let mut draw = |trains: &mut Trains| {
+        let view = View {
+            content: &content,
+            infos: &infos,
+            sources: &mut sources,
+            book: &mut book,
+            scene: &scene,
+            eye: DVec3::new(5.0, 2.0, 0.0),
+            wet: None,
+            known: &known,
+        };
+        let mut instances = Vec::new();
+        trains.add(
+            &mut renderer,
+            view,
+            &mut instances,
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
+        instances
+    };
+    assert!(draw(&mut trains).is_empty(), "it waits for its livery");
+    let [kind] = trains.take_unread().try_into().expect("one kind");
+    assert!(
+        draw(&mut trains).is_empty() && trains.take_unread().is_empty(),
+        "it is asked for once"
+    );
+    let specs = content.materials.skins(&kind.folder, "tek4_mieta");
+    assert!(specs[0].is_some());
+    trains.set_livery(kind, specs);
+    for _ in 0..2 {
+        let drawn = draw(&mut trains);
+        assert!(!drawn.is_empty());
+        assert!(
+            drawn.iter().all(|instance| instance.skins[0].is_some()),
+            "it wears it, and its load too"
+        );
+    }
+}

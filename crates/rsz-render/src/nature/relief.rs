@@ -8,13 +8,12 @@ use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3, Vec4};
-use wgpu::util::DeviceExt;
 
 use super::cache::{Cache, KeptTile, TileViews};
 use super::kinds::{GrassKind, Reach, Season};
 use super::shelf::{Kind as ArrayKind, Sheet, Shelf};
 use super::tiles::{MOST_LAYERS, largest_stride};
-use crate::buffers::Growing;
+use crate::buffers::{Growing, filled};
 use crate::camera::Frustum;
 use crate::effects::{Scene, Setup, Work};
 use crate::gpu::Gpu;
@@ -342,11 +341,8 @@ impl Relief {
             let count = tile.cells.div_ceil(stride);
             self.indices.entry(count).or_insert_with(|| {
                 let indices = triangles(count);
-                let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("ground"),
-                    contents: bytemuck::cast_slice(&indices),
-                    usage: wgpu::BufferUsages::INDEX,
-                });
+                let contents = bytemuck::cast_slice(&indices);
+                let buffer = filled(gpu, "ground", wgpu::BufferUsages::INDEX, contents);
                 (buffer, indices.len() as u32)
             });
             let low = tile.place(camera);

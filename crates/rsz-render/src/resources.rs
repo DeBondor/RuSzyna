@@ -2,6 +2,8 @@
 //! What the renderer keeps on the card: textures, materials and models. The application gets handles at once and may use them in the
 //! same frame; what is behind them comes later, when the renderer has asked for it and the application has found it.
 
+mod room;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -13,8 +15,7 @@ use crate::gpu::Gpu;
 use crate::ids::{MaterialId, ModelId, TextureId};
 use crate::material::{Features, MaterialDesc, Role, TEXTURES};
 use crate::mesh::PreparedModel;
-use crate::settings::Settings;
-use crate::textures::{CanvasBrush, FORGOTTEN, PreparedTexture, Textures};
+use crate::textures::{CanvasBrush, PreparedTexture, Textures};
 
 /// Something the renderer needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,8 +88,8 @@ pub(crate) struct ModelBuffers {
 enum ModelState {
     #[default]
     Absent,
-    /// So many bytes are sent.
-    Arriving(ModelBuffers, u64),
+    /// So many bytes are sent. The buffers are made with the first of them.
+    Arriving(Option<ModelBuffers>, u64),
     Whole(ModelBuffers),
     Failed,
 }
@@ -103,6 +104,8 @@ pub(crate) struct ModelSlot {
     pub known: bool,
     bytes: u64,
     asked: bool,
+    /// Nobody could give it again, so it isn't sent away.
+    stays: bool,
     seen: u64,
     distance: f32,
 }
@@ -162,6 +165,14 @@ pub struct Resources {
     yellow: wgpu::TextureView,
     red: wgpu::TextureView,
     frame: u64,
+    /// The most bytes kept whatever the settings say, since the card had no room for more.
+    limit: Option<u64>,
+    /// The card was full since this was asked last.
+    was_full: bool,
+    /// Frames until something is sent again.
+    rests: u32,
+    /// Nobody sees how long a frame takes.
+    patient: bool,
 }
 
 /// The bindings of a material.
@@ -250,6 +261,10 @@ impl Resources {
             yellow: solid("yellow", [255, 255, 0, 255], linear),
             red: solid("red", [255, 0, 0, 255], linear),
             frame: 1,
+            limit: None,
+            was_full: false,
+            rests: 0,
+            patient: false,
         };
         resources.set_anisotropy(1);
         resources.plain = resources.material(MaterialDesc {
@@ -325,7 +340,7 @@ impl Resources {
 
     /// Gives a texture, asked for or not. It is sent to the card over the next frames.
     pub fn supply_texture(&mut self, id: TextureId, texture: PreparedTexture) {
-        self.textures.supply(id, texture);
+        self.textures.supply(id, texture, self.frame);
     }
 
     /// Whether the card takes compressed textures, for [`PreparedTexture::new`].
@@ -347,19 +362,13 @@ impl Resources {
         self.arriving.retain(|other| *other != id);
         slot.asked = true;
         slot.known = true;
+        // on a full card it isn't to go before anybody could see it
+        slot.seen = slot.seen.max(self.frame);
         slot.bytes = model.bytes();
         slot.model = model;
         let weights = std::mem::take(&mut slot.model.bending.weights);
         self.weights.put(id.0, weights);
         let most = self.gpu.device.limits().max_buffer_size;
-        let buffer = |label: &str, bytes: u64, usage| {
-            self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: bytes.max(4),
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
         let vertices = size_of_val(slot.model.vertices.as_slice()) as u64;
         let indices = size_of_val(slot.model.indices.as_slice()) as u64;
         if vertices.max(indices) > most {
@@ -370,13 +379,17 @@ impl Resources {
             slot.state = ModelState::Failed;
             return;
         }
-        let buffers = ModelBuffers {
-            vertices: buffer(&slot.name, vertices, wgpu::BufferUsages::VERTEX),
-            indices: buffer(&slot.name, indices, wgpu::BufferUsages::INDEX),
-        };
         self.model_bytes += slot.bytes;
-        slot.state = ModelState::Arriving(buffers, 0);
+        slot.state = ModelState::Arriving(None, 0);
         self.arriving.push(id);
+    }
+
+    /// The model stays on the card from now on, however long nobody sees it: for a small one which was made in code, and which nobody could
+    /// give again when it is asked for.
+    pub fn keep_model(&mut self, id: ModelId) {
+        if let Some(slot) = self.models.get_mut(id.index()) {
+            slot.stays = true;
+        }
     }
 
     /// There is no such model: nothing is drawn.
@@ -616,112 +629,6 @@ impl Resources {
             })
             .collect();
     }
-
-    /// Sends what waits and makes room. Called once a frame, before anything is seen.
-    pub(crate) fn begin(&mut self, settings: &Settings) -> u64 {
-        self.frame += 1;
-        self.set_anisotropy(settings.anisotropy);
-        self.textures.look_at_brushes();
-        let mut left = settings.upload_bytes;
-        // without its triangles nothing is seen of a thing, so they go first, but not with all of the budget
-        let mut for_models = left * 2 / 3;
-        self.arriving.sort_by(|a, b| {
-            self.models[a.index()]
-                .distance
-                .total_cmp(&self.models[b.index()].distance)
-        });
-        let arriving = std::mem::take(&mut self.arriving);
-        for id in arriving {
-            let slot = &mut self.models[id.index()];
-            if for_models > 0 {
-                let sent = send(&self.gpu, slot, for_models);
-                for_models -= sent.min(for_models);
-                left -= sent.min(left);
-            }
-            if matches!(slot.state, ModelState::Arriving(..)) {
-                self.arriving.push(id);
-            }
-        }
-        left -= self.textures.upload(&self.gpu, left).min(left);
-        self.make_room(settings.memory_budget);
-        settings.upload_bytes - left
-    }
-
-    fn make_room(&mut self, budget: u64) {
-        let held = self.textures.bytes + self.model_bytes;
-        // with a gap between the two, so that it doesn't switch back and forth
-        self.textures.tight = if self.textures.tight {
-            held * 10 > budget * 8
-        } else {
-            held > budget
-        };
-        if held <= budget {
-            return;
-        }
-        let mut over = held - budget;
-        let textures = self
-            .textures
-            .forgotten(self.frame)
-            .map(|(id, seen, bytes)| (seen, bytes, Ok(id)));
-        let models = self.models.iter().enumerate().filter_map(|(index, slot)| {
-            let there = slot.bytes > 0 && slot.seen + FORGOTTEN < self.frame;
-            there.then_some((slot.seen, slot.bytes, Err(ModelId(index as u32))))
-        });
-        let mut leaving: Vec<_> = textures.chain(models).collect();
-        // the longest unseen first, of those the largest
-        leaving.sort_by_key(|&(seen, bytes, _)| (seen, std::cmp::Reverse(bytes)));
-        for (_, bytes, thing) in leaving {
-            if over == 0 {
-                break;
-            }
-            match thing {
-                Ok(id) => self.textures.evict(id),
-                Err(id) => {
-                    let slot = &mut self.models[id.index()];
-                    self.model_bytes = self.model_bytes.saturating_sub(slot.bytes);
-                    slot.bytes = 0;
-                    slot.asked = false;
-                    slot.state = ModelState::Absent;
-                    self.weights.put(id.0, Vec::new());
-                    self.arriving.retain(|other| *other != id);
-                }
-            }
-            self.evicted += 1;
-            over = over.saturating_sub(bytes);
-        }
-    }
-}
-
-/// Sends a part of a model, at most `budget` bytes. Returns how many were sent.
-fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> u64 {
-    let ModelState::Arriving(buffers, done) = &mut slot.state else {
-        return 0;
-    };
-    let mut sent = 0;
-    let vertices: &[u8] = bytemuck::cast_slice(&slot.model.vertices);
-    let indices: &[u8] = bytemuck::cast_slice(&slot.model.indices);
-    let budget = (budget & !3).max(4);
-    for (bytes, buffer, start) in [
-        (vertices, &buffers.vertices, 0),
-        (indices, &buffers.indices, vertices.len() as u64),
-    ] {
-        let from = done.saturating_sub(start).min(bytes.len() as u64);
-        let count = (bytes.len() as u64 - from).min(budget - sent);
-        if count > 0 && *done >= start {
-            gpu.queue
-                .write_buffer(buffer, from, &bytes[from as usize..(from + count) as usize]);
-            *done += count;
-            sent += count;
-        }
-    }
-    if *done >= (vertices.len() + indices.len()) as u64 {
-        slot.model.vertices = Vec::new();
-        slot.model.indices = Vec::new();
-        if let ModelState::Arriving(buffers, _) = std::mem::take(&mut slot.state) {
-            slot.state = ModelState::Whole(buffers);
-        }
-    }
-    sent
 }
 
 /// Pixels under the first are left out among the opaque things, pixels over the second among the translucent ones.

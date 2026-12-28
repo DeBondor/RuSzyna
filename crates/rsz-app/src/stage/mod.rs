@@ -177,6 +177,8 @@ enum Answer {
     /// The tracks were bent: how they look now, and which chunks are others.
     Bent(u32, Arc<Look>, Vec<ChunkId>),
     Skins(Vec<FoundSkin>),
+    /// The materials of the livery of a kind of vehicles.
+    Livery(Arc<VehicleKind>, [Option<Arc<MaterialSpec>>; 4]),
     /// With the number of the asking.
     Walk(WalkPiece, u32),
     Form(u64, Arc<VehicleWalk>),
@@ -562,6 +564,15 @@ impl Stage {
             &mut self.shelters,
         );
         self.lamps.extend(self.built.lamps(lights::is_dark(around)));
+        for kind in self.trains.take_unread() {
+            let content = Arc::clone(&self.content);
+            // the vehicle isn't drawn before it is there
+            self.jobs.give(-2.0, move || {
+                let skin = kind.skin.as_deref().unwrap_or_default();
+                let specs = content.materials.skins(&kind.folder, skin);
+                Some(Answer::Livery(kind, specs))
+            });
+        }
         for id in self.trains.take_wanted() {
             if let Some(source) = self.sources.get(&id).cloned() {
                 self.ask_model(id, source, 1.0);
@@ -970,6 +981,7 @@ impl Stage {
                 self.marks += 1;
                 let id = resources.model(&format!("marks on glass/{}", self.marks % 2));
                 resources.supply_model(id, model);
+                resources.keep_model(id);
                 self.effects.glass.set_marks(id);
             }
             Answer::NoModel(id) => resources.model_missing(id),
@@ -1049,6 +1061,7 @@ impl Stage {
                     self.objects.set_skin(key, made);
                 }
             }
+            Answer::Livery(kind, specs) => self.trains.set_livery(kind, specs),
             Answer::Walk(piece, number) => {
                 // one asked for anew has another number
                 if self.walk_asked.get(&piece.cell) == Some(&number)

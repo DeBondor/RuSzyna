@@ -43,6 +43,9 @@ const REACH: f64 = CELLS as f64 * CELL * 0.5 + 16.0;
 /// Seconds in which a lean falls to a third, and what is pressed down.
 const LEAN: f32 = 0.7;
 const PRESSED: f32 = 25.0;
+/// What is pressed down gets up in steps of so many seconds. In a picture of a fast game it gets up by less than a number of the map can tell:
+/// as the card rounds, it would be up several times too soon or lie there for ever.
+const UP: f32 = 0.1;
 /// Seconds after the last pusher the map is forgotten.
 const AWAKE: f32 = 120.0;
 
@@ -76,6 +79,8 @@ pub(super) struct Press {
     corners: [Option<[i64; 2]>; 2],
     /// Seconds it is still remembered.
     awake: f32,
+    /// Seconds since the grass got up by a step.
+    waited: f32,
 }
 
 /// The pushers as the shader takes them, the nearest first; places are from the corner of the map.
@@ -199,6 +204,7 @@ impl Press {
             now: 0,
             corners: [None; 2],
             awake: 0.0,
+            waited: 0.0,
         }
     }
 
@@ -230,11 +236,17 @@ impl Press {
         // a leap leaves nothing of the old map in the new one
         let went = went.filter(|went| went.iter().all(|cells| cells.abs() < i64::from(CELLS)));
         let [x, z] = went.unwrap_or([0; 2]).map(|cells| cells as f32);
+        self.waited += look.elapsed;
+        let up = if self.waited < UP {
+            0.0
+        } else {
+            std::mem::take(&mut self.waited)
+        };
         let mut numbers = Numbers {
             map: Vec4::new(CELL as f32, x, z, if went.is_some() { 1.0 } else { 0.0 }),
             left: Vec4::new(
                 (-look.elapsed / LEAN).exp(),
-                (-look.elapsed / PRESSED).exp(),
+                (-up / PRESSED).exp(),
                 look.frame.time.rem_euclid(600.0) as f32,
                 found.len() as f32,
             ),

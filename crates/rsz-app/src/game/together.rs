@@ -111,7 +111,7 @@ impl Game {
 
     fn picture_of_drive(&mut self) -> Option<Arc<Image>> {
         let (width, height) = self.size;
-        if width == 0 || height == 0 {
+        if width == 0 || height == 0 || self.without_card {
             return None;
         }
         let gpu = self.renderer.gpu.clone();

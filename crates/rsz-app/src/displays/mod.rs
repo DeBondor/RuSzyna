@@ -71,8 +71,8 @@ enum Slot {
     There {
         faces: Box<Faces>,
         id: ModelId,
-        /// The frame it was drawn in last. The card may forget what isn't seen.
-        drawn: Option<u64>,
+        /// The renderer has the model.
+        is_given: bool,
     },
     Nothing,
 }
@@ -665,7 +665,7 @@ impl Displays {
                         Slot::There {
                             faces,
                             id,
-                            drawn: None,
+                            is_given: false,
                         }
                     });
                     self.faces.insert(key, slot);
@@ -881,15 +881,14 @@ impl Displays {
         if !self.faces.contains_key(&key) {
             self.look_for_faces(kind, which);
         }
-        let frame = self.frame;
-        let Some(Slot::There { faces, id, drawn }) = self.faces.get_mut(&key) else {
+        let Some(Slot::There { faces, id, is_given }) = self.faces.get_mut(&key) else {
             return None;
         };
-        if drawn.is_none_or(|drawn| drawn + 60 < frame) {
-            // the first time, or the card may have forgotten it
+        if !std::mem::replace(is_given, true) {
             resources.supply_model(*id, faces.model.clone());
+            // whoever looks away for a while still finds it there: nobody else has it
+            resources.keep_model(*id);
         }
-        *drawn = Some(frame);
         let black = *self.black.get_or_insert_with(|| {
             let black = resources.texture(&format!("{OWN}black"), Role::Diffuse);
             resources.supply_texture(black, PreparedTexture::plain(BLACK));

@@ -19,6 +19,8 @@ pub struct GpuOptions {
     pub validation: bool,
     /// Ask for no more than every card gives, to see on a strong card how the renderer does on a weak one.
     pub modest: bool,
+    /// As if the card had room for no more than so many bytes of textures, to see on a large card how a game does on a full one.
+    pub room: Option<u64>,
     /// Writes down what the driver compiles, so that what it crashes on is left out the next time.
     pub guard: Option<std::sync::Arc<dyn crate::DriverGuard>>,
     /// Make the device so that DLSS can work on it, if the card has it. That leaves Vulkan as the only interface, unless there is no
@@ -36,6 +38,7 @@ impl Default for GpuOptions {
             wanted: wgpu::Features::empty(),
             validation: false,
             modest: false,
+            room: None,
             guard: None,
             #[cfg(feature = "dlss")]
             dlss: false,
@@ -78,6 +81,8 @@ pub struct Gpu {
     /// Takes the work.
     pub queue: wgpu::Queue,
     pub(crate) guard: Option<std::sync::Arc<dyn crate::DriverGuard>>,
+    /// [`GpuOptions::room`]
+    pub(crate) room: Option<u64>,
     /// The device was made for DLSS.
     #[cfg(feature = "dlss")]
     pub(crate) dlss: Option<crate::upscaling::dlss::Access>,
@@ -171,6 +176,7 @@ impl Gpu {
             device,
             queue,
             guard: options.guard.clone(),
+            room: options.room,
             dlss,
         })
     }
@@ -190,6 +196,7 @@ impl Gpu {
             device,
             queue,
             guard: options.guard.clone(),
+            room: options.room,
         })
     }
 

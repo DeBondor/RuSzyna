@@ -206,7 +206,7 @@ impl GroundMap {
         self.view = None;
         self.at_once = false;
         let Some(made) = &self.made else { return };
-        self.since += look.elapsed;
+        self.since += look.clock();
         let size = f64::from(made.texel) * f64::from(made.side);
         let camera = look.camera.position;
         let middle = |place: Place| place.0 + DVec3::new(size * 0.5, 0.0, size * 0.5);

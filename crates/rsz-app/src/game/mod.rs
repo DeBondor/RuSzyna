@@ -2,6 +2,7 @@
 //! The game without its window: what happens goes in as [`Event`]s, pictures come out, and what the window has to do is in [`Wants`].
 //! So it runs the same behind a window, for pictures without one, and in tests.
 
+mod card;
 mod friends;
 mod hands;
 mod hours;
@@ -48,9 +49,12 @@ use crate::ui::canvas::Slot;
 use crate::ui::paint::Painter;
 use crate::ui::{Ui, UiInput};
 use crate::world::{Act, News, WorldMaker};
+use card::made_for;
 
 /// The view stands still while the mouse moves by no more than this, pixels.
 const STEADY: f64 = 2.0;
+/// After so many seconds without a picture the next one is not blended with the last.
+const LONG_AGO: f64 = 0.5;
 
 /// What a window tells the game.
 #[derive(Clone, Debug, PartialEq)]
@@ -137,6 +141,17 @@ pub enum Progress {
     Playing,
 }
 
+/// What becomes of a step of the game.
+#[derive(Clone, Copy, Debug)]
+enum Seen<'t> {
+    /// A picture.
+    In(&'t Target<'t>),
+    /// None, for nobody would see it.
+    Nowhere,
+    /// None, for there is no graphics card.
+    WithoutCard,
+}
+
 /// Averages of the last pictures, for the corner.
 #[derive(Clone, Copy, Debug, Default)]
 struct Meter {
@@ -204,6 +219,14 @@ pub struct Game {
     /// Why the session is over.
     over: Option<Message>,
     size: (u32, u32),
+    /// Seconds since there was a picture.
+    unseen: f64,
+    /// The graphics card is lost, and there is no other one yet.
+    without_card: bool,
+    /// The player knows that the card has run out of memory.
+    full_told: bool,
+    /// All is made anew because of that, and not since the card was lost.
+    makes_room: bool,
     /// On-disk guard against graphics driver crashes, for clearing records on player request.
     guard: Option<Arc<CardGuard>>,
     /// Effects whose omission has already been announced to the player in this session.
@@ -237,10 +260,7 @@ impl Game {
         })?;
         let windows = windows::Windows::new(setup.settings_dir.as_ref());
         let mut game = Self {
-            renderer: Renderer::new(
-                gpu,
-                wishes.over(&settings, crate::settings::of_renderer(&settings)),
-            ),
+            renderer: Renderer::new(gpu, made_for(gpu, &settings, &wishes)),
             painter: Painter::new(gpu),
             ui: Ui::default(),
             sound: setup.sound.then(|| Sound::new(None)),
@@ -288,6 +308,10 @@ impl Game {
             saved_and_over: false,
             over: None,
             size: (0, 0),
+            unseen: 0.0,
+            without_card: false,
+            full_told: false,
+            makes_room: false,
             guard: None,
             left_out_told: Vec::new(),
             takes_postcards: false,
@@ -359,8 +383,7 @@ impl Game {
         self.state = State::Over;
         self.menus.clear();
         let gpu = self.renderer.gpu.clone();
-        self.renderer = Renderer::new(&gpu, self.of_renderer());
-        self.renderer.measure(self.numbers);
+        self.renew_renderer(&gpu);
         (self.over, self.unsaved, self.speed) = (None, 0.0, 1.0);
         self.after = friends::After::GoesOn;
         self.saved_and_over = false;
@@ -520,25 +543,9 @@ impl Game {
         self.renderer.measure(shown);
     }
 
-    /// Another graphics card took the place of one which was lost.
-    pub fn rebuild(&mut self, gpu: &Gpu) {
-        self.renderer = Renderer::new(gpu, self.of_renderer());
-        self.painter = Painter::new(gpu);
-        self.show_preview();
-        self.renderer.measure(self.numbers);
-        let reach = crate::settings::reach(&self.settings);
-        if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
-            play.restage(&mut self.renderer, reach, self.setup.cache.clone());
-        }
-        self.toasts.say(say("say.card_lost"));
-        self.left_out_told.clear();
-        self.tell_left_out();
-    }
-
     /// The settings of the renderer, by all the player chose.
     fn of_renderer(&self) -> rsz_render::Settings {
-        let made = crate::settings::of_renderer(&self.settings);
-        self.wishes.over(&self.settings, made)
+        made_for(&self.renderer.gpu, &self.settings, &self.wishes)
     }
 
     /// What of the picture is chosen beside the settings.
@@ -661,12 +668,7 @@ impl Game {
                     if let State::Playing(play) = &mut self.state {
                         play.let_go();
                     }
-                    if self.settings.interface.pause_in_background
-                        && self.menus.is_empty()
-                        && self.play().is_some()
-                    {
-                        self.open(Menu::Pause);
-                    }
+                    self.pause_in_background();
                 }
             }
             Event::Close => {
@@ -694,6 +696,18 @@ impl Game {
 
     /// Goes on by some seconds and draws into the target. `pads` are the gamepads connected.
     pub fn frame(&mut self, target: &Target<'_>, seconds: f64, pads: &[PadState]) {
+        self.size = target.size;
+        self.pictures += 1;
+        if self.unseen > LONG_AGO
+            && let State::Playing(play) = &mut self.state
+        {
+            play.cut();
+        }
+        self.unseen = 0.0;
+        self.step(Seen::In(target), seconds, pads);
+    }
+
+    fn step(&mut self, seen: Seen<'_>, seconds: f64, pads: &[PadState]) {
         let start = Instant::now();
         // after a halt of the whole computer the game goes on where it was
         let seconds = if seconds.is_finite() {
@@ -701,8 +715,9 @@ impl Game {
         } else {
             0.0
         };
-        self.pictures += 1;
-        self.size = target.size;
+        if !matches!(seen, Seen::In(_)) {
+            self.unseen += seconds;
+        }
         self.toasts.pass(seconds);
         while let Ok(saved) = self.saved.1.try_recv() {
             self.toasts.say(match saved {
@@ -713,8 +728,9 @@ impl Game {
                 Err(reason) => say_with("say.no_picture", &[("reason", &reason)]),
             });
         }
-        self.input.set_window_height(f64::from(target.size.1));
-        let size = Vec2::new(target.size.0 as f32, target.size.1.max(1) as f32);
+        let size = (self.size.0.max(1), self.size.1.max(1));
+        self.input.set_window_height(f64::from(size.1));
+        let size = Vec2::new(size.0 as f32, size.1 as f32);
         let pointer = self
             .pointer
             .filter(|_| self.input.is_cursor_shown())
@@ -724,13 +740,27 @@ impl Game {
         }
         self.poll(seconds, pads);
         self.go_on(seconds);
-        let asked = self.interface(target, seconds);
-        self.draw(target, seconds);
+        let asked = match seen {
+            // what lies on the card is gone, the letters of the interface too
+            Seen::WithoutCard => None,
+            _ => self.interface(size, seconds),
+        };
+        match seen {
+            Seen::In(target) => self.draw(target, seconds),
+            Seen::Nowhere => self.renderer.pass(),
+            Seen::WithoutCard => {}
+        }
+        if self.renderer.resources.take_full() {
+            self.tell_full();
+        }
         if let Some(ask) = asked {
             self.answer(ask);
         }
         self.heard(seconds);
-        self.follow_friends(seconds);
+        if !self.without_card {
+            // whoever goes to another session needs a card for it
+            self.follow_friends(seconds);
+        }
         self.follow_hours();
         self.measure(seconds, start.elapsed().as_secs_f64());
     }
@@ -808,8 +838,13 @@ impl Game {
 
     /// The loading, the world, and what they tell.
     fn go_on(&mut self, seconds: f64) {
+        let mut begins = false;
         self.state = match std::mem::replace(&mut self.state, State::Over) {
-            State::Loading(loader) => self.load(loader),
+            State::Surroundings(loader, mut play) if self.without_card => {
+                play.go_on(seconds);
+                State::Surroundings(loader, play)
+            }
+            State::Loading(loader) if !self.without_card => self.load(loader),
             State::Surroundings(loader, mut play) => {
                 play.update(&mut self.renderer, seconds, true);
                 let (share, done) = play.surroundings(&self.renderer, seconds);
@@ -822,6 +857,7 @@ impl Game {
                     self.opens = self.setup.threaded;
                     play.let_in(self.devices.board());
                     tracing::info!("one can play");
+                    begins = true;
                     self.tell_left_out();
                     if self.weather_state.asks_leave && self.settings.general.live_weather {
                         // the player has agreed already, here or in the launcher
@@ -838,13 +874,17 @@ impl Game {
             State::Playing(mut play) => {
                 let pauses = self.menus.iter().any(|menu| menu.pauses());
                 play.set_pace(crate::world::Pace {
-                    paused: pauses || self.halted,
+                    paused: pauses || self.halted || self.without_card,
                     speed: self.speed,
                 });
                 if let Some(command) = self.live.poll(!pauses) {
                     play.act(Act::Weather(command));
                 }
-                play.update(&mut self.renderer, seconds, false);
+                if self.without_card {
+                    play.go_on(seconds);
+                } else {
+                    play.update(&mut self.renderer, seconds, false);
+                }
                 self.tell_left_out();
                 self.follow_windows(&mut play, seconds);
                 self.tell(&mut play);
@@ -859,7 +899,11 @@ impl Game {
             }
             other => other,
         };
-        if self.goes.is_some() {
+        if begins {
+            // the window may have been left while all this was loaded
+            self.pause_in_background();
+        }
+        if self.goes.is_some() && !self.without_card {
             self.chosen = self.goes.take();
             self.visit();
         }

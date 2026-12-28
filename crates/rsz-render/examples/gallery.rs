@@ -415,6 +415,7 @@ fn main() -> Result<(), Failure> {
         &gpu,
         Settings {
             upload_bytes: 1 << 30,
+            upload_time: f32::INFINITY,
             ..settings
         },
     );

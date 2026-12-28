@@ -337,6 +337,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Karta graficzna przestała odpowiadać i została uruchomiona ponownie.",
     ),
     (
+        "say.card_full",
+        "The graphics card has run out of memory. Some textures will be less sharp from now on.",
+        "Karcie graficznej zabrakło pamięci. Część tekstur będzie od teraz mniej ostra.",
+    ),
+    (
         "say.left_out",
         "Left out after a driver crash: {names}. Pause or Settings can try them again.",
         "Pominięto po awarii sterownika: {names}. W pauzie lub ustawieniach można wypróbować je ponownie.",
@@ -760,6 +765,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "fault.world_stopped",
         "The world stopped because of an error in the program.",
         "Świat się zatrzymał z powodu błędu w programie.",
+    ),
+    (
+        "fault.card_gone",
+        "The graphics card stopped and can't be started again.",
+        "Karta graficzna przestała działać i nie da się jej uruchomić ponownie.",
     ),
     // the picture, beside the settings of the launcher
     ("lens", "Lens and upscaling", "Obiektyw i skalowanie"),

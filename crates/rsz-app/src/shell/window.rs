@@ -12,7 +12,7 @@ use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::run::Phase;
 use rsz_launcher_core::settings::{Settings, WindowMode};
 use rsz_launcher_core::text::Message;
-use rsz_render::{Gpu, GpuOptions, Target};
+use rsz_render::{CardFaults, Gpu, GpuOptions, Target};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -26,16 +26,15 @@ use crate::pace::{Count, FramePacer, frame_time};
 use crate::shell::args::Args;
 use crate::shell::card_times::CardTimes;
 use crate::shell::guard::CardGuard;
+use crate::shell::recovery::{Recovery, Turn};
 use crate::shell::start::{self, Mark};
-use crate::text::plain;
+use crate::text::{plain, say};
 use crate::ui::paint::is_srgb;
 
 /// The timer of the system wakes up late by as much as this: the rest is waited for awake.
 const EARLY: Duration = Duration::from_micros(1200);
 /// Pictures behind other windows, or in one which is folded up, come this seldom.
 const HIDDEN: Duration = Duration::from_millis(100);
-/// A lost card is asked for again so many times.
-const MOST_LOSSES: u32 = 5;
 
 /// What draws into the window.
 struct Screen {
@@ -44,6 +43,7 @@ struct Screen {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     lost: Arc<AtomicBool>,
+    faults: Arc<CardFaults>,
 }
 
 impl Screen {
@@ -57,6 +57,8 @@ impl Screen {
         let (gpu, surface) =
             Gpu::for_window(Arc::clone(window), &options).map_err(|error| plain(error.to_string()))?;
         guard.bind(&gpu);
+        // from here on no error of the card ends the game without a word
+        let faults = CardFaults::watch(&gpu);
         let size = window.inner_size();
         let capabilities = surface.get_capabilities(&gpu.adapter);
         let mut config = surface
@@ -68,11 +70,12 @@ impl Screen {
         config.present_mode = present_mode(settings);
         config.desired_maximum_frame_latency = 2;
         let lost = Arc::new(AtomicBool::new(false));
-        let told = Arc::clone(&lost);
+        let (told, why) = (Arc::clone(&lost), Arc::clone(&faults));
         gpu.device.set_device_lost_callback(move |reason, message| {
             // one which was given back on purpose is no loss
             if reason != wgpu::DeviceLostReason::Destroyed {
                 tracing::error!("the graphics card is lost: {message}");
+                why.lost(&message);
                 told.store(true, Ordering::Relaxed);
             }
         });
@@ -83,6 +86,7 @@ impl Screen {
             surface,
             config,
             lost,
+            faults,
         })
     }
 
@@ -123,7 +127,7 @@ struct Shell<'a> {
     full: bool,
     focused: bool,
     hidden: bool,
-    losses: u32,
+    recovery: Recovery,
     failure: Option<Message>,
 }
 
@@ -152,7 +156,7 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
         full: false,
         focused: true,
         hidden: false,
-        losses: 0,
+        recovery: Recovery::default(),
         failure: None,
     };
     events
@@ -236,21 +240,35 @@ impl Shell<'_> {
     }
 
     fn draw(&mut self, events: &ActiveEventLoop) {
-        if self
-            .screen
-            .as_ref()
-            .is_some_and(|screen| screen.lost.load(Ordering::Relaxed))
-        {
-            self.recover(events);
+        if self.game.is_none() || self.failure.is_some() {
             return;
         }
-        let (Some(window), Some(screen), Some(game)) = (&self.window, &mut self.screen, &mut self.game)
-        else {
-            return;
-        };
         let now = Instant::now();
         let seconds = (now - self.last).as_secs_f64();
         self.last = now;
+        if let (Some(screen), Some(game)) = (&self.screen, &mut self.game)
+            && screen.faults.take_full()
+        {
+            // what was made then is of no use, so all begins anew as on another card, with less on it
+            game.card_is_full();
+            screen.lost.store(true, Ordering::Relaxed);
+        }
+        let has_card = match &self.screen {
+            Some(screen) => !screen.lost.load(Ordering::Relaxed),
+            None => false,
+        };
+        let has_card = has_card || self.recover(events, now);
+        let (Some(window), Some(game)) = (&self.window, &mut self.game) else {
+            return;
+        };
+        let pads = self.pads.as_mut().map(PadSource::pads).unwrap_or_default();
+        let Some(screen) = self.screen.as_mut().filter(|_| has_card) else {
+            // the game goes on as far as it can without one
+            self.hidden = true;
+            game.frame_without_card(seconds, &pads);
+            self.obey(events);
+            return;
+        };
         if self.args.quit_after.is_some()
             && game.progress() == Some(Progress::Playing)
             && let Some((count, time)) = self.count.picture(now)
@@ -300,14 +318,15 @@ impl Shell<'_> {
             }
         };
         let Some(texture) = texture else {
-            // the world goes on also when nobody looks; the time isn't lost
-            self.last = now
-                .checked_sub(Duration::from_secs_f64(seconds.min(0.2)))
-                .unwrap_or(now);
+            // the game goes on also when nobody looks: keys are let go, and the sound and the pause are as the settings say
+            if screen.lost.load(Ordering::Relaxed) {
+                game.frame_without_card(seconds, &pads);
+            } else {
+                game.frame_unseen(seconds, &pads);
+            }
             self.obey(events);
             return;
         };
-        let pads = self.pads.as_mut().map(PadSource::pads).unwrap_or_default();
         let view = texture
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -328,6 +347,7 @@ impl Shell<'_> {
         }
         window.pre_present_notify();
         screen.gpu.queue.present(texture);
+        self.recovery.picture(now);
         if game.progress() == Some(Progress::Playing)
             && let Some(mark) = &mut self.mark
         {
@@ -411,30 +431,35 @@ impl Shell<'_> {
         }
     }
 
-    /// Gets a new card after the old one was lost, and brings everything there again.
-    fn recover(&mut self, events: &ActiveEventLoop) {
-        self.losses += 1;
+    /// Asks for a new card after the old one was lost, when it is time to, and brings everything there again. True when there is one. When
+    /// there will be none the game ends, after it has saved what it can.
+    fn recover(&mut self, events: &ActiveEventLoop, now: Instant) -> bool {
         let (Some(window), Some(game)) = (&self.window, &mut self.game) else {
-            return;
+            return false;
         };
-        if self.losses > MOST_LOSSES {
-            self.fail(events, plain("the graphics card is lost again and again"));
-            return;
-        }
-        // the old surface has to be gone before the window gets another one
-        self.screen = None;
-        match Screen::open(window, game.settings(), self.folders) {
-            Ok(screen) => {
-                game.set_guard(Arc::clone(&screen.guard));
-                game.rebuild(&screen.gpu);
-                self.screen = Some(screen);
-            }
-            Err(message) => {
-                tracing::warn!("the graphics card isn't back yet: {message}");
-                std::thread::sleep(Duration::from_millis(500));
-                if self.losses == MOST_LOSSES {
-                    self.fail(events, message);
+        match self.recovery.turn(now) {
+            Turn::Waits => false,
+            Turn::Tries => {
+                // the old surface has to be gone before the window gets another one
+                self.screen = None;
+                match Screen::open(window, game.settings(), self.folders) {
+                    Ok(screen) => {
+                        tracing::info!("the graphics card is back: {}", screen.gpu.name());
+                        game.set_guard(Arc::clone(&screen.guard));
+                        game.rebuild(&screen.gpu);
+                        self.screen = Some(screen);
+                        true
+                    }
+                    Err(message) => {
+                        tracing::warn!("the graphics card isn't back yet: {message}");
+                        false
+                    }
                 }
+            }
+            Turn::GivesUp => {
+                game.rescue();
+                self.fail(events, say("fault.card_gone"));
+                false
             }
         }
     }

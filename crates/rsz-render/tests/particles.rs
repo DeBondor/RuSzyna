@@ -695,3 +695,47 @@ mod installation;
 mod loader;
 #[path = "particles/scenes.rs"]
 mod scenes;
+
+/// In a pause drops and smoke stay where they are, though there are pictures all the time.
+#[test]
+fn nothing_falls_or_rises_while_the_world_stands() {
+    let Some(mut stage) = Stage::new((160, 90), airy()) else {
+        return;
+    };
+    let wall = stage.plate(Vec2::splat(30.0), [30, 30, 30, 255]);
+    let instances = [thing(1, wall, at(0.0, 0.0, 25.0))];
+    let smoke = [Emitter::new(
+        7,
+        &EmitterTemplate::STEAM,
+        DVec3::new(0.0, -3.0, 12.0),
+    )];
+    let frame = Frame {
+        camera: north(),
+        sky: noon(),
+        time: 100.0,
+        elapsed: STEP,
+        instances: &instances,
+        weather: Weather {
+            rain: 1.0,
+            ..Weather::default()
+        },
+        particles: from(&smoke),
+        ..Frame::default()
+    };
+    run(&mut stage, &frame, 3.0);
+    // the clock of the world is the one of the application: it stands, too
+    let mut pictures = |stands: bool, count: u32| {
+        for _ in 0..count {
+            let frame = Frame { stands, ..frame };
+            stage.renderer.render(&frame, &stage.target.target());
+        }
+        stage.read()
+    };
+    let before = pictures(true, 2);
+    let paused = pictures(true, 60);
+    let after = pictures(false, 60);
+    let [stood, went] = [&paused, &after].map(|picture| picture.changed(&before, 10));
+    println!("{stood} pixels in a pause of 2 s, {went} in 2 s without one");
+    assert!(went > 500, "it rains and smokes: {went}");
+    assert!(stood < went / 50, "{stood} pixels in a pause, {went} without one");
+}

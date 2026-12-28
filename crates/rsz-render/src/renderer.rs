@@ -9,6 +9,7 @@ mod making;
 pub(crate) mod painter;
 mod passes;
 mod range;
+mod unseen;
 mod views;
 
 use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
@@ -613,6 +614,7 @@ impl Renderer {
         }
         let holdings = self.resources.holdings();
         let pace = sound_time(frame.elapsed);
+        let went = if frame.stands { 0.0 } else { pace };
         let look = Look {
             gpu: &gpu,
             settings: &settings,
@@ -626,8 +628,10 @@ impl Renderer {
             drawn,
             shown,
             number: self.number,
-            elapsed: if turn.first { pace } else { 0.0 },
+            elapsed: if turn.first { went } else { 0.0 },
             pace,
+            went,
+            first: turn.first,
             cut: past.is_none(),
             world_cut: turn.first && past.is_none(),
             // sizes and counts which only come together again when nothing has changed

@@ -5,12 +5,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use rsz_texture::{ColorSpace, GpuCaps, PixelFormat, Shape, Texture, TextureName, Traits};
 
 use crate::gpu::Gpu;
 use crate::ids::TextureId;
 use crate::material::Role;
+use crate::memory::Full;
 
 /// Levels up to this size go before the larger ones of all textures.
 const SMALL_LEVEL: usize = 64 << 10;
@@ -18,6 +20,8 @@ const SMALL_LEVEL: usize = 64 << 10;
 const SHRINKABLE: u32 = 512;
 /// A thing not seen for so many frames may go.
 pub(crate) const FORGOTTEN: u64 = 90;
+/// So many bytes go to the card at a time at most, so that the clock is looked at often enough.
+pub(crate) const PART: u64 = 1 << 20;
 
 /// A texture made ready for the card. That takes a while for large ones, so it is best done on another thread.
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +160,17 @@ pub(crate) struct Textures {
     pub tight: bool,
 }
 
+/// What came of sending a part of a texture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sent {
+    /// It went, and there is more of it.
+    More,
+    /// It went, and that was the last one.
+    All,
+    /// There is nothing to send of it now.
+    Nothing,
+}
+
 fn slot(name: Arc<str>, colour: ColorSpace, traits: Traits) -> Slot {
     Slot {
         name,
@@ -230,8 +245,8 @@ impl Textures {
         wanted
     }
 
-    /// The texels of a texture.
-    pub fn supply(&mut self, id: TextureId, prepared: PreparedTexture) {
+    /// The texels of a texture. On a full card it isn't to go before anybody could see it, in the next frame.
+    pub fn supply(&mut self, id: TextureId, prepared: PreparedTexture, frame: u64) {
         let Some(slot) = self.slots.get_mut(id.index()) else {
             return;
         };
@@ -241,6 +256,7 @@ impl Textures {
         Self::drop_card_copy(slot, &mut self.bytes);
         self.arriving.retain(|other| *other != id);
         slot.asked = true;
+        slot.seen = slot.seen.max(frame);
         let PreparedTexture {
             texture: source,
             holes,
@@ -249,14 +265,7 @@ impl Textures {
         let info = *source.info();
         slot.has_alpha = translucent;
         slot.holes = holes;
-        // compressed levels can only begin where the size is a whole number of blocks
-        let side = info.format.block_side();
-        let fits = |level: u32| {
-            (info.width >> level).max(1).is_multiple_of(side)
-                && (info.height >> level).max(1).is_multiple_of(side)
-        };
-        let large = info.width.max(info.height) > SHRINKABLE;
-        let skipped = u32::from(self.tight && large && !slot.traits.raw && info.levels > 1 && fits(1));
+        let skipped = u32::from(self.tight && !slot.traits.raw && can_begin_at(&source, 1));
         slot.state = State::Arriving {
             source: Arc::new(source),
             skipped,
@@ -364,27 +373,46 @@ impl Textures {
             .retain(|(_, painted)| Arc::strong_count(painted) > 1 || painted.load(Ordering::Acquire));
     }
 
-    /// Sends what waits, at most `budget` bytes. Returns how many were sent.
-    pub fn upload(&mut self, gpu: &Gpu, budget: u64) -> u64 {
+    /// Sends what waits, at most `budget` bytes, and nothing more after `until`, but for one part, or a slow computer would never get any.
+    /// Returns how many bytes were sent, and whether the card has no room for the next texture.
+    pub fn upload(&mut self, gpu: &Gpu, budget: u64, until: Option<Instant>) -> (u64, Result<(), Full>) {
         if self.arriving.is_empty() {
-            return 0;
+            return (0, Ok(()));
         }
         let slots = &self.slots;
         self.arriving
             .sort_by(|a, b| slots[a.index()].distance.total_cmp(&slots[b.index()].distance));
         let mut left = budget as usize;
         let arriving = std::mem::take(&mut self.arriving);
-        for small in [true, false] {
+        let mut room = Ok(());
+        'sending: for small in [true, false] {
             for &id in &arriving {
                 let slot = &mut self.slots[id.index()];
-                while left > 0 && Self::step(gpu, slot, small, &mut left, &mut self.bytes) {}
+                loop {
+                    if left == 0 {
+                        break 'sending;
+                    }
+                    let sent = match Self::step(gpu, slot, small, &mut left, &mut self.bytes) {
+                        Ok(sent) => sent,
+                        Err(full) => {
+                            room = Err(full);
+                            break 'sending;
+                        }
+                    };
+                    if sent != Sent::Nothing && until.is_some_and(|until| Instant::now() >= until) {
+                        break 'sending;
+                    }
+                    if sent != Sent::More {
+                        break;
+                    }
+                }
             }
         }
         self.arriving = arriving
             .into_iter()
             .filter(|id| matches!(self.slots[id.index()].state, State::Arriving { .. }))
             .collect();
-        budget - left as u64
+        (budget - left as u64, room)
     }
 
     /// Whether anything waits to be sent.
@@ -392,8 +420,15 @@ impl Textures {
         !self.arriving.is_empty()
     }
 
-    /// Sends the next level of a texture or a part of it. False: there is nothing more to do for it now.
-    fn step(gpu: &Gpu, slot: &mut Slot, small: bool, left: &mut usize, total: &mut u64) -> bool {
+    /// Sends the next level of a texture or a part of it. With no room for it on the card nothing is sent, and it comes in half the size the
+    /// next time.
+    fn step(
+        gpu: &Gpu,
+        slot: &mut Slot,
+        small: bool,
+        left: &mut usize,
+        total: &mut u64,
+    ) -> Result<Sent, Full> {
         let State::Arriving {
             source,
             skipped,
@@ -401,76 +436,96 @@ impl Textures {
             row,
         } = &mut slot.state
         else {
-            return false;
+            return Ok(Sent::Nothing);
         };
-        let skipped = *skipped;
-        let Some(level) = source.level(0, *next + skipped) else {
+        let first = *skipped;
+        let Some(level) = source.level(0, *next + first) else {
             slot.state = State::Failed;
-            return false;
+            return Ok(Sent::Nothing);
         };
         if small && level.data.len() > SMALL_LEVEL {
-            return false;
+            return Ok(Sent::Nothing);
         }
         let info = source.info();
-        let texture = slot.texture.get_or_insert_with(|| {
-            let size = wgpu::Extent3d {
-                width: (info.width >> skipped).max(1),
-                height: (info.height >> skipped).max(1),
-                depth_or_array_layers: 1,
-            };
-            slot.bytes = (skipped..info.levels)
-                .filter_map(|level| source.levels().get(level as usize))
-                .map(|level| level.bytes.len() as u64)
-                .sum();
-            *total += slot.bytes;
-            gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some(&slot.name),
-                size,
-                mip_level_count: info.levels - skipped,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: format_of(info.format, slot.colour),
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                ..crate::targets::TEXTURE
-            })
-        });
+        let texture = match &slot.texture {
+            Some(texture) => texture,
+            None => {
+                let size = wgpu::Extent3d {
+                    width: (info.width >> first).max(1),
+                    height: (info.height >> first).max(1),
+                    depth_or_array_layers: 1,
+                };
+                let bytes: u64 = (first..info.levels)
+                    .filter_map(|level| source.levels().get(level as usize))
+                    .map(|level| level.bytes.len() as u64)
+                    .sum();
+                let make = |device: &wgpu::Device| {
+                    device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some(&slot.name),
+                        size,
+                        mip_level_count: info.levels - first,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: format_of(info.format, slot.colour),
+                        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                        ..crate::targets::TEXTURE
+                    })
+                };
+                let made = match gpu.may_hold(*total + bytes).and_then(|()| gpu.roomy(make)) {
+                    Ok(made) => made,
+                    Err(full) => {
+                        if !slot.traits.raw && *next > 0 && can_begin_at(source, first + 1) {
+                            (*skipped, *next) = (first + 1, *next - 1);
+                        }
+                        return Err(full);
+                    }
+                };
+                slot.bytes = bytes;
+                *total += bytes;
+                slot.texture.insert(made)
+            }
+        };
         let side = info.format.block_side();
         let per_row = level.bytes_per_row as usize;
         // a whole level, or as many of its rows as fit
-        let rows = (*left / per_row.max(1)).clamp(1, (level.rows - *row) as usize) as u32;
+        let part = (*left).min(PART as usize);
+        let rows = (part / per_row.max(1)).clamp(1, (level.rows - *row) as usize) as u32;
         let start = *row as usize * per_row;
         let end = start + rows as usize * per_row;
         let Some(data) = level.data.get(start..end) else {
             slot.state = State::Failed;
-            return false;
+            return Ok(Sent::Nothing);
         };
-        gpu.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture,
-                mip_level: *next,
-                origin: wgpu::Origin3d {
-                    x: 0,
-                    y: *row * side,
-                    z: 0,
+        // on its way there it needs room, too
+        gpu.roomy(|_| {
+            gpu.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: *next,
+                    origin: wgpu::Origin3d {
+                        x: 0,
+                        y: *row * side,
+                        z: 0,
+                    },
+                    aspect: wgpu::TextureAspect::All,
                 },
-                aspect: wgpu::TextureAspect::All,
-            },
-            data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(level.bytes_per_row),
-                rows_per_image: None,
-            },
-            wgpu::Extent3d {
-                width: level.width.next_multiple_of(side),
-                height: if side == 1 { rows } else { rows * side },
-                depth_or_array_layers: 1,
-            },
-        );
+                data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(level.bytes_per_row),
+                    rows_per_image: None,
+                },
+                wgpu::Extent3d {
+                    width: level.width.next_multiple_of(side),
+                    height: if side == 1 { rows } else { rows * side },
+                    depth_or_array_layers: 1,
+                },
+            );
+        })?;
         *left = left.saturating_sub(data.len());
         *row += rows;
         if *row < level.rows {
-            return *left > 0;
+            return Ok(Sent::More);
         }
         slot.view = Some(texture.create_view(&wgpu::TextureViewDescriptor {
             base_mip_level: *next,
@@ -479,22 +534,18 @@ impl Textures {
         slot.generation += 1;
         if *next == 0 {
             slot.state = State::Whole;
-            return false;
+            return Ok(Sent::All);
         }
         *next -= 1;
         *row = 0;
-        true
+        Ok(Sent::More)
     }
 
-    /// The textures which may go, with the frame they were last seen in and their bytes.
-    pub fn forgotten(&self, frame: u64) -> impl Iterator<Item = (TextureId, u64, u64)> + '_ {
+    /// The textures which weren't seen for `since` frames and may go, with the frame they were last seen in and their bytes.
+    pub fn forgotten(&self, frame: u64, since: u64) -> impl Iterator<Item = (TextureId, u64, u64)> + '_ {
         self.slots.iter().enumerate().filter_map(move |(index, slot)| {
             let there = slot.texture.is_some() && !matches!(slot.state, State::Canvas);
-            (there && slot.seen + FORGOTTEN < frame).then_some((
-                TextureId(index as u32),
-                slot.seen,
-                slot.bytes,
-            ))
+            (there && slot.seen + since < frame).then_some((TextureId(index as u32), slot.seen, slot.bytes))
         })
     }
 
@@ -515,6 +566,18 @@ impl Textures {
         slot.view = None;
         slot.texture = None;
     }
+}
+
+/// Whether a texture can come without its first levels: it is large, and compressed levels can only begin where the size is a whole number of
+/// blocks.
+fn can_begin_at(texture: &Texture, level: u32) -> bool {
+    let info = texture.info();
+    let side = info.format.block_side();
+    let at = |size: u32, level: u32| (size >> level).max(1);
+    info.levels > level
+        && at(info.width.max(info.height), level - 1) > SHRINKABLE
+        && at(info.width, level).is_multiple_of(side)
+        && at(info.height, level).is_multiple_of(side)
 }
 
 fn format_of(format: PixelFormat, colour: ColorSpace) -> wgpu::TextureFormat {

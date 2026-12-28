@@ -145,10 +145,14 @@ pub(crate) struct Look<'a> {
     pub shown: (u32, u32),
     /// Frames counted from 1.
     pub number: u64,
-    /// Seconds since the last frame, 0 to 1, by which the world goes on: 0 for all pictures of a frame but the first.
+    /// Seconds since the last frame, 0 to 1, by which the world goes on: 0 for all pictures of a frame but the first, and while it stands.
     pub elapsed: f32,
     /// Seconds since the last picture from here: for what blends pictures.
     pub pace: f32,
+    /// Seconds the world went on since the last picture from here: 0 while it stands.
+    pub went: f32,
+    /// It is the first picture of its frame.
+    pub first: bool,
     /// The picture has nothing to do with the last one.
     pub cut: bool,
     /// The world has nothing to do with that of the last frame.
@@ -161,11 +165,17 @@ pub(crate) struct Look<'a> {
 }
 
 impl Look<'_> {
+    /// Seconds since the last frame by the clock on the wall, for what goes on in the picture while the world stands. 0 for all pictures of a
+    /// frame but the first.
+    pub fn clock(&self) -> f32 {
+        if self.first { self.pace } else { 0.0 }
+    }
+
     /// Whether something which changes slowly may stay as it was in the last frame: however fast the frames are, it is made anew some sixty
     /// times a second. `turn`: a number of its own, so that not everything falls on the same frames.
     pub fn spares(&self, turn: u64) -> bool {
         // the other pictures of a frame have no time of their own
-        self.elapsed > 0.0 && !self.cut && !(self.number + turn).is_multiple_of(self.frames_between(1))
+        self.clock() > 0.0 && !self.cut && !(self.number + turn).is_multiple_of(self.frames_between(1))
     }
 
     /// Frames until something comes again which does so after `interval` frames of a sixtieth of a second. Of faster ones there are more, for

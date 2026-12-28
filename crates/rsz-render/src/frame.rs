@@ -28,6 +28,9 @@ pub struct Frame<'a> {
     pub time: f64,
     /// Seconds since the last picture.
     pub elapsed: f32,
+    /// The world stands still, as in a pause: nothing falls, blows or melts, though there are pictures all the time and the eye goes on
+    /// getting used to the light.
+    pub stands: bool,
     /// Sun, moon, stars, clouds.
     pub sky: Sky,
     /// How far one sees.
@@ -75,6 +78,7 @@ impl Default for Frame<'_> {
             camera: Camera::default(),
             time: 0.0,
             elapsed: 1.0 / 60.0,
+            stands: false,
             sky: Sky::default(),
             fog: Fog::default(),
             weather: Weather::default(),

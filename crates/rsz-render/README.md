@@ -31,8 +31,19 @@ The documentation of the crate begins with a whole example which runs.
 
 - **Places.** Metres, `x` west, `y` up, `z` north, `f64`. On the card everything is relative to the camera, the depth is reversed and
   has no far end. A test draws the same scene at the origin and 100 km away and compares the pictures.
-- **Resources.** Textures (compressed ones as they are), meshes, materials: sent over several frames within `upload_bytes`, small
-  levels first; what was not seen for the longest leaves when `memory_budget` is full, and is asked for again when it is seen.
+- **Resources.** Textures (compressed ones as they are), meshes, materials: sent over several frames within `upload_bytes` and `upload_time`,
+  small levels first, and something in every frame; what was not seen for the longest leaves when `memory_budget` is full, and is asked for
+  again when it is seen. A small model made in code, which nobody could give again, stays with `Resources::keep_model`.
+- **Things which stand for now.** `Scenery::add` is for what stays as it is: from it the renderer works out where it is dark, and where no snow
+  lies. Lamps and clocks which haven't changed for a while go to `Scenery::add_changing`: they are sent once, too, and look as among the
+  instances of a frame (`tests/changing.rs`).
+- **A full card.** A texture or model the card has no room for ends nothing: what nobody sees leaves at once, less is kept from then on
+  (`Resources::limit`), and the texture comes in half its size (`Resources::take_full` tells of it). Everything else wgpu finds wrong ends the
+  program, as it does in the tests, unless a game takes it with `CardFaults`: then it goes to the log, and `CardFaults::take_full` says when
+  the renderer has to be made anew. `Gpu::memory` is what the card has, where the system tells. `GpuOptions::room` makes any card a small
+  one, as `tests/full.rs` does.
+- **Frames nobody sees.** `Renderer::pass` in the place of a picture: what was given still goes to the card. `Frame::stands` is a pause:
+  nothing falls, blows or melts, though there are pictures.
 - **Models.** Levels of detail, hidden submodels, poses, billboards, stars, lights and self-illumination of `rsz-model`. Submodels
   which can't move are joined by material (`PrepareOptions::join`): an EP09 takes 207 draws in place of 1213.
 - **Materials.** Every shader of the `.mat` files of an installation but three, which draw the sky and errors of the original.

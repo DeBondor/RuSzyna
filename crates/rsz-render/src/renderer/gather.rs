@@ -194,7 +194,7 @@ pub(super) fn collect(
                 .any(|map| map.casts != Casts::Nothing && map.volume.sees(centre, radius));
         if near * near <= section.farthest && seen {
             for instance in &section.instances {
-                collector.add_still(eye, resources, instance);
+                collector.add_still(eye, resources, instance, !section.changing);
             }
         }
     }

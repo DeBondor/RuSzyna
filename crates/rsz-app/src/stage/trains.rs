@@ -18,6 +18,7 @@ use rsz_walk::VehicleWalk;
 use rsz_weather::Season;
 
 use crate::content::Content;
+use crate::content::materials::MaterialSpec;
 use crate::content::models::{ModelInfo, model_file};
 use crate::content::vehicle::VehicleKind;
 use crate::stage::book::Book;
@@ -59,6 +60,8 @@ struct Look {
 }
 
 type Skins = [Option<MaterialId>; 4];
+/// The materials of a livery as they were found.
+type Specs = [Option<Arc<MaterialSpec>>; 4];
 /// A kind of vehicles with its models and its skin.
 type Drawn = (Arc<VehicleKind>, Vec<(VehicleModel, ModelId)>, Skins);
 
@@ -67,6 +70,9 @@ type Drawn = (Arc<VehicleKind>, Vec<(VehicleModel, ModelId)>, Skins);
 pub struct Trains {
     /// The models and the skin of each kind, by its address, and the kind, which keeps the address its own.
     kinds: HashMap<usize, Drawn>,
+    /// The liveries of the others: nothing while they are read.
+    liveries: HashMap<usize, (Arc<VehicleKind>, Option<Specs>)>,
+    unread: Vec<Arc<VehicleKind>>,
     looks: HashMap<(VehicleId, VehicleModel), Look>,
     /// The models of the bodies with wet glass and with wipers which can move, once they are on the card: of the vehicle whose cab the player is
     /// in, and of those around whose wipers work.
@@ -142,23 +148,28 @@ impl Trains {
         Some((which, number))
     }
 
+    /// The models of a kind and its livery. Nothing until the files of that are read, which other threads do.
     fn models(
         &mut self,
         renderer: &mut Renderer,
         view: &mut View<'_>,
         kind: &Arc<VehicleKind>,
-    ) -> (Vec<(VehicleModel, ModelId)>, Skins) {
+    ) -> Option<(Vec<(VehicleModel, ModelId)>, Skins)> {
         let address = Arc::as_ptr(kind) as usize;
         if let Some((_, models, skins)) = self.kinds.get(&address) {
-            return (models.clone(), *skins);
+            return Some((models.clone(), *skins));
         }
-        let specs = kind
-            .skin
-            .as_deref()
-            .map(|skin| view.content.materials.skins(&kind.folder, skin));
-        let skins = specs.map_or([None; 4], |specs| {
+        let skins = if kind.skin.is_some() {
+            let (_, specs) = self.liveries.entry(address).or_insert_with(|| {
+                self.unread.push(Arc::clone(kind));
+                (Arc::clone(kind), None)
+            });
+            let specs = specs.take()?;
+            self.liveries.remove(&address);
             view.book.skins(&mut renderer.resources, &specs, [false; 4])
-        });
+        } else {
+            [None; 4]
+        };
         let models: Vec<_> = kind
             .models
             .iter()
@@ -166,7 +177,18 @@ impl Trains {
             .collect();
         self.kinds
             .insert(address, (Arc::clone(kind), models.clone(), skins));
-        (models, skins)
+        Some((models, skins))
+    }
+
+    /// The kinds whose livery is to be read.
+    pub(super) fn take_unread(&mut self) -> Vec<Arc<VehicleKind>> {
+        std::mem::take(&mut self.unread)
+    }
+
+    /// The materials of the livery of a kind were found.
+    pub(super) fn set_livery(&mut self, kind: Arc<VehicleKind>, specs: Specs) {
+        self.liveries
+            .insert(Arc::as_ptr(&kind) as usize, (kind, Some(specs)));
     }
 
     /// The models of the cabs of a vehicle, each with the pose and the states it was drawn with.
@@ -246,7 +268,9 @@ impl Trains {
             if away > SEEN || !pose.position.is_finite() {
                 continue;
             }
-            let (mut models, skins) = self.models(renderer, &mut view, &vehicle.kind);
+            let Some((mut models, skins)) = self.models(renderer, &mut view, &vehicle.kind) else {
+                continue;
+            };
             if let Some(path) = vehicle.kind.model_of_load(vehicle.works.load.kind.as_deref()) {
                 let id = model_of(renderer, &mut view, &vehicle.kind, path);
                 models.push((VehicleModel::Load, id));

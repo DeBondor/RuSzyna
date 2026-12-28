@@ -84,6 +84,8 @@ pub struct Settings {
     pub sharp_copies: bool,
     /// Bytes of textures and meshes sent to the card in a frame.
     pub upload_bytes: u64,
+    /// Seconds a frame may spend on sending them: whatever is left waits for the next one. Something is sent in every frame.
+    pub upload_time: f32,
     /// Bytes of textures and meshes kept on the card. What was not seen for the longest goes first.
     pub memory_budget: u64,
     /// The normals, the roughness and the albedo of the opaque scene go to textures of their own. With several samples a pixel they are
@@ -143,6 +145,7 @@ impl Settings {
             stars: 9_000,
             sharp_copies: false,
             upload_bytes: 24 * MB,
+            upload_time: 0.002,
             memory_budget: 3072 * MB,
             surface_targets: false,
             picture: PictureSettings::of(quality),
@@ -274,6 +277,11 @@ impl Settings {
         self.smallest = finite(self.smallest, 1.0).clamp(0.0, 100.0);
         self.precipitation = self.precipitation.min(200_000);
         self.upload_bytes = self.upload_bytes.max(256 << 10);
+        self.upload_time = if self.upload_time.is_nan() {
+            0.0
+        } else {
+            self.upload_time.max(0.0)
+        };
         self.picture = self.picture.checked();
         self.upscaling = self.upscaling.checked();
         self.sky_volume = self.sky_volume.checked();
