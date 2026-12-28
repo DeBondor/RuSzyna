@@ -16,8 +16,8 @@ have, which it only reads and never changes. It is an unofficial project, not af
 
 | | |
 | --- | --- |
-| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
-| **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux. The sounds are tested, but nobody has listened to them yet. |
+| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
+| **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), a session through the relay of our own between two homes, joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux. |
 | **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own, macOS. VR has only its beginnings. |
 | **Known faults** | A moving level-crossing barrier blocks people where it stood at the start. Six vehicles with nothing but a hand brake can't be driven. Drives saved before 25 December 2026 don't open. |
 
@@ -76,11 +76,12 @@ other work on the computer. The two pictures are close but not the same, so a fe
 
 ## Cost
 
-![Estimated cost by area of work, about $3,923 for 11,800 calls and 4.3 billion tokens.](docs/charts/cost.svg)
+![Estimated cost by area of work, about $4,412 for 14,700 calls and 5.2 billion tokens.](docs/charts/cost.svg)
 
 What the tokens of the Claude agents who worked on this would cost at [public prices](https://openrouter.ai/api/v1/models). It is an
-estimate from the local logs, not a bill: the work ran on subscriptions. Gemini began five of the tasks, which Claude finished;
-that part isn't counted. Reading from the prompt cache makes up $749 of it; at the full price of input it would have been $14,990.
+estimate from the local logs from 22 to 28 December 2026, not a bill: the work ran on subscriptions. Gemini began five of the tasks,
+which Claude finished; that part isn't counted. Reading from the prompt cache makes up $929 of it; at the full price of input that
+alone would have been $18,589.
 
 ## Build
 
@@ -95,7 +96,7 @@ On Windows you need Rust and the MSVC build tools. `cargo xtask doctor` tells wh
 
 | Folder | What is in it |
 | --- | --- |
-| [`crates`](crates) | The engine and the game, 34 crates, almost all with a `README.md` of their own |
+| [`crates`](crates) | The engine and the game, 36 crates, almost all with a `README.md` of their own |
 | [`launcher`](launcher) | The launcher |
 | [`content`](content) | Testowo, and the program that makes it |
 | [`tools`](tools) | The C++ reference for the comparisons, and the charts on this page |

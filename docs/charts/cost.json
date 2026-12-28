@@ -1,7 +1,7 @@
 {
  "from": "2026-12-22",
- "to": "2026-12-26",
- "agents": 114,
+ "to": "2026-12-28",
+ "agents": 123,
  "prices": {
   "claude-opus-5-6": [
    4,
@@ -14,29 +14,29 @@
  "areas": [
   {
    "name": "The game: window, simulation, walking, sound, controls",
-   "calls": 1897,
+   "calls": 2444,
    "tokens": [
-    3827,
-    116499197,
-    0,
-    766622910,
-    3975609
+    4943,
+    122957072,
+    2932607,
+    925698980,
+    4967803
    ],
-   "usd": 815.35,
-   "agents": 19
+   "usd": 922.76,
+   "agents": 24
   },
   {
    "name": "Launcher, add-ons, network",
-   "calls": 1224,
+   "calls": 1670,
    "tokens": [
-    2464,
+    3362,
     74080643,
-    0,
-    360693978,
-    2973442
+    4432044,
+    458501806,
+    3780811
    ],
-   "usd": 502.02,
-   "agents": 13
+   "usd": 573.19,
+   "agents": 17
   },
   {
    "name": "Vehicle physics",
@@ -91,16 +91,16 @@
    "agents": 13
   },
   {
-   "name": "Planning, checking, joining",
-   "calls": 1773,
+   "name": "Planning, checking, joining, repairs",
+   "calls": 3626,
    "tokens": [
-    3912,
-    35634181,
-    1471272,
-    584271241,
-    2102770
+    7816,
+    50627000,
+    8391211,
+    1227334946,
+    4649336
    ],
-   "usd": 348.87,
+   "usd": 658.75,
    "agents": 5
   }
  ]
