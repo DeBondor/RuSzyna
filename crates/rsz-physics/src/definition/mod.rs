@@ -204,7 +204,11 @@ impl VehicleDefinition {
             EngineKind::WheelsDriven => self.power() > 0.0,
             _ => true,
         };
-        let has_no_train_brake = self.fiz.brakes.distributor == fiz::DistributorKind::NoValve;
+        // a file which names no valve leaves one which does nothing
+        let has_no_train_brake = matches!(
+            self.fiz.brakes.distributor,
+            fiz::DistributorKind::NoValve | fiz::DistributorKind::Other
+        );
         self.has_cab() || !self.is_rail() || (goes_by_itself && has_no_train_brake)
     }
 }
@@ -310,10 +314,10 @@ mod tests {
             change(&mut fiz);
             VehicleDefinition::new("one", fiz).unwrap().is_drivable()
         };
-        // DL2, ASF
+        // DL2, ASF: their files name no valve
         assert!(is_drivable(&|fiz| {
             fiz.engine.kind = EngineKind::DieselEngine;
-            fiz.brakes.distributor = fiz::DistributorKind::NoValve;
+            fiz.brakes.distributor = fiz::DistributorKind::from_name("");
             fiz.brakes.local = fiz::LocalBrakeKind::Manual;
         }));
         // the motor car of an EN57, a wagon with a hand brake, a dynamo

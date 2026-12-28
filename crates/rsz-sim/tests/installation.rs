@@ -8,9 +8,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use rsz_core::PlayerId;
 use rsz_core::glam::DVec3;
+use rsz_input::{Command, Phase};
 use rsz_sim::load::{Content, Watch, Wish};
-use rsz_sim::{FRAME, Happening, Rules, Saved, Simulation};
+use rsz_sim::{Action, FRAME, Happening, Refusal, Rules, Saved, Simulation, walker_of};
 use rsz_text::Severity;
 use rsz_vehicle::world::Notice;
 use rsz_vfs::{Layer, LayerSource, Vfs};
@@ -255,5 +257,77 @@ fn named() {
         if !scenery.is_empty() {
             run(scenery);
         }
+    }
+}
+
+/// The small engines with nothing but a hand brake can be taken and go, and the motor car of a unit still has no place for a driver.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn small_engines_without_a_train_brake_are_driven() {
+    let Some(files) = files() else { return };
+    let wish = Wish {
+        scenery: "td.scn".into(),
+        ..Wish::default()
+    };
+    let content = Content::load(files, &wish, &Watch::new()).expect("the scenery can be read");
+    let me = PlayerId(0);
+    let tries = [
+        ("dl2_v2", "dl2_smk_jaworzyna", "dl2", true),
+        ("el16_v2", "asf_pkpic_krakow_plaszow", "asf", true),
+        ("dr2_v1", "machajka", "dr2", true),
+        ("en57akl_v1", "none", "akl_s", false),
+    ];
+    for (folder, skin, kind, is_driven) in tries {
+        let mut simulation = Simulation::new(&content, Rules::default());
+        simulation.enter_alone("Driver", DVec3::ZERO, 0.0);
+        let text = format!(
+            "trainset none tdo_n25 50 0
+            node -1 0 TRIED dynamic pkp/{folder} {skin} {kind} 0 nobody 0 0 enddynamic
+            endtrainset"
+        );
+        assert_eq!(simulation.act(me, &Action::Spawn(text)), Ok(()), "{kind}");
+        let find = |simulation: &Simulation| simulation.vehicles().find("tried").expect("it stands there");
+        let id = find(&simulation);
+        simulation.seat_person(walker_of(me), id, 1);
+        let taken = simulation.act(me, &Action::TakeCab { vehicle: id, cab: 1 });
+        let wanted = if is_driven {
+            Ok(())
+        } else {
+            Err(Refusal::NothingToDo)
+        };
+        assert_eq!(taken, wanted, "{kind}");
+        if !is_driven {
+            continue;
+        }
+        let hold = |simulation: &mut Simulation, command, seconds: f64| {
+            let _ = simulation.act(me, &Action::cab(command, Phase::Press));
+            (0..(seconds / FRAME) as u32).for_each(|_| simulation.step());
+            let _ = simulation.act(me, &Action::cab(command, Phase::Release));
+            (0..5).for_each(|_| simulation.step());
+        };
+        hold(&mut simulation, Command::BatteryEnable, 0.5);
+        hold(&mut simulation, Command::PantographRaiseFront, 0.5);
+        // the main switch of the one, the starter of the other
+        hold(&mut simulation, Command::LineBreakerClose, 4.0);
+        hold(&mut simulation, Command::ReverserIncrease, 0.1);
+        for _ in 0..25 {
+            hold(&mut simulation, Command::ManualBrakeDecrease, 0.1);
+        }
+        // the first gear
+        hold(&mut simulation, Command::SecondControllerIncrease, 0.1);
+        let mut fastest = 0.0_f64;
+        for _ in 0..40 {
+            hold(&mut simulation, Command::MasterControllerIncrease, 0.5);
+            // the key is held: that is how the crank of the handcar is pushed, a little each time
+            for _ in 0..25 {
+                let push = Action::cab(Command::MasterControllerIncrease, Phase::Repeat);
+                let _ = simulation.act(me, &push);
+                simulation.step();
+            }
+            let body = simulation.vehicles().fleet().vehicle(id).expect("it is there");
+            fastest = fastest.max(body.state.body.velocity.abs() * 3.6);
+        }
+        println!("{kind}: taken, up to {fastest:.1} km/h");
+        assert!(fastest > 2.0, "{kind}: {fastest} km/h");
     }
 }
