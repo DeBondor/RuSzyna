@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use rsz_core::glam::DVec3;
-use rsz_core::{End, TrackId, VehicleId};
+use rsz_core::{ByEnd, End, TrackId, VehicleId};
 use rsz_dynamics::bufferstop::{
     Definition, Installation, Placement, StopKind, StopState, default_rules, match_model,
 };
@@ -16,18 +16,16 @@ use rsz_text::{Diagnostics, Location, Severity};
 use rsz_track::{Network, Track};
 
 use super::VehicleWorld;
+use super::neighbours::Leg;
 use super::report::Notice;
 use crate::num::level_unit;
 
 /// A model must stand about level with the end: not on a bridge over it, nor under it \[m\].
 const MODEL_HEIGHT_REACH: f64 = 3.0;
-/// How far a vehicle looks for them at least \[m\], and how much farther than it goes in a second, as for its neighbours.
-const LEAST_SCAN: f64 = 10.0;
-const SCAN_MARGIN: f64 = 40.0;
 
 /// A buffer stop in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct StopPlace {
+pub(super) struct StopPlace {
     /// Its number in the fleet.
     number: usize,
     /// The point its face goes through \[m\].
@@ -217,13 +215,22 @@ impl VehicleWorld {
         count
     }
 
-    /// The stop ahead of an end with nothing in between, and the gap to it \[m\] (`FindTrackEnds`).
-    fn stop_ahead(&self, id: VehicleId, end: End, network: &Network) -> Option<(usize, f64)> {
+    /// The first stop on a way out of an end of a vehicle, if they are to be heeded at all.
+    pub(super) fn stop_on_way(&self, way: &[Leg]) -> Option<StopPlace> {
         let settings = self.fleet.settings();
         let off = settings.buffer_stops == BufferStops::Off || settings.collisions == CollisionModel::Old;
         if self.stops.0.is_empty() || off {
             return None;
         }
+        let mut stops = way
+            .iter()
+            .filter_map(|leg| self.stops.0.get(&(leg.track, u8::from(leg.forwards))));
+        stops.next().copied()
+    }
+
+    /// The stop ahead of an end with nothing in between, and the gap to it \[m\] (`FindTrackEnds`). `place` is the first one on the
+    /// way out of the end.
+    fn stop_ahead(&self, id: VehicleId, end: End, place: StopPlace) -> Option<(usize, f64)> {
         let (vehicle, body) = (self.vehicle(id)?, self.fleet.vehicle(id)?);
         let state = &body.state;
         let coupler = &state.couplers[end];
@@ -231,11 +238,6 @@ impl VehicleWorld {
         if !vehicle.is_rail() || state.body.damage.has(Damage::DERAILED) || coupler.coupled.is_some() {
             return None;
         }
-        let range = state.body.velocity.abs().max(LEAST_SCAN) + SCAN_MARGIN;
-        let place = self
-            .way_ahead(id, end, range, network)
-            .iter()
-            .find_map(|leg| self.stops.0.get(&(leg.track, u8::from(leg.forwards))))?;
         // a wreck: the end is a free one
         if self.fleet.buffer_stops().get(place.number)?.now.is_spent() {
             return None;
@@ -248,10 +250,11 @@ impl VehicleWorld {
         (!hidden).then_some((place.number, gap))
     }
 
-    /// Tells of the stops hit in the frame before, and looks for the ones ahead (`update_track_ends`).
-    pub(super) fn update_track_ends(&mut self, id: VehicleId, network: &Network) {
+    /// Tells of the stops hit in the frame before, and takes note of the ones ahead (`update_track_ends`): `stops` are the first ones on
+    /// the ways out of the ends.
+    pub(super) fn update_track_ends(&mut self, id: VehicleId, stops: &ByEnd<Option<StopPlace>>) {
         for end in End::BOTH {
-            let found = self.stop_ahead(id, end, network);
+            let found = stops[end].and_then(|place| self.stop_ahead(id, end, place));
             let Some(body) = self.fleet.vehicle(id) else {
                 return;
             };

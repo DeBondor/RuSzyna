@@ -13,6 +13,7 @@ use rsz_scenery::{TrackKind, Way};
 use rsz_track::{Network, Run, Train};
 
 use super::VehicleWorld;
+use super::buffer_stops::StopPlace;
 use super::vehicle::WorldVehicle;
 use crate::flank::{self, Placed};
 
@@ -128,8 +129,24 @@ impl VehicleWorld {
         in_line: bool,
         network: &Network,
     ) -> Option<Found> {
-        self.way_ahead(id, end, range, network)
-            .iter()
+        self.find_on_way(
+            id,
+            end,
+            &self.way_ahead(id, end, range, network),
+            in_line,
+            network,
+        )
+    }
+
+    fn find_on_way(
+        &self,
+        id: VehicleId,
+        end: End,
+        way: &[Leg],
+        in_line: bool,
+        network: &Network,
+    ) -> Option<Found> {
+        way.iter()
             .find_map(|leg| self.find_on_leg(id, end, leg, in_line, network))
     }
 
@@ -232,14 +249,28 @@ impl VehicleWorld {
         Some(neighbour)
     }
 
-    /// What is next to an end: what is coupled there, or else the nearest vehicle along the tracks.
-    fn neighbour_at(&self, id: VehicleId, end: End, network: &Network) -> Option<Neighbour> {
-        let body = self.fleet.vehicle(id)?;
+    /// What is next to an end: what is coupled there, or else the nearest vehicle along the tracks. And the buffer stop on the same
+    /// way, whatever stands before it.
+    fn around_end(
+        &self,
+        id: VehicleId,
+        end: End,
+        network: &Network,
+    ) -> (Option<Neighbour>, Option<StopPlace>) {
+        let Some(body) = self.fleet.vehicle(id) else {
+            return (None, None);
+        };
         if let Some(coupled) = body.state.couplers[end].coupled {
-            return self.gap_between(id, end, coupled.vehicle, coupled.end);
+            return (self.gap_between(id, end, coupled.vehicle, coupled.end), None);
         }
         let range = body.state.body.velocity.abs().max(LEAST_SCAN) + SCAN_MARGIN;
-        let found = self.find_ahead(id, end, range, true, network)?;
+        let way = self.way_ahead(id, end, range, network);
+        let found = self.find_on_way(id, end, &way, true, network);
+        let neighbour = found.and_then(|found| self.neighbour_of(id, end, found));
+        (neighbour, self.stop_on_way(&way))
+    }
+
+    fn neighbour_of(&self, id: VehicleId, end: End, found: Found) -> Option<Neighbour> {
         let on_road = self.vehicle(found.vehicle)?.stock.definition.category_flag() == ROAD;
         let distance = found.distance as f32;
         if distance < if on_road { NEAR_ON_ROAD } else { NEAR } {
@@ -251,22 +282,31 @@ impl VehicleWorld {
 
     /// Finds the neighbours of a vehicle anew (`update_neighbours`).
     pub(super) fn update_neighbours(&mut self, id: VehicleId, network: &Network) {
-        let found = ByEnd(End::BOTH.map(|end| self.neighbour_at(id, end, network)));
+        let found = ByEnd(End::BOTH.map(|end| self.around_end(id, end, network).0));
         self.fleet.set_neighbours(id, found);
     }
 
-    /// Finds the neighbours of these vehicles anew. Each only looks, so they do it side by side.
-    pub(super) fn update_all_neighbours(&mut self, of: &[VehicleId], network: &Network) {
+    /// Finds the neighbours of these vehicles anew. Each only looks, so they do it side by side. Returns the buffer stops on the ways
+    /// out of the ends of each, for [`VehicleWorld::update_track_ends`]: to look along the tracks is what costs, so it is done once.
+    pub(super) fn update_all_neighbours(
+        &mut self,
+        of: &[VehicleId],
+        network: &Network,
+    ) -> Vec<ByEnd<Option<StopPlace>>> {
         let world = &*self;
         let found: Vec<_> = self.threads.share(|| {
             of.par_iter()
                 .with_min_len(SIDE_BY_SIDE)
-                .map(|id| ByEnd(End::BOTH.map(|end| world.neighbour_at(*id, end, network))))
+                .map(|id| End::BOTH.map(|end| world.around_end(*id, end, network)))
                 .collect()
         });
+        let mut stops = Vec::with_capacity(found.len());
         for (id, found) in of.iter().zip(found) {
-            self.fleet.set_neighbours(*id, found);
+            self.fleet
+                .set_neighbours(*id, ByEnd(found.map(|(neighbour, _)| neighbour)));
+            stops.push(ByEnd(found.map(|(_, stop)| stop)));
         }
+        stops
     }
 
     /// The vehicle whose middle is nearest to a point, within a reach \[m\].

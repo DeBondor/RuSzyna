@@ -104,11 +104,11 @@ impl VehicleWorld {
         for (id, _) in going.iter().filter(|(_, pace)| *pace != Pace::Tick) {
             self.touch_wires(*id, around.wires, around.sway);
         }
-        self.update_all_neighbours(&ids, around.network);
+        let stops = self.update_all_neighbours(&ids, around.network);
         self.meet_replicas(&ids, total);
         self.wake_neighbours(&ids);
-        for id in &ids {
-            self.update_track_ends(*id, around.network);
+        for (id, stops) in ids.iter().zip(&stops) {
+            self.update_track_ends(*id, stops);
         }
         self.update_coupler_physics();
         for id in &by_forces {
