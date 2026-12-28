@@ -10,7 +10,8 @@
 // - the glass is a little warmer than the air: snow melts there, water dries, or freezes when it is cold
 
 @group(0) @binding(0) var<uniform> rules: GlassRules;
-// snow (mm) and water (mm), how packed the snow is and chance, mist and frost, dirt: two halves in each number
+// Snow (mm), mist and frost, water (mm) and how packed the snow is, dirt. In a hundredth of a second the snow grows by less than half a
+// float of it has, so it has a whole one: else a game with many pictures a second would have none on its glass
 @group(0) @binding(1) var<storage, read> before_map: array<vec4u>;
 @group(0) @binding(2) var<storage, read_write> after_map: array<vec4u>;
 @group(0) @binding(3) var<storage, read> trail: array<u32>;
@@ -33,13 +34,12 @@ struct Cover {
     snow: f32,
     water: f32,
     packing: f32,
-    shape: f32,
     mist: f32,
     frost: f32,
     dirt: f32,
 }
 
-const NOTHING = Cover(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+const NOTHING = Cover(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
 
 fn cells() -> vec2i {
     return vec2i(rules.more.zw);
@@ -58,10 +58,9 @@ fn cover_at(cell: vec2i, pane: u32) -> Cover {
         return NOTHING;
     }
     let packed = before_map[u32(cell.y * cells().x + cell.x)];
-    let a = unpack2x16float(packed.x);
-    let b = unpack2x16float(packed.y);
-    let c = unpack2x16float(packed.z);
-    return Cover(a.x, a.y, b.x, b.y, c.x, c.y, unpack2x16float(packed.w).x);
+    let film = unpack2x16unorm(packed.y);
+    let wet = unpack2x16float(packed.z);
+    return Cover(bitcast<f32>(packed.x), wet.x, wet.y, film.x, film.y, bitcast<f32>(packed.w));
 }
 
 fn cell_size() -> f32 {
@@ -191,7 +190,6 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
     if (rules.cover.z > 0.5) {
         c.dirt = rules.cover.x;
         c.frost = rules.cover.y;
-        c.shape = chance(index, 3u, 5u, 7u).x;
     }
 
     // what goes from cell to cell
@@ -239,6 +237,7 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
     }
 
     // what lands
+    var lands = false;
     let area = cell_size() * cell_size();
     var density = mix(FRESH, PACKED, c.packing);
     if (rules.step.w > 0.5 && falls > 0.0) {
@@ -257,6 +256,7 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
             c.water += volume * melting / (area * 1e6);
             c.packing *= c.snow / (c.snow + added);
             c.snow += added;
+            lands = true;
         }
     }
 
@@ -273,7 +273,8 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
     c.snow = clamp(c.snow - melted / max(density, 1e-3), 0.0, MOST_SNOW);
     let film = c.water * (1.0 - smoothstep(0.5, 3.0, c.snow));
     c.water = min(max(c.water + melted - (0.0004 + 0.15 * film) * seconds, 0.0), 4.0);
-    if (c.snow < 0.002) {
+    // what is hardly anything goes, but not while more comes: the first of it is always so thin
+    if (c.snow < 0.002 && !lands) {
         c.snow = 0.0;
         c.packing = 0.0;
     }
@@ -281,7 +282,7 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
     // the finest droplets: in any rain they fill the glass, in a light one more slowly. Streams wash them away
     // It takes 12 s of the heaviest rain while the train stands, whichever way the glass looks, and less the faster rain comes at it
     let facing_rain = clamp(1.0 + rules.panes[pane].flow.w / 7.0, 0.3, 6.0);
-    c.mist = min(c.mist + rains * facing_rain * seconds / 12.0 * mix(0.7, 1.3, c.shape), 1.0);
+    c.mist = min(c.mist + rains * facing_rain * seconds / 12.0 * mix(0.7, 1.3, chance(index, 3u, 5u, 7u).x), 1.0);
     if (rains <= 0.0) {
         c.mist = max(c.mist - seconds * (0.012 + 0.0015 * max(glass, 0.0)), 0.0);
     }
@@ -313,8 +314,8 @@ fn cover_step(@builtin(global_invocation_id) id: vec3u) {
     }
     c.dirt = max(c.dirt - seconds * 0.002 * rains * facing_rain, 0.0);
 
-    after_map[index] = vec4u(pack2x16float(vec2f(c.snow, c.water)), pack2x16float(vec2f(c.packing, c.shape)),
-                             pack2x16float(vec2f(c.mist, c.frost)), pack2x16float(vec2f(c.dirt, 0.0)));
+    after_map[index] = vec4u(bitcast<u32>(c.snow), pack2x16unorm(vec2f(c.mist, c.frost)),
+                             pack2x16float(vec2f(c.water, c.packing)), bitcast<u32>(c.dirt));
     let level = 1.0 - exp(-c.snow / 1.6);
     textureStore(cover_out, cell, vec4f(max(c.mist, min(c.water * 3.0, 0.6)), level, c.frost, c.dirt));
 }

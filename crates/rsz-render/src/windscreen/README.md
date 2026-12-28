@@ -46,7 +46,8 @@ vehicles there are plain drops which stand (`plain.wgsl`).
   any cab works; seen on seven of them, among them one of the EN57 without any such material.
 - The air pulls four times as hard as in its simulation, as its drawn rain has it.
 - Upright glass gets rain in still air too, by eddies as strong as the original has them for snow.
-- Snow comes evenly instead of flake by flake; the lumps are in the pattern.
+- Snow comes evenly instead of flake by flake; the lumps are in the pattern. So little comes in one picture that the snow is kept in
+  whole floats and nothing of it is dropped while more falls; else there would be none with many pictures a second.
 - Mist, frost, dirt and breath are our own.
 
 ## Cost

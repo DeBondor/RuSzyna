@@ -110,6 +110,9 @@ pub(super) struct Water {
     #[cfg(test)]
     pub drops: wgpu::Buffer,
     // which pane is where, and the field of the wipers
+    /// What the tests read, the one written last by the number of the step.
+    #[cfg(test)]
+    covers: [wgpu::Buffer; 2],
     corners: wgpu::Buffer,
     corner_count: u32,
     masks: Vec<PaneDraw>,
@@ -311,6 +314,8 @@ impl Water {
             maps: whole,
             #[cfg(test)]
             drops,
+            #[cfg(test)]
+            covers,
             corners,
             corner_count: contents.len() as u32,
             laid: vec![None; masks.len()],
@@ -338,6 +343,12 @@ impl Water {
             last: None,
             atlas,
         }
+    }
+
+    /// What lies on the glass after the last step, for the tests.
+    #[cfg(test)]
+    pub fn cover(&self) -> &wgpu::Buffer {
+        &self.covers[1 - self.number as usize % 2]
     }
 
     /// Whether anything is on the glass.

@@ -323,7 +323,7 @@ impl Effect for Windscreen {
         water.step(work, cab, axes);
         #[cfg(test)]
         if let Some(watch) = &self.watch {
-            watch.look(&water.drops);
+            watch.look(&water.drops, water.cover());
         }
 
         let origin = (cab.transform.w_axis.truncate() - look.camera.position).as_vec3();

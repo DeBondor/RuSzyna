@@ -13,13 +13,13 @@ use crate::frame::Weather;
 use crate::{Camera, Frame, Gpu, Renderer};
 use common::{Stage, gpu, plain_settings};
 
-/// The buffer of the drops of a renderer.
+/// The buffers of the drops of a renderer and of what covers the glass.
 #[derive(Debug, Default)]
-pub(super) struct Watch(Mutex<Option<wgpu::Buffer>>);
+pub(super) struct Watch(Mutex<Option<[wgpu::Buffer; 2]>>);
 
 impl Watch {
-    pub fn look(&self, drops: &wgpu::Buffer) {
-        *self.0.lock().expect("nobody has failed with it") = Some(drops.clone());
+    pub fn look(&self, drops: &wgpu::Buffer, cover: &wgpu::Buffer) {
+        *self.0.lock().expect("nobody has failed with it") = Some([drops.clone(), cover.clone()]);
     }
 }
 
@@ -102,9 +102,64 @@ impl Glasshouse {
         }
     }
 
+    /// So many seconds of weather at a speed, in so many frames a second. It snows in the frost.
+    fn pass(&mut self, seconds: f32, rate: f32, speed: f32, weather: &Weather<'_>) {
+        for _ in 0..(seconds * rate).round() as u32 {
+            let cab = WetCab {
+                velocity: Vec3::Z * speed,
+                temperature: if weather.snow > 0.0 { -6.0 } else { 10.0 },
+                ..WetCab::new(DMat4::IDENTITY, &self.panes)
+            };
+            self.stage.renderer.render(
+                &Frame {
+                    camera: Camera::looking_at(DVec3::ZERO, DVec3::Z),
+                    elapsed: 1.0 / rate,
+                    weather: *weather,
+                    windscreen: WindscreenInput { cab: Some(cab) },
+                    ..Frame::default()
+                },
+                &self.stage.target.target(),
+            );
+        }
+    }
+
+    /// What lies on the glass, over all cells: the snow, mm, the mist, and in how many there is snow.
+    fn cover(&self) -> [f32; 3] {
+        let bytes = self.read(1);
+        let cells = bytes.as_chunks::<16>().0.iter().map(|cell| {
+            let snow = f32::from_le_bytes([cell[0], cell[1], cell[2], cell[3]]);
+            let mist = f32::from(u16::from_le_bytes([cell[4], cell[5]])) / 65535.0;
+            [snow, mist, f32::from(u8::from(snow > 0.0))]
+        });
+        let cells: Vec<[f32; 3]> = cells.collect();
+        [0, 1, 2].map(|part| cells.iter().map(|cell| cell[part]).sum())
+    }
+
     fn drops(&self) -> Vec<Drop> {
-        let buffer = self.watch.0.lock().expect("nobody has failed with it");
-        let buffer = buffer.as_ref().expect("a frame was drawn");
+        let numbers: Vec<f32> = self
+            .read(0)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| f32::from_le_bytes(*bytes))
+            .collect();
+        numbers
+            .as_chunks::<12>()
+            .0
+            .iter()
+            .filter(|drop| drop[2] > 0.0)
+            .map(|drop| Drop {
+                place: Vec2::new(drop[0], drop[1]),
+                volume: drop[2],
+                velocity: Vec2::new(drop[4], drop[5]),
+            })
+            .collect()
+    }
+
+    /// The bytes of one of the buffers which are watched.
+    fn read(&self, which: usize) -> Vec<u8> {
+        let buffers = self.watch.0.lock().expect("nobody has failed with it");
+        let buffer = &buffers.as_ref().expect("a frame was drawn")[which];
         let copy = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: buffer.size(),
@@ -123,24 +178,7 @@ impl Glasshouse {
             .device
             .poll(wgpu::PollType::wait_indefinitely())
             .expect("the card goes on");
-        let bytes = copy.slice(..).get_mapped_range().expect("it is there");
-        let numbers: Vec<f32> = bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|bytes| f32::from_le_bytes(*bytes))
-            .collect();
-        numbers
-            .as_chunks::<12>()
-            .0
-            .iter()
-            .filter(|drop| drop[2] > 0.0)
-            .map(|drop| Drop {
-                place: Vec2::new(drop[0], drop[1]),
-                volume: drop[2],
-                velocity: Vec2::new(drop[4], drop[5]),
-            })
-            .collect()
+        copy.slice(..).get_mapped_range().expect("it is there").to_vec()
     }
 }
 
@@ -276,4 +314,39 @@ fn a_blade_takes_the_drops_along() {
     );
     let beside = |drops: &[Drop]| within(drops, 0.62..0.98);
     assert!(beside(&after) > 0.7 * beside(&before), "elsewhere it stays");
+}
+
+#[test]
+fn as_much_snow_and_mist_gathers_with_many_pictures_a_second_as_with_few() {
+    let snows = Weather {
+        snow: 0.85,
+        ..Weather::default()
+    };
+    let rains = Weather {
+        rain: 0.3,
+        ..Weather::default()
+    };
+    let mut found = Vec::new();
+    for rate in [30.0, 60.0, 240.0] {
+        let Some(mut house) = Glasshouse::new() else {
+            return;
+        };
+        // on the glass of a train which stands the snow comes slowest
+        house.pass(4.0, rate, 0.0, &snows);
+        let standing = house.cover();
+        house.pass(4.0, rate, 28.0, &snows);
+        let fast = house.cover();
+        let Some(mut house) = Glasshouse::new() else {
+            return;
+        };
+        house.pass(8.0, rate, 0.0, &rains);
+        let mist = house.cover()[1];
+        println!("{rate} a second: standing {standing:?}, fast {fast:?}, mist {mist}");
+        found.push([standing[0], standing[2], fast[0], fast[2], mist]);
+    }
+    for (few, many) in found.iter().zip(&found[1..]) {
+        for (few, many) in few.iter().zip(many) {
+            assert!(*few > 0.0 && (many / few - 1.0).abs() < 0.12, "{found:?}");
+        }
+    }
 }
