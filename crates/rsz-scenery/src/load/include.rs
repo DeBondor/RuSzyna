@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use rsz_text::{Diagnostics, FileBytes, Include, IncludeAction, Location, Severity};
+use rsz_text::{Diagnostics, FileBytes, Include, IncludeAction, Location, MAX_INCLUDED_BYTES, Severity};
 
 use super::{Give, Output, ReadPackage};
 use crate::ground::TerrainFile;
@@ -77,6 +77,8 @@ pub(super) struct Includer<'a, 'v, 'd> {
     pub output: &'a RefCell<Output<'v, 'd>>,
     /// The files known to have more than shapes in them.
     pub mixed: HashSet<String>,
+    /// How many bytes the files read here, and not by the reader, may still have together: as many as those the reader includes.
+    pub bytes_left: u64,
 }
 
 impl Includer<'_, '_, '_> {
@@ -118,7 +120,12 @@ impl Includer<'_, '_, '_> {
                 return IncludeAction::Read;
             };
             let output = &mut *output;
+            if self.bytes_left < bytes.len() as u64 {
+                self.fault(&wish, Severity::Error, too_much(include.path));
+                return IncludeAction::Skip;
+            }
             if output.terrain.take(include.path, &bytes, &wish) {
+                self.bytes_left -= bytes.len() as u64;
                 output
                     .terrain
                     .collect(false, &mut output.collector, &mut Give(output.visitor));
@@ -138,6 +145,11 @@ impl Includer<'_, '_, '_> {
         }
         let mut output = self.output.try_borrow_mut().ok()?;
         let output = &mut *output;
+        let Some(left) = self.bytes_left.checked_sub(file.size()) else {
+            self.fault(wish, Severity::Error, too_much(path));
+            return Some(IncludeAction::Skip);
+        };
+        self.bytes_left = left;
         let (collector, mut give) = (&mut output.collector, Give(output.visitor));
         let taken = output
             .terrain
@@ -175,8 +187,14 @@ impl Includer<'_, '_, '_> {
             self.fault(wish, Severity::Error, message);
             return Some(IncludeAction::Skip);
         }
-        self.position.pass_over_shape();
         let squares = file.squares().to_vec();
+        let size = squares.iter().map(|square| u64::from(square.size())).sum();
+        let Some(left) = self.bytes_left.checked_sub(size) else {
+            self.fault(wish, Severity::Error, too_much(&path));
+            return Some(IncludeAction::Skip);
+        };
+        self.bytes_left = left;
+        self.position.pass_over_shape();
         for square in squares.iter().filter(|_| wish.wanted) {
             let mut output = self.output.try_borrow_mut().ok()?;
             let output = &mut *output;
@@ -210,4 +228,8 @@ impl Includer<'_, '_, '_> {
             count: 1,
         });
     }
+}
+
+fn too_much(path: &str) -> String {
+    format!("{path} is left out, the files of terrain have more than {MAX_INCLUDED_BYTES} bytes together")
 }

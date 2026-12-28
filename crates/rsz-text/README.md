@@ -49,7 +49,8 @@ The tokens are the same; `src/scan_tests.rs` has the checksum of the C++ test ov
 - a directive left out in a text read line by line does not take the lines after it along;
 - an empty set inside of a set, `[ a [ ] b ]`, does not end the outer one;
 - an included file which is empty is no fault;
-- there are limits on the depth and the number of includes, the number and size of parameters, and the size of sets.
+- there are limits on the depth and the number of includes and on the bytes they have together (32 GiB; the heaviest scenery seen
+  includes 7.3 GB), the number and size of parameters, and the size of sets.
 
 Of the severities: an error means that something is lost. What the original takes without a word is a warning at most, such as a
 word in the place of a number (it is a 0 there) or an include without its `end`, which takes its parameters up to the end of the

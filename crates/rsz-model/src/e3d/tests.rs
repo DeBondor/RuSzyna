@@ -107,6 +107,29 @@ fn good(bytes: &[u8]) -> Model {
 }
 
 #[test]
+fn a_long_name_is_not_copied_without_end() {
+    let long = "n".repeat(1 << 20) + "\0";
+    let of = |count: i32, name: i32, texture: i32| {
+        let one = |number| Record {
+            next: if number + 1 < count { number + 1 } else { -1 },
+            kind: 256,
+            name,
+            texture,
+            ..Record::default()
+        };
+        let all: Vec<Record> = (0..count).map(one).collect();
+        let materials = chunk("TEX0", format!("\0{long}").as_bytes());
+        file(&[records(&all), chunk("NAM0", long.as_bytes()), materials])
+    };
+    assert_eq!(good(&of(10, 0, 1)).len(), 10);
+    // each has its name, its material, or both for itself
+    for (count, name, texture) in [(70, 0, 0), (70, -1, 1), (40, 0, 1)] {
+        let refusal = refusal(&of(count, name, texture));
+        assert!(refusal.contains("more than 67108864 bytes"), "{refusal}");
+    }
+}
+
+#[test]
 fn mesh_with_a_star_under_it_is_read() {
     let turn = [
         0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 1.0,

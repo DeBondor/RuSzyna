@@ -122,6 +122,12 @@ pub enum Error {
         /// How many the chunk has.
         available: usize,
     },
+    /// So many submodels share long names that together they have far more than is in the file.
+    #[error("the names and the materials of the submodels have more than {most} bytes together")]
+    LongNames {
+        /// How many they may have.
+        most: usize,
+    },
 }
 
 /// The kinds of submodels, by the numbers in the file. Those below 256 are the primitives of OpenGL.

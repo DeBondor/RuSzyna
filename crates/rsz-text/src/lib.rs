@@ -36,6 +36,8 @@ pub use diagnostics::{Diagnostic, Diagnostics, Location, Severity};
 pub use encoding::{decode, decode_1250, encode_1250};
 pub use files::{FileBytes, Files, MemoryFiles, NoFiles};
 pub use message::{Message, Phrase};
-pub use reader::{Include, IncludeAction, Place, RandomSource, Reader, Rest, Template, Token};
+pub use reader::{
+    Include, IncludeAction, MAX_INCLUDED_BYTES, Place, RandomSource, Reader, Rest, Template, Token,
+};
 pub use scan::{Breaks, Case};
 pub use value::{FromToken, Parsed, leading_f64, leading_i64};

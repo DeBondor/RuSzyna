@@ -4,7 +4,7 @@
 use proptest::prelude::*;
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_scenery::ground::{GroundError, GroundShapes, Region, TerrainFile};
-use rsz_scenery::{BinaryGround, Item, Options, Scenery, Sources};
+use rsz_scenery::{BinaryGround, Item, LargeFile, LargeFiles, Options, Scenery, Sources};
 use rsz_text::{Diagnostics, MemoryFiles, Severity};
 
 const TRIANGLES: &str =
@@ -315,6 +315,84 @@ fn a_terrain_file_stands_in_for_its_text() {
     );
     let (_, faults) = of("terrain b.btf endterrain");
     assert!(faults[0].contains("b.txtf"), "{faults:?}");
+}
+
+#[test]
+fn the_squares_of_a_terrain_file_are_each_there_once() {
+    let whole = terrain_file();
+    let refusal = |file: &[u8]| {
+        let files = files(&[("a.btf", file)]);
+        TerrainFile::open(&files, "scenery/a.btf")
+            .err()
+            .map(|error| error.to_string())
+    };
+    assert_eq!(refusal(&whole), None);
+    let (squares, entry) = (36, 60 + "first\0textures/sand\0".len());
+    // the same entry of the list once more, or that of another square with the same content
+    for (index, expected) in [(0, "a square twice"), (1, "lie over each other")] {
+        let mut file = whole.clone();
+        let mut again = whole[entry..entry + 20].to_vec();
+        again[0] += index;
+        // its content is most of the file
+        let most = u32::try_from(whole.len() - 10).unwrap().to_le_bytes();
+        for at in [entry, entry + 20] {
+            if at > entry {
+                file.splice(at..at, again.iter().copied());
+            }
+            file[at + 4..at + 12].copy_from_slice(&0_u64.to_le_bytes());
+            file[at + 12..at + 16].copy_from_slice(&most);
+        }
+        file[squares..squares + 4].copy_from_slice(&2_u32.to_le_bytes());
+        let refusal = refusal(&file).expect("it is refused");
+        assert!(refusal.contains(expected), "{refusal}");
+    }
+}
+
+/// Files which say they are large, and can't be read.
+struct Claiming(MemoryFiles, u64);
+
+impl LargeFiles for Claiming {
+    fn open_large(&self, path: &str) -> std::io::Result<Box<dyn LargeFile>> {
+        match path.ends_with("land.scm") {
+            true => Ok(Box::new(Claimed(self.1))),
+            false => self.0.open_large(path),
+        }
+    }
+}
+
+struct Claimed(u64);
+
+impl LargeFile for Claimed {
+    fn size(&self) -> u64 {
+        self.0
+    }
+
+    fn read_at(&mut self, _: u64, _: usize) -> std::io::Result<Vec<u8>> {
+        Err(std::io::ErrorKind::UnexpectedEof.into())
+    }
+}
+
+#[test]
+fn files_of_terrain_have_a_limit_together() {
+    let main = "include land.scm end include land.scm end include land.scm end";
+    let files = Claiming(
+        files(&[("test.scn", main.as_bytes())]),
+        rsz_text::MAX_INCLUDED_BYTES / 2,
+    );
+    let sources = Sources {
+        large: Some(&files),
+        ..Sources::whole(&files.0)
+    };
+    let diagnostics = Diagnostics::default();
+    Scenery::read_from(&sources, "test.scn", &Options::default(), &diagnostics).unwrap();
+    let faults: Vec<String> = diagnostics.list().iter().map(ToString::to_string).collect();
+    let of = |part: &str| faults.iter().filter(|fault| fault.contains(part)).count();
+    // two are begun, the third would be too much
+    assert_eq!(
+        (of("can't be read to its end"), of("is left out")),
+        (1, 1),
+        "{faults:?}"
+    );
 }
 
 #[test]

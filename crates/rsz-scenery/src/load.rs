@@ -8,7 +8,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use rsz_core::glam::Vec3;
-use rsz_text::{Case, Diagnostics, IncludeAction, Location, Reader};
+use rsz_text::{Case, Diagnostics, IncludeAction, Location, MAX_INCLUDED_BYTES, Reader};
 use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
@@ -200,6 +200,7 @@ fn start_loading(
         position: &position,
         output: &output,
         mixed: HashSet::new(),
+        bytes_left: MAX_INCLUDED_BYTES,
     };
     let reader = reader.on_include(|include| {
         let packaged = plan.and_then(|plan| {

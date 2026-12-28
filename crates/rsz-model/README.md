@@ -95,7 +95,7 @@ for happened in animator.events(rig, before, now) {}     // markers (a foot come
 - `Skins::find` splits a name by `|` itself and doesn't load anything.
 - `.ng3d`: every primitive of the finest level of detail is there, where the original draws only the first of a mesh. Clips can be
   mixed; the original lets the last one started win at once. A model whose nodes share so much that they come to many times what is
-  in the file is refused. A broken file gives way to the `.e3d` or `.t3d` beside it, which is reported.
+  in the file is refused, as is an `.e3d` whose submodels share long names until they have 64 MiB of them. A broken file gives way to the `.e3d` or `.t3d` beside it, which is reported.
 
 Kept, for content may rely on it: the order in which names are found; the later submodels of a text file are drawn first; the `Light_On` and
 `_on` parts start hidden, by different rules for vehicles and scenery; hour hands which jump go at half their pace; one `}` too many

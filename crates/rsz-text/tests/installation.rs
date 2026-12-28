@@ -206,21 +206,31 @@ fn sceneries_with_their_includes() {
         .filter(|name| name.to_ascii_lowercase().ends_with(".scn"))
         .collect();
     sceneries.sort();
-    let step = (sceneries.len() / 12).max(1);
-    let sceneries: Vec<_> = sceneries.into_iter().step_by(step).collect();
+    // RSZ_SCENERY names others, with commas between them
+    let sceneries: Vec<_> = match std::env::var("RSZ_SCENERY") {
+        Ok(names) => names.split(',').map(str::to_owned).collect(),
+        Err(_) => {
+            let step = (sceneries.len() / 12).max(1);
+            sceneries.into_iter().step_by(step).collect()
+        }
+    };
     let results = Mutex::new(Vec::new());
     let start = Instant::now();
     in_parallel(&sceneries, 4, |name| {
         let (disk, diagnostics) = (Disk(root.clone()), Diagnostics::default());
         let (mut includes, mut tokens, mut deepest, mut skipped) = (0_u64, 0_u64, 0, 0);
         let mut templates = 0;
+        // of all files included, those left out too, each as often as it is included
+        let (mut volume, mut sizes) = (0_u64, std::collections::HashMap::new());
         let start = Instant::now();
         {
             let reader = Reader::open(&disk, "scenery/", name, &diagnostics).expect("the scenery opens");
             let mut reader = reader.on_include(|include| {
                 includes += 1;
                 let size = || std::fs::metadata(root.join(include.path)).map_or(0, |data| data.len());
-                if !include.name.ends_with(".inc") && (include.is_terrain() || size() > LARGE) {
+                let size = *sizes.entry(include.path.to_owned()).or_insert_with(size);
+                volume += size;
+                if !include.name.ends_with(".inc") && (include.is_terrain() || size > LARGE) {
                     skipped += 1;
                     return IncludeAction::Skip;
                 }
@@ -241,7 +251,8 @@ fn sceneries_with_their_includes() {
             .count();
         let line = format!(
             "{name}: {tokens} tokens, {includes} includes ({templates} templates, {skipped} left out), \
-             {deepest} deep, {:.1} s, {errors} errors",
+             {} MB of them, {deepest} deep, {:.1} s, {errors} errors",
+            volume >> 20,
             start.elapsed().as_secs_f64()
         );
         let first = diagnostics.list().first().map(ToString::to_string);

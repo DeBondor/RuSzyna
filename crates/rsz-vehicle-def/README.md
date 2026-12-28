@@ -52,7 +52,8 @@ Where the original divides by zero or uses what it never set, there is an error 
 transmission without its second number has the ratio 1, `ShuntMode=0` and `NominalCoolingPower=0` count as 1, a `DList:` with
 `nmax=0` gives no fuel, `InvNo` is limited to 1000. In the `.mmd`, a volume or a pitch which would be divided by zero is 0, a figure
 of `eimscreen:` outside the table is left out, and a sound given again starts from the defaults and not from the earlier one.
-In `textures.txt` the kind set by a `!` line ends with its file; an entry without a vehicle is left out.
+In `textures.txt` the kind set by a `!` line ends with its file; an entry without a vehicle is left out. A line may name any number of
+vehicles, and each gets all it says; where that comes to some 16 times the size of the file, the rest is left out with a warning.
 
 One key is ours: `ladderprogram: <file>` in `internaldata:` names the ladder program of the controller, beside the vehicle or, with a
 folder, from that of the game (`Internal::ladder`).

@@ -17,6 +17,9 @@ use crate::model::{Kind, Light, Model, Normals, Passes, Skin, Star, Submodel, Su
 /// Together the submodels may have this many times the vertices and the indices of the file. In the game's own files they
 /// have each once.
 const MAX_REPEATS: usize = 4;
+/// Together the names of the submodels and of their materials may have so many bytes, as those of an `.ng3d`. Any number of
+/// submodels may refer to the same one, and each has it for itself.
+const MAX_TEXT: usize = 1 << 26;
 
 /// Reads a binary model. `name` stands for the file in the messages about what is odd but doesn't stop the reading.
 pub fn read(
@@ -34,6 +37,7 @@ pub fn read(
         odd: Odd::default(),
         vertices: 0,
         indices: 0,
+        text_left: MAX_TEXT,
     };
     let model = file.model()?;
     file.odd.report(name, diagnostics);
@@ -326,9 +330,19 @@ struct File<'f> {
     /// How many vertices and indices the submodels had so far.
     vertices: usize,
     indices: usize,
+    /// How many bytes of texts they may still have.
+    text_left: usize,
 }
 
 impl File<'_> {
+    /// A name of the file for one more submodel.
+    fn text(&mut self, text: &[u8]) -> Result<String, Error> {
+        let text = decode(text);
+        let left = self.text_left.checked_sub(text.len());
+        self.text_left = left.ok_or(Error::LongNames { most: MAX_TEXT })?;
+        Ok(text.into_owned())
+    }
+
     fn model(&mut self) -> Result<Model, Error> {
         let (records, size) = self.chunks.submodels.ok_or(Error::NoSubmodels)?;
         let records: Vec<Record<'_>> = records.chunks_exact(size).map(Record).collect();
@@ -352,7 +366,7 @@ impl File<'_> {
             let name = usize::try_from(record.name())
                 .ok()
                 .and_then(|name| names.get(name));
-            let name = name.map(|name| decode(name).into_owned()).unwrap_or_default();
+            let name = name.map(|name| self.text(name)).transpose()?.unwrap_or_default();
             let submodel = self.submodel(number, record, name, &materials)?;
             let id = model.add(parent, submodel);
             let mut follow =
@@ -388,7 +402,7 @@ impl File<'_> {
         materials: &[&[u8]],
     ) -> Result<Submodel, Error> {
         let kind = self.kind(number, record, &name)?;
-        let (surface, passes) = self.surface(record, &kind, &name, materials);
+        let (surface, passes) = self.surface(record, &kind, &name, materials)?;
         let animated = record.flags() & flag::ANIMATED != 0;
         let (transform, normals) = self.transform(record, &name);
         let mut normals = normals;
@@ -486,16 +500,15 @@ impl File<'_> {
         kind: &Kind,
         name: &str,
         materials: &[&[u8]],
-    ) -> (Surface, Passes) {
+    ) -> Result<(Surface, Passes), Error> {
         let flags = record.flags();
-        let material = |number: usize| {
-            materials
-                .get(number)
-                .map(|material| decode(material).replace('\\', "/"))
-        };
         let surface = match record.texture() {
             0 => Surface::Colour,
-            number @ 1.. => match material(number as usize) {
+            number @ 1.. => match materials
+                .get(number as usize)
+                .map(|material| Ok(self.text(material)?.replace('\\', "/")))
+                .transpose()?
+            {
                 Some(material) if material.is_empty() || material == "colored" => Surface::Colour,
                 Some(material) => Surface::Material(material),
                 None => {
@@ -518,7 +531,7 @@ impl File<'_> {
             Surface::Colour if record.texture() > 0 => Passes::Opaque,
             Surface::Colour | Surface::Skin(_) => Passes::None,
         });
-        look_of(kind, surface, passes)
+        Ok(look_of(kind, surface, passes))
     }
 
     fn kind(&mut self, number: usize, record: Record<'_>, name: &str) -> Result<Kind, Error> {

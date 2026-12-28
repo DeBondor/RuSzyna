@@ -20,7 +20,7 @@ mod sets;
 
 use frames::Frame;
 use include::FileCache;
-pub use include::{Include, IncludeAction};
+pub use include::{Include, IncludeAction, MAX_INCLUDED_BYTES};
 pub use sets::RandomSource;
 
 /// A token and where it was read.
@@ -139,6 +139,8 @@ pub struct Reader<'a> {
     /// The number of the last template used by a file which isn't one.
     templates: u32,
     includes: u32,
+    /// How many bytes the files still to be included may have together.
+    bytes_left: u64,
     /// How many include directives are being read inside of each other.
     directives: usize,
     current: Current,
@@ -169,6 +171,7 @@ impl<'a> Reader<'a> {
             frames: vec![frame],
             with_parameters: 0,
             includes: 0,
+            bytes_left: MAX_INCLUDED_BYTES,
             directives: 0,
             pending: false,
             buffer: Vec::new(),

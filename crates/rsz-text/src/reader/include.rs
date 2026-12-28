@@ -19,6 +19,8 @@ const MAX_DEPTH: usize = 64;
 const MAX_SAME: usize = 8;
 /// How many files one reader includes, so that a few files including each other cannot keep it busy for ever.
 const MAX_INCLUDES: u32 = 20_000_000;
+/// How many bytes they have together, for the same reason: a large file may be included as often as a small one.
+pub const MAX_INCLUDED_BYTES: u64 = 1 << 35;
 /// How many directives may be read inside of each other: `include include include`...
 const MAX_NESTED_DIRECTIVES: usize = 16;
 const MAX_PARAMETERS: usize = 1000;
@@ -249,6 +251,10 @@ impl Reader<'_> {
         if bytes.is_empty() {
             return Ok(());
         }
+        let left = self.bytes_left.checked_sub(bytes.len() as u64);
+        self.bytes_left = left.ok_or_else(|| {
+            format!("the included files have more than {MAX_INCLUDED_BYTES} bytes together")
+        })?;
         let mut frame = Frame::new(root, path, bytes);
         frame.included_at = Some(at.clone());
         if frame.template && !self.frames.iter().any(|frame| frame.template) {
@@ -258,5 +264,32 @@ impl Reader<'_> {
         frame.parameters = parameters;
         self.frames.push(frame);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Diagnostics, MemoryFiles, Reader};
+
+    #[test]
+    fn the_included_files_have_a_limit_together() {
+        let mut files = MemoryFiles::default();
+        files.insert(
+            "main",
+            "include a end 1 include a end 2 include a end 3 include b end 4",
+        );
+        files.insert("a", format!("in{}", " ".repeat(98)));
+        files.insert("b", "b");
+        let diagnostics = Diagnostics::default();
+        let mut reader = Reader::open(&files, "", "main", &diagnostics).unwrap();
+        reader.bytes_left = 250;
+        let mut found = Vec::new();
+        while let Some(token) = reader.token() {
+            found.push(token.text.to_owned());
+        }
+        assert_eq!(found.join(" "), "in 1 in 2 3 b 4");
+        let faults: Vec<_> = diagnostics.list().iter().map(ToString::to_string).collect();
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert!(faults[0].contains("bytes together"), "{faults:?}");
     }
 }

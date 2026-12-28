@@ -20,6 +20,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::macros::data;
 
+/// What a vehicle on a line takes besides its texts, against [`TexturesReader::left`].
+const ENTRY: usize = 64;
+/// The most a file may take.
+const MOST: usize = 1 << 26;
+
 /// What a vehicle is, as the launcher sorts them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[allow(missing_docs)] // the names say it
@@ -234,6 +239,9 @@ fn key(folder: &str, type_name: &str) -> String {
 }
 
 /// Reads the content of the `textures.txt` of a folder, which is empty or ends with `/`.
+///
+/// A line may be for any number of vehicles, and each of them gets all it says. So that a small file can't fill the memory, what comes
+/// after far more than a file of its size has to say is left out.
 pub fn read_textures(folder: &str, content: &[u8], diagnostics: &Diagnostics) -> VehicleDatabase {
     let mut reader = TexturesReader {
         folder,
@@ -243,13 +251,18 @@ pub fn read_textures(folder: &str, content: &[u8], diagnostics: &Diagnostics) ->
         at: Location::new(format!("{folder}textures.txt"), 0),
         together: 1,
         next: Part::default(),
+        left: content.len().saturating_mul(16).saturating_add(1 << 16).min(MOST),
     };
     let content = content.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(content);
     for line in content.split(|byte| *byte == b'\n') {
         reader.at.line = reader.at.line.saturating_add(1);
         // the return at the end counts, as in the original, which passes over the marks
         if line.len() >= 3 || line.starts_with(b"^") {
-            reader.line(&decode(line.strip_suffix(b"\r").unwrap_or(line)));
+            let read = reader.line(&decode(line.strip_suffix(b"\r").unwrap_or(line)));
+            if read.is_none() {
+                reader.warn("the lines are for too many vehicles; the rest of the file is left out");
+                break;
+            }
         }
     }
     reader.database
@@ -265,6 +278,8 @@ struct TexturesReader<'r> {
     together: u8,
     /// The part the next skin is.
     next: Part,
+    /// How many bytes the entries may still take together, [`ENTRY`] and the texts each has for itself.
+    left: usize,
 }
 
 /// The parts between the separators; nothing after the last one is no part.
@@ -278,7 +293,8 @@ impl TexturesReader<'_> {
             .report(Severity::Warning, self.at.clone(), message);
     }
 
-    fn line(&mut self, line: &str) {
+    /// `None` when the entries take too much.
+    fn line(&mut self, line: &str) -> Option<()> {
         let (content, info) = match line.find("//") {
             Some(start) => (line.get(..start).unwrap_or_default(), line.get(start..)),
             None => (line, None),
@@ -288,7 +304,7 @@ impl TexturesReader<'_> {
         if values.peek().is_none() {
             if let Some(count) = content.strip_prefix('^') {
                 self.together(count);
-                return;
+                return Some(());
             }
             // `$a` and so on are marks for older programs
             if !content.trim().is_empty() && !content.starts_with('$') {
@@ -296,13 +312,16 @@ impl TexturesReader<'_> {
                     "expected `skin=vehicle,group,picture`, found `{content}`; passed over"
                 ));
             }
-            return;
+            return Some(());
         }
+        // what is said about a skin is kept twice, once for the search
+        let shared = ENTRY + target.len() + 2 * info.map_or(0, str::len);
         let info = info.map(|text| self.info(text));
         let part = (!content.starts_with(['!', '@', '*']))
             .then(|| self.part())
             .flatten();
         while let Some(value) = values.next() {
+            self.left = self.left.checked_sub(shared + value.len())?;
             if values.peek().is_some() && value.ends_with(['!', '@', '*']) {
                 self.warn(format!("a line end is missing after `{value}`"));
             }
@@ -321,6 +340,7 @@ impl TexturesReader<'_> {
                 self.skin(target, value, info.as_ref(), part.clone());
             }
         }
+        Some(())
     }
 
     /// `^3`: so many skins belong together, until another number comes.
@@ -574,6 +594,39 @@ mod tests {
             [picture("fox1"), picture("fox2"), picture("fox3")],
             [Some("fox".into()), Some("fox".into()), None]
         );
+    }
+
+    #[test]
+    fn a_line_is_not_copied_without_end() {
+        let many = "=a,b".repeat(20_000);
+        let long = "x".repeat(20_000);
+        let skins = |database: &VehicleDatabase| {
+            let of = |vehicle: &VehicleEntry| vehicle.skins.len() + vehicle.coupling_rules.len();
+            database.vehicles.values().map(of).sum::<usize>()
+        };
+        // what is said about a skin, its name, and the vehicle of a rule all go to each of the many
+        let lines = [
+            format!("skin{many}//v1,{long}"),
+            format!("{long}{many}"),
+            format!("*{long}{}", "=3,a".repeat(20_000)),
+        ];
+        for line in lines {
+            let (database, faults) = read(&format!("{line}\nlast=a,b\n"));
+            assert_eq!(faults.len(), 1, "{faults:?}");
+            assert!(
+                faults[0].contains(":1: warning: the lines are for too many vehicles"),
+                "{}",
+                faults[0]
+            );
+            let taken = skins(&database) * long.len();
+            assert!(taken > 0 && taken < 20 * line.len(), "{taken} of {}", line.len());
+        }
+        // short lines for some vehicles each are no matter
+        let line =
+            "skin=a,b=c,d=e,f=g,h//v1,name,short,place,01.01.2020,company,author,photos\n@a=1\n*a=3,c\n";
+        let (database, faults) = read(&line.repeat(5000));
+        assert!(faults.is_empty(), "{faults:?}");
+        assert_eq!(skins(&database), 5 * 5000);
     }
 
     #[test]

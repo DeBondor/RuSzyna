@@ -182,6 +182,47 @@ fn the_second_reading_gives_the_same() {
 }
 
 #[test]
+fn what_is_left_of_an_unfinished_cache_is_removed() {
+    let place = Place::new();
+    place.read(&Options::default());
+    let write = |name: &str, minutes: u64| {
+        let path = place.folder.disk_path(name).unwrap();
+        fs::write(&path, "part of a cache").unwrap();
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(60 * minutes))
+            .unwrap();
+    };
+    write("test-0123456789abcdef.scenery.0.tmp", 90);
+    write("test-0123456789abcdef.scenery.12.tmp", 90);
+    // one being written, and what isn't of these caches
+    let others = [
+        ("test-0123456789abcdef.scenery.1.tmp", 1),
+        ("test.txt.0.tmp", 90),
+        ("test.scenery.x.tmp", 90),
+        ("notes.tmp", 90),
+    ];
+    for (name, minutes) in others {
+        write(name, minutes);
+    }
+    let vfs = place.vfs();
+    assert_eq!(Cache::new(&place.folder, &vfs).tidy(1 << 30).unwrap(), 2);
+    let left: Vec<_> = place
+        .folder
+        .list("")
+        .unwrap()
+        .into_iter()
+        .map(|file| file.name)
+        .collect();
+    assert_eq!(left.len(), 1 + others.len(), "{left:?}");
+    assert!(
+        others
+            .iter()
+            .all(|(name, _)| left.iter().any(|left| left == name)),
+        "{left:?}"
+    );
+}
+
+#[test]
 fn names_are_shared_again() {
     let place = Place::new();
     place.read(&Options::default());

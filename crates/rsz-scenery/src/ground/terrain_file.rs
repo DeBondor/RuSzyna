@@ -68,6 +68,8 @@ impl TerrainFile {
             names.push(material(name));
         }
         let mut found = Vec::with_capacity(squares as usize);
+        let mut known = vec![false; SQUARES as usize];
+        let mut content = 0_u64;
         for _ in 0..squares {
             let mut entry = || Some((start.u32()?, start.u64()?, start.u32()?, start.f32()?));
             let (index, offset, size, _) =
@@ -75,6 +77,13 @@ impl TerrainFile {
             let end = offset.checked_add(u64::from(size));
             if index >= SQUARES || end.is_none_or(|end| end > whole) {
                 return Err(damaged("a square ends outside of it"));
+            }
+            if std::mem::replace(&mut known[index as usize], true) {
+                return Err(damaged("it has a square twice"));
+            }
+            content += u64::from(size);
+            if content > whole {
+                return Err(damaged("its squares lie over each other"));
             }
             found.push(GroundSquare { index, offset, size });
         }

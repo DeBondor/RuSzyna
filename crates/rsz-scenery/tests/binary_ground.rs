@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Compares the `.sbt` files of an installation with the texts they were made from:
+//! Reads the `.btf` files of an installation, and compares its `.sbt` files with the texts they were made from:
 //! `cargo test --release -p rsz-scenery --test binary_ground -- --ignored --nocapture --test-threads 1`.
 //! `RSZ_SCENERY` names some of the sceneries, with commas between them; `RSZ_PART` (0 to 3) takes a quarter of them.
 
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rsz_core::glam::{DVec3, Vec3};
-use rsz_scenery::ground::{GroundError, Region};
+use rsz_scenery::ground::{GroundError, Region, TerrainFile};
 use rsz_scenery::{
     BinaryGround, Entry, Item, Lines, Options, Sources, Triangles, Vertex, Visitor, read_from,
 };
@@ -164,6 +164,42 @@ fn binary_files_have_the_ground_of_the_texts() {
             println!("    {other}");
         }
     }
+}
+
+/// The list of squares of every `.btf` file, and the squares of the smaller ones.
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn every_terrain_file() {
+    let Some(files) = files() else { return };
+    let (mut count, mut squares, mut triangles) = (0, 0, 0);
+    let mut refused = Vec::new();
+    for file in files.walk("scenery").into_iter().flatten() {
+        if file.path().extension() != Some("btf") {
+            continue;
+        }
+        count += 1;
+        let mut opened = match TerrainFile::open(&files, file.path().as_str()) {
+            Ok(opened) => opened,
+            Err(error) => {
+                refused.push(format!("{}: {error}", file.path()));
+                continue;
+            }
+        };
+        squares += opened.squares().len();
+        for square in opened.squares().to_vec() {
+            if file.indexed_size() < 50_000_000 {
+                let shapes = opened
+                    .read(&square)
+                    .unwrap_or_else(|error| panic!("{}: {error}", file.path()));
+                triangles += shapes
+                    .triangles
+                    .iter()
+                    .map(|shape| shape.vertices.len() / 3)
+                    .sum::<usize>();
+            }
+        }
+    }
+    println!("{count} files with {squares} squares, {triangles} triangles read; refused: {refused:#?}");
 }
 
 /// The one `.sbt` file which a scenery names. Its text is there too, so it is read only when asked for as the original does.
