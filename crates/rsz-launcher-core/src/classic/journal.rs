@@ -162,20 +162,21 @@ impl Journal {
     ) -> Result<()> {
         consent.allows(game)?;
         let _lock = self.lock()?;
-        self.undo_locked()?;
+        self.undo_locked(game)?;
         let result = self.write_all(game, fingerprint, files, go_on);
         if let Err(failure) = result {
             // what went wrong first is what the player should hear, unless not even the way back works
-            self.undo_locked()?;
+            self.undo_locked(game)?;
             return Err(failure);
         }
         Ok(())
     }
 
-    /// Puts the folder of the game back as it was before the changes. Nothing happens if there are none.
-    pub fn undo(&self) -> Result<Undone> {
+    /// Puts the folder of the game back as it was before the changes. Nothing happens if there are none. `game` is where the game of the
+    /// player is now: the whole folder may have been moved since.
+    pub fn undo(&self, game: &Path) -> Result<Undone> {
         let _lock = self.lock()?;
-        self.undo_locked()
+        self.undo_locked(game)
     }
 
     fn lock(&self) -> Result<fs::File> {
@@ -311,16 +312,48 @@ impl Journal {
         note(&Line::Done)
     }
 
-    fn undo_locked(&self) -> Result<Undone> {
-        let lines = self.read()?;
+    /// The folder to put back, by the first line of the journal: the one which was changed, or `now`, if all of it was moved there. The
+    /// journal is a file like any other, so what it names is written to only if it is the game of the player or has the shape of one.
+    fn place(&self, lines: &[Line], changed: &Path, now: &Path) -> Result<PathBuf> {
+        let real = |path: &Path| fs::canonicalize(path).ok().filter(|path| path.is_dir());
+        let now = real(now);
+        if let Some(changed) = real(changed)
+            && (now.as_ref() == Some(&changed) || crate::find::looks_right(&changed))
+        {
+            return Ok(changed);
+        }
+        match now {
+            Some(now) if was_moved(lines, &now)? => Ok(now),
+            _ => Err(say!("classic.game_gone", path = changed.display()).into()),
+        }
+    }
+
+    /// Notes that the game is in another folder now. An undoing which is cut short goes on there, though less and less of what was
+    /// written is left to know the folder by.
+    fn note_moved(&self, lines: &mut [Line], to: &Path) -> Result<()> {
+        if let Some(Line::Begin { game, .. }) = lines.first_mut() {
+            to.clone_into(game);
+        }
+        let mut text = String::new();
+        for line in lines.iter() {
+            text.push_str(&serde_json::to_string(line).unwrap_or_default());
+            text.push('\n');
+        }
+        Ok(self.dir.write("journal.jsonl", text.as_bytes())?)
+    }
+
+    fn undo_locked(&self, now: &Path) -> Result<Undone> {
+        let mut lines = self.read()?;
         let mut undone = Undone::default();
-        let Some(Line::Begin { game, .. }) = lines.first() else {
+        let Some(Line::Begin { game: changed, .. }) = lines.first() else {
             // copies made for a journal whose first line never got to the disk
             self.forget()?;
             return Ok(undone);
         };
-        if !game.is_dir() {
-            return Err(say!("classic.game_gone", path = game.display()).into());
+        let changed = changed.clone();
+        let game = &self.place(&lines, &changed, now)?;
+        if fs::canonicalize(&changed).ok().as_ref() != Some(game) {
+            self.note_moved(&mut lines, game)?;
         }
         let mut folders = BTreeSet::new();
         let mut places = Places::new(game);
@@ -338,11 +371,7 @@ impl Journal {
                     };
                     let target = places.of(&name)?;
                     let _ = fs::remove_file(unfinished(&target));
-                    let now = match fs::File::open(&target) {
-                        Ok(file) => Some(blake3::hash(&read_whole(file, &target)?.0).to_hex().to_string()),
-                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-                        Err(error) => return Err(io_failure(&target)(error)),
-                    };
+                    let now = sum_of(&target)?;
                     if now == *before {
                         continue;
                     }
@@ -412,6 +441,43 @@ impl Undone {
                 left = self.left.len()
             )
         }
+    }
+}
+
+/// Whether the game in this folder is the one the lines are about: most of what was written has to be there as it was written. A fresh
+/// installation has none of it, or little which came to it in another way, and has to be left alone. If nothing was written yet, any will do.
+fn was_moved(lines: &[Line], game: &Path) -> Result<bool> {
+    let mut places = Places::new(game);
+    let (mut ours, mut others) = (0_usize, 0_usize);
+    for line in lines {
+        let Line::File {
+            path, before, after, ..
+        } = line
+        else {
+            continue;
+        };
+        let Ok(name) = VfsPath::parse(path) else {
+            continue;
+        };
+        let now = sum_of(&places.of(&name)?)?;
+        if now.as_ref() == Some(after) {
+            ours += 1;
+        } else if now != *before {
+            others += 1;
+        }
+    }
+    let nothing_written = !lines.iter().any(|line| matches!(line, Line::File { .. }));
+    Ok(ours > others || nothing_written)
+}
+
+/// BLAKE3 of a file, if it is there.
+fn sum_of(path: &Path) -> Result<Option<String>> {
+    match fs::File::open(path) {
+        Ok(file) => Ok(Some(
+            blake3::hash(&read_whole(file, path)?.0).to_hex().to_string(),
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(io_failure(path)(error)),
     }
 }
 
@@ -493,13 +559,20 @@ fn list(folder: &Path) -> HashMap<String, (OsString, bool)> {
 }
 
 #[cfg(test)]
+#[path = "moved_tests.rs"]
+mod moved_tests;
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
 
     /// Everything below a folder: the content and the time of the files, and the folders.
-    fn picture(root: &Path) -> BTreeMap<String, Option<(Vec<u8>, SystemTime)>> {
+    pub type Picture = BTreeMap<String, Option<(Vec<u8>, SystemTime)>>;
+
+    /// Looks at a folder.
+    pub fn picture(root: &Path) -> Picture {
         let mut all = BTreeMap::new();
         let mut open = vec![root.to_owned()];
         while let Some(folder) = open.pop() {
@@ -522,13 +595,13 @@ mod tests {
         all
     }
 
-    struct Setup {
-        folder: tempfile::TempDir,
-        journal: Journal,
-        game: PathBuf,
+    pub struct Setup {
+        pub folder: tempfile::TempDir,
+        pub journal: Journal,
+        pub game: PathBuf,
     }
 
-    fn setup() -> Setup {
+    pub fn setup() -> Setup {
         let folder = tempfile::tempdir().unwrap();
         let game = folder.path().join("game");
         fs::create_dir_all(game.join("Scenery")).unwrap();
@@ -548,9 +621,9 @@ mod tests {
         }
     }
 
-    type Files = Vec<(VfsPath, Box<dyn Source>)>;
+    pub type Files = Vec<(VfsPath, Box<dyn Source>)>;
 
-    fn files(list: &[(&str, &str)]) -> Files {
+    pub fn files(list: &[(&str, &str)]) -> Files {
         let one = |(path, text): &(&str, &str)| {
             let source: Box<dyn Source> = Box::new(text.as_bytes().to_vec());
             (VfsPath::parse(path).unwrap(), source)
@@ -558,7 +631,7 @@ mod tests {
         list.iter().map(one).collect()
     }
 
-    fn consent(game: &Path) -> Consent {
+    pub fn consent(game: &Path) -> Consent {
         Consent {
             write_to: game.to_owned(),
         }
@@ -596,11 +669,11 @@ mod tests {
             .unwrap();
         assert_eq!(fs::read(game.join("Scenery/td.scn")).unwrap(), b"old");
         assert!(!game.join("dynamic").exists());
-        let undone = journal.undo().unwrap();
+        let undone = journal.undo(&game).unwrap();
         assert_eq!((undone.removed, undone.restored), (1, 0));
         assert_eq!(picture(&game), before);
         assert_eq!(journal.applied().unwrap(), None);
-        assert_eq!(journal.undo().unwrap(), Undone::default());
+        assert_eq!(journal.undo(&game).unwrap(), Undone::default());
     }
 
     #[test]
@@ -696,7 +769,7 @@ mod tests {
                     text.push_str("{\"file\":{\"pa");
                 }
                 fs::write(&place, text).unwrap();
-                journal.undo().unwrap();
+                journal.undo(&game).unwrap();
                 assert_eq!(picture(&game), before, "{lines} lines, cut: {cut}");
             }
         }
@@ -715,7 +788,7 @@ mod tests {
             .unwrap();
         fs::write(game.join("Scenery/td.scn"), "from an update").unwrap();
         fs::write(game.join("a/b"), "mine").unwrap();
-        let undone = journal.undo().unwrap();
+        let undone = journal.undo(&game).unwrap();
         assert_eq!(undone.left, ["Scenery/td.scn", "a/b"], "spelled as they were");
         assert_eq!(undone.removed, 1);
         assert_eq!(fs::read(game.join("Scenery/td.scn")).unwrap(), b"from an update");
@@ -729,10 +802,13 @@ mod tests {
         let Setup {
             folder: _folder,
             journal,
-            ..
+            game,
         } = setup();
         journal.dir.write("journal.jsonl", b"{\n{}\n").unwrap();
-        assert_eq!(journal.undo().unwrap_err().message.key, "classic.bad_journal");
+        assert_eq!(
+            journal.undo(&game).unwrap_err().message.key,
+            "classic.bad_journal"
+        );
         assert!(journal.dir.exists("journal.jsonl"));
     }
 }

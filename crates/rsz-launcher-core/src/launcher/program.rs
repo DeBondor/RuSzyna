@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Requests about RuSzyna itself: installing, updating, removing.
 
+use std::path::Path;
+
 use super::{Asker, Launcher, Request, Response, lock};
-use crate::program::{Places, Program};
+use crate::classic::Undone;
+use crate::program::{Places, Program, Removed};
 use crate::run::is_playing;
-use crate::text::{Result, say};
+use crate::text::{Message, Result, say};
 
 impl Launcher {
     fn own_program(&self) -> Result<Program> {
@@ -14,6 +17,31 @@ impl Launcher {
             Some(folder) => Ok(Program::at(folder, places)),
             None => Program::of_this_one(places),
         }
+    }
+
+    /// Registers the links anew which an earlier version told the system of so that a link could bring options along. For the start of
+    /// the launcher.
+    pub fn mend_links(&self) -> Result<()> {
+        let program = self.own_program()?;
+        let _one_at_a_time = lock(&self.changing);
+        program.mend_links()
+    }
+
+    /// Puts the folder of the original back as it was. If the game was moved and the player hasn't said where to, it is looked for where
+    /// games usually are; the journal tells whether one is it.
+    pub(super) fn put_back_classic(&self, game: &Path) -> Result<Undone> {
+        let is_gone = |undone: &Result<Undone>| matches!(undone, Err(failure) if failure.message.key == "classic.game_gone");
+        let undone = self.classic(game)?.undo();
+        if !is_gone(&undone) || game.is_dir() {
+            return undone;
+        }
+        for found in self.find() {
+            let moved = self.classic(&found.root)?.undo();
+            if !is_gone(&moved) {
+                return moved;
+            }
+        }
+        undone
     }
 
     pub(super) fn program_request(&self, request: &Request, asker: Asker<'_>) -> Result<Response> {
@@ -61,10 +89,10 @@ impl Launcher {
         if let Some(game) = self.remembered()?.game {
             let classic = self.classic(&game)?;
             if classic.applied()?.is_some() || classic.is_changed() {
-                classic.undo()?;
+                self.put_back_classic(&game)?;
             }
         }
-        let left = program.remove()?;
+        let removed = program.remove()?;
         if player_files {
             for dir in [&self.folders.cache, &self.folders.settings, &self.folders.data] {
                 let root = dir.root();
@@ -77,9 +105,25 @@ impl Launcher {
                 }
             }
         }
-        Ok(Response::Removed(match left {
-            0 => say!("program.removed"),
-            left => say!("program.left", path = folder.display(), count = left),
-        }))
+        Ok(Response::Removed(farewell(&folder, &removed)))
+    }
+}
+
+/// What the player hears when RuSzyna is gone, with all that isn't.
+pub(super) fn farewell(folder: &Path, removed: &Removed) -> Message {
+    let aside: Vec<_> = (removed.aside.iter())
+        .map(|path| path.display().to_string())
+        .collect();
+    let (left, aside) = (removed.left, aside.join(", "));
+    match (left, aside.is_empty()) {
+        (0, true) => say!("program.removed"),
+        (0, false) => say!("program.aside", programs = aside),
+        (_, true) => say!("program.left", path = folder.display(), count = left),
+        (_, false) => say!(
+            "program.left_and_aside",
+            path = folder.display(),
+            count = left,
+            programs = aside
+        ),
     }
 }

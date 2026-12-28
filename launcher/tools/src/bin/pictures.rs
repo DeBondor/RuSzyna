@@ -50,7 +50,7 @@ mod taking {
     /// Takes pictures of the launcher on a desktop nobody sees.
     #[derive(Parser)]
     struct Cli {
-        /// The launcher to look at.
+        /// The launcher to look at: a debug build, or one with the feature `development`.
         #[arg(long)]
         program: PathBuf,
         /// The folder for the pictures. The invented world is kept in it as well.

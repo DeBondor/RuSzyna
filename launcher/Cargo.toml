@@ -34,6 +34,11 @@ doctest = false
 name = "ruszyna-launcher"
 path = "src/main.rs"
 
+[features]
+# The options for looking at the window and trying it (`--invented`, `--press` and others) in a release build. A debug build always has
+# them; the one for players must not, since they can press buttons in the place of the player.
+development = []
+
 [dependencies]
 rsz-launcher-core = { path = "../crates/rsz-launcher-core" }
 # the names of keys, for choosing them by pressing them

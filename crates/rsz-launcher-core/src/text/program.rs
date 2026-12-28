@@ -79,6 +79,16 @@ pub(super) const TEXTS: super::Table = &[
         "RuSzyna została usunięta. W {path} pozostały pliki, które do niej nie należą: {count}.",
     ),
     (
+        "program.aside",
+        "RuSzyna is removed. A program of it still runs and was put here: {programs}. Delete it when the launcher is closed.",
+        "RuSzyna została usunięta. Jej program jeszcze działa i został przeniesiony tutaj: {programs}. Usuń go po zamknięciu launchera.",
+    ),
+    (
+        "program.left_and_aside",
+        "RuSzyna is removed. Files which aren't of it stayed in {path}: {count}. A program of it still runs and was put here: {programs}. Delete it when the launcher is closed.",
+        "RuSzyna została usunięta. W {path} pozostały pliki, które do niej nie należą: {count}. Jej program jeszcze działa i został przeniesiony tutaj: {programs}. Usuń go po zamknięciu launchera.",
+    ),
+    (
         "program.removed",
         "RuSzyna is removed from this computer.",
         "RuSzyna została usunięta z tego komputera.",

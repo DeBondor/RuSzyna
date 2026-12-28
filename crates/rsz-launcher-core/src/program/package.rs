@@ -233,7 +233,19 @@ pub(super) fn unpack(
     }
     let list = to.join(MANIFEST);
     let text = serde_json::to_string_pretty(package).unwrap_or_default();
-    fs::write(&list, text).map_err(io_failure(&list))
+    write_through(&list, text.as_bytes(), &mut || Ok(()))
+}
+
+/// Writes a small file and waits until it is on the disk itself. `flushing` is called right before that, for the tests.
+pub(super) fn write_through(
+    path: &Path,
+    content: &[u8],
+    flushing: &mut dyn FnMut() -> Result<()>,
+) -> Result<()> {
+    let mut file = File::create(path).map_err(io_failure(path))?;
+    file.write_all(content).map_err(io_failure(path))?;
+    flushing()?;
+    file.sync_all().map_err(io_failure(path))
 }
 
 #[cfg(test)]

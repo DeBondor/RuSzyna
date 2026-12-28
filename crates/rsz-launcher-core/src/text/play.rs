@@ -134,8 +134,8 @@ pub(super) const TEXTS: super::Table = &[
     ),
     (
         "classic.game_gone",
-        "The folder {path}, which was changed, isn't there now. Connect the disk it is on and try again.",
-        "Nie ma teraz folderu {path}, w którym były zmiany. Podłącz dysk, na którym jest, i spróbuj ponownie.",
+        "The game which was changed isn't in {path} now. Connect the disk it is on, or choose its new folder in the settings if you moved it, and try again.",
+        "Gry, w której były zmiany, nie ma teraz w {path}. Podłącz jej dysk albo, jeśli została przeniesiona, wskaż jej nowy folder w ustawieniach, i spróbuj ponownie.",
     ),
     (
         "classic.undone",

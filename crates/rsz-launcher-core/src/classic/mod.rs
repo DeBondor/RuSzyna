@@ -209,7 +209,7 @@ impl Classic {
             return Ok(());
         }
         // the lists have to be made of the game as it is without the add-ons applied before
-        self.addons.undo()?;
+        self.addons.undo(&self.game)?;
         let vfs = self.layers(store)?;
         let files: Files = of_addons(&vfs)?
             .into_iter()
@@ -239,8 +239,8 @@ impl Classic {
 
     /// Takes the add-ons out of the folder of the game again, and the scenario.
     pub fn undo(&self) -> Result<Undone> {
-        let scenario = self.scenario.undo()?;
-        let mut undone = self.addons.undo()?;
+        let scenario = self.scenario.undo(&self.game)?;
+        let mut undone = self.addons.undo(&self.game)?;
         undone.left.extend(scenario.left);
         undone.left_folder = undone.left_folder.or(scenario.left_folder);
         Ok(undone)
@@ -260,7 +260,7 @@ impl Classic {
 
     /// Takes the scenario out again.
     pub fn remove_scenario(&self) -> Result<Undone> {
-        self.scenario.undo()
+        self.scenario.undo(&self.game)
     }
 
     /// The programs of the game, the newest first.

@@ -28,6 +28,9 @@ It has to be this folder, and not `--manifest-path` from elsewhere: `.cargo/conf
 player elsewhere, `--game FOLDER` and `--program FILE` take another MaSzyna and another program of the game. `--remove` asks whether RuSzyna
 is to be removed, as the system's list of programs starts it.
 
+The system opens a link as `ruszyna-launcher -- LINK`. What is in a link is somebody else's, so with one in the command line no option counts,
+and behind `--` only one word is looked at. Links which an earlier version registered without the `--` are registered anew at the start.
+
 | Keys | |
 |---|---|
 | Ctrl+1 to Ctrl+9, F1 | the places in the bar, Help |
@@ -56,6 +59,9 @@ What comes from add-ons is always plain text. A web page opens only when it is `
 
 ## Looking at it
 
+These options are only in a debug build and in one with the feature `development`. The program for players hasn't got them, since they can press
+buttons in the place of the player.
+
 `--invented` shows an invented game and touches nothing of the player. `--invented new`, `first`, `no-game`, `loading`, `error`, `broken` and
 `crash` show other moments. `--screen drive`, `--theme light`, `--lang en`, `--size 1024x576`, `--scale 1.5` go to any place, `--press "tab*3 enter wait"`
 presses keys and uses the mouse (`click:X,Y`, `down:X,Y`, `move:X,Y`, `up:X,Y`), `--drop FILE` drops a file, `--times` tells how long the start took, `--leave-after 5` closes the window.
@@ -63,7 +69,7 @@ presses keys and uses the mouse (`click:X,Y`, `down:X,Y`, `move:X,Y`, `up:X,Y`),
 On Windows a program takes pictures of all this on a desktop of its own, so that no window appears on yours:
 
 ```sh
-cargo build --release --workspace
+cargo build --release --workspace --features rsz-launcher/development
 target/release/pictures --program target/release/ruszyna-launcher.exe --out pictures
 target/release/pictures --program target/release/ruszyna-launcher.exe --out pictures --name mine -- --invented --screen train
 ```

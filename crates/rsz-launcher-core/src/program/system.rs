@@ -26,9 +26,8 @@ fn write(path: &Path, content: &[u8]) -> Result<()> {
 
 #[cfg(windows)]
 mod of_system {
-    use windows_registry::CURRENT_USER;
-
     use super::super::lnk::{Shortcut, target_of};
+    use super::super::registry;
     use super::*;
     use crate::text::{Failure, say};
 
@@ -42,7 +41,14 @@ mod of_system {
         say!("program.registry", reason = error.to_string()).into()
     }
 
+    /// What is started for a link. The system puts the link in as it is, and a quote in it ends the argument, so that the rest of it
+    /// could be options. Behind `--` nothing is one.
     fn command(folder: &Path) -> String {
+        format!("\"{}\" -- \"%1\"", program(folder, LAUNCHER).display())
+    }
+
+    /// The same as it was registered at first, without the `--`.
+    fn open_command(folder: &Path) -> String {
         format!("\"{}\" \"%1\"", program(folder, LAUNCHER).display())
     }
 
@@ -53,17 +59,41 @@ mod of_system {
         })
     }
 
-    /// Whether links of this scheme open the launcher in this folder.
-    fn answers(root: &str, folder: &Path, scheme: &str) -> bool {
-        let key = CURRENT_USER.open(format!(r"{root}\{CLASSES}\{scheme}\shell\open\command"));
-        let registered = key.and_then(|key| key.get_string(""));
-        registered.is_ok_and(|registered| registered.eq_ignore_ascii_case(&command(folder)))
+    /// What opens the links of a scheme.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Opens {
+        /// Nothing, or another program.
+        Other,
+        /// The launcher in this folder, but a link can bring options along.
+        Unguarded,
+        /// The launcher in this folder.
+        Own,
+    }
+
+    fn opens(root: &str, folder: &Path, scheme: &str) -> Opens {
+        let key = format!(r"{root}\{CLASSES}\{scheme}\shell\open\command");
+        match registry::text(&key, "") {
+            Some(is) if is.eq_ignore_ascii_case(&command(folder)) => Opens::Own,
+            Some(is) if is.eq_ignore_ascii_case(&open_command(folder)) => Opens::Unguarded,
+            _ => Opens::Other,
+        }
+    }
+
+    /// The schemes the launcher in this folder opens. The player may have had several numbers of Discord over the years.
+    fn own_schemes(root: &str, folder: &Path) -> Vec<(String, Opens)> {
+        let schemes = registry::below(&format!(r"{root}\{CLASSES}")).into_iter();
+        let ours = schemes.filter(|scheme| scheme.eq_ignore_ascii_case(LINK) || scheme.starts_with(DISCORD));
+        ours.map(|scheme| {
+            let opens = opens(root, folder, &scheme);
+            (scheme, opens)
+        })
+        .filter(|(_, opens)| *opens != Opens::Other)
+        .collect()
     }
 
     fn set(entries: &[(String, &str, &str)]) -> Result<()> {
         for (key, name, value) in entries {
-            let key = CURRENT_USER.create(key).map_err(refused)?;
-            key.set_string(name, value).map_err(refused)?;
+            registry::set_text(key, name, value).map_err(refused)?;
         }
         Ok(())
     }
@@ -80,20 +110,30 @@ mod of_system {
     }
 
     fn forget_scheme(root: &str, scheme: &str) -> Result<()> {
-        CURRENT_USER
-            .remove_tree(format!(r"{root}\{CLASSES}\{scheme}"))
-            .map_err(refused)
+        registry::remove(&format!(r"{root}\{CLASSES}\{scheme}")).map_err(refused)
     }
 
-    pub fn answer(places: &Places, folder: &Path, scheme: &str, opens: bool) -> Result<()> {
+    pub fn answer(places: &Places, folder: &Path, scheme: &str, wanted: bool) -> Result<()> {
         let Some(root) = &places.registry else {
             return Ok(());
         };
-        match (answers(root, folder, scheme), opens) {
-            (false, true) => register_scheme(root, folder, scheme),
-            (true, false) => forget_scheme(root, scheme),
+        match (opens(root, folder, scheme), wanted) {
+            (Opens::Other | Opens::Unguarded, true) => register_scheme(root, folder, scheme),
+            (Opens::Own | Opens::Unguarded, false) => forget_scheme(root, scheme),
             _ => Ok(()),
         }
+    }
+
+    pub fn mend(places: &Places, folder: &Path) -> Result<()> {
+        let Some(root) = &places.registry else {
+            return Ok(());
+        };
+        for (scheme, opens) in own_schemes(root, folder) {
+            if opens == Opens::Unguarded {
+                register_scheme(root, folder, &scheme)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn known(places: &Places, folder: &Path) -> Known {
@@ -104,7 +144,7 @@ mod of_system {
         };
         let root = places.registry.as_deref();
         Known {
-            link: root.is_some_and(|root| answers(root, folder, LINK)),
+            link: root.is_some_and(|root| opens(root, folder, LINK) != Opens::Other),
             menu: own(&places.menu),
             desktop: own(&places.desktop),
         }
@@ -136,10 +176,9 @@ mod of_system {
             (entry.clone(), "InstallLocation", &folder_text),
             (entry.clone(), "UninstallString", &remove),
         ])?;
-        let entry = CURRENT_USER.create(entry).map_err(refused)?;
         let kilobytes = u32::try_from(bytes >> 10).unwrap_or(u32::MAX);
         for (name, value) in [("EstimatedSize", kilobytes), ("NoModify", 1), ("NoRepair", 1)] {
-            entry.set_u32(name, value).map_err(refused)?;
+            registry::set_number(&entry, name, value).map_err(refused)?;
         }
         Ok(())
     }
@@ -155,27 +194,19 @@ mod of_system {
         let Some(root) = &places.registry else {
             return Ok(());
         };
-        let classes = CURRENT_USER.open(format!(r"{root}\{CLASSES}"));
-        let schemes = classes.and_then(|classes| classes.keys().map(Iterator::collect::<Vec<_>>));
-        let ours = schemes.unwrap_or_default().into_iter().filter(|scheme| {
-            // the player may have had several numbers over the years
-            let is_ours = scheme.eq_ignore_ascii_case(LINK) || scheme.starts_with(DISCORD);
-            is_ours && answers(root, folder, scheme)
-        });
-        for scheme in ours {
+        for (scheme, _) in own_schemes(root, folder) {
             forget_scheme(root, &scheme)?;
         }
         let entry = format!(r"{root}\{PROGRAMS}");
-        let at = CURRENT_USER
-            .open(&entry)
-            .and_then(|entry| entry.get_string("InstallLocation"));
-        if at.is_ok_and(|at| at.eq_ignore_ascii_case(&folder.display().to_string())) {
-            CURRENT_USER.remove_tree(&entry).map_err(refused)?;
+        let at = registry::text(&entry, "InstallLocation");
+        if at.is_some_and(|at| at.eq_ignore_ascii_case(&folder.display().to_string())) {
+            registry::remove(&entry).map_err(refused)?;
         }
         Ok(())
     }
 
     pub fn places() -> Places {
+        use windows_registry::CURRENT_USER;
         let shell = CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders");
         let of_shell = |name: &str| shell.as_ref().ok()?.get_string(name).ok().map(PathBuf::from);
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
@@ -188,9 +219,10 @@ mod of_system {
     }
 }
 
-/// After the Desktop Entry Specification of freedesktop.org.
-#[cfg(target_os = "linux")]
-mod of_system {
+/// After the Desktop Entry Specification of freedesktop.org. The tests try it on every system.
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(super) mod of_linux {
     use super::*;
 
     const ENTRY: &str = "ruszyna.desktop";
@@ -215,7 +247,7 @@ mod of_system {
     fn entry(folder: &Path) -> String {
         format!(
             "[Desktop Entry]\nType=Application\nName=RuSzyna\nComment=Railway simulator\nComment[pl]=Symulator kolei\n\
-             Exec={} %u\nIcon={}\nTerminal=false\nCategories=Game;Simulation;\nMimeType=x-scheme-handler/ruszyna;\n",
+             Exec={} -- %u\nIcon={}\nTerminal=false\nCategories=Game;Simulation;\nMimeType=x-scheme-handler/ruszyna;\n",
             quoted(&program(folder, LAUNCHER)),
             folder.join("ruszyna.svg").display()
         )
@@ -224,7 +256,7 @@ mod of_system {
     /// The entry by which Discord opens the launcher. It isn't shown in the menu, which has one already.
     fn entry_of_scheme(folder: &Path, scheme: &str) -> String {
         format!(
-            "[Desktop Entry]\nType=Application\nName=RuSzyna\nExec={} %u\nTerminal=false\nNoDisplay=true\n\
+            "[Desktop Entry]\nType=Application\nName=RuSzyna\nExec={} -- %u\nTerminal=false\nNoDisplay=true\n\
              MimeType=x-scheme-handler/{scheme};\n",
             quoted(&program(folder, LAUNCHER))
         )
@@ -241,6 +273,35 @@ mod of_system {
             _ => return Ok(()),
         }
         tell(menu);
+        Ok(())
+    }
+
+    /// The entries of the launcher in this folder: ours in the menu and on the desktop, and those for Discord.
+    fn own_entries(places: &Places, folder: &Path) -> Vec<PathBuf> {
+        let own = [&places.menu, &places.desktop].into_iter().flatten();
+        let own = own.map(|place| place.join(ENTRY));
+        let menu = places.menu.iter().filter_map(|menu| fs::read_dir(menu).ok());
+        let from_discord = menu.flatten().flatten().filter(|file| {
+            let name = file.file_name();
+            name.to_string_lossy().starts_with(DISCORD)
+        });
+        own.chain(from_discord.map(|file| file.path()))
+            .filter(|file| is_own(folder, file))
+            .collect()
+    }
+
+    pub fn mend(places: &Places, folder: &Path) -> Result<()> {
+        let launcher = quoted(&program(folder, LAUNCHER));
+        let (open, guarded) = (
+            format!("Exec={launcher} %u\n"),
+            format!("Exec={launcher} -- %u\n"),
+        );
+        for file in own_entries(places, folder) {
+            let text = fs::read_to_string(&file).map_err(io_failure(&file))?;
+            if text.contains(&open) {
+                write(&file, text.replace(&open, &guarded).as_bytes())?;
+            }
+        }
         Ok(())
     }
 
@@ -276,17 +337,8 @@ mod of_system {
     }
 
     pub fn forget(places: &Places, folder: &Path) -> Result<()> {
-        let own = [&places.menu, &places.desktop].into_iter().flatten();
-        let own = own.map(|place| place.join(ENTRY));
-        let menu = places.menu.iter().filter_map(|menu| fs::read_dir(menu).ok());
-        let from_discord = menu.flatten().flatten().filter(|file| {
-            let name = file.file_name();
-            name.to_string_lossy().starts_with(DISCORD)
-        });
-        for file in own.chain(from_discord.map(|file| file.path())) {
-            if is_own(folder, &file) {
-                fs::remove_file(&file).map_err(io_failure(&file))?;
-            }
+        for file in own_entries(places, folder) {
+            fs::remove_file(&file).map_err(io_failure(&file))?;
         }
         places.menu.iter().for_each(|menu| tell(menu));
         Ok(())
@@ -326,6 +378,11 @@ mod of_system {
         Ok(())
     }
 
+    /// The bundle says itself which links it opens, and gets them otherwise than in its command line.
+    pub fn mend(_: &Places, _: &Path) -> Result<()> {
+        Ok(())
+    }
+
     /// The bundle says itself which links it opens.
     pub fn answer(_: &Places, _: &Path, _: &str, _: bool) -> Result<()> {
         Ok(())
@@ -336,4 +393,6 @@ mod of_system {
     }
 }
 
-pub(super) use of_system::{answer, forget, known, places, register};
+#[cfg(target_os = "linux")]
+use of_linux as of_system;
+pub(super) use of_system::{answer, forget, known, mend, places, register};

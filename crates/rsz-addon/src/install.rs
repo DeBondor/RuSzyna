@@ -15,6 +15,7 @@ use crate::archive::{Archive, Visitor, damaged};
 use crate::check::listing;
 use crate::content::{HEAD, Kind, is_program, kind_of};
 use crate::error::{Error, Result};
+use crate::mark::Mark;
 use crate::plan::{Plan, PlannedFile, in_game};
 use crate::records::{self, FileRecord};
 use crate::state::{Addon, Package, folder_of};
@@ -177,6 +178,7 @@ impl Store {
         let mut unpacker = Unpacker {
             jobs: &jobs,
             game,
+            mark: Mark::of(&plan.archive),
             folders: HashSet::from([folder]),
             records: Vec::with_capacity(files.len()),
             buffer: vec![0; BUFFER],
@@ -319,6 +321,8 @@ struct Unpacker<'a> {
     /// By the index in the archive.
     jobs: &'a [Option<Job<'a>>],
     game: Option<&'a Vfs>,
+    /// That of the archive, for what other programs than the game open.
+    mark: Option<Mark>,
     /// The folders made already.
     folders: HashSet<PathBuf>,
     records: Vec<FileRecord>,
@@ -337,6 +341,9 @@ impl Visitor for Unpacker<'_> {
             self.folders.insert(folder.to_owned());
         }
         let hash = self.write(job, content)?;
+        if let Some(mark) = self.mark {
+            mark.put(&job.disk);
+        }
         let Some(target) = job.target else {
             return Ok(());
         };

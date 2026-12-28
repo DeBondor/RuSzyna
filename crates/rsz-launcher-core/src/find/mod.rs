@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub(crate) use check::looks_right;
 pub use check::{Check, Version, check};
 pub use places::Places;
 pub use vdf::Vdf;

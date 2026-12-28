@@ -257,7 +257,7 @@ impl Launcher {
 
     pub(super) fn classic_undo(&self) -> Result<Response> {
         let (root, _) = self.game()?;
-        let undone = self.classic(&root)?.undo()?;
+        let undone = self.put_back_classic(&root)?;
         self.forget_content();
         let message = if undone.left.is_empty() {
             say!(

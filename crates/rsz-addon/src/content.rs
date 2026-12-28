@@ -172,6 +172,23 @@ pub(crate) fn classify(path: &VfsPath) -> Class {
     }
 }
 
+/// Kinds of files only the game does something with. An add-on has thousands of them.
+const OF_GAME: &[&str] = &[
+    "dds", "tga", "mat", "e3d", "t3d", "ng3d", "fiz", "mmd", "chk", "scn", "scm", "inc", "ctr", "eu07",
+    "btf", "wav", "ogg", "flac",
+];
+
+/// Whether a file is of a kind nobody opens but the game. Any kind which isn't known may be one a program of the system opens.
+pub(crate) fn is_of_game_alone(file: &std::path::Path) -> bool {
+    file.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            OF_GAME
+                .iter()
+                .any(|of_game| extension.eq_ignore_ascii_case(of_game))
+        })
+}
+
 /// Whether a file outside of the folders of the game is worth keeping for the player to read.
 pub(crate) fn is_document(path: &VfsPath) -> bool {
     path.extension()
@@ -295,6 +312,16 @@ mod tests {
         program[0x3d] = 0xff;
         assert!(is_program(&program));
         assert!(!is_program(b"") && !is_program(b"MZ"));
+    }
+
+    #[test]
+    fn files_of_the_game_alone() {
+        let alone = |path: &str| is_of_game_alone(path.as_ref());
+        assert!(alone("textures/a.DDS") && alone("scenery/a.scn") && alone("sounds/a.ogg"));
+        for opened in DOCUMENTS.iter().chain(&["py", "lua", "xlsx", "svg", "unknown"]) {
+            assert!(!alone(&format!("docs/a.{opened}")), "{opened}");
+        }
+        assert!(!alone("README") && !alone("a.dds.doc"));
     }
 
     #[test]

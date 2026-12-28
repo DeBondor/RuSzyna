@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The program: what its command line says, and how its window is opened.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,6 +21,7 @@ use crate::assets::{Assets, add_fonts};
 use crate::backend::{Backend, Real, Unopened};
 use crate::desk::{Desk, Forced, News, Screen};
 use crate::invented::{Invented, Invention, Size, Stand};
+use crate::link::{self, Opened};
 use crate::memory::Memory;
 use crate::shell::Shell;
 use crate::theme::ThemeChoice;
@@ -29,8 +31,11 @@ const USUAL: (f32, f32) = (1280.0, 800.0);
 /// The least size. At 150 % of a small screen no more is left.
 const LEAST: (f32, f32) = (760.0, 460.0);
 
+/// Whether this build can be looked at and tried by its command line, see [`Looking`]. The one players get can't.
+pub const FOR_DEVELOPMENT: bool = cfg!(any(debug_assertions, feature = "development"));
+
 /// The launcher of RuSzyna.
-#[derive(Clone, Debug, Default, Parser)]
+#[derive(Clone, Debug, Default, PartialEq, Parser)]
 #[command(name = "ruszyna-launcher", version, about = "The launcher of RuSzyna")]
 pub struct Cli {
     /// An invitation (ruszyna://...). It is shown, and nothing happens before the player says so.
@@ -62,6 +67,14 @@ pub struct Cli {
     /// Show everything this much larger, as 1.25.
     #[arg(long, value_name = "NUMBER")]
     pub scale: Option<f32>,
+    /// What only a build for development understands.
+    #[arg(skip)]
+    pub looking: Looking,
+}
+
+/// Options for looking at the window and trying it. They can press buttons in the place of the player.
+#[derive(Clone, Debug, Default, PartialEq, clap::Args)]
+pub struct Looking {
     /// Show invented data and touch nothing of the player: for looking at the window.
     #[arg(long, value_name = "STAND", num_args = 0..=1, default_missing_value = "ready", hide = true)]
     pub invented: Option<Stand>,
@@ -77,6 +90,51 @@ pub struct Cli {
     /// Close the window after so many seconds.
     #[arg(long, value_name = "SECONDS", hide = true)]
     pub leave_after: Option<u64>,
+}
+
+impl Looking {
+    /// Whether somebody only looks at the window, or tries it.
+    fn is_on(&self) -> bool {
+        self.invented.is_some() || self.leave_after.is_some() || self.press.is_some()
+    }
+}
+
+/// The whole command line of a build for development.
+#[derive(Parser)]
+#[command(name = "ruszyna-launcher", version, about = "The launcher of RuSzyna")]
+struct ForDevelopment {
+    #[command(flatten)]
+    cli: Cli,
+    #[command(flatten)]
+    looking: Looking,
+}
+
+/// Reads the command line, the name of the program first.
+///
+/// The system starts us as `ruszyna-launcher -- LINK`, and before that was so as `ruszyna-launcher LINK`. The link is somebody else's,
+/// and Windows puts it in as it is: after a quote in it anything could follow. So behind `--` only one word is looked at, and with a
+/// link anywhere in the command line no option counts.
+pub fn read(words: impl IntoIterator<Item = OsString>, for_development: bool) -> Result<Cli, clap::Error> {
+    let mut words: Vec<OsString> = words.into_iter().collect();
+    let end = words.iter().position(|word| word == "--");
+    let is_link = |word: &OsString| link::is_link(&word.to_string_lossy());
+    if words.iter().skip(1).any(is_link) {
+        let link = match end {
+            Some(end) => words.get(end + 1),
+            None => words.iter().skip(1).find(|word| is_link(word)),
+        };
+        let link = link.map(|link| link.to_string_lossy().into_owned());
+        return Ok(Cli {
+            link: link.filter(|link| link::opened(link) != Opened::Other),
+            ..Cli::default()
+        });
+    }
+    words.truncate(end.unwrap_or(words.len()));
+    if !for_development {
+        return Cli::try_parse_from(words);
+    }
+    let ForDevelopment { cli, looking } = ForDevelopment::try_parse_from(words)?;
+    Ok(Cli { looking, ..cli })
 }
 
 fn language(text: &str) -> Result<Language, String> {
@@ -193,7 +251,7 @@ pub fn steps(text: &str) -> Result<Vec<Step>, String> {
 /// Who does the work behind the window.
 pub fn backend(cli: &Cli) -> Arc<dyn Backend> {
     let speaks = cli.lang.or_else(system_language).unwrap_or(Language::Polish);
-    let opened: rsz_launcher_core::text::Result<Arc<dyn Backend>> = match cli.invented {
+    let opened: rsz_launcher_core::text::Result<Arc<dyn Backend>> = match cli.looking.invented {
         Some(stand) => Invented::open(Invention {
             home: cli.home.clone().unwrap_or_default(),
             stand,
@@ -209,9 +267,28 @@ pub fn backend(cli: &Cli) -> Arc<dyn Backend> {
             program: cli.program.clone(),
             ..Options::default()
         })
-        .map(|real| Arc::new(real) as _),
+        .map(|real| {
+            let real = Arc::new(real);
+            if !cli.looking.is_on() {
+                mend_links(real.clone());
+            }
+            real as _
+        }),
     };
     opened.unwrap_or_else(|failure| Arc::new(Unopened::new(failure.message, speaks)))
+}
+
+/// What an earlier version told the system of links is put right. The window doesn't wait for it, and if it can't be done, a link still
+/// brings no options along: see [`read`].
+fn mend_links(real: Arc<Real>) {
+    std::thread::spawn(move || {
+        if let Err(failure) = real.launcher().mend_links() {
+            eprintln!(
+                "The links can't be registered anew: {}",
+                failure.message.text(Language::English)
+            );
+        }
+    });
 }
 
 fn system_language() -> Option<Language> {
@@ -320,7 +397,7 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
             backend.remember(&memory);
             true
         });
-        if cli.times {
+        if cli.looking.times {
             window.on_next_frame(move |_, _| println!("window {} ms", began.elapsed().as_millis()));
         }
         let watched = desk.downgrade();
@@ -333,7 +410,7 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
         })
         .detach();
         // whoever only looks at the window, or tries it, is nobody's business
-        if cli.invented.is_none() && cli.leave_after.is_none() && cli.press.is_none() {
+        if !cli.looking.is_on() {
             crate::friends::follow(&desk, window, cx);
         }
         act(&cli, &desk, window, cx);
@@ -350,7 +427,8 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
 
 /// Does what the command line asks for, so that every state of the window can be looked at.
 fn act(cli: &Cli, desk: &Entity<Desk>, window: &mut Window, cx: &mut App) {
-    let steps = cli
+    let looking = &cli.looking;
+    let steps = looking
         .press
         .as_deref()
         .map(steps)
@@ -359,7 +437,7 @@ fn act(cli: &Cli, desk: &Entity<Desk>, window: &mut Window, cx: &mut App) {
             eprintln!("--press: {error}");
             Vec::new()
         });
-    let (drop, times, desk) = (cli.drop.clone(), cli.times, desk.downgrade());
+    let (drop, times, desk) = (looking.drop.clone(), looking.times, desk.downgrade());
     if !steps.is_empty() || !drop.is_empty() || times {
         window
             .spawn(cx, async move |cx| {
@@ -397,7 +475,7 @@ fn act(cli: &Cli, desk: &Entity<Desk>, window: &mut Window, cx: &mut App) {
             })
             .detach();
     }
-    if let Some(seconds) = cli.leave_after {
+    if let Some(seconds) = looking.leave_after {
         cx.spawn(async move |cx| {
             cx.background_executor().timer(Duration::from_secs(seconds)).await;
             cx.update(|cx| cx.quit());
@@ -410,9 +488,15 @@ fn act(cli: &Cli, desk: &Entity<Desk>, window: &mut Window, cx: &mut App) {
 mod tests {
     use super::*;
 
+    /// Reads what stands behind the name of the program.
+    fn words(words: &[&str], for_development: bool) -> Result<Cli, clap::Error> {
+        let whole = ["ruszyna-launcher"].iter().chain(words);
+        super::read(whole.map(OsString::from), for_development)
+    }
+
     #[test]
     fn the_command_line() {
-        let read = |words: &[&str]| Cli::try_parse_from([&["ruszyna-launcher"], words].concat());
+        let read = |words: &[&str]| self::words(words, true);
         let cli = read(&[
             "--screen", "train", "--theme", "light", "--lang", "en", "--size", "1024x576", "--scale", "1.25",
         ])
@@ -425,9 +509,12 @@ mod tests {
             (cli.lang, cli.size),
             (Some(Language::English), Some((1024.0, 576.0)))
         );
-        assert_eq!(read(&["--invented"]).unwrap().invented, Some(Stand::Ready));
         assert_eq!(
-            read(&["--invented", "no-game"]).unwrap().invented,
+            read(&["--invented"]).unwrap().looking.invented,
+            Some(Stand::Ready)
+        );
+        assert_eq!(
+            read(&["--invented", "no-game"]).unwrap().looking.invented,
             Some(Stand::NoGame)
         );
         assert_eq!(
@@ -441,6 +528,92 @@ mod tests {
             ["--screen", "nowhere"],
         ] {
             assert!(read(&wrong).is_err(), "{wrong:?}");
+        }
+    }
+
+    /// `ruszyna-launcher "%1"` and `ruszyna-launcher -- "%1"` with a link which has a quote in it, as Windows takes them apart.
+    #[test]
+    fn a_link_brings_no_options_along() {
+        let invitation = format!("ruszyna://join/{}?at=192.0.2.1:7000", "01".repeat(32));
+        let injected = [
+            "--program",
+            r"\\host\s\a.exe",
+            "--home",
+            r"\\host\s",
+            "--game",
+            r"\\host\g",
+            "--remove",
+            "--press",
+            "wait enter",
+            "--drop",
+            r"\\host\a.zip",
+            "--invented",
+            "--leave-after",
+            "1",
+            "--",
+            "--times",
+            "--help",
+        ];
+        let begins = [
+            ("ruszyna:x", None),
+            ("RUSZYNA:", None),
+            ("discord-1586833552237002976://x", None),
+            // the window says that this one can't be read
+            ("ruszyna://x", Some("ruszyna://x")),
+            (&*invitation, Some(&*invitation)),
+        ];
+        for for_development in [false, true] {
+            for (begin, link) in begins {
+                let only = |link: Option<&str>| Cli {
+                    link: link.map(ToOwned::to_owned),
+                    ..Cli::default()
+                };
+                // as it is registered now
+                let now = [&["--", begin], &injected[..]].concat();
+                assert_eq!(words(&now, for_development).unwrap(), only(link), "{begin}");
+                // and before. There the `--` is one of the link, and nothing behind it is a link
+                let before = [&[begin], &injected[..]].concat();
+                assert_eq!(words(&before, for_development).unwrap(), only(None), "{begin}");
+                assert_eq!(words(&[begin, "--remove"], for_development).unwrap(), only(link));
+                assert_eq!(words(&["--remove", begin], for_development).unwrap(), only(link));
+            }
+        }
+    }
+
+    #[test]
+    fn behind_the_end_of_the_options_only_a_link_counts() {
+        for ignored in [
+            &["--"][..],
+            &["--", "C:\\a.zip"],
+            &["--", "--remove"],
+            &["--", "x", "--remove"],
+        ] {
+            assert_eq!(words(ignored, false).unwrap(), Cli::default(), "{ignored:?}");
+        }
+        // what stands before it is the player's
+        assert!(words(&["--remove", "--", "--home", "x"], false).unwrap().remove);
+    }
+
+    #[test]
+    fn players_have_no_options_for_development() {
+        for option in [
+            &["--press", "enter"][..],
+            &["--drop", "a.zip"],
+            &["--invented"],
+            &["--times"],
+            &["--leave-after", "5"],
+        ] {
+            assert!(words(option, false).is_err(), "{option:?}");
+            assert_ne!(
+                words(option, true).unwrap().looking,
+                Looking::default(),
+                "{option:?}"
+            );
+        }
+        // those of the player are there in both
+        for for_development in [false, true] {
+            let cli = words(&["--program", "a.exe", "--remove"], for_development).unwrap();
+            assert_eq!((cli.program, cli.remove), (Some("a.exe".into()), true));
         }
     }
 

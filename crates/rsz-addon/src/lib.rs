@@ -19,6 +19,7 @@ mod install;
 mod layout;
 mod limits;
 mod manifest;
+mod mark;
 mod message;
 mod names;
 mod plan;

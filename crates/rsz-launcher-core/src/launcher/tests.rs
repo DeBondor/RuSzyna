@@ -600,6 +600,84 @@ fn an_addon_from_the_file_to_the_original_and_back() {
     assert!(setup.try_ask(Request::EnableAddon { id, enabled: true }).is_err());
 }
 
+/// The whole folder of the game goes to another disk while add-ons are in it.
+#[test]
+fn a_moved_game_is_put_back_and_does_not_keep_the_program() {
+    // the player says where it is now, or lets it be found, or removes RuSzyna without a word about it
+    for (told, removes) in [(true, false), (false, false), (true, true), (false, true)] {
+        let setup = Setup::chosen();
+        let files = [("scenery/more.scn", "//$n More\n"), ("textures/new.txt", "new")];
+        setup.ask(Request::InstallAddon {
+            archive: archive(&setup, "more.zip", &files),
+            scripts: ScriptChoice::Ask,
+        });
+        let (game, moved) = (
+            setup.folder.path().join("game"),
+            setup.folder.path().join("other/MaSzyna"),
+        );
+        let consent = Consent {
+            write_to: game.clone(),
+        };
+        setup.ask(Request::ClassicApply { consent });
+        fs::create_dir(moved.parent().unwrap()).unwrap();
+        fs::rename(&game, &moved).unwrap();
+
+        let package = crate::program::tests_package(setup.folder.path(), "3.0.0");
+        let target = setup.folder.path().join("installed");
+        let places = crate::program::Places::default();
+        crate::program::Program::at(&package, places.clone())
+            .install(None, Some(&target), false, &mut |_, _, _| true)
+            .unwrap();
+        let options = Options {
+            home: Some(setup.folder.path().join("home")),
+            places: Some(Places {
+                folders: vec![moved.clone()],
+                ..Places::default()
+            }),
+            program_folder: Some(target.clone()),
+            program_places: Some(places),
+            ..Options::default()
+        };
+        let launcher = Launcher::open(options).unwrap();
+        let ask = |request| launcher.handle(request, Asker::new(&Cancel::default(), &|_| {}));
+        if told {
+            ask(Request::ChooseGame { path: moved.clone() }).unwrap();
+        }
+        if removes {
+            ask(Request::RemoveProgram { player_files: false }).unwrap();
+            assert!(!target.exists());
+        } else {
+            let undone = data(&ask(Request::ClassicUndo {}).unwrap());
+            assert_eq!(undone["undone"]["removed"], 2, "{undone}");
+        }
+        for (file, _) in files {
+            assert!(!moved.join(file).exists(), "{file}, told: {told}");
+        }
+        assert!(moved.join("scenery/a.scn").is_file() && !game.exists());
+    }
+}
+
+#[test]
+fn the_player_hears_of_all_that_is_left_of_the_program() {
+    use crate::program::Removed;
+    let aside = vec![std::path::PathBuf::from("D:/removed-1-0-ruszyna-launcher.exe")];
+    for (left, aside, key) in [
+        (0, Vec::new(), "program.removed"),
+        (2, Vec::new(), "program.left"),
+        (0, aside.clone(), "program.aside"),
+        (2, aside, "program.left_and_aside"),
+    ] {
+        let removed = Removed { left, aside };
+        let message = super::program::farewell("D:/RuSzyna".as_ref(), &removed);
+        assert_eq!(message.key, key);
+        for language in [Language::Polish, Language::English] {
+            let text = message.text(language);
+            assert_eq!(text.contains("removed-1-0"), !removed.aside.is_empty(), "{text}");
+            assert!(!text.contains('{'), "{text}");
+        }
+    }
+}
+
 #[test]
 fn settings_keys_and_what_the_original_had() {
     let setup = Setup::chosen();

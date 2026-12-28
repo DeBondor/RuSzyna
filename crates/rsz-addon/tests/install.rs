@@ -336,6 +336,68 @@ fn another_archive_of_the_same_name_is_another_addon() {
     }
 }
 
+/// The mark of the internet of a file.
+#[cfg(windows)]
+fn mark(file: &std::path::Path) -> Option<String> {
+    let mut stream = file.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    fs::read_to_string(stream).ok()
+}
+
+#[cfg(windows)]
+#[test]
+fn what_comes_from_the_internet_stays_marked() {
+    let files: Files<'_> = &[
+        ("addon/dynamic/pkp/ep99_v1/ep99.fiz", b"fiz"),
+        ("addon/scenery/opis.html", b"<p>"),
+        ("addon/textures/nowa.dds", b"new"),
+        ("instrukcja.doc", b"how to"),
+    ];
+    let internet = "[ZoneTransfer]\r\nReferrerUrl=https://example.org/private\r\nZoneId=3\r\n";
+    for (name, zone) in [
+        ("marked.zip", Some(internet)),
+        ("marked.7z", Some(internet)),
+        ("own.zip", None),
+    ] {
+        let mut player = Player::new();
+        let plan = player.look(name, files);
+        if let Some(zone) = zone {
+            let mut stream = plan.archive.clone().into_os_string();
+            stream.push(":Zone.Identifier");
+            if fs::write(&stream, zone).is_err() {
+                // a file system without streams: the add-on has to be installed as ever
+                assert!(
+                    player
+                        .store
+                        .install(&plan, &InstallOptions::default(), None, &mut ())
+                        .is_ok()
+                );
+                continue;
+            }
+        }
+        let options = InstallOptions::default();
+        let id = player
+            .store
+            .install(&plan, &options, None, &mut ())
+            .unwrap()
+            .id
+            .clone();
+        let documents = player.store.documents(&id).unwrap();
+        let layer = documents.parent().unwrap().join("files");
+        let expected = zone.map(|_| "[ZoneTransfer]\r\nZoneId=3\r\n".to_owned());
+        assert_eq!(mark(&documents.join("instrukcja.doc")), expected, "{name}");
+        assert_eq!(mark(&layer.join("scenery/opis.html")), expected, "{name}");
+        assert_eq!(mark(&layer.join("textures/nowa.dds")), None, "{name}");
+        // the content is what it was, for the game and for the check
+        assert_eq!(player.sees("textures/nowa.dds").as_deref(), Some("new"));
+        assert_eq!(player.sees("scenery/opis.html").as_deref(), Some("<p>"));
+        assert!(
+            player.store.verify(&id, None, &mut ()).unwrap().is_good(),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn what_the_game_has_is_not_kept_twice() {
     let mut player = Player::new();

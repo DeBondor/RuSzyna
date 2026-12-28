@@ -258,7 +258,8 @@ cancelled `play` leaves the game running and answers `null`. `train` and `cars` 
 
 The original starts with `classic_play`. Its folder is changed by `classic_apply` alone, and by a `classic_play` with changed `cars`; both need
 a `consent` which names the folder. Ask the player with the numbers of `classic_plan`. `classic_undo` puts everything back; files somebody has
-changed since are left, and named.
+changed since are left, and named. It also does so after the whole folder of the game was moved: the new one is taken for it if most of what
+was written is there as it was written, and otherwise nothing is touched.
 
 ```json
 {"id":20,"request":{"do":"classic_plan"}}
@@ -309,7 +310,8 @@ as what counted for it till then. `wait_for_pad` answers with the first button o
 ### RuSzyna itself
 
 `program` says whether it is `installed`, `portable` (an unpacked package) or `loose` (built from its sources). A package is what `cargo xtask dist`
-makes, as a zip or unpacked. Nothing is changed while the game runs. After an update the program has to be started again.
+makes, as a zip or unpacked. Nothing is changed while the game runs. After an update the program has to be started again. An update or
+`roll_back_program` which fails or is cut short is undone, at the latest at the next start; the version before stays there to go back to.
 
 ```json
 {"id":57,"request":{"do":"program"}}
@@ -323,6 +325,14 @@ makes, as a zip or unpacked. Nothing is changed while the game runs. After an up
 An installed RuSzyna is a folder (`%LOCALAPPDATA%\Programs\RuSzyna`, `~/.local/opt/ruszyna`) with `.installed.json`, and `.old` with the version
 before. On Windows the system knows it by `HKCU\Software\Classes\ruszyna`, an entry under `Uninstall` and `RuSzyna.lnk` in the menu and on the
 desktop, on Linux by `ruszyna.desktop`. Only files of its own list are ever replaced or deleted.
+
+Links are registered as `"ruszyna-launcher.exe" -- "%1"`, so that a link can't bring options along; `Launcher::mend_links` registers those anew
+which an earlier version wrote without the `--`. When RuSzyna is removed, the launcher and what the system knows of it go last. Windows moves
+a program which still runs only within its disk: if the temporary files are on another one, it goes beside the folder of the program, and the
+answer says so.
+
+The unit tests have a registry in memory (`src/program/registry.rs`) and never change that of the computer. The real one is tried by the job
+`dist` of the CI, which installs and removes a package.
 
 ### Settings, keys and the player
 

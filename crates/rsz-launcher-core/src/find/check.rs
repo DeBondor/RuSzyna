@@ -58,7 +58,7 @@ impl Check {
 }
 
 /// Whether the folder has the shape of the game: at least the sceneries and the vehicles.
-pub(super) fn looks_right(root: &Path) -> bool {
+pub(crate) fn looks_right(root: &Path) -> bool {
     root.join("scenery").is_dir() && root.join("dynamic").is_dir()
 }
 

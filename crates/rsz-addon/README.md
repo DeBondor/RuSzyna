@@ -52,6 +52,8 @@ fn drop_archive(maszyna: &Path, addons: &Path, archive: &Path) -> Result<(), Box
   (`Thumbs.db`, `__MACOSX`, `__pycache__`) is dropped without a word.
 - **Installs all or nothing**: unpacks beside the final place, hashes with BLAKE3, flushes, renames, then writes the state. A
   crash or a stop at any step leaves the old or the new state, and `Store::open` deletes the rest.
+- **Hands the mark of the internet on** (`Zone.Identifier` of Windows): if the archive has it, so has every unpacked file but those
+  of kinds only the game reads. Word then opens a document of an add-on in its protected view.
 - **Keeps no file the game has exactly the same**, so an archive of the whole game shrinks to what is new in it.
   `Package::content` counts such files too, so it's equal for all players with the same add-on.
 - Texts for players are keys with Polish and English templates (`Message`, `keys`, `template`).

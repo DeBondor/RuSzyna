@@ -21,6 +21,26 @@ pub enum Opened {
     Other,
 }
 
+/// The beginning of the schemes by which Discord starts the program, before the number of our application.
+const OF_DISCORD: &str = "discord-";
+
+/// Whether a word of a command line is a link of a scheme the system knows us by, well made or not. The system hands on whatever
+/// somebody has put into a link, so a command line with one isn't written by the player.
+pub fn is_link(word: &str) -> bool {
+    let word =
+        word.trim_matches(|letter: char| letter.is_whitespace() || letter.is_control() || letter == '"');
+    let Some((scheme, _)) = word.split_once(':') else {
+        return false;
+    };
+    let of_discord = |scheme: &str| {
+        let number = scheme.get(OF_DISCORD.len()..).unwrap_or_default();
+        let begins = scheme.get(..OF_DISCORD.len());
+        begins.is_some_and(|begins| begins.eq_ignore_ascii_case(OF_DISCORD))
+            && number.bytes().all(|digit| digit.is_ascii_digit())
+    };
+    scheme.eq_ignore_ascii_case(SCHEME) || of_discord(scheme)
+}
+
 /// Looks at a text the program was started with, or the system gave to it.
 pub fn opened(text: &str) -> Opened {
     let text = text.trim();
@@ -102,6 +122,32 @@ mod tests {
     }
 
     #[test]
+    fn links_in_a_command_line_are_known_however_broken() {
+        for link in [
+            &*link(),
+            "ruszyna:x",
+            "RuSzyna:",
+            " \"ruszyna://x",
+            "discord-1586833552237002976://",
+            "Discord-1:x",
+        ] {
+            assert!(is_link(link), "{link}");
+        }
+        for other in [
+            "",
+            "ruszyna",
+            "--program",
+            "C:\\ruszyna:x",
+            "discord:x",
+            "discord-a:x",
+            "discórd-1:",
+            "https://ruszyna:1",
+        ] {
+            assert!(!is_link(other), "{other}");
+        }
+    }
+
+    #[test]
     fn only_plain_pages_open() {
         for good in [
             "https://example.org",
@@ -138,6 +184,7 @@ mod tests {
         #[test]
         fn any_text_can_be_looked_at(text in "(ruszyna://|https://|join/)?.{0,80}") {
             opened(&text);
+            is_link(&text);
             if let Some(page) = page(&text) {
                 proptest::prop_assert!(page.starts_with("https://"));
                 proptest::prop_assert!(!host(page).contains('@'));
