@@ -28,7 +28,7 @@ use rsz_launcher_core::text::Message;
 use rsz_model::Motion;
 use rsz_scenery::Name;
 use rsz_sim::load::kind::{Kind, KindKey};
-use rsz_sim::objects::ObjectState;
+use rsz_sim::objects::{ObjectState, States};
 use rsz_sim::pace::blend;
 use rsz_sim::{Action, FRAME, Happening, Leaving, Refusal, Simulation};
 use rsz_track::Cleared;
@@ -109,7 +109,7 @@ pub struct RunningWorld {
     names: shape::Names,
     /// The forms the player walks in, by the addresses of the kinds.
     forms: HashMap<usize, Arc<VehicleWalk>>,
-    objects: Arc<BTreeMap<InstanceId, ObjectState>>,
+    objects: Arc<States>,
     /// How the tracks look, and the number of the simulation for that.
     tracks: Option<Arc<rsz_track::State>>,
     outlook: u64,
@@ -284,8 +284,8 @@ impl RunningWorld {
             }
         }
         if !Arc::ptr_eq(&self.objects, view.objects()) {
-            self.objects = Arc::clone(view.objects());
-            self.models = Arc::new(changes(&self.content, &self.objects, &self.models));
+            let last = std::mem::replace(&mut self.objects, Arc::clone(view.objects()));
+            self.models = Arc::new(changes(&self.content, &self.objects, &last, &self.models));
         }
     }
 
@@ -677,13 +677,20 @@ impl RunningWorld {
     }
 }
 
-/// The models which aren't as the scenery has them. What didn't change keeps its lights.
+/// The models which aren't as the scenery has them. `last` are the states `before` was made of: what didn't change since is taken over,
+/// for one barrier which turns changes something every frame.
 fn changes(
     content: &Content,
-    states: &BTreeMap<InstanceId, ObjectState>,
+    states: &States,
+    last: &States,
     before: &BTreeMap<InstanceId, ModelChange>,
 ) -> BTreeMap<InstanceId, ModelChange> {
-    let change = |(id, state): (&InstanceId, &ObjectState)| {
+    let change = |(id, state): (&InstanceId, &Arc<ObjectState>)| {
+        if last.get(id).is_some_and(|last| Arc::ptr_eq(last, state))
+            && let Some(before) = before.get(id)
+        {
+            return Some((*id, before.clone()));
+        }
         let place = content.places.models.get(id.index())?;
         let last = state.lights.iter().rposition(Option::is_some);
         let lights = last.map(|last| {
@@ -872,6 +879,9 @@ impl World for RunningWorld {
         scene.vehicles = vehicles.collect();
         scene.vehicles.sort_by_key(|vehicle| vehicle.id);
         scene.models = Arc::clone(&self.models);
+        scene.changing = Arc::clone(self.simulation.content().footing.changing());
+        let things = self.simulation.folk().ground().things();
+        scene.things = things.map(|(id, chunk)| (id, Arc::clone(chunk))).collect();
         let network = self.simulation.network();
         if network.outlook() != self.outlook {
             self.outlook = network.outlook();

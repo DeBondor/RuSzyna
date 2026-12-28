@@ -8,7 +8,9 @@ use rsz_ai::Told;
 use rsz_core::glam::DVec3;
 use rsz_core::{End, Frame, PlayerId, VehicleId};
 use rsz_input::{Command, Phase};
+use rsz_sim::load::footing::Stance;
 use rsz_sim::load::{Content, LoadError, Stage, Watch, Wish};
+use rsz_sim::objects::ObjectState;
 use rsz_sim::{
     Action, Conducting, Difficulty, FRAME, Happening, Leaving, Refusal, RestoreError, Right, Rights, Rules,
     Saved, Simulation, walker_of,
@@ -659,4 +661,86 @@ fn a_train_waits_for_its_conductor_after_loading_too() {
     assert_eq!(act(&mut again, Conducting::Signal), Ok(()));
     run(&mut again, 60.0);
     assert!(speed(&again, engine).abs() > 3.0);
+}
+
+/// The middle of the boom of a barrier which is down, seen from above, and its way: from what people near it bump into.
+fn boom(simulation: &Simulation, gate: DVec3) -> Option<(DVec3, DVec3)> {
+    let ground = simulation.folk().ground();
+    let (_, chunk) = ground
+        .things()
+        .find(|(_, chunk)| chunk.origin().distance(gate) < 0.01)?;
+    let corners = chunk
+        .mesh()
+        .triangles()
+        .iter()
+        .flat_map(|triangle| triangle.corners());
+    // as high as the belt of somebody, and away from the post
+    let is_of_boom =
+        |corner: &DVec3| (0.8..1.5).contains(&corner.y) && DVec3::new(corner.x, 0.0, corner.z).length() > 1.5;
+    let farthest = corners
+        .filter(is_of_boom)
+        .max_by(|a, b| a.length().total_cmp(&b.length()))?;
+    let tip = DVec3::new(farthest.x, 0.0, farthest.z);
+    Some((gate + 0.6 * tip, tip.normalize()))
+}
+
+/// How far somebody gets who walks at the boom from 1.2 m before it for two and a half seconds \[m\]: over zero past it.
+fn walked_past(simulation: &mut Simulation, (middle, along): (DVec3, DVec3)) -> f64 {
+    let me = walker_of(PlayerId(0));
+    let ahead = DVec3::new(along.z, 0.0, -along.x);
+    simulation.place_person(me, Frame::World, middle - 1.2 * ahead, ahead.x.atan2(ahead.z));
+    let forward = WalkInput {
+        forward: 1.0,
+        ..WalkInput::default()
+    };
+    for _ in 0..125 {
+        assert!(simulation.walk(PlayerId(0), forward));
+        simulation.step();
+    }
+    simulation.walk(PlayerId(0), WalkInput::default());
+    let walker = simulation.folk().walker(me).expect("I am there");
+    (walker.position - middle).dot(ahead)
+}
+
+#[test]
+fn a_barrier_stops_people_only_while_it_is_down() {
+    let mut simulation = begun(DRIVE);
+    let model = simulation.content().model_names["te_prz_rogatka1"];
+    let gate = simulation.content().places.models[model.index()]
+        .transform
+        .w_axis
+        .truncate();
+    let me = simulation.enter_alone("Somebody", gate + DVec3::new(6.0, 0.5, 0.0), 0.0);
+    let launch = |simulation: &mut Simulation, name| {
+        let event = simulation.content().program.event(name).expect("it is there");
+        assert_eq!(simulation.act(me, &Action::Event(event)), Ok(()));
+        // it waits up to 7 s and takes 10 s to turn
+        run(simulation, 19.0);
+    };
+    run(&mut simulation, 1.0);
+    assert_eq!(boom(&simulation, gate), None, "it is up");
+    launch(&mut simulation, "te_prz_ramie1_dol");
+    let down = boom(&simulation, gate).expect("it is down");
+    let past = walked_past(&mut simulation, down);
+    assert!(past < 0.0, "{past} m past the boom");
+    launch(&mut simulation, "te_prz_ramie1_gora");
+    assert_eq!(boom(&simulation, gate), None, "it is up again");
+    let past = walked_past(&mut simulation, down);
+    assert!(past > 1.0, "{past} m past the boom");
+}
+
+#[test]
+fn nobody_runs_into_what_an_event_has_hidden() {
+    let content = content(DRIVE);
+    let (places, program) = (&content.places, &content.program);
+    let footing = &content.footing;
+    let model = content.model_names["te_prz_rogatka1"];
+    let state = ObjectState {
+        visible: Some(false),
+        ..ObjectState::default()
+    };
+    assert!(program.moved_submodels().any(|(id, _)| id == model));
+    assert!(footing.thing(model, places, &Stance::of(None)).is_some());
+    assert!(footing.thing(model, places, &Stance::of(Some(&state))).is_none());
+    assert!(!Stance::of(None).is_of(Some(&state)));
 }

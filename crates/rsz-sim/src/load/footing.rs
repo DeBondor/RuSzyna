@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What there is to walk on and against around a place: the ground, the tracks and the models of the scenery, cut into squares which come
-//! and go with the people.
+//! and go with the people. The models which events hide or move, as the barriers of a crossing, aren't in the squares: each is a piece by
+//! itself, made anew when it changes.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rsz_core::InstanceId;
 use rsz_core::glam::{DVec2, DVec3, Vec3};
+use rsz_events::Program;
 use rsz_model::eu07m::Rigged;
 use rsz_model::{
-    Animation, Conditions, LoadOptions, Material, MaterialFile, MaterialName, Passes, TEXTURE_EXTENSIONS,
-    material_name, search_paths,
+    Animation, Conditions, LoadOptions, Material, MaterialFile, MaterialName, Model, Motion, Part, Passes,
+    Submodel, SubmodelId, Surroundings, TEXTURE_EXTENSIONS, material_name, search_paths,
 };
+use rsz_scenery::Name;
 use rsz_text::Diagnostics;
 use rsz_track::Network;
 use rsz_track::mesh::{Mesher, RailProfile, TextureInfo};
@@ -21,6 +24,7 @@ use rsz_walk::mesh::{Surface, Triangle};
 
 use super::ground::GroundStore;
 use super::places::Places;
+use crate::objects::{ObjectState, PartPose};
 
 /// The side of a square \[m\].
 pub const SIDE: f64 = 80.0;
@@ -48,6 +52,11 @@ pub fn chunk_id(cell: Cell) -> u64 {
     (u64::from(cell.0 as u32) << 32) | u64::from(cell.1 as u32)
 }
 
+/// The number of a model by itself for the walkers. No square has it: that would be the one farthest to the west there can be.
+pub fn thing_id(model: InstanceId) -> u64 {
+    chunk_id((i32::MIN, 0)) | u64::from(model.0)
+}
+
 /// The squares within a distance of a place.
 pub fn cells_near(place: DVec3, distance: f64) -> impl Iterator<Item = Cell> {
     let reach = DVec3::new(distance, 0.0, distance);
@@ -72,10 +81,51 @@ struct Shelf {
     triangles: usize,
 }
 
+/// How a model which events hide or move is now, as far as one can bump into it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Stance {
+    /// It isn't seen, so it isn't there.
+    hidden: bool,
+    /// Its submodels which aren't as at first.
+    parts: Vec<PartPose>,
+}
+
+impl Stance {
+    /// That of a model in this state; as the scenery has it for none.
+    pub fn of(state: Option<&ObjectState>) -> Self {
+        state.map_or_else(Self::default, |state| Self {
+            hidden: state.visible == Some(false),
+            parts: state.parts.clone(),
+        })
+    }
+
+    /// Whether it is still the one of this state.
+    pub fn is_of(&self, state: Option<&ObjectState>) -> bool {
+        match state {
+            Some(state) => {
+                self.hidden == (state.visible == Some(false))
+                    && self.parts.len() == state.parts.len()
+                    && self.parts.iter().zip(&state.parts).all(|(own, now)| {
+                        // nobody runs into what moves, wherever it is just then
+                        own == now || (own.moving && now.moving && own.submodel == now.submodel)
+                    })
+            }
+            None => *self == Self::default(),
+        }
+    }
+}
+
 /// Makes the squares. Shared by all threads.
 pub struct Footing {
     files: Vfs,
     grid: HashMap<Cell, Vec<InstanceId>>,
+    /// The models which events hide or move, in squares of the same size.
+    things: HashMap<Cell, Vec<InstanceId>>,
+    changing: Arc<HashSet<InstanceId>>,
+    /// The submodels events move, by the files of the models.
+    moved: HashMap<Arc<str>, HashSet<Name>>,
+    /// The files of the models which events hide or move, as they were read.
+    models: Mutex<HashMap<Arc<str>, Option<Arc<Model>>>>,
     shelf: Mutex<Shelf>,
     holes: Mutex<HashMap<String, bool>>,
 }
@@ -115,34 +165,126 @@ impl Builder {
 }
 
 impl Footing {
-    /// Of the models of a scenery.
-    pub fn new(files: Vfs, places: &Places) -> Self {
+    /// Of the models of a scenery, some of which its events hide or move.
+    pub fn new(files: Vfs, places: &Places, program: &Program) -> Self {
+        let mut changing: HashSet<InstanceId> = program.hidden_models().collect();
+        let mut moved: HashMap<Arc<str>, HashSet<Name>> = HashMap::new();
+        for (model, submodel) in program.moved_submodels() {
+            changing.insert(model);
+            if let Some(path) = places
+                .models
+                .get(model.index())
+                .and_then(|place| place.path.as_ref())
+            {
+                let names = moved.entry(Arc::clone(path)).or_default();
+                names.insert(submodel.clone());
+            }
+        }
         let mut grid: HashMap<Cell, Vec<InstanceId>> = HashMap::new();
+        let mut things: HashMap<Cell, Vec<InstanceId>> = HashMap::new();
         for (number, model) in places.models.iter().enumerate() {
             let place = model.transform.w_axis.truncate();
             // what is only seen from afar isn't there for who stands before it
             if model.path.is_some() && place.is_finite() && model.nearest <= 0.0 {
                 let cell = ((place.x / SORT).floor() as i32, (place.z / SORT).floor() as i32);
-                grid.entry(cell).or_default().push(InstanceId::from(number));
+                let id = InstanceId::from(number);
+                let list = if changing.contains(&id) {
+                    &mut things
+                } else {
+                    &mut grid
+                };
+                list.entry(cell).or_default().push(id);
             }
         }
         Self {
             files,
             grid,
+            things,
+            changing: Arc::new(changing),
+            moved,
+            models: Mutex::default(),
             shelf: Mutex::default(),
             holes: Mutex::default(),
         }
     }
 
-    fn models_near(&self, low: DVec2, high: DVec2) -> impl Iterator<Item = InstanceId> + '_ {
-        let cell = |value: f64| (value / SORT).floor() as i32;
-        let (x0, x1) = (cell(low.x - MODEL_REACH), cell(high.x + MODEL_REACH));
-        let (z0, z1) = (cell(low.y - MODEL_REACH), cell(high.y + MODEL_REACH));
-        (x0..=x1)
-            .flat_map(move |x| (z0..=z1).map(move |z| (x, z)))
-            .filter_map(|cell| self.grid.get(&cell))
-            .flatten()
-            .copied()
+    /// The models which events hide or move: they are in no square.
+    pub fn changing(&self) -> &Arc<HashSet<InstanceId>> {
+        &self.changing
+    }
+
+    /// The models which events hide or move and which may reach within a distance of a place.
+    pub fn things_near(&self, place: DVec3, distance: f64) -> impl Iterator<Item = InstanceId> + '_ {
+        let (place, reach) = (DVec2::new(place.x, place.z), DVec2::splat(distance));
+        near(&self.things, place - reach, place + reach)
+    }
+
+    /// A model which events hide or move, as it stands now; nothing when there is nothing to bump into. What moves lets everybody
+    /// through: a barrier which comes down on somebody holds them only once it is down, and then they are let out to a side.
+    pub fn thing(&self, id: InstanceId, places: &Places, stance: &Stance) -> Option<GroundChunk> {
+        if stance.hidden {
+            return None;
+        }
+        let place = places.models.get(id.index())?;
+        let model = self.model_of(place.path.as_ref()?)?;
+        let parts: Vec<(SubmodelId, &PartPose)> = stance
+            .parts
+            .iter()
+            .filter_map(|part| Some((model.find(&part.submodel)?, part)))
+            .collect();
+        let part_of = |id: SubmodelId| parts.iter().find(|(own, _)| *own == id).map(|(_, part)| *part);
+        let motion = |id: SubmodelId| match part_of(id) {
+            Some(part) => Motion::RotateXyz {
+                degrees: part.angles,
+                offset: part.shift.as_vec3(),
+            },
+            None => Motion::None,
+        };
+        let is_moving = |submodel: &Submodel| {
+            let mut moving = parts.iter().filter(|(_, part)| part.moving);
+            moving.any(|(id, _)| std::ptr::eq(&model[*id], submodel))
+        };
+        let pose = model.pose(&Surroundings::default(), motion);
+        let keep = |submodel: &Submodel| is_solid(submodel) && !is_moving(submodel);
+        let solid = self.triangles_of(model.parts_posed(&pose, keep), &place.folder);
+        let origin = place.transform.w_axis.truncate();
+        let triangles = solid.into_iter().filter_map(|corners| {
+            let corners = corners.map(|point| place.transform.transform_point3(point.as_dvec3()) - origin);
+            let is_sound = corners.iter().all(|corner| corner.is_finite());
+            is_sound.then(|| Triangle::new(corners, Surface::Floor))
+        });
+        let chunk = GroundChunk::new(origin, triangles.collect());
+        (!chunk.mesh().is_empty()).then_some(chunk)
+    }
+
+    /// Reads the file of a model which events hide or move, so that nobody waits for it later.
+    pub fn prepare(&self, id: InstanceId, places: &Places) {
+        if let Some(path) = places
+            .models
+            .get(id.index())
+            .and_then(|place| place.path.as_ref())
+        {
+            self.model_of(path);
+        }
+    }
+
+    fn model_of(&self, path: &Arc<str>) -> Option<Arc<Model>> {
+        if let Some(known) = lock(&self.models).get(path) {
+            return known.clone();
+        }
+        let model = self.read(path).map(|mut model| {
+            // the original moves these also when their file doesn't say that they can
+            for name in self.moved.get(path).into_iter().flatten() {
+                if let Some(id) = model.find(name) {
+                    model[id].animated = true;
+                }
+            }
+            Arc::new(model)
+        });
+        lock(&self.models)
+            .entry(Arc::clone(path))
+            .or_insert(model)
+            .clone()
     }
 
     /// Puts a square together. Takes some milliseconds, and longer when models have to be read.
@@ -158,7 +300,7 @@ impl Footing {
         };
         ground.near(low, high, |_, triangle| builder.add(triangle));
         add_tracks(network, &mut builder);
-        for id in self.models_near(low, high) {
+        for id in near(&self.grid, low, high) {
             let Some(place) = places.models.get(id.index()) else {
                 continue;
             };
@@ -195,21 +337,30 @@ impl Footing {
         solid
     }
 
-    fn read_solid(&self, path: &str, folder: &str) -> Vec<[Vec3; 3]> {
-        let faults = Diagnostics::default();
-        let model = match Rigged::load(&self.files, path, &LoadOptions::scenery(), &faults) {
-            Ok(rigged) => rigged.model,
+    fn read(&self, path: &str) -> Option<Model> {
+        match Rigged::load(
+            &self.files,
+            path,
+            &LoadOptions::scenery(),
+            &Diagnostics::default(),
+        ) {
+            Ok(rigged) => Some(rigged.model),
             Err(error) => {
                 tracing::warn!("{error}");
-                return Vec::new();
+                None
             }
-        };
-        let parts = model.parts(|submodel| {
-            submodel.visible
-                && submodel.drawn_at(0.0)
-                && submodel.passes != Passes::Translucent
-                && !matches!(submodel.animation, Animation::Billboard)
-        });
+        }
+    }
+
+    fn read_solid(&self, path: &str, folder: &str) -> Vec<[Vec3; 3]> {
+        let triangles = self
+            .read(path)
+            .map(|model| self.triangles_of(model.parts(is_solid), folder));
+        triangles.unwrap_or_default()
+    }
+
+    /// The triangles of the parts of a model one can't see through.
+    fn triangles_of(&self, parts: Vec<Part<'_>>, folder: &str) -> Vec<[Vec3; 3]> {
         let mut triangles = Vec::new();
         for part in parts {
             let is_seen_through = match part.surface() {
@@ -221,7 +372,7 @@ impl Footing {
             }
         }
         if triangles.len() > MOST_TRIANGLES {
-            tracing::debug!(path, "too many triangles to walk on");
+            tracing::debug!(folder, "a model with too many triangles to walk on");
             return Vec::new();
         }
         triangles
@@ -276,6 +427,30 @@ impl Footing {
             clear * 6 > texels.len()
         })
     }
+}
+
+/// The models of a list which may reach into a box seen from above.
+fn near(
+    list: &HashMap<Cell, Vec<InstanceId>>,
+    low: DVec2,
+    high: DVec2,
+) -> impl Iterator<Item = InstanceId> + '_ {
+    let cell = |value: f64| (value / SORT).floor() as i32;
+    let (x0, x1) = (cell(low.x - MODEL_REACH), cell(high.x + MODEL_REACH));
+    let (z0, z1) = (cell(low.y - MODEL_REACH), cell(high.y + MODEL_REACH));
+    (x0..=x1)
+        .flat_map(move |x| (z0..=z1).map(move |z| (x, z)))
+        .filter_map(|cell| list.get(&cell))
+        .flatten()
+        .copied()
+}
+
+/// Whether one can stand on a submodel or bump into it, as far as it tells itself.
+fn is_solid(submodel: &Submodel) -> bool {
+    submodel.visible
+        && submodel.drawn_at(0.0)
+        && submodel.passes != Passes::Translucent
+        && !matches!(submodel.animation, Animation::Billboard)
 }
 
 fn add_tracks(network: &Network, builder: &mut Builder) {

@@ -40,11 +40,15 @@ pub struct ObjectState {
     pub movement: Movement,
 }
 
+/// The states of the models which changed. Each has its own `Arc`: who draws them holds the whole, and a barrier which turns is to cost
+/// a copy of its own state and not of all.
+pub type States = BTreeMap<InstanceId, Arc<ObjectState>>;
+
 /// The models which changed, and all else the events did to the scenery which lasts.
 #[derive(Clone, Debug, Default)]
 pub struct Objects {
     standing: Standing,
-    states: Arc<BTreeMap<InstanceId, ObjectState>>,
+    states: Arc<States>,
     /// Parts moved by the machine which leads the scenery.
     remote: bool,
     /// The time of the simulation, s: clips started now begin with it.
@@ -109,17 +113,17 @@ impl Objects {
     }
 
     fn state_mut(&mut self, model: InstanceId) -> &mut ObjectState {
-        Arc::make_mut(&mut self.states).entry(model).or_default()
+        Arc::make_mut(Arc::make_mut(&mut self.states).entry(model).or_default())
     }
 
-    /// All models which changed. Another `Arc` whenever something of it changed.
-    pub fn states(&self) -> &Arc<BTreeMap<InstanceId, ObjectState>> {
+    /// All models which changed. Another `Arc` whenever something of it changed, and the same one for each model which didn't.
+    pub fn states(&self) -> &Arc<States> {
         &self.states
     }
 
     /// How a model is now; nothing for one which is as the scenery has it.
     pub fn get(&self, model: InstanceId) -> Option<&ObjectState> {
-        self.states.get(&model)
+        self.states.get(&model).map(|state| &**state)
     }
 
     /// What lasts of all the events did, for whoever comes later.
@@ -211,6 +215,15 @@ mod tests {
             visible: false,
         });
         assert!(!Arc::ptr_eq(&before, objects.states()));
+        let lamp_then = Arc::clone(&objects.states()[&lamp]);
+        objects.record(&Effect::Visible {
+            node: SceneNode::Model(InstanceId(8)),
+            visible: true,
+        });
+        assert!(
+            Arc::ptr_eq(&lamp_then, &objects.states()[&lamp]),
+            "another one changed"
+        );
         let state = objects.get(lamp).expect("it changed");
         assert_eq!(state.lights[..2], [Some(1.0), Some(2.0)]);
         assert_eq!(state.skins[1].as_deref(), Some("red"));

@@ -120,6 +120,9 @@ Who has read the scenery already hands it over (`Content::of` with a `Read`), an
 (`GroundStore::stored`), from where a square of a kilometre comes when something is near.
 The ground is worked out in squares of 80 m on other threads as somebody comes near, and waited for only when they are about to step on it.
 So it is there at the same step on every machine.
+The models which events hide or move are in no square. Each is a piece by itself, made anew when it changes (`Footing::thing`): a barrier
+stops people where it is now. While a part moves it lets everybody through, and a model which is hidden isn't there. The game which draws
+the world walks its player by the same pieces (`Streaming::things`), so the host and a guest run into the same.
 
 ## In a session
 

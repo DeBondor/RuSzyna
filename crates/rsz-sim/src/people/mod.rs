@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::action::Rights;
 use crate::happening::Happening;
 use crate::load::Content;
+use crate::objects::Objects;
 use doors::Doors;
 use streaming::Streaming;
 
@@ -404,7 +405,13 @@ impl Folk {
     }
 
     /// Brings the vehicles near the people to where they are now, with their doors and gangways, and the ground.
-    pub(crate) fn follow(&mut self, content: &Arc<Content>, vehicles: &mut VehicleWorld, dt: f64) {
+    pub(crate) fn follow(
+        &mut self,
+        content: &Arc<Content>,
+        objects: &Objects,
+        vehicles: &mut VehicleWorld,
+        dt: f64,
+    ) {
         if self.persons.is_empty() {
             return;
         }
@@ -495,21 +502,25 @@ impl Folk {
             }
         }
         // ground for those who stand on it, or who could step down onto it
-        let on_foot = self.people.iter().filter(|(id, walker)| {
-            let is_shown = self.persons.get(id).is_some_and(|person| person.shown);
-            let is_near = match walker.frame {
-                Frame::World => true,
-                Frame::Vehicle(id) => vehicles
-                    .fleet()
-                    .vehicle(id)
-                    .is_some_and(|body| body.state.body.velocity.abs() < 12.0),
-            };
-            is_near && !is_shown
+        let on_foot = self.people.iter().filter(|(_, walker)| match walker.frame {
+            Frame::World => true,
+            Frame::Vehicle(id) => vehicles
+                .fleet()
+                .vehicle(id)
+                .is_some_and(|body| body.state.body.velocity.abs() < 12.0),
         });
-        let feet: Vec<DVec3> = on_foot
-            .filter_map(|(_, walker)| walker.feet_in_world(&self.world))
-            .collect();
+        let (mut all, mut feet) = (Vec::new(), Vec::new());
+        for (id, walker) in on_foot {
+            let Some(place) = walker.feet_in_world(&self.world) else {
+                continue;
+            };
+            all.push(place);
+            if self.persons.get(&id).is_none_or(|person| !person.shown) {
+                feet.push(place);
+            }
+        }
         self.ground.follow(&mut self.world, content, &feet);
+        self.ground.follow_things(&mut self.world, content, objects, &all);
     }
 
     /// Everybody goes on by a step.

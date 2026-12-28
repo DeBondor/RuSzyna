@@ -4,11 +4,10 @@
 //! Every pose comes with the one before the last frame, so that a picture is drawn between the two at any rate
 //! ([`crate::pace::blend`]).
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
-use rsz_core::{ByEnd, End, Frame, InstanceId, Pose, TrackId, VehicleId, WalkerId};
+use rsz_core::{ByEnd, End, Frame, Pose, TrackId, VehicleId, WalkerId};
 use rsz_model::Motion;
 use rsz_physics::types::{BySide, LampSet, Side};
 use rsz_track::{Blades, Network};
@@ -20,7 +19,7 @@ use rsz_walk::{Avatar, WalkState};
 
 use crate::load::ground::{GroundPiece, Square, square_of};
 use crate::load::kind::Kind;
-use crate::objects::ObjectState;
+use crate::objects::States;
 use crate::people::walker_of;
 use crate::sim::Simulation;
 use crate::sim::sky::Sky;
@@ -128,7 +127,7 @@ impl<'s> WorldView<'s> {
     }
 
     /// The models of the scenery which aren't as the scenery has them. The same `Arc` as before means that nothing changed.
-    pub fn objects(&self) -> &'s Arc<BTreeMap<InstanceId, ObjectState>> {
+    pub fn objects(&self) -> &'s Arc<States> {
         self.simulation.objects().states()
     }
 

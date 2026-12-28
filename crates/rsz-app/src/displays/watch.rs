@@ -16,7 +16,7 @@ use rsz_pyhost::state::{Driver, Journey, World as Outside};
 use rsz_scenery::Name;
 use rsz_script::screen::signs::destination_texture;
 use rsz_sim::Simulation;
-use rsz_sim::objects::ObjectState;
+use rsz_sim::objects::States;
 use rsz_vehicle::world::WorldVehicle;
 use rsz_vehicle_def::cab::CabPlace;
 use rsz_vehicle_def::fiz::EngineKind;
@@ -134,7 +134,7 @@ pub struct Watcher {
     signs: BTreeMap<VehicleId, (SignKey, SignScene)>,
     glance: Option<Glance>,
     near: Option<(VehicleId, CabPlace)>,
-    objects: Option<Arc<BTreeMap<InstanceId, ObjectState>>>,
+    objects: Option<Arc<States>>,
 }
 
 impl Watcher {

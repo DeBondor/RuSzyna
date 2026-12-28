@@ -272,7 +272,7 @@ pub fn scenery_model(content: &Content, path: &str, folder: &str) -> Option<Load
 
 /// Puts a square together. Takes some milliseconds, and longer when models have to be read.
 pub fn build(content: &Content, grid: &ModelGrid, cell: Cell) -> WalkPiece {
-    build_without(content, grid, cell, &HashSet::new())
+    build_without(content, grid, cell, &HashSet::new(), &HashSet::new())
 }
 
 /// Whether a model at a place may be a part of a square.
@@ -284,12 +284,14 @@ pub fn may_have(cell: Cell, place: DVec3) -> bool {
     reaches(cell.0, place.x) && reaches(cell.1, place.z)
 }
 
-/// The same without the models of these numbers: nobody is to run into what an event has hidden.
+/// The same without the models of the numbers in `hidden`, and with nothing to bump into of those in `changing`: these come by
+/// themselves, as [`crate::world::Scene::things`], and only what their floors sound like is noted here.
 pub fn build_without(
     content: &Content,
     grid: &ModelGrid,
     cell: Cell,
     hidden: &HashSet<InstanceId>,
+    changing: &HashSet<InstanceId>,
 ) -> WalkPiece {
     let low = DVec3::new(f64::from(cell.0) * SIDE, 0.0, f64::from(cell.1) * SIDE);
     let high = low + DVec3::new(SIDE, 0.0, SIDE);
@@ -356,11 +358,14 @@ pub fn build_without(
                 .map(|(triangle, spec)| (triangle.map(|point| point.as_dvec3()), floor_of(spec)))
                 .collect()
         });
-        for (triangle, floor) in solid.iter() {
-            builder.add(
-                triangle.map(|point| place.transform.transform_point3(point)),
-                *floor,
-            );
+        let triangles = solid.iter().map(|(triangle, floor)| {
+            let corners = triangle.map(|point| place.transform.transform_point3(point));
+            (corners, *floor)
+        });
+        if changing.contains(&id) {
+            triangles.for_each(|(triangle, floor)| builder.footing.add(&triangle, floor));
+        } else {
+            triangles.for_each(|(triangle, floor)| builder.add(triangle, floor));
         }
     }
     WalkPiece {

@@ -41,6 +41,7 @@ use rsz_track::look::{ChunkId, Level, Look};
 use rsz_vehicle::own_wipers::has_own;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
+use rsz_walk::ground::GroundChunk;
 
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
 use crate::content::materials::MaterialSpec;
@@ -276,6 +277,9 @@ pub struct Stage {
     /// The models events have hidden, and the changes they were taken from.
     hidden: Arc<HashSet<InstanceId>>,
     hidden_of: Arc<BTreeMap<InstanceId, ModelChange>>,
+    /// The models which events hide or move, and those of them the player walks against now.
+    changing: Arc<HashSet<InstanceId>>,
+    things: HashMap<u64, Arc<GroundChunk>>,
     forms: HashMap<u64, Form>,
     /// The kinds which have their form, or wait for it.
     formed: HashSet<usize>,
@@ -370,6 +374,8 @@ impl Stage {
             walk_count: 0,
             hidden: Arc::default(),
             hidden_of: Arc::default(),
+            changing: Arc::default(),
+            things: HashMap::new(),
             forms: HashMap::new(),
             formed: HashSet::new(),
             form_cache,
@@ -1114,10 +1120,10 @@ impl Stage {
         let number = self.walk_count;
         self.walk_asked.insert(cell, number);
         let (content, grid) = (Arc::clone(&self.content), Arc::clone(&self.grid));
-        let hidden = Arc::clone(&self.hidden);
+        let (hidden, changing) = (Arc::clone(&self.hidden), Arc::clone(&self.changing));
         // who falls through the ground has no use for a nice picture
         self.jobs.give(away - 1000.0, move || {
-            let piece = footing::build_without(&content, &grid, cell, &hidden);
+            let piece = footing::build_without(&content, &grid, cell, &hidden, &changing);
             Some(Answer::Walk(piece, number))
         });
     }
@@ -1146,8 +1152,36 @@ impl Stage {
         }
     }
 
+    /// The models which events hide or move, as the simulation has them: the player runs into what the host has there too.
+    fn follow_things(&mut self, scene: &Scene, feet: DVec3) {
+        // known before the first square is asked for, and the same from then on
+        if !Arc::ptr_eq(&self.changing, &scene.changing) {
+            self.changing = Arc::clone(&scene.changing);
+        }
+        let orders = &mut self.orders;
+        self.things.retain(|id, _| {
+            let stays = scene.things.iter().any(|(own, _)| own == id);
+            if !stays {
+                orders.push(Order::DropGround(*id));
+            }
+            stays
+        });
+        // a model by itself is no ground: whoever waits for the square under them would fall past it
+        if !matches!(self.walk.get(&footing::cell_of(feet)), Some(Some(_))) {
+            return;
+        }
+        for (id, chunk) in &scene.things {
+            let is_known = self.things.get(id).is_some_and(|known| Arc::ptr_eq(known, chunk));
+            if !is_known {
+                orders.push(Order::Ground(*id, Arc::clone(chunk)));
+                self.things.insert(*id, Arc::clone(chunk));
+            }
+        }
+    }
+
     /// Keeps the ground to walk on around the player, and the forms of the vehicles.
     fn keep_walkable(&mut self, scene: &Scene, feet: DVec3) {
+        self.follow_things(scene, feet);
         self.follow_hidden(scene);
         let away = |cell: footing::Cell| {
             let side = footing::SIDE;

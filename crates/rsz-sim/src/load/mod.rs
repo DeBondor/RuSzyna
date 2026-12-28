@@ -452,7 +452,7 @@ impl Content {
             .map(|line| line::supply(&files, line, &entries, &diagnostics));
         let by_type = line.iter().flat_map(|line| line.entries());
         let wires = Wires::new(entries.iter().chain(by_type), &diagnostics);
-        let footing = Footing::new(files.clone(), &places);
+        let footing = Footing::new(files.clone(), &places, &program);
         let tables = (0_usize..)
             .zip(network.tracks())
             .filter_map(|(number, track)| Some((TrackId::from(number), track.table.as_ref()?.model?)));

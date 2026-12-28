@@ -3,16 +3,20 @@
 //!
 //! A square is worked out on another thread as somebody comes near, and waited for only when they are about to step onto it. So the
 //! ground is always there at the same step, however fast the machine is, and people walk the same way on each.
+//!
+//! The models which events hide or move come beside the squares, each by itself, and are made anew when they change.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
+use rsz_core::InstanceId;
 use rsz_core::glam::DVec3;
 use rsz_walk::WalkWorld;
 use rsz_walk::ground::GroundChunk;
 
 use crate::load::Content;
-use crate::load::footing::{Cell, SIDE, cells_near, chunk_id};
+use crate::load::footing::{Cell, SIDE, Stance, cells_near, chunk_id, thing_id};
+use crate::objects::Objects;
 
 /// So near a square has to be there \[m\].
 const NEEDED: f64 = 24.0;
@@ -37,15 +41,81 @@ impl Slot {
     }
 }
 
+/// A model which events hide or move, near somebody.
+struct Thing {
+    stance: Stance,
+    /// Nothing while there is nothing to bump into.
+    chunk: Option<Arc<GroundChunk>>,
+}
+
 /// The squares there are.
 #[derive(Default)]
 pub struct Streaming {
     slots: BTreeMap<Cell, Slot>,
     /// Those the people stand on already.
     given: BTreeMap<Cell, Arc<GroundChunk>>,
+    things: BTreeMap<InstanceId, Thing>,
+    /// Those whose files have been read, or are being read.
+    prepared: BTreeSet<InstanceId>,
 }
 
 impl Streaming {
+    /// Brings the models which events hide or move near people at these places into the world, as they stand now, and lets go of the
+    /// others. Whoever draws the world walks its player by them too, so they are there also where nobody needs a square.
+    pub(crate) fn follow_things(
+        &mut self,
+        world: &mut WalkWorld,
+        content: &Arc<Content>,
+        objects: &Objects,
+        places: &[DVec3],
+    ) {
+        let near = |distance: f64| -> BTreeSet<InstanceId> {
+            let all = places
+                .iter()
+                .flat_map(|place| content.footing.things_near(*place, distance));
+            all.collect()
+        };
+        for id in near(AHEAD) {
+            if self.prepared.insert(id) {
+                let content = Arc::clone(content);
+                rayon::spawn(move || content.footing.prepare(id, &content.places));
+            }
+        }
+        let near = near(NEEDED);
+        self.things.retain(|id, thing| {
+            let stays = near.contains(id);
+            if !stays && thing.chunk.is_some() {
+                world.remove_chunk(thing_id(*id));
+            }
+            stays
+        });
+        for id in near {
+            let state = objects.get(id);
+            if self
+                .things
+                .get(&id)
+                .is_some_and(|thing| thing.stance.is_of(state))
+            {
+                continue;
+            }
+            let stance = Stance::of(state);
+            let chunk = content.footing.thing(id, &content.places, &stance).map(Arc::new);
+            match &chunk {
+                Some(chunk) => world.add_chunk(thing_id(id), Arc::clone(chunk)),
+                None => {
+                    world.remove_chunk(thing_id(id));
+                }
+            }
+            self.things.insert(id, Thing { stance, chunk });
+        }
+    }
+
+    /// The models which events hide or move near people, by their numbers for the walkers, where there is something to bump into.
+    pub fn things(&self) -> impl Iterator<Item = (u64, &Arc<GroundChunk>)> {
+        let things = self.things.iter();
+        things.filter_map(|(id, thing)| Some((thing_id(*id), thing.chunk.as_ref()?)))
+    }
+
     /// Brings the squares under people at these places into the world, and lets go of the others.
     pub(crate) fn follow(&mut self, world: &mut WalkWorld, content: &Arc<Content>, places: &[DVec3]) {
         for place in places {

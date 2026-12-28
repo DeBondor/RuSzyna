@@ -333,6 +333,23 @@ pub struct Program {
 }
 
 impl Program {
+    /// The submodels which events turn or shift, with the models they are of. Each once.
+    pub fn moved_submodels(&self) -> impl Iterator<Item = (InstanceId, &Name)> {
+        self.parts.iter().map(|part| (part.model, &part.submodel))
+    }
+
+    /// The models which events hide or show, as often as events do.
+    pub fn hidden_models(&self) -> impl Iterator<Item = InstanceId> {
+        let nodes = self.events.iter().flat_map(|event| match &event.act {
+            Act::Visible(nodes, _) => nodes.as_slice(),
+            _ => &[],
+        });
+        nodes.filter_map(|node| match node {
+            SceneNode::Model(model) => Some(*model),
+            _ => None,
+        })
+    }
+
     /// The event of the name; the first one, if there are more.
     pub fn event(&self, name: &str) -> Option<EventId> {
         self.event_names.get(name).copied()

@@ -2,7 +2,7 @@
 //! What a world looks like after a step: plain data, whole, so that a picture can be drawn from any one of them and a lost one
 //! does no harm. What seldom changes is behind an `Arc`, and the same `Arc` means that nothing changed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
@@ -13,6 +13,7 @@ use rsz_net::roles::Role;
 use rsz_scenery::Name;
 use rsz_sim::movement::Movement;
 use rsz_track::Cleared;
+use rsz_walk::ground::GroundChunk;
 use rsz_walk::{Avatar, VehicleMotion, WalkState};
 use rsz_weather::{Date, Season};
 
@@ -38,6 +39,11 @@ pub struct Scene {
     pub people: Vec<PersonScene>,
     /// The models of the scenery which are no longer as the scenery has them.
     pub models: Arc<BTreeMap<InstanceId, ModelChange>>,
+    /// The models which events hide or move, for they are no part of the ground to walk on.
+    pub changing: Arc<HashSet<InstanceId>>,
+    /// Those of them near the player with something to bump into, as they stand now, by their numbers for the walkers. Another `Arc` for
+    /// one which changed.
+    pub things: Vec<(u64, Arc<GroundChunk>)>,
     /// The time of the simulation, which the clips of the models go by, seconds.
     pub moment: f64,
     /// The state of the tracks once it differs from the scenery: which switches are set and how far their blades are. Another
