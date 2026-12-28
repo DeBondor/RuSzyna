@@ -192,6 +192,21 @@ impl VehicleDefinition {
     pub fn has_cab(&self) -> bool {
         self.fiz.brakes.handle != fiz::HandleKind::NoHandle
     }
+
+    /// Whether somebody can sit down in it to drive: it has a cab, or it isn't a rail vehicle and is driven from its own seat, or it
+    /// is an engine without the brake of a train, as the small ones with nothing but a hand brake. A motor car without a cab has the
+    /// brake of its train and no valve for it. The original looks for the valve on the way to another vehicle, and lets a player
+    /// begin in any.
+    pub fn is_drivable(&self) -> bool {
+        let goes_by_itself = match self.fiz.engine.kind {
+            EngineKind::None | EngineKind::Main => false,
+            // a handcar has the power of arms, a dynamo none
+            EngineKind::WheelsDriven => self.power() > 0.0,
+            _ => true,
+        };
+        let has_no_train_brake = self.fiz.brakes.distributor == fiz::DistributorKind::NoValve;
+        self.has_cab() || !self.is_rail() || (goes_by_itself && has_no_train_brake)
+    }
 }
 
 fn check(type_name: &str, fiz: &FizDef) -> Result<(), DefinitionError> {
@@ -286,6 +301,44 @@ mod tests {
         assert!(definition.warnings.is_empty());
         assert!(definition.is_rail() && !definition.has_cab() && !definition.is_multiple_unit());
         assert_eq!(definition.adhesion, None);
+    }
+
+    #[test]
+    fn an_engine_with_a_hand_brake_only_can_be_driven() {
+        let is_drivable = |change: &dyn Fn(&mut FizDef)| {
+            let mut fiz = wagon();
+            change(&mut fiz);
+            VehicleDefinition::new("one", fiz).unwrap().is_drivable()
+        };
+        // DL2, ASF
+        assert!(is_drivable(&|fiz| {
+            fiz.engine.kind = EngineKind::DieselEngine;
+            fiz.brakes.distributor = fiz::DistributorKind::NoValve;
+            fiz.brakes.local = fiz::LocalBrakeKind::Manual;
+        }));
+        // the motor car of an EN57, a wagon with a hand brake, a dynamo
+        assert!(!is_drivable(&|fiz| {
+            fiz.engine.kind = EngineKind::ElectricSeriesMotor;
+            fiz.brakes.distributor = fiz::DistributorKind::EP2;
+        }));
+        assert!(!is_drivable(
+            &|fiz| fiz.brakes.distributor = fiz::DistributorKind::NoValve
+        ));
+        assert!(!is_drivable(&|fiz| {
+            fiz.engine.kind = EngineKind::WheelsDriven;
+            fiz.body.power = 0.0;
+            fiz.brakes.distributor = fiz::DistributorKind::NoValve;
+        }));
+        // the handcar DR2
+        assert!(is_drivable(&|fiz| {
+            fiz.engine.kind = EngineKind::WheelsDriven;
+            fiz.body.power = 6.0;
+            fiz.brakes.distributor = fiz::DistributorKind::NoValve;
+        }));
+        assert!(is_drivable(&|fiz| {
+            fiz.brakes.distributor = fiz::DistributorKind::ESt3;
+            fiz.brakes.handle = fiz::HandleKind::FV4a;
+        }));
     }
 
     #[test]

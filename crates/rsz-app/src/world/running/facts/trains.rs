@@ -108,7 +108,11 @@ pub fn trains(simulation: &Simulation, me: PlayerId) -> TrainFacts {
         }
         let train = super::train_of(simulation, vehicle.id());
         seen.extend(&train);
-        let has_cab = |id: &VehicleId| fleet.vehicle(*id).is_some_and(|body| body.definition().has_cab());
+        let has_cab = |id: &VehicleId| {
+            fleet
+                .vehicle(*id)
+                .is_some_and(|body| body.definition().is_drivable())
+        };
         let leader = own
             .filter(|own| train.contains(own))
             .or_else(|| world.driver_in_charge(vehicle.id()))

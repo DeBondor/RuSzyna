@@ -137,7 +137,7 @@ impl Desks {
         if own.is_replica() {
             return Err(Refusal::Elsewhere);
         }
-        if !own.stock.definition.has_cab() && own.stock.definition.category_flag() == 1 {
+        if !own.stock.definition.is_drivable() {
             return Err(Refusal::NothingToDo);
         }
         let before = self.of_player(player);
