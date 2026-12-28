@@ -413,6 +413,10 @@ struct Body {
     content: Content,
     ready: Vec<u8>,
     taken: usize,
+    /// Whether anything has come yet.
+    has_come: bool,
+    /// Set when the connection broke, or ended before anything came: whoever reads can't tell that from data which is no sound.
+    broken: Arc<AtomicBool>,
 }
 
 /// Reads what there is, waiting for no longer than the server may be silent, or anybody wants it.
@@ -443,14 +447,22 @@ impl Read for Body {
             self.ready.clear();
             self.taken = 0;
             let mut piece = [0; 4096];
-            let count = receive(&mut self.socket, &self.shared, &mut piece)?;
+            let received = receive(&mut self.socket, &self.shared, &mut piece);
+            let is_broken = match received {
+                Ok(count) => count == 0 && !self.has_come,
+                Err(_) => true,
+            };
+            self.broken.store(is_broken, Relaxed);
+            let count = received?;
             if count == 0 {
                 return Ok(0);
             }
             if !self.content.feed(&piece[..count], &mut self.ready) {
+                self.broken.store(true, Relaxed);
                 return Err(std::io::Error::other("malformed data from the server"));
             }
         }
+        self.has_come = true;
         let count = out.len().min(self.ready.len() - self.taken);
         out[..count].copy_from_slice(&self.ready[self.taken..self.taken + count]);
         self.taken += count;
@@ -524,6 +536,8 @@ fn request(shared: &Arc<Shared>, address: &Address) -> Result<(Response, Body), 
                 content,
                 ready,
                 taken: 0,
+                has_come: false,
+                broken: Arc::default(),
             };
             return Ok((response, body));
         }
@@ -599,8 +613,11 @@ fn open(shared: &Arc<Shared>, url: &str) -> Result<Opened, End> {
 }
 
 fn listen(shared: &Arc<Shared>, body: Body, extension: &str, delivered: &mut bool) -> End {
+    let broken = Arc::clone(&body.broken);
     let mut decoder = match Decoder::of_source(Box::new(body), extension) {
         Ok(decoder) => decoder,
+        // cut off before the kind of the sound could be told: the station may be there in a moment
+        Err(error) if broken.load(Relaxed) => return failed(error),
         Err(error) => return End::Unsupported(error.to_string()),
     };
     shared.state(StreamState::Receiving);
@@ -703,6 +720,33 @@ pub(crate) mod tests {
             news.contains("connected") && news.contains("tried again in 1 s"),
             "{news}"
         );
+    }
+
+    #[test]
+    fn a_station_cut_off_at_its_first_bytes_is_tried_again() {
+        let samples: Vec<i16> = (0..20_000).map(|i| (i % 1000) as i16 * 10).collect();
+        let wav = encode_wav(&samples, 1, 22_050);
+        let port = serve(vec![
+            Box::new(|_| b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\n\r\n".to_vec()),
+            Box::new(|_| {
+                let mut answer =
+                    b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nTransfer-Encoding: chunked\r\n\r\n"
+                        .to_vec();
+                answer.extend(b"4\r\nRIFF\r\nno size\r\n");
+                answer
+            }),
+            Box::new(move |_| {
+                let mut answer = b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\n\r\n".to_vec();
+                answer.extend(&wav);
+                answer
+            }),
+        ]);
+        let stream = WebStream::open(&format!("http://127.0.0.1:{port}/"));
+        // after pauses of 2 and 4 s
+        wait("no sound", || {
+            assert_ne!(stream.state(), StreamState::Failed);
+            stream.available() == 20_000
+        });
     }
 
     #[test]

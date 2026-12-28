@@ -282,10 +282,17 @@ impl<B: OutputBackend> Keeper<B> {
         {
             events |= event::DEVICE_REMOVED;
         }
-        if self.follower.is_fallback() && now.saturating_sub(self.listed) >= LIST_EVERY {
+        let is_silent = self.stream.is_none();
+        if (is_silent || self.follower.is_fallback()) && now.saturating_sub(self.listed) >= LIST_EVERY {
             let before = self.present;
+            let known = lock(&self.board).status.devices.clone();
             self.list();
-            if self.present && !before {
+            // without any sound every device which comes is worth a try, not only the chosen one
+            let has_new = |known: &[String]| {
+                let devices = &lock(&self.board).status.devices;
+                devices.iter().any(|device| !known.contains(device))
+            };
+            if (self.present && !before) || (is_silent && has_new(&known)) {
                 events |= event::DEVICE_ADDED;
             }
         }
@@ -563,6 +570,21 @@ pub(crate) mod tests {
         lock(&rig.fake.0).devices = vec!["speakers"];
         rig.run(4.1);
         assert_eq!(rig.status(), on("speakers", false));
+    }
+
+    #[test]
+    fn the_only_device_is_heard_soon_after_it_comes_back() {
+        // the attempts have thinned out to one in 30 s by then: wherever between two of them it comes
+        for later in [0.0, 5.0, 10.0, 15.0, 20.0, 25.0] {
+            let mut rig = Rig::new(&["speakers"], None);
+            rig.run(2.0);
+            rig.lose(&[]);
+            rig.run(180.0 + later);
+            assert_eq!(rig.status(), (None, false));
+            lock(&rig.fake.0).devices = vec!["speakers"];
+            rig.run(5.5);
+            assert_eq!(rig.status(), on("speakers", false), "{later}");
+        }
     }
 
     #[test]
