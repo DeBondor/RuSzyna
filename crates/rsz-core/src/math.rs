@@ -110,4 +110,20 @@ mod tests {
             assert!((ln(x) - x.ln()).abs() < 1e-14);
         }
     }
+
+    /// Vehicles and poles are turned by the quaternions of glam, which has to take its sines from the same place.
+    #[test]
+    fn glam_turns_by_the_same_sines() {
+        use glam::{DQuat, Quat};
+        for step in -20_000..20_000 {
+            let angle = f64::from(step) * 0.000_37;
+            let turn = DQuat::from_rotation_y(angle);
+            let half = angle * 0.5;
+            assert_eq!(turn.y.to_bits(), sin(half).to_bits(), "the sine of {half}");
+            assert_eq!(turn.w.to_bits(), cos(half).to_bits(), "the cosine of {half}");
+            let half = angle as f32 * 0.5;
+            let turn = Quat::from_rotation_y(angle as f32);
+            assert_eq!(turn.y.to_bits(), libm::sinf(half).to_bits(), "the sine of {half}");
+        }
+    }
 }
