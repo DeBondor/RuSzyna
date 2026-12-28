@@ -61,7 +61,8 @@ game's process, the registry and pipes, crash, hang and eat memory (`tests/sandb
 What it doesn't take away: the calls of the kernel for windows (`win32k`), because Pillow is linked with `user32`; the clock; and
 that a script can say wrong things on its screen and give commands to the train, which the game has to choose from.
 
-On Linux (`src/sys/linux`): landlock and seccomp with a list of allowed calls, limits, no share of the processor.
+On Linux (`src/sys/linux`): landlock and seccomp with a list of allowed calls, limits, no share of the processor. seccomp also looks at
+the flags a file is opened with: before Linux 6.2 landlock lets a process empty files it may neither read nor write.
 **It has never run.** There was no Linux and no compiler for it; it was only checked against the types of `libc`, and the program
 for seccomp was tested on Windows with an interpreter of its own. Elsewhere the screens are dark.
 

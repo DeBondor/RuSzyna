@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The sandbox of Linux: landlock, which leaves the process the files of the interpreter and the libraries of the
 //! system to read, and seccomp, which leaves it the calls an interpreter needs: no sockets, no other processes, no
-//! threads.
+//! threads. Files are opened for reading only: landlock knows emptying one only since Linux 6.2, so seccomp refuses the
+//! flags for it.
 //!
 //! Both are put on by the process itself, before it reads anything of a stranger, and can't be taken off. The limits
 //! of memory and processor time are put on before it runs. Needs Linux 5.13 or later.
@@ -46,7 +47,6 @@ const ALLOWED: &[c_long] = &[
     libc::SYS_pread64,
     libc::SYS_lseek,
     libc::SYS_close,
-    libc::SYS_openat,
     libc::SYS_fstat,
     libc::SYS_newfstatat,
     libc::SYS_statx,
@@ -91,7 +91,6 @@ const ALLOWED: &[c_long] = &[
 /// Older forms of some of them, which newer processors have no more.
 #[cfg(target_arch = "x86_64")]
 const ALLOWED_TOO: &[c_long] = &[
-    libc::SYS_open,
     libc::SYS_stat,
     libc::SYS_lstat,
     libc::SYS_access,
@@ -100,6 +99,16 @@ const ALLOWED_TOO: &[c_long] = &[
 ];
 #[cfg(not(target_arch = "x86_64"))]
 const ALLOWED_TOO: &[c_long] = &[];
+
+/// The calls which open a file, with the place of their flags among the arguments, from 0.
+#[cfg(target_arch = "x86_64")]
+const OPENING: &[(c_long, u32)] = &[(libc::SYS_openat, 2), (libc::SYS_open, 1)];
+#[cfg(not(target_arch = "x86_64"))]
+const OPENING: &[(c_long, u32)] = &[(libc::SYS_openat, 2)];
+
+/// The flags with which they would do more than read. `O_ACCMODE` is both bits, for 3 is a way of opening too: one which landlock
+/// takes for neither reading nor writing.
+const WRITING: c_int = libc::O_ACCMODE | libc::O_CREAT | libc::O_TRUNC;
 
 fn check(result: c_int, step: &'static str) -> Result<c_int, SandboxError> {
     if result < 0 {
@@ -236,7 +245,15 @@ fn leave_calls() -> Result<(), SandboxError> {
     ))?;
     let number = |&call: &c_long| u32::try_from(call).unwrap_or(u32::MAX);
     let allowed: Vec<u32> = ALLOWED.iter().chain(ALLOWED_TOO).map(number).collect();
-    let mut program = filter::program(architecture, &allowed, number(&libc::SYS_prlimit64));
+    let opening: Vec<(u32, u32)> = OPENING
+        .iter()
+        .map(|(call, flags)| (number(call), *flags))
+        .collect();
+    let opening = filter::Opening {
+        calls: &opening,
+        writing: WRITING.cast_unsigned(),
+    };
+    let mut program = filter::program(architecture, &allowed, opening, number(&libc::SYS_prlimit64));
     let program = libc::sock_fprog {
         len: u16::try_from(program.len()).unwrap_or(0),
         filter: program.as_mut_ptr().cast::<libc::sock_filter>(),
