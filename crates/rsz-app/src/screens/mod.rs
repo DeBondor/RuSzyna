@@ -322,7 +322,7 @@ mod tests {
             ],
             signals: vec![Signal {
                 at: 1480.0,
-                lamps: Lamps::of("SetVelocity", [40.0, 0.0]).expect("it shows something"),
+                lamps: Lamps::SUBSTITUTE,
             }],
             stations: vec![Station {
                 at: 2900.0,

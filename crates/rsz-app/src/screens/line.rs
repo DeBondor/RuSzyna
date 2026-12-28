@@ -86,7 +86,8 @@ fn word_of(lamps: Lamps) -> &'static str {
         (Glass::Orange, false) => "ahead.next_stop",
         (Glass::Orange, true) => "ahead.next_slow",
         (Glass::Green, _) => "ahead.clear",
-        (Glass::White, _) => "ahead.shunting",
+        (Glass::White, false) => "ahead.shunting",
+        (Glass::White, true) => "ahead.substitute",
         (Glass::Blue, _) => "ahead.no_shunting",
     }
 }
@@ -107,11 +108,15 @@ pub fn coming(shown: &Shown<'_>, most: usize) -> Vec<Thing> {
         .filter(|(_, speed)| now.is_none_or(|now| *speed < now));
     let signal = shown.facts.signals.iter().find(|signal| signal.at >= gone);
     let mut all = Vec::new();
+    // where a signal stands whose limit is told with it
     let mut signal_at = None;
     if let Some(signal) = signal {
         let at = signal.at - gone;
-        signal_at = Some(at);
-        let limit = lower.filter(|(place, speed)| (place - at).abs() < TOGETHER && *speed >= 1.0);
+        let gives_speed = matches!(signal.lamps.upper, Glass::Green | Glass::Orange);
+        // leave to go by a white light is told as such, and its limit beside it
+        signal_at = Some(at).filter(|_| signal.lamps.upper != Glass::White);
+        let limit =
+            lower.filter(|(place, speed)| gives_speed && (place - at).abs() < TOGETHER && *speed >= 1.0);
         all.push(Thing {
             at,
             lamp: Some((lamp_of(signal.lamps.upper), signal.lamps.blinks)),
@@ -223,10 +228,30 @@ mod tests {
         // the limit a signal gives is told with its lamp
         facts.limits = vec![step(0.0, 80.0), step(310.0, 40.0)];
         assert_eq!(told(&facts, 10.0, 2), [(300.0, What::Limit(40.0))]);
-        // beyond a signal at stop nothing is open
+        // beyond a signal at stop nothing is open, and one at stop is told as such whatever the track before it allows
         facts.signals = vec![signal(300.0, [0.0, 0.0])];
+        facts.limits = vec![step(0.0, 80.0), step(290.0, 40.0), step(300.0, 0.0)];
+        assert_eq!(told(&facts, 10.0, 2), [(300.0, What::Word("ahead.stop"))]);
         facts.limits = vec![step(0.0, 80.0), step(900.0, 40.0)];
         assert_eq!(told(&facts, 10.0, 2), [(300.0, What::Word("ahead.stop"))]);
+    }
+
+    #[test]
+    fn leave_to_go_by_a_white_light_is_told_with_its_speed() {
+        let mut facts = AheadFacts {
+            time: 10.0,
+            reach: 4000.0,
+            limits: vec![step(0.0, 80.0), step(300.0, 40.0)],
+            signals: vec![Signal {
+                at: 300.0,
+                lamps: Lamps::SUBSTITUTE,
+            }],
+            ..AheadFacts::default()
+        };
+        let both = |word| [(300.0, What::Word(word)), (300.0, What::Limit(40.0))];
+        assert_eq!(told(&facts, 10.0, 2), both("ahead.substitute"));
+        facts.signals[0].lamps = Lamps::of("ShuntVelocity", [25.0, 0.0]).expect("a white light");
+        assert_eq!(told(&facts, 10.0, 2), both("ahead.shunting"));
     }
 
     #[test]

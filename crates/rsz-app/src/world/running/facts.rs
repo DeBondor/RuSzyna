@@ -18,6 +18,7 @@ use std::sync::Arc;
 use rsz_ai::{Telling, Told};
 use rsz_core::glam::DVec3;
 use rsz_core::{End, Frame, PlayerId, VehicleId};
+use rsz_events::Substitutes;
 use rsz_record::drive::DriveLog;
 use rsz_sim::record::Ended;
 use rsz_sim::{Simulation, walker_of};
@@ -112,6 +113,8 @@ pub struct Reporter {
     facts: Facts,
     /// When the trains were at their stops.
     visits: Visits,
+    /// The signals which can show the substitute signal, once somebody looks at the line.
+    substitutes: Option<Substitutes>,
 }
 
 fn put<T: PartialEq>(place: &mut Option<Arc<T>>, new: Option<T>) {
@@ -131,6 +134,7 @@ impl Reporter {
                 ..Facts::default()
             },
             visits: Visits::default(),
+            substitutes: None,
         }
     }
 
@@ -195,9 +199,11 @@ impl Reporter {
         if !wanted.ahead {
             facts.ahead = None;
         } else if due(NUMBERS) {
+            let program = simulation.events().program();
+            let known = self.substitutes.get_or_insert_with(|| Substitutes::of(program));
             put(
                 &mut facts.ahead,
-                driven.and_then(|vehicle| ahead::ahead(simulation, vehicle)),
+                driven.and_then(|vehicle| ahead::ahead(simulation, vehicle, known)),
             );
         }
         if !wanted.steps {

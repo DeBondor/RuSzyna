@@ -74,6 +74,8 @@ pub struct Motion {
     springs: HashMap<Id, Kept<Spring>>,
     /// Shares from 0 to 1 which go evenly.
     parts: HashMap<Id, Kept<f32>>,
+    /// Numbers which don't tremble.
+    numbers: HashMap<Id, Kept<f64>>,
     /// Where a mark stands against the room it is in: its two edges, and the place of what it marks.
     marks: HashMap<Id, Kept<Mark>>,
 }
@@ -110,6 +112,7 @@ impl Motion {
         let last = self.picture;
         self.springs.retain(|_, kept| kept.picture == last);
         self.parts.retain(|_, kept| kept.picture == last);
+        self.numbers.retain(|_, kept| kept.picture == last);
         self.marks.retain(|_, kept| kept.picture == last);
         self.picture += 1;
     }
@@ -174,6 +177,20 @@ impl Motion {
     pub fn there(&mut self, id: Id, there: bool, time: f32) -> f32 {
         let part = self.even(id, 0.0, f32::from(u8::from(there)), (time, time));
         eased(part)
+    }
+
+    /// A number to be read which goes with its value, but turns round only once that has gone back by more than twice `play`: else its last
+    /// figure would go to and fro where the value trembles.
+    pub fn steady(&mut self, id: Id, value: f64, play: f64) -> f64 {
+        let picture = self.picture;
+        let kept = self.numbers.entry(id).or_insert(Kept { value, picture });
+        kept.picture = picture;
+        kept.value = if value.is_finite() && play >= 0.0 {
+            kept.value.max(value - play).min(value + play)
+        } else {
+            value
+        };
+        kept.value
     }
 
     /// How bright a lamp is which is `lit` or not: a bulb needs a moment for both.
@@ -275,6 +292,29 @@ mod tests {
         motion.begin(0.02);
         motion.begin(0.02);
         assert_eq!(motion.to(Id::of("a"), 1.0, GLIDE), 1.0);
+    }
+
+    #[test]
+    fn a_number_goes_with_its_value_and_does_not_tremble() {
+        let mut motion = Motion::default();
+        let mut told = |value: f64| {
+            motion.begin(0.02);
+            motion.steady(Id::of("a"), value, 0.3)
+        };
+        assert_eq!(told(200.0), 200.0);
+        let mut last = 200.0;
+        for step in 1..500 {
+            let trembles = if step % 2 == 0 { 0.2 } else { -0.2 };
+            let value = 200.0 - f64::from(step) * 0.05;
+            let now = told(value + trembles);
+            assert!(
+                now <= last && (now - value).abs() <= 0.5 + 1e-9,
+                "{last} and then {now}"
+            );
+            last = now;
+        }
+        // another place is another number
+        assert!((told(900.0) - 900.0).abs() < 0.31);
     }
 
     #[test]

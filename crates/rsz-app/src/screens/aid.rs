@@ -26,6 +26,8 @@ const OVER: f64 = 2.0;
 /// How a train with a brake which isn't the best one slows down, m/s², and how long until its brakes hold, seconds.
 const BRAKING: f64 = 0.4;
 const UNTIL_BRAKED: f64 = 8.0;
+/// How far a distance may tremble without its figures going to and fro, metres.
+const PLAY: f64 = 0.3;
 
 /// A number as the language writes it.
 pub fn number(language: Language, value: f64, digits: usize) -> String {
@@ -159,13 +161,14 @@ pub fn show(ui: &mut Ui, shown: &Shown<'_>) -> Option<f32> {
             if is_full { 3 } else { 2 },
         );
         // the nearest one is the lowest, next to the speed
-        for thing in &coming {
+        for (place, thing) in coming.iter().enumerate() {
             let words = match &thing.what {
                 What::Word(key) => ui.tr(key),
                 What::Limit(speed) => format!("{speed:.0}"),
                 What::Station(name) => name.clone(),
             };
-            let away = distance(ui.language(), thing.at);
+            let at = ui.motion.steady(Id::of(("ahead", place, &words)), thing.at, PLAY);
+            let away = distance(ui.language(), at);
             let lamp = thing
                 .lamp
                 .map(|(code, blinks)| (code, if blinks && !ui.blink() { 0.0 } else { 1.0 }));

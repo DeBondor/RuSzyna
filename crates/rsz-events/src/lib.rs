@@ -58,6 +58,7 @@ mod section;
 pub mod signalling;
 mod standing;
 mod state;
+mod substitute;
 mod world;
 
 #[cfg(test)]
@@ -75,4 +76,5 @@ pub use run::Question;
 pub use section::delay_behind;
 pub use standing::Standing;
 pub use state::{Mismatch, State};
+pub use substitute::Substitutes;
 pub use world::{Effect, Note, Play, SceneNode, TrainFacts, VehicleFacts, World};

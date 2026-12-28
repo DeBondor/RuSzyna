@@ -43,6 +43,7 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     ("ahead.next_slow", "Next: slow", "Następny: zwolnij"),
     ("ahead.clear", "Clear", "Wolna droga"),
     ("ahead.shunting", "Shunting allowed", "Manewry dozwolone"),
+    ("ahead.substitute", "Substitute signal", "Sygnał zastępczy"),
     ("ahead.no_shunting", "No shunting", "Manewry zabronione"),
     ("ahead.vehicle", "Vehicle", "Pojazd"),
     // timetable

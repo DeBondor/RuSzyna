@@ -9,13 +9,15 @@ use rsz_ai::scene::SignId;
 use rsz_ai::table::{PointFlags as F, Source, SpeedPoint};
 use rsz_ai::{Driver, Orders};
 use rsz_core::VehicleId;
-use rsz_events::Passage;
+use rsz_events::{Passage, Substitutes};
 use rsz_scenery::TrackKind;
 use rsz_scenery::timetable::{same_station, station_caption, stop_point_station};
 use rsz_sim::Simulation;
 
 /// How far the line is shown, metres.
 pub const REACH: f64 = 4000.0;
+/// What is nearer than this is passed, metres: the picture goes on between two looks, and what it has left behind mustn't come back.
+const PASSED: f64 = 0.5;
 /// The most tracks of one look: a scenery may have them a millimetre long.
 const MOST_TRACKS: usize = 600;
 /// The most places told of. More than these nobody could read.
@@ -48,6 +50,13 @@ pub struct Lamps {
 }
 
 impl Lamps {
+    /// The substitute signal: past the signal at stop, slowly.
+    pub const SUBSTITUTE: Self = Self {
+        upper: Glass::White,
+        blinks: true,
+        lower: None,
+    };
+
     /// By the text and the numbers of the memory cell of a signal: the speed past it, and the one past the next signal.
     pub fn of(text: &str, [first, second]: [f64; 2]) -> Option<Self> {
         let one = |upper| Self {
@@ -155,7 +164,12 @@ fn held(points: &[SpeedPoint], known: Known, reach: f64) -> Vec<Held> {
     // the speed of a signal ends with its area, else past the switches behind it, and at the next signal at the latest
     let end_of_signal = |from: Option<usize>, start: f64| {
         let rest = || points.iter().skip(from.map_or(0, |from| from + 1));
-        let next = rest().find(|point| is_signal(point) && point.distance > start);
+        // the driver keeps the speed of the last one he took note of until he takes note of another
+        let is_next = |point: &&SpeedPoint| match from {
+            Some(_) => point.distance > start,
+            None => !point.flags.any(F::ELAPSED),
+        };
+        let next = rest().find(|point| is_signal(point) && is_next(point));
         let next = next.map_or(reach, |point| point.distance);
         let area =
             rest().find(|point| point.flags.any(F::AREA_END) && point.distance >= start - known.length);
@@ -183,6 +197,10 @@ fn held(points: &[SpeedPoint], known: Known, reach: f64) -> Vec<Held> {
         if !point.flags.any(F::ENABLED) || point.velocity < 0.0 || point.flags.any(F::PASSENGER_STOP) {
             continue;
         }
+        // a disc for shunting holds no train
+        if point.flags.any(F::SIGNAL.with(F::SHUNT_SIGNAL)) && !is_signal(point) {
+            continue;
+        }
         let from = point.distance + point.beyond;
         let to = if point.velocity == 0.0 {
             // beyond a stop nothing counts yet
@@ -190,8 +208,8 @@ fn held(points: &[SpeedPoint], known: Known, reach: f64) -> Vec<Held> {
         } else if point.flags.any(F::TRACK) {
             let next = ahead(place).find(|next| next.flags.any(F::TRACK));
             next.map_or(reach, |next| next.distance) + known.length
-        } else if from < 0.0 {
-            // what a sign passed says is among what the driver keeps
+        } else if from < 0.0 && point.flags.any(F::ELAPSED) {
+            // what a sign passed says is among what the driver keeps, once he has looked round
             continue;
         } else if point.flags.any(F::POINT_SPEED) {
             from + known.length
@@ -214,7 +232,11 @@ fn held(points: &[SpeedPoint], known: Known, reach: f64) -> Vec<Held> {
 }
 
 fn next_of(points: &[SpeedPoint], kind: F, reach: f64) -> f64 {
-    next_from(points.iter().filter(|point| point.distance > 0.0), kind, reach)
+    next_from(
+        points.iter().filter(|point| !point.flags.any(F::ELAPSED)),
+        kind,
+        reach,
+    )
 }
 
 fn next_from<'p>(mut points: impl Iterator<Item = &'p SpeedPoint>, kind: F, reach: f64) -> f64 {
@@ -226,8 +248,8 @@ fn next_from<'p>(mut points: impl Iterator<Item = &'p SpeedPoint>, kind: F, reac
 /// The lowest of all limits at each place, as steps.
 fn steps(held: &[Held], most: Option<f64>, reach: f64) -> Vec<Step> {
     let edges = held.iter().flat_map(|one| [one.from, one.to]);
-    let mut edges: Vec<f64> = edges.filter(|edge| (0.0..reach).contains(edge)).collect();
-    edges.push(0.0);
+    let mut edges: Vec<f64> = edges.filter(|edge| (PASSED..reach).contains(edge)).collect();
+    edges.push(PASSED);
     edges.sort_by(f64::total_cmp);
     let mut steps: Vec<Step> = Vec::new();
     for at in edges {
@@ -235,7 +257,7 @@ fn steps(held: &[Held], most: Option<f64>, reach: f64) -> Vec<Step> {
         let speed = holds.map(|one| one.speed).chain(most).reduce(f64::min);
         if steps.last().is_none_or(|last| last.speed != speed) && steps.len() < MOST {
             steps.push(Step {
-                at: at.round(),
+                at: if at <= PASSED { 0.0 } else { at },
                 speed,
             });
         }
@@ -246,10 +268,13 @@ fn steps(held: &[Held], most: Option<f64>, reach: f64) -> Vec<Step> {
 /// Goes on along the way as the switches are set, from where the driver stopped looking.
 fn look_on(simulation: &Simulation, points: &mut Vec<SpeedPoint>, known: Known) -> f64 {
     let network = simulation.network();
-    let Some(last) = points.pop() else { return 0.0 };
+    let Some(last) = points.last().copied() else {
+        return 0.0;
+    };
     let (Some(Source::Track(mut id)), mut distance) = (last.source, last.distance) else {
         return last.distance.max(0.0);
     };
+    points.pop();
     let mut forwards = !last.flags.any(F::REVERSE);
     let mut speed = None;
     for _ in 0..MOST_TRACKS {
@@ -337,8 +362,14 @@ fn is_to_stop(driver: &Driver, name: &str) -> bool {
         })
 }
 
-/// What lies ahead of a train.
-pub fn ahead(simulation: &Simulation, vehicle: VehicleId) -> Option<AheadFacts> {
+/// Whether a signal shows the substitute signal, by its lamps.
+fn is_substitute(simulation: &Simulation, substitutes: &Substitutes, sign: &rsz_events::Sign<'_>) -> bool {
+    let lamps = |model| Some(simulation.objects().get(model)?.lights);
+    sign.cell.is_some_and(|cell| substitutes.is_shown(cell, lamps))
+}
+
+/// What lies ahead of a train. `substitutes` are those of the scenery.
+pub fn ahead(simulation: &Simulation, vehicle: VehicleId, substitutes: &Substitutes) -> Option<AheadFacts> {
     let driver = simulation.driver(vehicle)?;
     let seen = simulation.view().vehicle(vehicle)?;
     if !seen.vehicle().is_rail() {
@@ -364,15 +395,32 @@ pub fn ahead(simulation: &Simulation, vehicle: VehicleId) -> Option<AheadFacts> 
         section: speeds.limit_last,
         road: speeds.road,
     };
+    let stands = seen.velocity().abs() < 0.01;
+    // the driver looks round now and then, and the train has gone on since
+    let since = driver.table.moved;
+    // a train which stands has the same facts from look to look, and one which moves is followed to the centimetre
+    let metres = |away: f64| {
+        if stands {
+            (away * 10.0).round() / 10.0
+        } else {
+            away
+        }
+    };
     let mut points = driver.table.points.clone();
+    for point in &mut points {
+        point.come_nearer(since);
+    }
     let reach = look_on(simulation, &mut points, known);
     points.sort_by(|one, other| one.distance.total_cmp(&other.distance));
-    let limits = steps(&held(&points, known, reach), known.most, reach);
+    let mut limits = steps(&held(&points, known, reach), known.most, reach);
+    for step in &mut limits {
+        step.at = metres(step.at);
+    }
     let mut signals = Vec::new();
     let mut stations: Vec<Station> = Vec::new();
     for point in points
         .iter()
-        .filter(|point| (0.0..reach).contains(&point.distance))
+        .filter(|point| (PASSED..reach).contains(&point.distance))
     {
         let Some(SignId::Event(event)) = point.event() else {
             continue;
@@ -380,7 +428,7 @@ pub fn ahead(simulation: &Simulation, vehicle: VehicleId) -> Option<AheadFacts> 
         let Some(sign) = simulation.events().sign(event) else {
             continue;
         };
-        let at = (point.distance * 10.0).round() / 10.0;
+        let at = metres(point.distance);
         if Reading::of(&sign).kind == SignKind::PassengerStopPoint {
             let written = stop_point_station(sign.command);
             let name = station_caption(written);
@@ -396,10 +444,14 @@ pub fn ahead(simulation: &Simulation, vehicle: VehicleId) -> Option<AheadFacts> 
             && signals.len() < MOST
             && let Some(lamps) = Lamps::of(sign.command, sign.values)
         {
+            let lamps = if lamps.upper != Glass::Red && is_substitute(simulation, substitutes, &sign) {
+                Lamps::SUBSTITUTE
+            } else {
+                lamps
+            };
             signals.push(Signal { at, lamps });
         }
     }
-    let stands = seen.velocity().abs() < 0.01;
     let obstacle = Some(&driver.obstacle).filter(|obstacle| obstacle.vehicle.is_some());
     Some(AheadFacts {
         // a train which stands has the same facts from look to look
@@ -409,7 +461,7 @@ pub fn ahead(simulation: &Simulation, vehicle: VehicleId) -> Option<AheadFacts> 
         signals,
         stations,
         vehicle: obstacle
-            .map(|obstacle| (obstacle.distance.abs() * 10.0).round() / 10.0)
+            .map(|obstacle| metres((obstacle.distance.abs() - since).max(0.0)))
             .filter(|away| *away < REACH),
     })
 }
@@ -490,6 +542,40 @@ mod tests {
             ..known()
         };
         assert_eq!(line(&points[1..], passed)[..2], [(0.0, 40.0), (900.0, 120.0)]);
+    }
+
+    #[test]
+    fn a_disc_for_shunting_holds_who_shunts_and_no_train() {
+        let points = [event(400.0, 0.0, F::SHUNT_SIGNAL), event(900.0, 0.0, F::SIGNAL)];
+        assert_eq!(line(&points, known()), [(0.0, 120.0), (900.0, 0.0)]);
+        let shunts = Known {
+            orders: Orders::SHUNT,
+            ..known()
+        };
+        assert_eq!(line(&points, shunts), [(0.0, 120.0), (400.0, 0.0)]);
+        // the same disc once shunting is allowed
+        let open = [event(400.0, 40.0, F::SHUNT_SIGNAL), points[1]];
+        assert_eq!(line(&open, shunts), [(0.0, 120.0), (400.0, 40.0), (900.0, 0.0)]);
+    }
+
+    #[test]
+    fn a_signal_just_passed_holds_before_the_driver_has_taken_note() {
+        let points = [event(-3.0, 60.0, F::SIGNAL), track(500.0, 100.0, F::SWITCH)];
+        assert_eq!(line(&points, known())[0], (0.0, 60.0));
+        // that of the one before it is over
+        let slower = Known {
+            signal: 40.0,
+            ..known()
+        };
+        assert_eq!(line(&points, slower)[0], (0.0, 60.0));
+        let noted = event(-3.0, 60.0, F::SIGNAL.with(F::ELAPSED));
+        assert_eq!(line(&[noted, points[1]], known())[0], (0.0, 120.0));
+    }
+
+    #[test]
+    fn what_is_as_good_as_passed_is_no_longer_ahead() {
+        let points = [track(-50.0, 80.0, F::NONE), track(0.3, 40.0, F::NONE)];
+        assert_eq!(line(&points, known()), [(0.0, 40.0)]);
     }
 
     #[test]
