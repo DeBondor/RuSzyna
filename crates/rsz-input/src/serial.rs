@@ -253,7 +253,8 @@ mod tests {
         let (mut link, _) = link(true);
         let kind = wait(|| link.read().err().map(|e| e.kind()));
         assert_eq!(kind, io::ErrorKind::BrokenPipe);
-        assert!(link.read().is_err());
+        // the thread tells the fault first and is gone a moment later: only then every reading fails
+        wait(|| link.read().err());
     }
 
     #[test]
