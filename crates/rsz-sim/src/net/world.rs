@@ -11,7 +11,7 @@ use rsz_net::state::{PackedState, WorldState};
 use super::parcel::VERSION;
 use crate::sim::Simulation;
 
-/// It has had time enough by then \[s\], and is waited for. By the clock of the session, which in a test runs ahead of all threads.
+/// It has had time enough by then \[s\], and is waited for.
 const PACKED_WITHIN: f64 = 2.0;
 
 /// The world on its way to those who wait for it.
@@ -19,6 +19,9 @@ const PACKED_WITHIN: f64 = 2.0;
 pub(super) struct Packing {
     /// ... and since when \[s\]. Nothing comes if it can't be made.
     coming: Option<(Receiver<PackedState>, f64)>,
+    /// It is made at once and not beside the game: for a session whose clock isn't that of the wall, where a thread would be done at another
+    /// moment each time.
+    pub at_once: bool,
 }
 
 impl Packing {
@@ -43,6 +46,11 @@ impl Packing {
             }
             Err(error) => tracing::error!("the world can't be sent: {error}"),
         };
+        if self.at_once {
+            work();
+            self.coming = Some((coming, session.time()));
+            return self.go_on(session);
+        }
         match std::thread::Builder::new().name("rsz world".into()).spawn(work) {
             Ok(_) => self.coming = Some((coming, session.time())),
             Err(error) => {

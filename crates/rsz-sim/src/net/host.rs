@@ -164,6 +164,12 @@ pub fn rights_of(permissions: Permissions) -> Rights {
 }
 
 impl HostBridge {
+    /// From now on the world for who joins is made at once and not beside the game: for a session which is played faster than the clock on the
+    /// wall, as in a test, so that it is the same each time.
+    pub fn pack_at_once(&mut self) {
+        self.packing.at_once = true;
+    }
+
     /// Begins the session with this simulation, which may have run before. `terms` are those the session was told as its settings,
     /// `start` is where people come into the world.
     pub fn new(

@@ -57,7 +57,8 @@ impl Play {
             ..HostConfig::default()
         };
         let mut session = HostSession::new(config, 0.0);
-        let host = HostBridge::new(&mut simulation, &mut session, terms, START);
+        let mut host = HostBridge::new(&mut simulation, &mut session, terms, START);
+        host.pack_at_once();
         Self {
             net: VirtualNet::new(session, 5),
             simulation,

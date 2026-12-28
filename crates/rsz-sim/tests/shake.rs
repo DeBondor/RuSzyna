@@ -177,6 +177,7 @@ fn in_a_session_host_and_guest_in_the_same_vehicle_both_feel_shake() {
     };
     let mut host_session = HostSession::new(host_config, 0.0);
     let mut host = HostBridge::new(&mut simulation, &mut host_session, terms, start);
+    host.pack_at_once();
     let mut net = VirtualNet::new(host_session, 1);
 
     let guest_index = net.join(

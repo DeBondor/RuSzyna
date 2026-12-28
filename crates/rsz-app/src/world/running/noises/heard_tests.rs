@@ -192,6 +192,7 @@ impl Play {
         };
         let mut session = HostSession::new(config, 0.0);
         let mut host = HostBridge::new(&mut simulation, &mut session, terms.clone(), start);
+        host.pack_at_once();
         let mut net = VirtualNet::new(session, 5);
         let config = ClientConfig {
             name: "Guest".into(),

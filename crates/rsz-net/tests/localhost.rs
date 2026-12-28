@@ -408,6 +408,8 @@ fn nobody_is_there() {
         last = follow(&client).pop().or(last.take());
         client.lock().stage() == ClientStage::Ended
     });
+    // it may have ended between the two looks at it
+    last = follow(&client).pop().or(last);
     assert_eq!(last, Some(ClientEvent::Ended(Ended::Unreachable)));
 }
 
