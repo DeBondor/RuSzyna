@@ -21,7 +21,7 @@ use mlua::chunk::ChunkMode;
 use mlua::{Function, IntoLuaMulti, Lua, LuaOptions, MultiValue, StdLib, Table, Value};
 use rsz_core::Rng;
 
-pub use api::MAX_EVENTS;
+pub use api::{MAX_EVENT_NAMES, MAX_EVENTS};
 pub use arguments::MAX_TEXT;
 pub use guard::{Budget, HOOK_INTERVAL, StopReason};
 pub use journal::{RestoreError, SaveError};
@@ -44,6 +44,9 @@ pub struct Limits {
     pub load: Budget,
     /// A run of an event, with the events it runs at once.
     pub event: Budget,
+    /// The events which run in one step of the simulation, all together. No event is stopped by it, but once they took so much the
+    /// others wait for the next step: see [`SceneryScripts::begin_step`].
+    pub step: Budget,
     /// Bytes all the scripts of the scenery hold. Together with garbage not collected yet they stay below twice as much.
     pub memory: usize,
     /// Bytes of what the scripts were told, kept for [`SceneryScripts::save`]. With more the scripts go on, but can't be saved.
@@ -63,6 +66,11 @@ impl Default for Limits {
             event: Budget {
                 instructions: 20_000_000,
                 time: Duration::from_secs(2),
+            },
+            // thousands of events as they are written; a step is 0.02 s
+            step: Budget {
+                instructions: 5_000_000,
+                time: Duration::from_millis(100),
             },
             memory: 64 * 1024 * 1024,
             journal: 64 * 1024 * 1024,
@@ -208,6 +216,7 @@ pub struct SceneryScripts {
     limits: Limits,
     seed: u64,
     journal: Journal,
+    step_began: Instant,
 }
 
 impl SceneryScripts {
@@ -243,6 +252,7 @@ impl SceneryScripts {
             limits,
             seed,
             journal: Journal::new(limits.journal),
+            step_began: Instant::now(),
         })
     }
 
@@ -280,6 +290,19 @@ impl SceneryScripts {
             source: self.journal.source(source),
         };
         self.record(name, work, Some(chunk), world)
+    }
+
+    /// A step of the simulation begins: what its events take together counts from here, against [`Limits::step`].
+    pub fn begin_step(&mut self) {
+        self.guard.begin_step();
+        self.step_began = Instant::now();
+    }
+
+    /// Whether the events took all they may in this step. To be asked after each: those left are for the next one
+    /// ([`ScriptEvents::put_off`](crate::ScriptEvents::put_off)). At least one runs in a step so, however long it takes.
+    pub fn is_step_over(&self) -> bool {
+        let most = self.limits.step;
+        self.guard.spent() >= most.instructions || self.step_began.elapsed() >= most.time
     }
 
     /// Calls the function of an event which came out of the queue. A function which is stopped at a limit isn't called

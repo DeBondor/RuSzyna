@@ -24,8 +24,13 @@ if let Err(error) = scripts.run_file("station.lua", &mut simulation) {
     log::error!("{error}");
 }
 // in every step: `ScriptEvents` is the queue of the events the scripts made
+scripts.begin_step();
 while let Some(call) = simulation.script_events.due(now) {
     let result = scripts.call_handler(call, &mut simulation);
+    if scripts.is_step_over() {
+        simulation.script_events.put_off(now); // the others come first in the next step
+        break;
+    }
 }
 // after either: what the scripts wrote
 for line in scripts.take_log() { /* line.level, line.text */ }
@@ -35,7 +40,9 @@ let scripts = SceneryScripts::restore(folders, limits, &saved)?;   // and from i
 ```
 
 A script which fails or is stopped gives an error with its file and line, and the scripts stay usable. The function of an
-event stopped at a limit is not called again. Nothing here is global; two sceneries have nothing in common.
+event stopped at a limit is not called again. All the events of a step have a budget together (`Limits::step`) which stops none of
+them: those left when it is used up wait for the next step, where they come first and in their order. So an event which sets itself off
+for a time long past neither holds the step nor keeps the others waiting for ever. Nothing here is global; two sceneries have nothing in common.
 
 `World` never calls back into Lua. An event which runs at once (delay 0) is *returned*, by pushing a `HandlerCall` to
 `now`; the scripts then run its function before the calling script goes on, as in the original. `ScriptEvents` implements
@@ -101,18 +108,22 @@ for command in screens.take_commands() { /* only those a screen may give */ }
 |-----------------------------------|------------------|-----------------|---|
 | instructions                      | 200 million      | 20 million      | 200 million |
 | time                              | 10 s             | 2 s             | 5 s |
+| all events of a step, then the others wait | | 5 million instructions or 0.1 s | |
 | memory                            | 64 MiB held by all scripts of a scenery; the allocator refuses at twice that | the same | 128 MiB with the pixels of its images |
 | lines of the log                  | 200 of 4096 bytes | the same | 32 of 1024 bytes |
 | commands                          | | | 64 |
 
-Also 65536 events, 64 KiB for a text given to the simulation, 1 MiB for `string.rep`, 16 MiB for a file.
+Also 65536 events with 4 MiB of names, 64 KiB for a text given to the simulation, 1 MiB for `string.rep`, 16 MiB for a file.
 
 There is no `io`, `package`, `require`, `debug`, `load`, `loadstring`, `loadfile`, `dofile`, `string.dump`, `ffi` or `jit`,
 and precompiled code is refused. `read_file` reads below the scenery folder, or that of the script of a screen; `read_data_file` and
 `write_file` below the data folder. A path which leads out, also through a link, is refused.
 
 - **Instructions** are counted by a hook every 1000. Functions of C and of ours, during which no hook is called, pay by the size of
-  their data, and a pattern whose worst case would take too long is refused before it starts (`pattern`).
+  their data, and a pattern whose worst case would take too long is refused before it starts (`pattern`). The iterator of `gmatch` looks
+  at the limits whenever it is called, and one which has come to the end doesn't search again.
+- **What is kept outside of Lua** isn't in the memory limit: the names of events, what a call was told (`Limits::journal`), and what the
+  owner of the simulation keeps, as the texts of `spawn_trainset`. `World` has to limit the latter; `rsz-sim` does.
 - **A stopped script can't catch that**: `pcall`, `xpcall` and `coroutine.resume` raise the error again.
 - **Lua 5.1, not the workspace's 5.4.** The game's LuaJIT is a 5.1, so scripts are written for it. And from 5.2 on a script
   can give a table a finalizer, which runs with the hook off; from 5.4 a variable marked `<close>` runs code *after* the
@@ -178,8 +189,7 @@ cargo test --release -p rsz-script --test installation --test lua_same_everywher
 ## Missing
 
 - `goto` and the numbers `1LL`, `1i` of LuaJIT.
-- Nobody implements `World` over the real simulation yet: `ScriptEvents`, `rsz-events` (cells, circuits, `launch_named`), `rsz-track`
-  and `rsz-vehicle` have the parts. A scenery's own events can't dispatch those of scripts by name until then.
+- A scenery's own events can't dispatch those of scripts by name.
 - Which commands a screen may give isn't decided here, nor are their names checked: `displays::commands` of `rsz-app` does.
 - The state of a screen isn't saved: after loading a game its script starts anew, as in the original whenever the cab is left.
 - The steps left to the renderer: `rsz-render` doesn't do them yet, so leave `leaves_post` off.

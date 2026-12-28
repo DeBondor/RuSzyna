@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use rsz_core::{End, EventId, MemCellId, TrackId, VehicleId};
 use rsz_events::{Contents, Events};
 use rsz_script::circuits::next_circuit;
+use rsz_script::lua::MAX_LOG_LINE;
 use rsz_script::{
     CellValues, CircuitId, Folders, HandlerCall, Level, Limits, NewEvent, SceneryScripts, ScriptEvents,
     SimulationTime, World,
@@ -23,14 +24,58 @@ pub(crate) struct Scripts {
     events: ScriptEvents,
     /// Circuits a script asked for which the scenery hasn't got, by their numbers past those which are there.
     circuits: Vec<String>,
-    /// The number of a text in the log, so that the same error isn't told in every frame.
-    told: BTreeMap<String, u32>,
+    told: Told,
+    /// Their events took too long in a step already, and that was told.
+    overran: bool,
 }
+
+/// How often each error was told, so that the same one isn't told in every frame.
+#[derive(Default)]
+struct Told(BTreeMap<String, u32>);
 
 /// The same error is told so often.
 const MOST_TOLD: u32 = 3;
-/// So many circuits which aren't there are remembered.
+/// So many different errors are told: a script may write the time, or a long text, into each.
+const MOST_ERRORS: usize = 1000;
+/// So many circuits which aren't there are remembered, and none with a longer name than this many bytes.
 const MOST_CIRCUITS: usize = 4096;
+const LONGEST_CIRCUIT: usize = 1024;
+/// So many trainsets wait for the next frame at most, with so many bytes of text. All trains of a large scenery are a few hundred, and
+/// the text of a long one is some kilobytes.
+const MOST_SPAWNS: usize = 1024;
+const MOST_SPAWN_TEXT: usize = 8 << 20;
+
+impl Told {
+    fn tell(&mut self, rail: &mut Railway, mut text: String) {
+        text.truncate(text.floor_char_boundary(MAX_LOG_LINE));
+        if !self.0.contains_key(&text) {
+            match self.0.len() {
+                MOST_ERRORS => {
+                    text = format!(
+                        "the scripts make over {MOST_ERRORS} different errors; the others aren't told"
+                    )
+                }
+                more if more > MOST_ERRORS => return,
+                _ => {}
+            }
+        }
+        let count = self.0.entry(text.clone()).or_default();
+        *count = count.saturating_add(1);
+        if *count <= MOST_TOLD {
+            rail.out.push(Happening::Script { error: true, text });
+        }
+    }
+
+    fn tell_refused(&mut self, rail: &mut Railway, refused: u32) {
+        if refused > 0 {
+            let text = format!(
+                "spawn_trainset: some are left out, at most {MOST_SPAWNS} trainsets and {MOST_SPAWN_TEXT} bytes of them \
+                 can be given at once"
+            );
+            self.tell(rail, text);
+        }
+    }
+}
 
 struct Seen<'a> {
     rail: &'a mut Railway,
@@ -38,6 +83,8 @@ struct Seen<'a> {
     own: &'a mut ScriptEvents,
     circuits: &'a mut Vec<String>,
     spawns: &'a mut Vec<String>,
+    /// How many trainsets were too many.
+    refused: &'a mut u32,
     time: SimulationTime,
 }
 
@@ -103,7 +150,7 @@ impl World for Seen<'_> {
         let at = self.circuits.iter().position(|other| *other == name);
         let at = match at {
             Some(at) => at,
-            None if self.circuits.len() < MOST_CIRCUITS => {
+            None if self.circuits.len() < MOST_CIRCUITS && name.len() <= LONGEST_CIRCUIT => {
                 self.circuits.push(name);
                 self.circuits.len() - 1
             }
@@ -170,7 +217,13 @@ impl World for Seen<'_> {
     }
 
     fn spawn_trainset(&mut self, definition: &str) {
-        self.spawns.push(definition.to_owned());
+        // the texts are kept outside of what Lua holds
+        let held: usize = self.spawns.iter().map(String::len).sum();
+        if self.spawns.len() < MOST_SPAWNS && held + definition.len() <= MOST_SPAWN_TEXT {
+            self.spawns.push(definition.to_owned());
+        } else {
+            *self.refused += 1;
+        }
     }
 
     fn find_cell(&self, name: &str) -> Option<MemCellId> {
@@ -249,8 +302,10 @@ impl Scripts {
             lua,
             events: ScriptEvents::new(first, content.seed),
             circuits: Vec::new(),
-            told: BTreeMap::new(),
+            told: Told::default(),
+            overran: false,
         };
+        let mut refused = 0;
         for name in &content.scripts {
             let mut seen = Seen {
                 rail: &mut *rail,
@@ -258,6 +313,7 @@ impl Scripts {
                 own: &mut scripts.events,
                 circuits: &mut scripts.circuits,
                 spawns: &mut *spawns,
+                refused: &mut refused,
                 time: time_of(sky, 0.0),
             };
             if let Err(error) = scripts.lua.run_file(name, &mut seen) {
@@ -265,6 +321,7 @@ impl Scripts {
                 rail.out.push(Happening::Script { error: true, text });
             }
         }
+        scripts.told.tell_refused(rail, refused);
         let mut now = Vec::new();
         scripts.events.start(0.0, &mut now);
         for call in now {
@@ -282,25 +339,26 @@ impl Scripts {
         time: SimulationTime,
         spawns: &mut Vec<String>,
     ) {
+        let mut refused = 0;
         let mut seen = Seen {
             rail: &mut *rail,
             events,
             own: &mut self.events,
             circuits: &mut self.circuits,
             spawns,
+            refused: &mut refused,
             time,
         };
         if let Err(error) = self.lua.call_handler(call, &mut seen) {
-            let text = error.to_string();
-            let count = self.told.entry(text.clone()).or_default();
-            *count += 1;
-            if *count <= MOST_TOLD {
-                rail.out.push(Happening::Script { error: true, text });
-            }
+            self.told.tell(rail, error.to_string());
         }
+        self.told.tell_refused(rail, refused);
     }
 
-    /// Runs the events of the scripts whose time has come.
+    /// Runs the events of the scripts whose time has come. When they take too long for one step, those left come first in the next.
+    ///
+    /// How long that is goes by the clock too, so two computers may differ in it. Scripts run on one only: a guest has none, and is told
+    /// what they did.
     pub fn step(
         &mut self,
         rail: &mut Railway,
@@ -309,8 +367,18 @@ impl Scripts {
         now: f64,
         spawns: &mut Vec<String>,
     ) {
+        self.lua.begin_step();
         while let Some(call) = self.events.due(now) {
             self.call(call, rail, events, time_of(sky, now), spawns);
+            if self.lua.is_step_over() {
+                let left = self.events.put_off(now);
+                if left > 0 && !std::mem::replace(&mut self.overran, true) {
+                    tracing::warn!(
+                        "the events of the scripts take too long for one step, so {left} wait for the next one; this is told once"
+                    );
+                }
+                break;
+            }
         }
         self.take_log(rail);
     }
@@ -338,7 +406,8 @@ impl Scripts {
             lua: SceneryScripts::restore(folders(content), Limits::default(), &saved.0)?,
             events: saved.1.clone(),
             circuits: saved.2.clone(),
-            told: BTreeMap::new(),
+            told: Told::default(),
+            overran: false,
         })
     }
 }

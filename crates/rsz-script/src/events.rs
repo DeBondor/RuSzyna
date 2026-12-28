@@ -13,7 +13,7 @@
 //! let id = events.create(event, 0.0, &mut now).unwrap();
 //! events.dispatch(id, None, 0.5, 10.0, &mut now);
 //! assert!(now.is_empty() && events.due(12.5).is_none());
-//! // in every step, and each goes to `SceneryScripts::call_handler`
+//! // in every step, and each goes to `SceneryScripts::call_handler`; where the step ends before there is none, `put_off`
 //! assert_eq!(events.due(12.6).unwrap().event, id);
 //! ```
 
@@ -24,7 +24,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::world::{HandlerCall, NewEvent};
 
-/// How many events run in one step at most: one can set itself off for a time which is past.
+/// How many events run in one step at most: one can set itself off for a time which is past. The simulation stops them earlier when
+/// they take long, see [`Limits::step`](crate::Limits).
 const MOST_IN_STEP: u32 = 100_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -274,11 +275,14 @@ impl ScriptEvents {
     /// The next event whose time has come, out of the queue. To be asked in every step until there is none; what the functions set
     /// off meanwhile may come as well.
     pub fn due(&mut self, time: f64) -> Option<HandlerCall> {
-        let queued = self.queue.front().copied().filter(|queued| queued.time < time);
-        let (Some(queued), true) = (queued, self.ran < MOST_IN_STEP) else {
+        let Some(queued) = self.queue.front().copied().filter(|queued| queued.time < time) else {
             self.ran = 0;
             return None;
         };
+        if self.ran >= MOST_IN_STEP {
+            self.put_off(time);
+            return None;
+        }
         self.ran += 1;
         self.queue.pop_front();
         let made = &mut self.made[queued.index as usize];
@@ -293,6 +297,19 @@ impl ScriptEvents {
             });
         }
         Some(self.call(queued.index, queued.activator))
+    }
+
+    /// Ends the step though the time of more events has come, and tells how many those are. They come first in the next one, in
+    /// their order and before whatever is set off from now on: an event which sets itself off for a time which is past would
+    /// otherwise stand before them for ever.
+    pub fn put_off(&mut self, time: f64) -> usize {
+        self.ran = 0;
+        let due = self.queue.partition_point(|queued| queued.time < time);
+        // no event has an earlier time than 0, and one goes behind those of the same time
+        for queued in self.queue.iter_mut().take(due) {
+            queued.time = 0.0;
+        }
+        due
     }
 
     /// How many events wait in the queue.
@@ -416,6 +433,50 @@ mod tests {
         }
         assert_eq!(ran, MOST_IN_STEP);
         assert!(events.due(5.0).is_some());
+    }
+
+    #[test]
+    fn an_event_set_off_in_the_past_lets_the_others_come() {
+        let mut now = Vec::new();
+        // the step ends after so many events, or when there were too many
+        for most in [3, usize::MAX] {
+            let mut events = ScriptEvents::new(0, 1);
+            let greedy = events
+                .create(event("greedy", 1.0, 0.0, 1), 0.0, &mut now)
+                .unwrap();
+            for handler in 2..=4 {
+                let name = handler.to_string();
+                let other = events
+                    .create(event(&name, 1.0, 0.0, handler), 0.0, &mut now)
+                    .unwrap();
+                events.dispatch(other, None, 0.0, 4.0, &mut now);
+            }
+            events.dispatch(greedy, None, -9.0, 5.0, &mut now);
+            let mut ran = Vec::new();
+            for step in 0..4 {
+                let time = 10.0 + f64::from(step);
+                let mut in_step = 0;
+                while let Some(call) = events.due(time) {
+                    in_step += 1;
+                    ran.push(call.handler.0);
+                    if call.event == greedy {
+                        events.dispatch(greedy, None, -9.0, time, &mut now);
+                    }
+                    if in_step == most {
+                        assert!(events.put_off(time) > 0);
+                        break;
+                    }
+                }
+            }
+            let mut others = ran.clone();
+            others.retain(|handler| *handler != 1);
+            // each once, in the order of their times
+            assert_eq!(others, [2, 3, 4], "{most}");
+            assert!(ran.ends_with(&[1]) && now.is_empty());
+            // still a queue which can be saved
+            let saved = postcard::to_stdvec(&events).unwrap();
+            assert_eq!(postcard::from_bytes::<ScriptEvents>(&saved).unwrap(), events);
+        }
     }
 
     #[test]

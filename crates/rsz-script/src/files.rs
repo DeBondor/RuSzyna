@@ -102,8 +102,8 @@ fn is_device_name(name: &str) -> bool {
 }
 
 /// The file `path` of `folder`: a regular file of at most `limit` bytes, at a path which is safe
-/// ([`is_safe_relative_path`]). `None` for anything else. A name which differs from the one on the disk only in the case of
-/// its letters is found on every system, as the content is made on Windows.
+/// ([`is_safe_relative_path`]) and which no link in the folder leads out of it. `None` for anything else. A name which differs
+/// from the one on the disk only in the case of its letters is found on every system, as the content is made on Windows.
 pub fn read_file(folder: &Path, path: &str, limit: u64) -> Option<Vec<u8>> {
     if !is_safe_relative_path(path) {
         return None;
@@ -112,6 +112,12 @@ pub fn read_file(folder: &Path, path: &str, limit: u64) -> Option<Vec<u8>> {
     // a folder or a device (CON, NUL...) isn't a regular file; asked before the opening, which could wait on a device
     let metadata = fs::metadata(&found).ok()?;
     if !metadata.is_file() || metadata.len() > limit {
+        return None;
+    }
+    // the folder itself may lie behind a link, as when the game is kept on another disk
+    let root = fs::canonicalize(folder).ok()?;
+    let found = fs::canonicalize(&found).ok()?;
+    if !found.starts_with(&root) {
         return None;
     }
     let mut contents = Vec::new();
@@ -419,21 +425,57 @@ mod tests {
         write("sub0/file0.txt", b"y").unwrap();
     }
 
+    /// Makes a link to a folder: on Windows a junction, which takes no rights of an administrator.
+    fn link(to: &Path, at: &Path) {
+        #[cfg(windows)]
+        {
+            let mut make = std::process::Command::new("cmd");
+            let made = make
+                .args(["/c", "mklink", "/J"])
+                .arg(at)
+                .arg(to)
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, at).unwrap();
+    }
+
+    #[test]
+    fn a_link_does_not_lead_a_read_out_of_the_folder() {
+        let root = tempfile::tempdir().unwrap();
+        put(root.path(), "outside/secret.txt", "secret");
+        put(root.path(), "game/scenery/sub/data.txt", "data");
+        let game = root.path().join("game");
+        let folder = game.join("scenery");
+        link(&root.path().join("outside"), &folder.join("away"));
+        assert!(folder.join("away/secret.txt").is_file());
+        assert_eq!(read(&folder, "away/secret.txt"), None);
+        // one which stays inside may be there
+        link(&folder.join("sub"), &folder.join("other"));
+        assert_eq!(read(&folder, "other/data.txt").as_deref(), Some("data"));
+        // and the whole game may lie elsewhere, as may its folder of sceneries
+        let moved = root.path().join("moved");
+        link(&game, &moved);
+        assert_eq!(
+            read(&moved.join("scenery"), "sub/data.txt").as_deref(),
+            Some("data")
+        );
+        assert_eq!(read(&moved.join("scenery"), "away/secret.txt"), None);
+        fs::create_dir_all(root.path().join("parts")).unwrap();
+        let folder = root.path().join("parts").join("scenery");
+        link(&game.join("scenery"), &folder);
+        assert_eq!(read(&folder, "sub/data.txt").as_deref(), Some("data"));
+    }
+
     #[test]
     fn a_link_does_not_lead_a_write_out_of_the_folder() {
         let root = tempfile::tempdir().unwrap();
         put(root.path(), "outside/kept.txt", "kept");
         let (outside, data) = (root.path().join("outside"), root.path().join("data"));
         fs::create_dir_all(&data).unwrap();
-        #[cfg(windows)]
-        let made = std::os::windows::fs::symlink_dir(&outside, data.join("link"));
-        #[cfg(unix)]
-        let made = std::os::unix::fs::symlink(&outside, data.join("link"));
-        if made.is_err() {
-            // Windows makes links only for an administrator or in developer mode
-            eprintln!("no link made, not tested");
-            return;
-        }
+        link(&outside, &data.join("link"));
         let written = write_data_file(Some(&data), "link/kept.txt", b"x");
         assert_eq!(written, Err(WriteError::Outside("link/kept.txt".into())));
         assert_eq!(read(&outside, "kept.txt").as_deref(), Some("kept"));

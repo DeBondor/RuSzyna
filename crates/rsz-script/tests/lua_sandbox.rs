@@ -7,7 +7,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{Scene, assert_has};
-use rsz_script::lua::Budget;
+use rsz_script::lua::{Budget, HOOK_INTERVAL};
 use rsz_script::{Folders, Limits, ScriptError, StopReason};
 
 fn small() -> Limits {
@@ -303,6 +303,68 @@ fn a_script_which_hangs_is_stopped_whatever_it_does() {
     });
 }
 
+/// The search of `gmatch` goes on in C, wherever its iterator is called.
+#[test]
+fn the_iterator_of_gmatch_is_counted() {
+    let stopped = |reason| {
+        Err(ScriptError::Stopped {
+            script: "test.lua".into(),
+            reason,
+        })
+    };
+    // at the end of a text of 1 MiB: to look through it again and again would take until the time is over
+    let mut scene = Scene::with(Folders::default(), small());
+    let code = "local it = ('x'):rep(1048576):gmatch('%z') while true do it() end";
+    assert_eq!(scene.run(code), stopped(StopReason::Instructions));
+
+    // many made ahead, each of which takes some hundredths of a second: the clock is looked at between any two. Without that it is once
+    // in so many instructions, which are some twenty of them, or fewer when they are nearly over: so with others before
+    let event = Budget {
+        instructions: u64::MAX,
+        time: Duration::from_millis(50),
+    };
+    let mut scene = Scene::with(Folders::default(), Limits { event, ..small() });
+    let mut most = 0;
+    for others in (0..HOOK_INTERVAL).step_by(125) {
+        let code = format!(
+            "local s, all = ('a'):rep(5700), {{}} for i = 1, 40 do all[i] = s:gmatch('.-b') end
+             eu07.events.event_dispatch(eu07.events.event_create('e{others}', 1, 0, function()
+                 for i = 1, {others} do end
+                 for i = 1, 40 do tried = i all[i]() end
+             end))"
+        );
+        scene.run(&code).unwrap();
+        let stopped = ScriptError::Stopped {
+            script: format!("event e{others}"),
+            reason: StopReason::Time,
+        };
+        assert_eq!(scene.run_queue(), [Err(stopped)]);
+        most = most.max(scene.value("return tried").parse::<u32>().unwrap());
+    }
+    assert!(most <= 12, "{most}");
+
+    // and it gives what it gave
+    for (code, expected) in [
+        (
+            "local n = {} for k, v in ('a=1, b=2'):gmatch('(%w+)=(%w+)') do n[#n + 1] = k .. v end return table.concat(n)",
+            "a1b2",
+        ),
+        (
+            "local n = {} for at in ('abc'):gmatch('()') do n[#n + 1] = at end return table.concat(n, ',')",
+            "1,2,3,4",
+        ),
+        (
+            "local it = ('x y'):gmatch('%a') return it() .. it() .. tostring(it()) .. tostring(it())",
+            "xynilnil",
+        ),
+        ("return string.gmatch(12, '.')()", "1"),
+    ] {
+        assert_eq!(scene.value(code), expected, "{code}");
+    }
+    let error = scene.run("\nfor _ in ('x'):gmatch('[') do end").unwrap_err();
+    assert_has(&error.to_string(), "test.lua:2: malformed pattern");
+}
+
 /// The functions of Rust are called where Lua has no more calls to give, with garbage of theirs waiting to be collected. A
 /// finalizer which fails there must not cut them short: the world would stay lent for the rest of the script. Whether one
 /// is due at such a depth changes with what the scripts hold.
@@ -392,6 +454,49 @@ fn time_is_limited_as_well() {
         reason: StopReason::Time,
     };
     assert_eq!(result, Err(stopped));
+}
+
+#[test]
+fn the_events_of_a_step_have_a_budget_together() {
+    let step = Budget {
+        instructions: 100_000,
+        time: Duration::from_secs(60),
+    };
+    let mut scene = Scene::with(Folders::default(), Limits { step, ..small() });
+    scene
+        .run(
+            "busy = eu07.events.event_create('busy', 1, 0, function() for i = 1, 20000 do end end)
+             idle = eu07.events.event_create('idle', 1, 0, function() end)
+             for i = 1, 100 do eu07.events.event_dispatch(i % 2 == 0 and busy or idle) end",
+        )
+        .unwrap();
+    let mut queue = std::mem::take(&mut scene.yard.queue).into_iter();
+    let mut in_step = Vec::new();
+    while queue.len() > 0 {
+        scene.scripts.begin_step();
+        assert!(!scene.scripts.is_step_over());
+        let mut ran = 0;
+        for (call, _) in queue.by_ref() {
+            scene.scripts.call_handler(call, &mut scene.yard).unwrap();
+            ran += 1;
+            if scene.scripts.is_step_over() {
+                break;
+            }
+        }
+        in_step.push(ran);
+    }
+    // each second one takes 20 000 instructions, or a few more
+    assert_eq!(in_step.iter().sum::<u32>(), 100);
+    assert!((9..=11).contains(&in_step.len()), "{in_step:?}");
+
+    // and by the clock
+    let step = Budget {
+        instructions: u64::MAX,
+        time: Duration::ZERO,
+    };
+    let mut scene = Scene::with(Folders::default(), Limits { step, ..small() });
+    scene.scripts.begin_step();
+    assert!(scene.scripts.is_step_over());
 }
 
 #[test]
@@ -490,6 +595,15 @@ fn events_and_depth_are_limited() {
         .unwrap_err();
     assert_has(&error.to_string(), "the scripts made 65536 events already");
     assert_eq!(counts.0, rsz_script::lua::MAX_EVENTS);
+
+    // the names are kept outside of what Lua holds
+    let mut scene = Scene::new();
+    let code =
+        "local name = ('x'):rep(65000) for i = 1, 1000 do eu07.events.event_create(name .. i, 1, 0) end";
+    let error = scene.run(code).unwrap_err().to_string();
+    assert_has(&error, "the names of the events would take over 4194304 bytes");
+    let held: usize = scene.yard.events.iter().map(|(name, _)| name.len()).sum();
+    assert!(held <= rsz_script::lua::MAX_EVENT_NAMES, "{held}");
 
     // calls within calls, in Lua, through C, and in the text of a script
     for code in [

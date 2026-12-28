@@ -67,6 +67,7 @@ fn set_end(pattern: &[u8], start: usize) -> usize {
     }
 }
 
+/// The items of the pattern, up to one more than there may be.
 fn items(pattern: &[u8], mut at: usize) -> Vec<Item> {
     let mut items = Vec::new();
     let mut add = |kind, begin, end, quantifier| {
@@ -77,7 +78,10 @@ fn items(pattern: &[u8], mut at: usize) -> Vec<Item> {
             quantifier,
         })
     };
-    while let Some(&character) = pattern.get(at) {
+    // a longer pattern is refused, so the rest of it doesn't matter
+    let mut count = 0;
+    while let Some(&character) = pattern.get(at).filter(|_| count <= MAX_ITEMS) {
+        count += 1;
         let next = pattern.get(at + 1).copied();
         let mut end = at + 1;
         match (character, next) {
@@ -233,7 +237,8 @@ fn balance_cost(pattern: &[u8], item: &Item, subject: &[u8], positions: f64, onc
 
 /// The steps a pattern function may take at worst on the subject. `plain`: a search for the text as it is. `anchorable`: a
 /// `^` holds the pattern to the first position, as in all of them but `gmatch`. Infinite for a pattern of more than
-/// [`MAX_ITEMS`] items.
+/// [`MAX_ITEMS`] items, and for one with which going through the subject for this would take more than [`MAX_COST`] steps itself.
+/// What is over [`MAX_COST`] is somewhere over it: nothing is counted further.
 ///
 /// The pattern is tried from every position, once more for each position at each repetition except where what follows
 /// always matches, twice for each `?`; each step takes as long as the pattern. `%b` counts the way to the closing
@@ -256,11 +261,20 @@ pub fn cost(pattern: &[u8], subject: &[u8], plain: bool, anchorable: bool) -> f6
     let mut only_end = true;
     // the first item which isn't a capture: a %bxy there is tried once from each position
     let first = items.iter().position(|item| item.kind != Kind::Paren);
+    // the characters looked at here
+    let mut looked = 0.0;
     for (index, item) in items.iter().enumerate().rev() {
+        if cost * length > MAX_COST {
+            break;
+        }
         if item.quantifier == Some(b'?') {
             cost *= 2.0;
         }
         if item.kind == Kind::Scan && pattern.get(item.begin + 1) == Some(&b'b') {
+            looked += subject.len() as f64;
+            if looked > MAX_COST {
+                return f64::INFINITY;
+            }
             cost *= balance_cost(
                 pattern,
                 item,
@@ -394,6 +408,20 @@ mod tests {
         close(cost(b"[ ]*$", words, false, true), positions * positions * 5.0);
         let spaces = [b"x".to_vec(), vec![b' '; 10_000], b"x".to_vec()].concat();
         assert!(cost(b"^%s*(.-)%s*$", &spaces, false, true) > MAX_COST);
+    }
+
+    #[test]
+    fn the_counting_stops_with_what_is_refused_anyway() {
+        let subject = b"xy".repeat(1 << 21);
+        // each item would double it, and take a way through the whole subject
+        let steps = cost("%bxy".repeat(200).as_bytes(), &subject, false, true);
+        assert!(steps > MAX_COST && steps < 1e12, "{steps}");
+        // here none of them adds a step, for the subject has no such character
+        let nowhere = format!("^{}", "%bab".repeat(200));
+        assert!(cost(nowhere.as_bytes(), &subject, false, true) > MAX_COST);
+        assert!(cost(b"^%bab%bab%bab", &subject, false, true) < MAX_COST);
+        // nor is a pattern taken apart further than it may be long
+        assert_eq!(items(&b"a*".repeat(1 << 20), 0).len(), MAX_ITEMS + 1);
     }
 
     proptest::proptest! {

@@ -368,10 +368,32 @@ end
 for _, name in ipairs({ "upper", "lower", "reverse" }) do
 	string[name] = limited(name, string[name])
 end
-for _, name in ipairs({ "find", "match", "gmatch", "gsub" }) do
-	string[name] = limited(name, string[name], function(subject, pattern, _, plainly)
+local function pattern_check(name)
+	return function(subject, pattern, _, plainly)
 		return host.pattern(name, subject, pattern, plainly)
-	end, name == "gsub")
+	end
+end
+for _, name in ipairs({ "find", "match", "gsub" }) do
+	string[name] = limited(name, string[name], pattern_check(name), name == "gsub")
+end
+-- the search of gmatch goes on in C whenever the script calls the iterator, so each call looks at the limits as well. one
+-- which has come to the end isn't called again: it would go through the rest of the subject every time, to find nothing
+do
+	local call = string.gmatch
+	string.gmatch = limited("gmatch", function(...)
+		local iterate, over = call(...), false
+		local function found(first, ...)
+			over = first == nil
+			return first, ...
+		end
+		return limited("gmatch", function()
+			if not over then
+				return found(iterate())
+			end
+		end, function()
+			charged(10)
+		end)
+	end, pattern_check("gmatch"))
 end
 
 -- made by the host, as C's differ in what they round and how they write exponents. what isn't a text is written by tostring,

@@ -51,6 +51,8 @@ pub struct Stop {
 #[derive(Debug)]
 struct State {
     left: u64,
+    /// The instructions of all calls since the step of the simulation began.
+    spent: u64,
     deadline: Instant,
     stopped: Option<Stop>,
     /// How many times the call was asked, and all calls.
@@ -105,6 +107,7 @@ impl Guard {
         Self {
             state: Arc::new(Mutex::new(State {
                 left: 0,
+                spent: 0,
                 deadline: Instant::now(),
                 stopped: None,
                 asked: 0,
@@ -136,6 +139,16 @@ impl Guard {
     pub fn start_replay(&self, budget: Budget, stop: Option<Stop>) {
         self.start(budget);
         self.state().replay = Some(stop);
+    }
+
+    /// Counts from here what the calls of a step of the simulation take together.
+    pub fn begin_step(&self) {
+        self.state().spent = 0;
+    }
+
+    /// The instructions of all calls since [`Self::begin_step`].
+    pub fn spent(&self) -> u64 {
+        self.state().spent
     }
 
     /// Bytes the objects outside of Lua hold.
@@ -178,7 +191,10 @@ impl Guard {
             };
             match reason {
                 Some(reason) => state.stopped = Some(Stop { reason, at }),
-                None => state.left = state.left.saturating_sub(instructions),
+                None => {
+                    state.left = state.left.saturating_sub(instructions);
+                    state.spent = state.spent.saturating_add(instructions);
+                }
             }
         }
         state.stopped.map(|stop| stop.reason)

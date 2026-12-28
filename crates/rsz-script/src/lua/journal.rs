@@ -180,11 +180,16 @@ impl Journal {
         let number = self.calls.keep(&text);
         self.order.push(number);
         if self.size() > self.limit {
-            *self = Self {
-                is_full: true,
-                ..Self::new(self.limit)
-            };
+            self.give_up();
         }
+    }
+
+    /// There is more than is kept.
+    fn give_up(&mut self) {
+        *self = Self {
+            is_full: true,
+            ..Self::new(self.limit)
+        };
     }
 
     pub fn save(&self, seed: u64, print: Print) -> Result<Vec<u8>, SaveError> {
@@ -249,6 +254,8 @@ pub(super) struct Recorder<'a> {
     folders: &'a Folders,
     journal: &'a mut Journal,
     answers: RefCell<Vec<Answer>>,
+    /// Bytes the texts of the answers have.
+    bytes: Cell<usize>,
 }
 
 impl<'a> Recorder<'a> {
@@ -258,11 +265,15 @@ impl<'a> Recorder<'a> {
             folders,
             journal,
             answers: RefCell::default(),
+            bytes: Cell::new(0),
         }
     }
 
     /// The call is over.
     pub fn end(self, work: Work, stop: Option<Stop>) {
+        if self.is_over() {
+            self.journal.give_up();
+        }
         self.journal.end(&Call {
             work,
             answers: self.answers.into_inner(),
@@ -270,14 +281,36 @@ impl<'a> Recorder<'a> {
         });
     }
 
+    /// The texts of this call alone are more than is kept of all. A script may ask for the same long text in every line, so
+    /// this isn't left to the end of the call.
+    fn is_over(&self) -> bool {
+        self.bytes.get() > self.journal.limit
+    }
+
     fn note(&self, answer: Answer) {
-        if !self.journal.is_full {
-            self.answers.borrow_mut().push(answer);
+        if self.journal.is_full || self.is_over() {
+            return;
+        }
+        let text = match &answer {
+            Answer::Text(Some(text)) | Answer::Written(Some(text)) => text.len(),
+            Answer::Cell(Some(values)) => values.text.len(),
+            _ => 0,
+        };
+        self.bytes.set(self.bytes.get() + text);
+        let mut answers = self.answers.borrow_mut();
+        if self.is_over() {
+            // it can't be saved any more
+            *answers = Vec::new();
+        } else {
+            answers.push(answer);
         }
     }
 
     fn file(&mut self, contents: Option<Vec<u8>>) -> Option<Vec<u8>> {
         let number = contents.as_ref().map(|contents| self.journal.source(contents));
+        if self.journal.size() > self.journal.limit {
+            self.journal.give_up();
+        }
         self.note(Answer::File(number));
         contents
     }
@@ -533,5 +566,44 @@ impl Outside for Replay<'_> {
     }
     fn write_file(&mut self, _: &str, _: &[u8]) -> Result<(), String> {
         self.told_written().map_or(Ok(()), Err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_answers_of_one_call_are_dropped_as_soon_as_they_are_too_much() {
+        let folders = Folders::default();
+        let nothing = Journal::new(0);
+        let call = |answers| Call {
+            work: Work::Script {
+                name: String::new(),
+                source: 0,
+            },
+            answers,
+            stop: None,
+        };
+        let asked = call(Vec::new());
+        for (texts, is_kept) in [(9, true), (100, false)] {
+            let mut journal = Journal::new(10_000);
+            let mut world = Replay::new(&asked, &nothing);
+            let recorder = Recorder::new(&mut world, &folders, &mut journal);
+            for _ in 0..texts {
+                recorder.note(Answer::Text(Some("x".repeat(1000))));
+                assert!(recorder.answers.borrow().len() <= 10);
+            }
+            recorder.end(asked.work.clone(), None);
+            assert_eq!(!journal.is_full, is_kept);
+        }
+        // files are kept by themselves, and count at once too
+        let mut journal = Journal::new(10_000);
+        let mut world = Replay::new(&asked, &nothing);
+        let mut recorder = Recorder::new(&mut world, &folders, &mut journal);
+        for number in 0..100_u8 {
+            recorder.file(Some(vec![number; 1000]));
+            assert!(recorder.journal.size() <= 10_000);
+        }
     }
 }

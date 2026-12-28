@@ -17,6 +17,8 @@ use crate::world::{CellValues, CircuitId, HandlerCall, HandlerId, NewEvent};
 
 /// How many events all the scripts of a scenery make; the memory limit doesn't see them.
 pub const MAX_EVENTS: u32 = 65_536;
+/// Bytes of the names of those events together, for the same reason.
+pub const MAX_EVENT_NAMES: usize = 4 * 1024 * 1024;
 
 macro_rules! operations {
     ($($operation:ident $name:literal,)*) => {
@@ -146,6 +148,8 @@ pub struct Api {
     log: Arc<Mutex<Log>>,
     pub rng: Rng,
     pub events_made: u32,
+    /// Bytes of the names of the events made.
+    names: usize,
 }
 
 impl Api {
@@ -155,6 +159,7 @@ impl Api {
             log,
             rng: Rng::named(seed, "lua"),
             events_made: 0,
+            names: 0,
         }
     }
 
@@ -448,6 +453,12 @@ impl Api {
                 "event_create: the scripts made {MAX_EVENTS} events already"
             )));
         }
+        if self.names + name.len() > MAX_EVENT_NAMES {
+            return Err(Failure::Script(format!(
+                "event_create: the names of the events would take over {MAX_EVENT_NAMES} bytes"
+            )));
+        }
+        self.names += name.len();
         self.events_made += 1;
         let handler = HandlerId(self.events_made);
         let mut now = Vec::new();
