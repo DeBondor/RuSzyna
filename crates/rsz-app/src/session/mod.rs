@@ -12,11 +12,12 @@
 //!
 //! - [`lead`] opens a session, [`visit`] goes to one: it is asked at the door, the scenery is loaded by what the host says, and the state of
 //!   the world comes.
-//! - [`scene`] is what the windows show of it, [`screens`] are the windows.
+//! - [`scene`] is what the windows show of it, [`screens`] are the windows, [`chat`] the one for writing.
 //! - [`voice`] is the key to speak with the microphone behind it, and the voices of the others.
 //! - [`saving`] writes the drive down and reads it again.
 //! - [`trial`] plays without a window and without a card, by a script: several games of it on one computer try a session.
 
+pub mod chat;
 pub mod files;
 pub mod lead;
 pub mod party;

@@ -17,6 +17,7 @@ use crate::screens::{
     Ask, Menu, conductor, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps,
     task, timetable, trains, vehicle, weather,
 };
+use crate::session::chat;
 use crate::session::scene::SessionScene;
 use crate::session::screens as session;
 use crate::ui::canvas::{Rect, Slot};
@@ -311,7 +312,7 @@ impl Game {
                 None => Some(Ask::Back),
             },
             Menu::Chat => match &scene.session {
-                Some(scene) => session::chat(&mut self.ui, &mut self.session_state, scene),
+                Some(scene) => chat::chat(&mut self.ui, &mut self.session_state.chat, scene),
                 None => Some(Ask::Back),
             },
             Menu::Over => {

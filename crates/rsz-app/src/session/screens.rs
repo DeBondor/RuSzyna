@@ -7,12 +7,12 @@ use rsz_core::PlayerId;
 use rsz_core::glam::Vec2;
 use rsz_launcher_core::saves::{SaveKind, SavedDrive};
 use rsz_launcher_core::text::Message;
-use rsz_net::message::{ChatScope, Presence};
+use rsz_net::message::Presence;
 use rsz_net::roles::{Permission, Role};
 use rsz_net::talk::TalkState;
 
 use super::lead::{role_name, way_name};
-use super::{ChatLine, LineState, PlayerLine, SessionAct, SessionScene};
+use super::{LineState, PlayerLine, SessionAct, SessionScene, chat};
 use crate::screens::aid::number;
 use crate::screens::page::{Entry, group, inset, page, question, scrolled, ways, ways_height, words_width};
 use crate::screens::{Ask, Menu};
@@ -22,20 +22,6 @@ use crate::ui::motion::MOVE;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, NavKey, ROW, Role as Letters, Ui, palette};
 
-/// A line of the chat stays over the picture so long \[s\].
-const LINE_STAYS: f64 = 9.0;
-/// So many are shown there, and so many in the window for writing.
-const LINES: usize = 5;
-const LINES_OPEN: usize = 14;
-/// The longest line somebody may write.
-const LONGEST: usize = 200;
-/// To whom one can write.
-const SCOPES: [ChatScope; 4] = [
-    ChatScope::Everybody,
-    ChatScope::Near,
-    ChatScope::Crew,
-    ChatScope::Radio,
-];
 /// What a host may make of a player, and a player ask to be.
 const ROLES: [Role; 6] = [
     Role::Passenger,
@@ -52,10 +38,8 @@ pub struct State {
     /// The player whose row is open.
     chosen: Option<PlayerId>,
     password: String,
-    line: String,
-    scope: usize,
-    /// The last line of the chat which was seen, and when the ones after it came \[s of the interface\].
-    seen: Vec<(u64, f64)>,
+    /// What is written to the others, and what they wrote.
+    pub chat: chat::State,
     /// The name for a drive to be saved.
     name: String,
     /// The drive somebody wants to delete, asked once more.
@@ -502,129 +486,6 @@ fn bans(ui: &mut Ui, room: &mut Rect, scene: &SessionScene) -> Option<SessionAct
     asked
 }
 
-fn scope_key(scope: ChatScope) -> &'static str {
-    match scope {
-        ChatScope::Everybody => "session.chat.all",
-        ChatScope::Near => "session.chat.near",
-        ChatScope::Crew => "session.chat.crew",
-        ChatScope::Radio => "session.chat.radio",
-    }
-}
-
-/// How a line of the chat reads.
-fn line_of(ui: &Ui, line: &ChatLine) -> (String, u32) {
-    let words = ui.say(&line.text);
-    match &line.from {
-        None => (words.to_owned(), palette::SOFT),
-        Some((_, name)) if line.scope == ChatScope::Everybody => (format!("{name}: {words}"), palette::INK),
-        Some((_, name)) => (
-            format!("{name} ({}): {words}", ui.tr(scope_key(line.scope))),
-            palette::INK,
-        ),
-    }
-}
-
-/// Lines of the chat, the last one at the foot of the room.
-fn lines(ui: &mut Ui, room: Rect, shown: &[(&ChatLine, f32)]) {
-    let role = Letters::CONTROL;
-    let mut foot = room.max.y;
-    let mut rows: Vec<(f32, Vec<String>, u32, f32)> = Vec::new();
-    for (line, opacity) in shown.iter().rev() {
-        let (words, code) = line_of(ui, line);
-        let own = ui
-            .canvas
-            .fonts
-            .wrap(&words, ui.px(role.size), role.face, room.width());
-        let top = foot - ui.px(role.line) * own.len() as f32;
-        if top < room.min.y {
-            break;
-        }
-        rows.push((top, own, code, *opacity));
-        foot = top - ui.px(4.0);
-    }
-    ui.over_picture();
-    for (top, own, code, opacity) in rows {
-        for (number, row) in own.iter().enumerate() {
-            let high = ui.px(role.line);
-            let place = Rect::new(room.min.x, top + high * number as f32, room.width(), high);
-            ui.write_in(place, role, colour(code, opacity), Align::Left, row);
-        }
-    }
-    ui.on_ground();
-}
-
-/// In the lower left corner, across from what a driver goes by.
-fn chat_room(ui: &Ui) -> Rect {
-    let whole = ui.canvas.whole();
-    let margin = ui.px(crate::screens::aid::MARGIN);
-    let width = ui.px(380.0).min(whole.width() - margin * 2.0);
-    let height = ui.px(380.0).min(whole.height() * 0.6);
-    Rect::new(whole.min.x + margin, whole.max.y - margin - height, width, height)
-}
-
-/// The line for writing to the others, with what was said before.
-pub fn chat(ui: &mut Ui, state: &mut State, scene: &SessionScene) -> Option<Ask> {
-    let mut room = chat_room(ui);
-    let ground = room.cut_bottom(ui.px(ROW * 2.0 + 6.0 + 24.0));
-    room.cut_bottom(ui.px(14.0));
-    ui.floating(ground);
-    let mut inner = ground.shrunk(ui.px(12.0));
-    let to = inner.cut_top(ui.px(ROW));
-    inner.cut_top(ui.px(6.0));
-    let mut row = inner;
-    let last: Vec<(&ChatLine, f32)> = scene
-        .chat
-        .iter()
-        .rev()
-        .take(LINES_OPEN)
-        .map(|line| (line, 1.0))
-        .collect();
-    let last: Vec<_> = last.into_iter().rev().collect();
-    lines(ui, room, &last);
-    let names = SCOPES.map(|scope| ui.tr(scope_key(scope)));
-    let name = ui.tr("session.chat.to");
-    ui.choice(
-        Id::of("session.chat.to"),
-        to,
-        &name,
-        &mut state.scope,
-        &names.each_ref().map(String::as_str),
-    );
-    if !scene.may(Permission::Chat) {
-        let words = ui.tr("session.chat.not_allowed");
-        row.cut_left(ui.px(12.0));
-        ui.write(row, Letters::CONTROL, palette::SOFT, Align::Left, &words);
-        return ui.take_key(NavKey::Escape).then_some(Ask::Back);
-    }
-    let words = ui.tr("session.chat.send");
-    let send = row.cut_right(ui.button_width(&words));
-    row.cut_right(ui.px(8.0));
-    let field = Id::of("session.chat.line");
-    if !ui.has_focus() {
-        ui.focus(field);
-    }
-    // before the field, which keeps every key to itself
-    let done = ui.take_enter(field) || ui.take_key(NavKey::Enter);
-    let leaves = ui.take_key(NavKey::Escape);
-    let hint = ui.tr("session.chat.hint");
-    ui.text_field(field, row, &hint, &mut state.line, LONGEST);
-    let sends = ui.button(Id::of("session.chat.send"), send, &words, Look::Main) || done;
-    if leaves {
-        return Some(Ask::Back);
-    }
-    if !sends {
-        return None;
-    }
-    let line = std::mem::take(&mut state.line);
-    if line.trim().is_empty() {
-        return Some(Ask::Back);
-    }
-    Some(Ask::Say(
-        SCOPES[state.scope.min(SCOPES.len() - 1)],
-        line.trim().to_owned(),
-    ))
-}
-
 /// Somebody whose name is to be written over their head.
 pub struct Label {
     /// Where on the picture, pixels.
@@ -655,27 +516,7 @@ pub fn over(ui: &mut Ui, state: &mut State, scene: &SessionScene, labels: &[Labe
         ui.write_in(place, role, ink, Align::Left, &label.name);
     }
     ui.on_ground();
-    let now = ui.time();
-    let last = scene.chat.last().map_or(0, |line| line.number);
-    if state.seen.last().map_or(0, |seen| seen.0) < last {
-        state.seen.push((last, now));
-    }
-    state.seen.retain(|(_, since)| now - since < LINE_STAYS);
-    if !writes {
-        let fresh: Vec<(&ChatLine, f32)> = scene
-            .chat
-            .iter()
-            .filter_map(|line| {
-                // the first note after the line says when it came
-                let (_, since) = state.seen.iter().find(|(number, _)| *number >= line.number)?;
-                let left = LINE_STAYS - (now - since);
-                Some((line, left.clamp(0.0, 1.0) as f32))
-            })
-            .collect();
-        let first = fresh.len().saturating_sub(LINES);
-        let room = chat_room(ui);
-        lines(ui, room, &fresh[first..]);
-    }
+    chat::fresh(ui, &mut state.chat, scene, writes);
 }
 
 /// How the session is now, as far as somebody has to know: the line, who waits for an answer, whether one is heard. Right-aligned under
@@ -1015,7 +856,7 @@ pub(crate) fn examples() -> Vec<Example> {
         ),
         (
             "chat",
-            Box::new(|ui| drop(chat(ui, &mut State::default(), &tests::scene()))),
+            Box::new(|ui| drop(chat::chat(ui, &mut chat::State::default(), &tests::scene()))),
         ),
         (
             "drives",
@@ -1066,10 +907,10 @@ mod tests {
                 crew: vec![PlayerId(0)],
                 open: false,
             }],
-            chat: Arc::new(vec![ChatLine {
+            chat: Arc::new(vec![crate::session::ChatLine {
                 number: 1,
                 from: Some((PlayerId(1), "Ann".into())),
-                scope: ChatScope::Everybody,
+                scope: rsz_net::message::ChatScope::Everybody,
                 text: Message::plain("hello"),
             }]),
             speed: 1.0,
@@ -1167,33 +1008,6 @@ mod tests {
             assert_eq!(asked, None);
             assert_eq!(ui.take_copies().as_deref(), Some(words));
         }
-    }
-
-    #[test]
-    fn a_line_is_sent_and_an_empty_one_closes_the_window() {
-        let (mut ui, mut state, scene) = (ui(), State::default(), scene());
-        let size = Vec2::new(1280.0, 720.0);
-        ui.begin(size, UiInput::default(), 0.016);
-        chat(&mut ui, &mut state, &scene);
-        ui.end();
-        let typed = UiInput {
-            typed: "cześć".into(),
-            ..UiInput::default()
-        };
-        ui.begin(size, typed, 0.016);
-        assert_eq!(chat(&mut ui, &mut state, &scene), None);
-        ui.end();
-        let done = UiInput {
-            keys: vec![NavKey::Enter],
-            ..UiInput::default()
-        };
-        ui.begin(size, done.clone(), 0.016);
-        let said = chat(&mut ui, &mut state, &scene);
-        ui.end();
-        assert_eq!(said, Some(Ask::Say(ChatScope::Everybody, "cześć".into())));
-        ui.begin(size, done, 0.016);
-        assert_eq!(chat(&mut ui, &mut state, &scene), Some(Ask::Back));
-        ui.end();
     }
 
     #[test]

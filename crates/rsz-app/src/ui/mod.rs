@@ -366,6 +366,11 @@ impl Ui {
         }
     }
 
+    /// The notches of the wheel which nothing has taken, up being positive. They are taken by asking.
+    pub fn take_wheel(&mut self) -> f32 {
+        std::mem::take(&mut self.input.wheel)
+    }
+
     /// Whether Enter was pressed while the keyboard is at this: to be asked before it's drawn, since Enter then presses it.
     pub fn take_enter(&mut self, id: Id) -> bool {
         self.focus == Some(id) && std::mem::take(&mut self.pressed_by_key)
