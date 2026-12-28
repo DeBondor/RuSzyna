@@ -2,27 +2,25 @@
 //! The host of a session on the network.
 
 use super::directory::Directory;
+use super::door::{self, Door, Origin};
 use super::line::{self, Line, Way};
 use super::nearby::{self, Nearby, NearbyError};
 use super::nearest::{self, Near};
 use super::*;
 use crate::code::{Invitation, SessionCode};
 use crate::host::{HostConfig, HostOutput, HostSession, Route};
-use crate::session::{ConnId, PeerAddress};
+use crate::session::{CloseReason, ConnId, PeerAddress};
 use crate::wire::{MAX_CLIENT_MESSAGE, MAX_HELLO};
-use iroh::endpoint::{Connection, Incoming, IncomingAddr};
+use iroh::endpoint::{Connection, IncomingAddr};
 use iroh::{EndpointAddr, RelayUrl, Watcher};
 use rsz_core::PlayerId;
 use std::collections::HashMap;
-use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::watch;
 
-/// Handshakes at the same time, and from how many on the address of who comes is checked first: then nobody can start one in the
-/// name of somebody else.
-const MOST_HANDSHAKES: usize = 32;
-const EASY_HANDSHAKES: usize = 8;
+/// Connections at the same time: every place of a session, those who wait to be let in, and some which are being closed.
+const MOST_LINES: usize = 128;
 /// How often the note in the directory is renewed.
 const RENEWED: Duration = Duration::from_secs(240);
 const RETRIED: Duration = Duration::from_secs(15);
@@ -241,65 +239,63 @@ impl Drop for Host {
 
 /// Lets those who come in, each one by itself.
 async fn accept(endpoint: Endpoint, shared: Arc<Shared<HostSession>>, lines: Lines) {
-    let handshakes = Arc::new(Semaphore::new(MOST_HANDSHAKES));
+    let door = Door::default();
     let numbers = Arc::new(AtomicU64::new(1));
     while let Some(incoming) = endpoint.accept().await {
-        if handshakes.available_permits() <= MOST_HANDSHAKES - EASY_HANDSHAKES
-            && !incoming.remote_addr_validated()
-        {
+        if !door.is_easy() && !incoming.remote_addr_validated() {
             let _ = incoming.retry();
             continue;
         }
-        let Ok(permit) = handshakes.clone().try_acquire_owned() else {
+        let address = incoming.remote_addr();
+        let origin = Origin::of(&address);
+        let Some(handshake) = door.knock(origin) else {
+            // they knock again by themselves
             incoming.ignore();
             continue;
         };
         let (shared, lines, numbers) = (shared.clone(), lines.clone(), numbers.clone());
+        let door = door.clone();
         tokio::spawn(async move {
-            let place = place_of(&incoming);
-            let Some((connection, send, receive)) = shake_hands(incoming).await else {
+            let Some(connection) = line::soon(incoming.into_future()).await else {
                 return;
             };
-            drop(permit);
+            let (silent, gone) = door.wait(origin, connection.clone());
+            drop(handshake);
+            if let Some(gone) = gone {
+                gone.close(VarInt::from_u32(0), b"");
+            }
+            let Some((send, receive)) = line::soon(connection.accept_bi()).await else {
+                connection.close(VarInt::from_u32(0), b"");
+                return;
+            };
+            drop(silent);
             let conn = ConnId(numbers.fetch_add(1, Ordering::Relaxed));
             let peer = PeerAddress {
                 identity: *connection.remote_id().as_bytes(),
-                place,
+                place: match address {
+                    IncomingAddr::Ip(address) => door::place_of(address.ip()),
+                    _ => None,
+                },
             };
             serve(conn, peer, connection, send, receive, shared, lines).await;
         });
     }
 }
 
-async fn shake_hands(
-    incoming: Incoming,
-) -> Option<(Connection, iroh::endpoint::SendStream, iroh::endpoint::RecvStream)> {
-    let connection = line::soon(incoming.into_future()).await?;
-    let streams = line::soon(connection.accept_bi()).await;
-    let Some((send, receive)) = streams else {
-        connection.close(VarInt::from_u32(0), b"");
-        return None;
-    };
-    Some((connection, send, receive))
-}
-
-/// Where somebody comes from, as a hash: for the bans of a short time, and not to be read by anybody. In IPv6 everybody has a whole
-/// network of addresses.
-fn place_of(incoming: &Incoming) -> Option<[u8; 16]> {
-    let IncomingAddr::Ip(address) = incoming.remote_addr() else {
-        return None;
-    };
-    if address.ip().is_loopback() {
-        // whoever is at this computer isn't kept out of it because of another program here
-        return None;
+/// Makes room for one more line. If there are too many, one goes at once which is only there for its last words: the session doesn't know
+/// it any more. False if there is none like that.
+pub(super) fn make_room(lines: &mut HashMap<ConnId, Line>, most: usize) -> bool {
+    if lines.len() < most {
+        return true;
     }
-    let hash = match address.ip().to_canonical() {
-        IpAddr::V4(address) => blake3::hash(&address.octets()),
-        IpAddr::V6(address) => blake3::hash(&address.octets()[..8]),
+    let closing = lines.iter().filter(|(_, line)| line.is_closing());
+    let Some(oldest) = closing.map(|(conn, _)| *conn).min() else {
+        return false;
     };
-    let mut place = [0; 16];
-    place.copy_from_slice(&hash.as_bytes()[..16]);
-    Some(place)
+    if let Some(line) = lines.remove(&oldest) {
+        line.close_now(CloseReason::Refused);
+    }
+    true
 }
 
 async fn serve(
@@ -311,10 +307,15 @@ async fn serve(
     shared: Arc<Shared<HostSession>>,
     lines: Lines,
 ) {
-    lines
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(conn, Line::new(connection.clone(), send));
+    {
+        let mut lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
+        if !make_room(&mut lines, MOST_LINES) {
+            tracing::warn!("there are too many connections");
+            connection.close(VarInt::from_u32(CloseReason::Refused.code()), b"");
+            return;
+        }
+        lines.insert(conn, Line::new(connection.clone(), send));
+    }
     shared.lock().connected(conn, peer, shared.now());
     let messages = async {
         let mut longest = MAX_HELLO;
@@ -348,15 +349,19 @@ async fn drive(shared: Arc<Shared<HostSession>>, lines: Lines, own: Vec<RelayUrl
             _ = tick.tick() => true,
             () = shared.wake.notified() => false,
         };
+        let mut places = Vec::new();
         if looked.elapsed() > LOOK {
             looked = Instant::now();
-            tell_ways(&lines, &mut ways);
+            places = tell_ways(&lines, &mut ways);
         }
         let mut outputs = Vec::new();
         {
             let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
             // not with a guard: it would wake this up again and again
             let mut session = shared.session.lock().unwrap_or_else(PoisonError::into_inner);
+            for (conn, place) in places {
+                session.set_place(conn, place);
+            }
             if ticked {
                 for (conn, line) in lines.iter() {
                     session.set_line(*conn, line.waiting(), line.round_trip());
@@ -400,8 +405,10 @@ fn route(way: Option<Way>, own: &[RelayUrl]) -> Route {
     }
 }
 
-/// Writes into the log by which way each connection goes, when it's another one than before.
-fn tell_ways(lines: &Lines, ways: &mut HashMap<ConnId, Way>) {
+/// Writes into the log by which way each connection goes, when it's another one than before. Gives the places of those who are reached
+/// straight from now on: nobody knows where they are who came through a relay.
+fn tell_ways(lines: &Lines, ways: &mut HashMap<ConnId, Way>) -> Vec<(ConnId, [u8; 16])> {
+    let mut places = Vec::new();
     let lines = lines.lock().unwrap_or_else(PoisonError::into_inner);
     ways.retain(|conn, _| lines.contains_key(conn));
     for (conn, line) in lines.iter() {
@@ -411,8 +418,11 @@ fn tell_ways(lines: &Lines, ways: &mut HashMap<ConnId, Way>) {
             let round_trip = line.round_trip();
             tracing::info!(conn = conn.0, %way, round_trip, "the way to a player");
             ways.insert(*conn, way);
+            let place = line.address().and_then(door::place_of);
+            places.extend(place.map(|place| (*conn, place)));
         }
     }
+    places
 }
 
 /// Keeps the note in the directory right: when the relay changes, and before it's forgotten.

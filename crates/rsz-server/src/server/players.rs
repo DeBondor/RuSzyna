@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use rsz_core::PlayerId;
 use rsz_net::host::{Ban, HostEvent, HostSession, JoinRequest};
-use rsz_net::message::{ChatScope, Presence};
+use rsz_net::message::{ChatScope, Player, Presence};
 use rsz_net::net::Host;
 use rsz_net::roles::Role;
 
@@ -25,6 +25,8 @@ const SHORTEST_KEY: usize = 8;
 /// What the server knows of the players beside the session.
 pub(super) struct Roster {
     roles: BTreeMap<[u8; 32], Role>,
+    /// What became of those roles while the server runs: whoever was given another one doesn't have the old one again by coming in anew.
+    changed: BTreeMap<[u8; 32], Role>,
     /// The names of those who are there, and whether they were greeted.
     known: BTreeMap<PlayerId, (String, bool)>,
     /// Their public keys.
@@ -39,6 +41,7 @@ impl Roster {
     pub fn new(config: &ServerConfig, host: &Host) -> Self {
         Self {
             roles: config.role_map(),
+            changed: BTreeMap::new(),
             known: BTreeMap::new(),
             keys: BTreeMap::new(),
             requests: Vec::new(),
@@ -51,6 +54,23 @@ impl Roster {
         self.known.clear();
         self.keys.clear();
         self.requests.clear();
+    }
+
+    /// The role of somebody who is known by the configuration, as it is by now.
+    fn role_of(&self, identity: &[u8; 32]) -> Option<Role> {
+        let given = self.roles.get(identity)?;
+        Some(*self.changed.get(identity).unwrap_or(given))
+    }
+
+    /// Takes note of the roles the players have now: moderators who play change them too.
+    fn follow_roles(&mut self, players: &[Player]) {
+        for player in players {
+            if let Some(identity) = self.keys.get(&player.id)
+                && self.role_of(identity).is_some_and(|known| known != player.role)
+            {
+                self.changed.insert(*identity, player.role);
+            }
+        }
     }
 
     /// The place of a request in the list, by its number or the name.
@@ -77,8 +97,8 @@ fn admit(session: &mut HostSession, roster: &mut Roster, request: &JoinRequest) 
     let players = session.players();
     if let Some(new) = players.iter().find(|player| !before.contains(&player.id)) {
         roster.keys.insert(new.id, request.identity);
-        if let Some(role) = roster.roles.get(&request.identity) {
-            session.set_role(new.id, *role);
+        if let Some(role) = roster.role_of(&request.identity) {
+            session.set_role(new.id, role);
         }
     }
     true
@@ -147,6 +167,7 @@ impl ServerLoop {
         let Some(live) = &self.live else { return };
         let players = live.host.lock().players();
         let roster = &mut self.roster;
+        roster.follow_roles(&players);
         roster
             .requests
             .retain(|(_, since)| since.elapsed() < ANSWER_WITHIN);
@@ -282,11 +303,15 @@ impl ServerLoop {
         })
     }
 
-    pub(super) fn give_role(&self, target: &str, role: Role) -> Result<String, String> {
-        self.with_player(target, |session, id| {
+    pub(super) fn give_role(&mut self, target: &str, role: Role) -> Result<String, String> {
+        let mut players = Vec::new();
+        let done = self.with_player(target, |session, id| {
             session.set_role(id, role);
+            players = session.players();
             Some(format!("is a {role:?} now"))
-        })
+        });
+        self.roster.follow_roles(&players);
+        done
     }
 
     pub(super) fn list_requests(&self) -> CommandReply {

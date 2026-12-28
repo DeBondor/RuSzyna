@@ -15,18 +15,18 @@ use rsz_net::message::{
     CouplingChange, LeaveMode, Operation, OrderRefusal, RadioSignal, TakeResult, WorldChange,
 };
 use rsz_net::roles::{Permission, Permissions, Role};
-use rsz_net::state::WorldState;
 use rsz_net::weather::WeatherKeeper;
 use rsz_scenery::TrackKind;
 
 use super::MOST_FRAMES;
+use super::commands::can_take;
 use super::contact::{carry_out, tell_strikes, verdict};
 use super::line::{
-    Told, fleet_of, fleet_vehicle, follow_change, give_up, pack, set_coupling, show, take, tell_person,
+    Told, drives_only, fleet_of, fleet_vehicle, follow_change, give_up, pack, set_coupling, show, take,
+    tell_person,
 };
 use super::parcel::{
-    ASKING, OfVehicles, Parcel, Terms, ToHost, ToPlayer, VERSION, fit_seat, motion_of, read, walk_state,
-    write,
+    ASKING, OfVehicles, Parcel, Terms, ToHost, ToPlayer, fit_seat, motion_of, read, walk_state, write,
 };
 use crate::action::{Action, Conducting, Leaving, Refusal, Right, Rights};
 use crate::happening::Happening;
@@ -120,6 +120,8 @@ pub struct HostBridge {
     couplings: Vec<CouplingChange>,
     /// Trains which wait here for their state, since when \[s\].
     waiting: Vec<(Vec<VehicleId>, f64)>,
+    /// The world for who joins.
+    packing: super::world::Packing,
     /// When a player was last seen where \[s\].
     seen: BTreeMap<PlayerId, f64>,
     /// Who has said already where they begin.
@@ -208,6 +210,7 @@ impl HostBridge {
             conductors: Vec::new(),
             couplings: Vec::new(),
             waiting: Vec::new(),
+            packing: Default::default(),
             seen: BTreeMap::new(),
             hurt: BTreeMap::new(),
             began: BTreeSet::new(),
@@ -252,10 +255,10 @@ impl HostBridge {
     /// The trains the players' machines move, as they told of them last, for [`settle`]: in the state of this simulation they are only as
     /// they are seen here.
     pub fn elsewhere(session: &HostSession) -> Elsewhere {
-        let trains = session.checkpoints().map(|(_, vehicles, state)| {
+        let trains = session.checkpoints().map(|(player, vehicles, state)| {
             let vehicles = vehicles.iter().copied();
             // what a coupling has given to somebody else since isn't theirs any more
-            let own = vehicles.filter(|id| session.simulator(*id) != HOST);
+            let own = vehicles.filter(|id| session.simulator(*id) == player);
             (own.collect(), state.state.clone())
         });
         Elsewhere {
@@ -453,6 +456,7 @@ impl HostBridge {
         while let Some(event) = session.next_event() {
             self.take_event(simulation, session, event);
         }
+        self.packing.go_on(session);
         let now = session.world_time();
         let late: Vec<_> = self
             .waiting
@@ -461,6 +465,7 @@ impl HostBridge {
         for (vehicles, _) in late {
             tracing::warn!("the state of a train didn't come, it goes on as it was seen");
             take(simulation, &vehicles, None, now, &mut self.told);
+            self.join_what_waits(simulation);
             self.sit_down(simulation, session);
         }
         self.follow_players(simulation, session);
@@ -482,23 +487,11 @@ impl HostBridge {
                 self.told_back.remove(&player);
                 self.began.remove(&player);
             }
-            HostEvent::WorldWanted => {
-                if session.begin_world() {
-                    match simulation
-                        .state(false)
-                        .map_err(|error| error.to_string())
-                        .and_then(|state| state.to_bytes().map_err(|error| error.to_string()))
-                    {
-                        Ok(bytes) => {
-                            let state = WorldState::default().with(ChannelId::WORLD, VERSION, bytes);
-                            session.finish_world(state);
-                        }
-                        Err(error) => tracing::error!("the world can't be sent: {error}"),
-                    }
-                }
-            }
+            HostEvent::WorldWanted => self.packing.begin(simulation, session),
             HostEvent::TrainWanted { player, vehicle } => self.grant(simulation, session, player, vehicle),
             HostEvent::TrainMoved { vehicles, from, to } => {
+                // what waited here for its state and has gone on to somebody else waits there
+                self.wait_no_more(&vehicles);
                 if to == HOST {
                     self.waiting.push((vehicles, session.world_time()));
                 } else if from == HOST {
@@ -527,16 +520,19 @@ impl HostBridge {
                 simulation.release_train(vehicle, self.of_lost);
             }
             HostEvent::TrainState { vehicles, state } => {
+                // one which goes on here already isn't written over by who had it once
+                let is_meant =
+                    |(waiting, _): &mut (Vec<VehicleId>, f64)| waiting.iter().any(|id| vehicles.contains(id));
+                let trains = self.waiting.extract_if(.., is_meant);
+                let ready: Vec<VehicleId> = trains.flat_map(|(waiting, _)| waiting).collect();
+                if ready.is_empty() {
+                    tracing::debug!("the state of a train which waits for none");
+                    return;
+                }
                 let parcel = Parcel::read(&state.state);
-                self.waiting
-                    .retain(|(waiting, _)| !waiting.iter().any(|id| vehicles.contains(id)));
-                take(
-                    simulation,
-                    &vehicles,
-                    parcel,
-                    session.world_time(),
-                    &mut self.told,
-                );
+                let now = session.world_time();
+                take(simulation, &ready, parcel, now, &mut self.told);
+                self.join_what_waits(simulation);
                 self.sit_down(simulation, session);
             }
             HostEvent::Changed { change, .. } => {
@@ -853,9 +849,17 @@ impl HostBridge {
             .copied()
             .filter(|id| session.simulator(*id) == HOST)
             .collect();
-        self.waiting
-            .retain(|(waiting, _)| !waiting.iter().any(|id| members.contains(id)));
+        self.wait_no_more(&members);
         take(simulation, &members, parcel, session.world_time(), &mut self.told);
+        self.join_what_waits(simulation);
+    }
+
+    /// These vehicles don't wait for their state any more. Others of their train still do.
+    fn wait_no_more(&mut self, vehicles: &[VehicleId]) {
+        for (waiting, _) in &mut self.waiting {
+            waiting.retain(|id| !vehicles.contains(id));
+        }
+        self.waiting.retain(|(waiting, _)| !waiting.is_empty());
     }
 
     fn after_leaving(&mut self, simulation: &mut Simulation, vehicle: VehicleId, mode: LeaveMode) {
@@ -995,7 +999,8 @@ impl HostBridge {
             }
             ToHost::Driver(vehicle, driver) => {
                 // of their own train only
-                if session.simulator(vehicle) == by && driver.vehicle == vehicle {
+                let is_theirs = |id| session.simulator(id) == by;
+                if driver.vehicle == vehicle && drives_only(&driver, is_theirs) {
                     simulation.put_driver(vehicle, *driver);
                 }
             }
@@ -1027,9 +1032,14 @@ impl HostBridge {
             }
             ToHost::Desk(..) | ToHost::Said(_) => {}
             ToHost::Took(cell) => {
-                let is_driver = session.seats().iter().any(|seat| seat.player == by);
-                if is_driver {
+                if can_take(simulation, session, by, cell) {
                     simulation.take_cell(cell);
+                } else {
+                    tracing::debug!(
+                        player = by.0,
+                        cell = cell.0,
+                        "a command isn't taken from so far away"
+                    );
                 }
             }
         }

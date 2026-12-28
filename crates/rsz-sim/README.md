@@ -126,7 +126,9 @@ So it is there at the same step on every machine.
 - A driver's machine moves their train, the host all others, the scenery and the clock. All see the trains of the others as `rsz-net`
   shows them.
 - A train changes hands as a `Parcel`: the state of its vehicles and its drivers. It goes on from where the new machine has seen it, so it
-  doesn't leap under those who ride in it, and the others wear the small difference off.
+  doesn't leap under those who ride in it, and the others wear the small difference off. A parcel counts for the vehicles which change hands
+  and for no other, whatever is written in it: what one of them is coupled with outside of them is as the machine which takes it has it.
+  The host takes one only for a train which waits for it, so whoever has left a train can't move it any more.
 - Who gets up from the desk leaves the timetable and the orders in the train (`rsz_ai::service::Duty`), and the next person who drives it goes
   on with them, on whichever machine. The host tells everybody how far each train is along its timetable (`OfVehicles::Duty`).
 - A person can be the conductor of a train (`Action::Conduct`, the right `Doors`): the host keeps who serves which (`OfVehicles::Conductors`),
@@ -137,7 +139,9 @@ So it is there at the same step on every machine.
 - Somebody who had an accident says so and is put back by the host. Who comes in may begin in a cab nobody drives.
 - `net::settle` makes a drive of one player of a saved session: the trains the others moved go on from what their machines told last.
 - Couplings join trains of two machines: the one who couples gets the other's vehicles if nobody drives them.
-- Who joins gets a `Saved` and is told all that has changed since. Who is lost leaves a train which is braked.
+- Who joins gets a `Saved` and is told all that has changed since. It is written down and packed on a thread of its own (`net/world.rs`).
+  Who is lost leaves a train which is braked.
+- The command of a memory cell is taken by a driver on another machine only if a sign near their train reads the cell (`net/commands.rs`).
 - What a player asks of something another machine moves goes to the host, is checked there once more, and is done by the machine
   which has it.
 
@@ -146,7 +150,8 @@ So it is there at the same step on every machine.
 `cargo test -p rsz-sim` takes about 15 s after building. On `content/testowo`: the computer drives both scenarios to their end; two runs, on one
 thread and on four, are the same to the bit; a saved run goes on to the bit, also with somebody in the cab; people reach what they should and
 nothing else. In `tests/session.rs`, over a line which loses, delays and mixes up packets: eight people and four trains, trains changing hands at
-speed, wagons coupled on, a player who is lost.
+speed, wagons coupled on, a player who is lost. `tests/handing.rs` has the trains which change hands with a state that is old, comes late,
+or speaks of trains it has nothing to do with.
 
 `tests/installation.rs` needs a MaSzyna installation, and `--release`. Ten minutes of each scenery, 23 December 2026, i.e. 30 000 frames, with
 other work on the computer, the first four side by side:

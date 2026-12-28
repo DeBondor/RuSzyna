@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 /// The state of a train which is wanted has to come within this time, s.
 const STATE_WITHIN: f64 = 10.0;
-/// Whoever has lost vehicles may send their state for so long, s: it may still have been on its way to them.
+/// Whoever has lost vehicles may send their state for so long, s: it may still have been on its way to them. Once only.
 const MOVED_KEPT: f64 = 60.0;
 
 /// A train which is to go over as soon as its state is there.
@@ -264,8 +264,13 @@ impl HostSession {
                 self.on_left(player, &vehicles, mode, TrainState { at, state })
             }
             BlobKind::Checkpoint { vehicles, at } => {
-                if let Some(member) = self.member_mut(player) {
-                    member.checkpoint = Some((vehicles.into_vec(), TrainState { at, state }));
+                // it is kept for the vehicles they have, whatever else is named
+                let own = vehicles.into_vec().into_iter();
+                let own: Vec<VehicleId> = own.filter(|one| self.simulator(*one) == player).collect();
+                if let Some(member) = self.member_mut(player)
+                    && !own.is_empty()
+                {
+                    member.checkpoint = Some((own, TrainState { at, state }));
                 }
             }
             BlobKind::TrainHanded { vehicles, at } => {
@@ -287,16 +292,29 @@ impl HostSession {
         vehicles.iter().copied().filter(had).collect()
     }
 
+    /// The state of vehicles has come from somebody who has them no longer. Another one may come only if they had them once more
+    /// meanwhile: who has left a train doesn't move it any more. `own`: those they had until this very state came, so that nothing of
+    /// before is still to come.
+    fn state_came(&mut self, player: PlayerId, own: &[VehicleId], gone: &[VehicleId]) {
+        for vehicle in own.iter().chain(gone) {
+            let mut left = if own.contains(vehicle) { usize::MAX } else { 1 };
+            for one in self.moved.iter_mut().filter(|one| one.from == player) {
+                if left > 0 && one.vehicles.contains(vehicle) {
+                    one.vehicles.retain(|other| other != vehicle);
+                    left -= 1;
+                }
+            }
+        }
+        self.moved.retain(|one| !one.vehicles.is_empty());
+    }
+
     fn on_handed(&mut self, player: PlayerId, vehicles: &[VehicleId], state: TrainState) {
         let vehicles = self.had(player, vehicles);
         if self.brings_back(player, &vehicles, &state) {
-            return;
+            return self.state_came(player, &vehicles, &[]);
         }
-        let own: Vec<VehicleId> = vehicles
-            .iter()
-            .copied()
-            .filter(|vehicle| self.simulator(*vehicle) == player)
-            .collect();
+        let is_own = |vehicle: &VehicleId| self.simulator(*vehicle) == player;
+        let (own, gone): (Vec<VehicleId>, Vec<VehicleId>) = vehicles.iter().partition(|one| is_own(one));
         let wanted = self
             .wanted
             .iter()
@@ -308,13 +326,15 @@ impl HostSession {
         }
         // what nobody waits for any more goes back
         let back: Vec<VehicleId> = own
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|vehicle| self.simulator(*vehicle) == player)
             .collect();
         if !back.is_empty() {
             self.send_state(player, back, None, &state);
         }
         self.deliver(player, &vehicles, None, state);
+        self.state_came(player, &own, &gone);
     }
 
     fn on_left(&mut self, player: PlayerId, vehicles: &[VehicleId], mode: LeaveMode, state: TrainState) {
@@ -322,12 +342,16 @@ impl HostSession {
         let is_aboard = vehicles
             .iter()
             .any(|vehicle| self.crew.is_aboard(&self.fleet, player, *vehicle));
+        let is_own = |vehicle: &VehicleId| self.simulator(*vehicle) == player;
+        let (own, gone): (Vec<VehicleId>, Vec<VehicleId>) = vehicles.iter().partition(|one| is_own(one));
         if is_aboard {
-            self.leave_with(player, mode, Some((vehicles, state)));
-        } else {
-            // by a coupling a moment ago somebody else has them
-            self.deliver(player, &vehicles, None, state);
+            self.leave_with(player, mode, Some((own.clone(), state.clone())));
         }
+        if !gone.is_empty() {
+            // by a coupling a moment ago somebody else has them
+            self.deliver(player, &gone, None, state);
+        }
+        self.state_came(player, &own, &gone);
     }
 
     pub(super) fn leave(&mut self, player: PlayerId, mode: LeaveMode) {

@@ -176,6 +176,19 @@ fn a_role_goes_by_the_key_and_not_by_the_name() {
     assert_eq!(role_of(&server, boss.number()), "Moderator");
     // where the operator gets the key from
     assert!(order(&server, "players").contains(&format!("key={public}")));
+    // another role lasts while the server runs, whether they go and come again or not
+    for given in ["Driver", "Moderator"] {
+        let number = boss.number();
+        order(&server, &format!("role {number} {}", given.to_lowercase()));
+        assert_eq!(role_of(&server, number), given);
+        boss.client.close();
+        until(5, "they have left", || {
+            impostor.step();
+            role_of(&server, number) == "nobody"
+        });
+        boss = guest(&server, "Boss", Some(key));
+        assert_eq!(role_of(&server, boss.number()), given);
+    }
     server.stop();
 }
 

@@ -18,7 +18,9 @@ use rsz_vehicle_def::fiz::Couplings;
 
 use super::contact::{carry_out, tell_strikes};
 use super::host::{rights_of, vehicle_of};
-use super::line::{Told, follow_change, give_up, pack, set_coupling, show, show_people, take, tell_person};
+use super::line::{
+    Told, follow_change, give_up, pack, set_coupling, show, show_people, take, tell_couplings, tell_person,
+};
 use super::parcel::{
     ASKING, Cells, Effects, MOVEMENTS, OfVehicles, PARTS, Parcel, Terms, ToHost, ToPlayer, VERSION, read,
     write,
@@ -616,7 +618,7 @@ impl ClientBridge {
                 }
                 self.send_away(simulation, session, &vehicles);
             }
-            ClientEvent::Changed { change, .. } => self.follow(simulation, &change),
+            ClientEvent::Changed { change, .. } => self.follow(simulation, session, &change),
             ClientEvent::OrderRefused { ref change, why } => {
                 if let WorldChange::Coupling(_) = change {
                     self.couplings.clear();
@@ -699,6 +701,8 @@ impl ClientBridge {
         session: &mut ClientSession,
         vehicles: &[VehicleId],
     ) {
+        // what was coupled or parted in this very moment is known before the state comes, which says it of these vehicles only
+        tell_couplings(simulation, session);
         let time = self.terms.world_time(simulation.frames());
         let state = vehicles
             .first()
@@ -718,7 +722,18 @@ impl ClientBridge {
             let CouplingChange::Joined { vehicle, end, with } = change else {
                 return false;
             };
-            if session.is_own(*vehicle) && session.is_own(with.other) {
+            let is_replica = |id| {
+                let known = simulation.vehicles().vehicle(id);
+                known.is_some_and(|vehicle| vehicle.is_replica())
+            };
+            let known = session.fleet().get(*vehicle).and_then(|known| known.ends[*end]);
+            let is_agreed = known.is_some_and(|known| known.other == with.other);
+            if is_agreed && is_replica(*vehicle) && is_replica(with.other) {
+                // the driver with the older seat has both of them now
+                set_coupling(&mut simulation.rail.vehicles, *vehicle, *end, known);
+                return false;
+            }
+            if is_agreed && session.is_own(*vehicle) && session.is_own(with.other) {
                 set_coupling(&mut simulation.rail.vehicles, *vehicle, *end, Some(*with));
                 simulation.recount_train(*vehicle);
                 return false;
@@ -728,14 +743,23 @@ impl ClientBridge {
     }
 
     /// Carries out a change of the world.
-    fn follow(&mut self, simulation: &mut Simulation, change: &WorldChange) {
+    fn follow(&mut self, simulation: &mut Simulation, session: &ClientSession, change: &WorldChange) {
         if follow_change(simulation, change) {
             return;
         }
         let rail = &mut simulation.rail;
         match change {
-            WorldChange::Coupling(CouplingChange::Joined { vehicle, end, with }) => {
-                set_coupling(&mut rail.vehicles, *vehicle, *end, Some(*with));
+            WorldChange::Coupling(joined @ CouplingChange::Joined { vehicle, end, with }) => {
+                let is_replica = |id| {
+                    let known = rail.vehicles.vehicle(id);
+                    known.is_some_and(|vehicle| vehicle.is_replica())
+                };
+                if is_replica(*vehicle) == is_replica(with.other) {
+                    set_coupling(&mut rail.vehicles, *vehicle, *end, Some(*with));
+                } else {
+                    // the state of one of them is still on its way here
+                    self.couplings.push((*joined, session.world_time()));
+                }
             }
             WorldChange::Coupling(CouplingChange::Parted { vehicle, end, .. }) => {
                 // the host says how it really is: what was asked for isn't
@@ -854,6 +878,7 @@ fn leave(
         .desks()
         .of_player(session.player())
         .ok_or(Refusal::NoCab)?;
+    tell_couplings(simulation, session);
     let own = session.own_vehicles();
     let state = own
         .first()

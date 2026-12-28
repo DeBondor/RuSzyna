@@ -14,6 +14,7 @@
 
 mod beat;
 mod client;
+mod commands;
 mod contact;
 mod heard;
 mod host;
@@ -21,6 +22,7 @@ mod inspecting;
 mod line;
 pub mod parcel;
 mod telling;
+mod world;
 
 pub use beat::beat;
 pub use client::{ClientBridge, Stage};

@@ -36,52 +36,18 @@ pub struct Ban {
     pub reason: Reason,
 }
 
-/// Counts what somebody did wrong lately, by who and by where they are.
-#[derive(Default)]
-pub(super) struct Tries {
-    list: HashMap<[u8; 32], (u32, f64)>,
+/// What was taken from somebody who has left, so that they haven't got it again by coming in once more. It holds for their key only:
+/// whoever makes a new one is a stranger.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Restricted {
+    identity: [u8; 32],
+    role: Role,
+    permissions: Permissions,
+    muted: bool,
 }
 
-impl Tries {
-    const MOST: u32 = 5;
-    /// Forgotten after this time, s.
-    const KEPT: f64 = 600.0;
-    const MOST_KNOWN: usize = 4096;
-
-    fn keys(peer: &PeerAddress) -> impl Iterator<Item = [u8; 32]> {
-        let place = peer.place.map(|place| {
-            let mut key = [0; 32];
-            key[..16].copy_from_slice(&place);
-            key
-        });
-        [Some(peer.identity), place].into_iter().flatten()
-    }
-
-    fn are_too_many(&self, peer: &PeerAddress, now: f64) -> bool {
-        Self::keys(peer).any(|key| {
-            self.list
-                .get(&key)
-                .is_some_and(|(count, last)| *count >= Self::MOST && now - last < Self::KEPT)
-        })
-    }
-
-    fn add(&mut self, peer: &PeerAddress, now: f64, count: u32) {
-        self.list.retain(|_, (_, last)| now - *last < Self::KEPT);
-        for key in Self::keys(peer) {
-            // whoever has thousands of addresses to try from isn't stopped by a longer list
-            if self.list.len() < Self::MOST_KNOWN || self.list.contains_key(&key) {
-                let entry = self.list.entry(key).or_insert((0, now));
-                *entry = (entry.0 + count, now);
-            }
-        }
-    }
-
-    fn forget(&mut self, peer: &PeerAddress) {
-        for key in Self::keys(peer) {
-            self.list.remove(&key);
-        }
-    }
-}
+/// So many of them are remembered.
+const MOST_RESTRICTED: usize = 256;
 
 impl HostSession {
     /// Of those who say nothing the one who has waited for the longest goes.
@@ -89,7 +55,8 @@ impl HostSession {
         let strangers: Vec<ConnId> = self
             .connections
             .iter()
-            .filter(|(_, one)| one.player.is_none())
+            // those who wait for their password to be looked at have a limit of their own
+            .filter(|(_, one)| one.player.is_none() && one.stage != Stage::Queued)
             .map(|(conn, _)| *conn)
             .collect();
         let silent = strangers
@@ -114,6 +81,7 @@ impl HostSession {
         if self.strikes.are_too_many(&peer, self.now) {
             return self.refuse(conn, Refusal::TooManyTries);
         }
+        let request = self.replace_older(conn, &peer.identity, &hello.name);
         // the key is proved by the connection, so whoever has it is the player whose place is kept
         let known = self
             .members
@@ -122,40 +90,64 @@ impl HostSession {
         if let Some(player) = known.map(|member| member.id) {
             return self.welcome_back(conn, player, hello);
         }
-        if let Some(password) = &self.config.password {
-            let Some(proof) = hello.password else {
-                return self.refuse(conn, Refusal::PasswordNeeded);
-            };
-            let right = password_proof(password, &self.config.identity, &peer.identity);
-            // compared in the same time whatever is in it
-            if blake3::Hash::from(proof) != blake3::Hash::from(right) {
-                self.strikes.add(&peer, self.now, 1);
-                return self.refuse(conn, Refusal::PasswordWrong);
-            }
-            self.strikes.forget(&peer);
+        if let Some(connection) = self.connections.get_mut(&conn) {
+            connection.hello = Some(hello);
+            connection.request = request;
         }
+        self.see_stranger(conn);
+    }
+
+    /// Somebody who waits to be let in has come once more, for their game was begun anew or the line broke: the older connection goes, or
+    /// they would be let in twice. Gives what the host was asked about them already, and when.
+    fn replace_older(&mut self, conn: ConnId, identity: &[u8; 32], name: &Name) -> Option<(u32, f64)> {
+        let is_older = |(other, one): &(&ConnId, &Connection)| {
+            **other != conn
+                && one.peer.identity == *identity
+                && matches!(one.stage, Stage::Asking { .. } | Stage::Queued)
+        };
+        let older = self.connections.iter().filter(is_older);
+        let older: Vec<(ConnId, Option<(u32, f64)>)> = older
+            .map(|(other, one)| {
+                let is_same = one.hello.as_ref().is_some_and(|hello| hello.name == *name);
+                let asked = match one.stage {
+                    Stage::Asking { request } if is_same => Some((request, one.since)),
+                    _ => None,
+                };
+                (*other, asked)
+            })
+            .collect();
+        for (other, _) in &older {
+            self.close(*other, CloseReason::Lost);
+        }
+        older.into_iter().find_map(|(_, asked)| asked)
+    }
+
+    /// Whoever may come in as far as the password goes comes in, or the host is asked.
+    pub(super) fn let_in_or_ask(&mut self, conn: ConnId) {
         if self.members.len() >= self.config.players {
             return self.refuse(conn, Refusal::Full);
         }
         let Some(connection) = self.connections.get_mut(&conn) else {
             return;
         };
-        if self.config.ask {
-            self.requests += 1;
-            let request = self.requests;
-            connection.stage = Stage::Asking { request };
-            connection.since = self.now;
-            let name = hello.name.clone();
-            connection.hello = Some(hello);
-            self.send(conn, HostMessage::Pending);
+        if !self.config.ask {
+            return self.admit(conn);
+        }
+        let asked = connection.request.take();
+        let (request, since) = asked.unwrap_or((self.requests + 1, self.now));
+        connection.stage = Stage::Asking { request };
+        connection.since = since;
+        let name = connection.hello.as_ref().map(|hello| hello.name.clone());
+        let identity = connection.peer.identity;
+        self.send(conn, HostMessage::Pending);
+        // the host isn't asked twice about the same person
+        if asked.is_none() {
+            self.requests = request;
             self.events.add(HostEvent::JoinRequested(JoinRequest {
                 request,
-                name,
-                identity: peer.identity,
+                name: name.unwrap_or_default(),
+                identity,
             }));
-        } else {
-            connection.hello = Some(hello);
-            self.admit(conn);
         }
     }
 
@@ -201,8 +193,16 @@ impl HostSession {
         let player = PlayerId(self.next_player);
         self.next_player = self.next_player.wrapping_add(1);
         let name = self.free_name(&name, player);
-        self.members
-            .push(Member::new(player, Some(peer), name, self.config.role));
+        let mut member = Member::new(player, Some(peer), name, self.config.role);
+        let known = |one: &Restricted| one.identity == peer.identity;
+        let place = self.restricted.iter().position(known);
+        if let Some(before) = place.and_then(|place| self.restricted.remove(place)) {
+            member.muted = before.muted;
+            if !before.permissions.covers(member.permissions) {
+                (member.role, member.permissions) = (before.role, before.permissions);
+            }
+        }
+        self.members.push(member);
         self.enter(conn, player, false);
     }
 
@@ -301,7 +301,8 @@ impl HostSession {
     }
 
     /// The game takes the state of the world at this very moment, with all the events carried out. What changes from now on is
-    /// kept for the newcomers. False if nobody waits, then nothing has to be packed.
+    /// kept for the newcomers. False if nobody waits, then nothing has to be packed. If true, `finish_world()` or `abandon_world()` has to
+    /// follow: until then nobody else gets a world.
     pub fn begin_world(&mut self) -> bool {
         self.world_asked = false;
         if self.world_packing {
@@ -371,6 +372,20 @@ impl HostSession {
         self.ask_for_world();
     }
 
+    /// The state of the moment of `begin_world()` can't be had: whoever waits for it is told so, and those who come later may have more luck.
+    pub fn abandon_world(&mut self) {
+        self.world_packing = false;
+        let waiting = self.connections.iter();
+        let waiting: Vec<ConnId> = waiting
+            .filter(|(_, one)| one.stage == Stage::Packing)
+            .map(|(conn, _)| *conn)
+            .collect();
+        for conn in waiting {
+            self.refuse(conn, Refusal::Unavailable);
+        }
+        self.ask_for_world();
+    }
+
     /// They say what they haven't got of it. None if that can't have been meant.
     pub(super) fn on_state_wanted(&mut self, conn: ConnId, ranges: &Ranges) -> Option<()> {
         let connection = self.connections.get_mut(&conn)?;
@@ -433,6 +448,7 @@ impl HostSession {
     }
 
     pub(super) fn update_joining(&mut self) {
+        self.update_waiting();
         let now = self.now;
         let mut late = Vec::new();
         for (conn, one) in &self.connections {
@@ -562,6 +578,7 @@ impl HostSession {
             return;
         };
         let member = self.members.remove(place);
+        self.remember_restricted(&member);
         for other in &mut self.members {
             if other.offer == Some(player) {
                 other.offer = None;
@@ -579,6 +596,24 @@ impl HostSession {
         self.publish_players(false);
     }
 
+    /// What was taken from whoever leaves stays taken.
+    fn remember_restricted(&mut self, member: &Member) {
+        let Some(peer) = member.peer else { return };
+        self.restricted.retain(|one| one.identity != peer.identity);
+        let usual = self.config.role.permissions();
+        if member.muted || !member.permissions.covers(usual) {
+            if self.restricted.len() >= MOST_RESTRICTED {
+                self.restricted.pop_front();
+            }
+            self.restricted.push_back(Restricted {
+                identity: peer.identity,
+                role: member.role,
+                permissions: member.permissions,
+                muted: member.muted,
+            });
+        }
+    }
+
     // --- keeping order ---------------------------------------------------------------------------------------------
 
     /// Sends a player out. They may come back.
@@ -591,7 +626,9 @@ impl HostSession {
         )
     }
 
-    /// Sends a player out for good: their game is known by its key.
+    /// Sends a player out for good: their game is known by its key. A new key is quickly made, so for ten minutes nobody comes in from their
+    /// address either. Behind a relay there is no address, unless a straight way to them was found ([`HostSession::set_place`]): a
+    /// ban holds only the key of whoever was reached through one, and a password or being asked first keeps them out.
     pub fn ban(&mut self, player: PlayerId, reason: &str) -> bool {
         let Some(member) = self.member(player) else {
             return false;
@@ -602,8 +639,7 @@ impl HostSession {
                 name: member.name.clone(),
                 reason: Line::tidy(reason),
             });
-            // a new key is quickly made, so the address stays out for a while too
-            self.strikes.add(&peer, self.now, Tries::MOST);
+            self.strikes.add(&peer, self.now, tries::Tries::MOST);
         }
         self.send_out(player, Refusal::Banned)
     }
@@ -611,6 +647,14 @@ impl HostSession {
     fn send_out(&mut self, player: PlayerId, refusal: Refusal) -> bool {
         if player == HOST {
             return false;
+        }
+        let usual = self.config.role.permissions();
+        if let Some(member) = self.member_mut(player)
+            && !usual.covers(member.permissions)
+        {
+            // what they could do beyond the others doesn't wait for them until they come in again
+            member.permissions = member.permissions.shared_with(usual);
+            member.role = Role::Passenger;
         }
         match self.member(player).map(|member| member.conn) {
             None => return false,
@@ -628,7 +672,7 @@ impl HostSession {
     /// Lets somebody in again.
     pub fn unban(&mut self, identity: &[u8; 32]) {
         self.bans.retain(|ban| ban.identity != *identity);
-        self.strikes = Tries::default();
+        self.strikes = tries::Tries::default();
     }
 
     /// Nobody hears or reads the player any more.
@@ -661,7 +705,10 @@ impl HostSession {
 
     /// For those who come from now on.
     pub fn set_password(&mut self, password: Option<String>) {
-        self.config.password = password;
+        if self.config.password != password {
+            self.config.password = password;
+            self.guesses.begin_anew();
+        }
     }
 
     /// Whether the host is asked from now on before somebody comes in.

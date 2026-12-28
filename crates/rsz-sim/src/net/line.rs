@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rsz_ai::Driver;
 use rsz_core::{End, PlayerId, Pose, VehicleId};
 use rsz_net::HOST;
 use rsz_net::bounded::{Line as Short, List};
@@ -15,7 +16,7 @@ use rsz_net::session::Replicas;
 use rsz_net::stream::Board;
 use rsz_physics::VehicleCommand;
 use rsz_vehicle::world::VehicleWorld;
-use rsz_vehicle::world::network::{ShownPlace, changed};
+use rsz_vehicle::world::network::{ShownPlace, TrainPlace, changed};
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::parcel::{Parcel, fit_seat, motion_of, place_of, walk_state, walker_motion};
@@ -129,7 +130,7 @@ pub(super) fn fleet_vehicle(vehicles: &VehicleWorld, id: VehicleId) -> Option<Fl
         id,
         name: Short::tidy(vehicle.name()),
         length: definition.length() as f32,
-        cab: definition.has_cab() || definition.category_flag() != 1,
+        cab: definition.is_drivable(),
         ends: Default::default(),
     };
     for end in End::BOTH {
@@ -283,7 +284,7 @@ fn tell_places(simulation: &Simulation, line: &mut dyn Line, time: f64) {
 }
 
 /// Couplings which came, went or changed here by themselves: buffers which caught, couplers which broke, and what the drivers did.
-fn tell_couplings(simulation: &Simulation, line: &mut dyn Line) {
+pub(super) fn tell_couplings(simulation: &Simulation, line: &mut dyn Line) {
     let vehicles = simulation.vehicles();
     let mut done = BTreeSet::new();
     for id in vehicles.ids() {
@@ -310,6 +311,14 @@ fn tell_couplings(simulation: &Simulation, line: &mut dyn Line) {
                     }
                 }
                 None => {
+                    let is_coming = |known: Coupling| {
+                        let other = vehicles.vehicle(known.other);
+                        other.is_some_and(|other| other.is_replica())
+                    };
+                    if known.is_some_and(is_coming) {
+                        // the session has joined them, and the state of the other one is still on its way here
+                        continue;
+                    }
                     if let Some(known) = known {
                         done.insert((known.other, known.other_end.index()));
                     }
@@ -432,8 +441,78 @@ pub(super) fn give_up(simulation: &mut Simulation, vehicles: &[VehicleId], told:
     }
 }
 
+/// Whether a driver has to do with such vehicles only. He works the engine and the pantographs of others than the one he sits in, so
+/// one who came over the line could drive away with any.
+pub(super) fn drives_only(driver: &Driver, is_theirs: impl Fn(VehicleId) -> bool) -> bool {
+    [driver.vehicle, driver.controlling, driver.pantographs]
+        .into_iter()
+        .all(is_theirs)
+}
+
+/// What a parcel says of these vehicles, and nothing of any other: whoever sent it may be mistaken about the others, for they were
+/// uncoupled a moment ago, or mean harm. What one of these is coupled with outside of them isn't the sender's to say either. None if
+/// nothing of it is of use.
+fn only_of(simulation: &Simulation, mut parcel: Parcel, vehicles: &[VehicleId]) -> Option<Parcel> {
+    let is_meant = |id: &VehicleId| vehicles.contains(id);
+    let first = parcel.train.vehicles.first()?.0;
+    parcel.train.vehicles.retain(|(id, ..)| is_meant(id));
+    parcel
+        .drivers
+        .retain(|(id, driver)| is_meant(id) && drives_only(driver, |one| is_meant(&one)));
+    parcel.duties.retain(|(id, _)| is_meant(id));
+    let ids: Vec<VehicleId> = parcel.train.vehicles.iter().map(|(id, ..)| *id).collect();
+    for (_, state, _) in &mut parcel.train.vehicles {
+        for end in End::BOTH {
+            let coupler = &mut state.couplers[end];
+            // one which broke remembers whom it was joined with
+            if coupler.coupled.is_some_and(|other| !ids.contains(&other.vehicle)) {
+                (coupler.coupled, coupler.couplings) = (None, Couplings(0));
+            }
+        }
+    }
+    let (id, body, world) = parcel.train.vehicles.first()?;
+    if *id != first {
+        // the place is told of a vehicle which isn't meant. On which track this one is is known by where it is seen here
+        let vehicles = simulation.vehicles();
+        let here = vehicles.train_place(*id, simulation.network())?;
+        let front = vehicles.vehicle(*id)?.state.frame.front;
+        let ahead = (world.frame.position - here.position).dot(front);
+        parcel.train.place = TrainPlace {
+            along: here.along + if here.reversed { -ahead } else { ahead },
+            run: world.placed,
+            travelled: world.travelled,
+            position: world.frame.position,
+            speed: body.body.velocity,
+            acceleration: body.body.smooth_acceleration,
+            ..here
+        };
+    }
+    Some(parcel)
+}
+
+/// Couplings of the vehicles of a parcel with others here, which it says nothing of. None if it says that something else is there.
+fn joined_with_others(vehicles: &VehicleWorld, parcel: &Parcel) -> Option<Vec<(VehicleId, End, Coupling)>> {
+    let all = &parcel.train.vehicles;
+    let mut found = Vec::new();
+    for (id, state, _) in all {
+        for end in End::BOTH {
+            let Some(with) = coupling_of(vehicles, *id, end) else {
+                continue;
+            };
+            if all.iter().any(|(other, ..)| *other == with.other) {
+                continue;
+            }
+            if state.couplers[end].coupled.is_some() {
+                return None;
+            }
+            found.push((*id, end, with));
+        }
+    }
+    Some(found)
+}
+
 /// A train goes on here from the state it had elsewhere `now - at` seconds ago. Without a state which makes sense it goes on as it was
-/// shown. Only these vehicles are taken of it.
+/// shown. Only these vehicles are taken of it, and nothing is done to any other.
 ///
 /// What is shown of a train of another machine is a moment old, so that nothing about it has to be guessed. Taken over where it is by
 /// now it would leap ahead by that moment under the feet of those who ride in it. So it goes on from where it was seen here, and the
@@ -445,6 +524,7 @@ pub(super) fn take(
     now: f64,
     told: &mut Told,
 ) {
+    let parcel = parcel.and_then(|parcel| only_of(simulation, parcel, vehicles));
     let seen = parcel
         .as_ref()
         .and_then(|parcel| seen_ahead(simulation, parcel, now));
@@ -456,13 +536,16 @@ pub(super) fn take(
     if let Some(mut parcel) = parcel {
         parcel.go_on(seen.unwrap_or_else(|| parcel.way_since(since(&parcel, now))));
         let rail = &mut simulation.rail;
-        let others: Vec<VehicleId> = parcel
-            .train
-            .vehicles
-            .iter()
-            .map(|(id, ..)| *id)
-            .filter(|id| !vehicles.contains(id))
-            .collect();
+        let outside = joined_with_others(&rail.vehicles, &parcel);
+        if outside.is_none() {
+            tracing::warn!("the state of a train doesn't fit what it is coupled with here");
+            parcel.train.vehicles.clear();
+        }
+        // a state is taken over by a whole train: what joins it with others here is undone for this moment
+        let outside = outside.unwrap_or_default();
+        for (id, end, _) in &outside {
+            set_coupling(&mut rail.vehicles, *id, *end, None);
+        }
         // the couplings of the state count, for what changed since comes as a change of its own
         for (id, state, _) in &parcel.train.vehicles {
             for end in End::BOTH {
@@ -488,8 +571,8 @@ pub(super) fn take(
             }
             Err(error) => tracing::warn!("a train goes on without its state: {error}"),
         }
-        for id in others {
-            simulation.rail.vehicles.set_replica(id, true);
+        for (id, end, with) in outside {
+            set_coupling(&mut simulation.rail.vehicles, id, end, Some(with));
         }
     }
     for id in vehicles {

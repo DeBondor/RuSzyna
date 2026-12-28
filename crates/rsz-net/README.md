@@ -27,7 +27,13 @@ bytes, and a switch, a signal or an event a number with values.
 - **People.** Walkers relative to what they stand on, also while the world stands in a pause; controls worked by passengers, roles and
   permissions, kick, ban, mute, chat, radio with channels and range, voices.
 - **Hostile input.** Sizes and counts are checked before anything is allocated, each message for whether its sender may
-  send it now, and what a player claims about their train for whether it is possible. Rates are limited.
+  send it now, and what a player claims about their train for whether it is possible. Rates are limited, and what a large thing grows to
+  when it is unpacked counts as well.
+- **The door.** One address has a quarter of the room for handshakes at most, and all who come through relays half of it. A line is closed
+  five seconds after its last words whether the other side reads or not. Wrong passwords: five in ten minutes for each key and each address;
+  those whose address isn't known are in [Behind a relay](#behind-a-relay).
+- **What was taken from a player** (a role, a permission, their voice) stays taken when they leave and come in again with the same key.
+  What was given to them beyond the others is gone.
 
 `HostSession` and `ClientSession` are plain machines of states: bytes and the time go in, bytes and events come out.
 `Host` and `Client` run them on sockets, `VirtualNet` on a simulated bad network in virtual time.
@@ -59,7 +65,8 @@ while let Some(event) = session.next_event() {
             let state = WorldState::default()
                 .with(ChannelId::TRACKS, 1, tracks.clone())
                 .with(ChannelId::ANIMALS, 1, animals.clone());
-            session.finish_world(state); // better packed on another thread: state.pack()
+            // better packed on another thread: state.pack(). If it can't be made at all: abandon_world(), or nobody else can join
+            session.finish_world(state);
         }
         HostEvent::TrainWanted { vehicle, .. } => {
             let train = session.fleet().members(vehicle).to_vec();
@@ -166,12 +173,22 @@ iroh. Two things about them, measured on 27 December 2026:
 
 The log of the host says by which way each player comes.
 
+**Passwords and bans.** Somebody behind a relay has no address, and a new key is made in no time. So all whose address isn't known share
+one limit for wrong passwords: ten at once, and then one every six seconds, 600 in an hour whatever the number of keys. It locks nobody
+out: once the ten are used up those who come wait in a row of 24, at most two and a half minutes, and see that they are waited with. A
+friend needn't wait who is reached straight meanwhile (`set_place()`: the limit of the address holds for them then), or who gave the right
+password before in this session. Whoever floods the row keeps the others waiting longer, or out of it: as many come through as the share of
+the tries they make. At this rate all numbers of four digits are tried in 17 hours, and so is a list of ten thousand common passwords.
+A ban holds the key, and for ten minutes the address, if there is one. Behind a relay it is the key only: then a password, or
+being asked first, keeps somebody out.
+
 ## Tests
 
 ```sh
 cargo test -p rsz-net
 cargo test -p rsz-net --test sessions -- --ignored --nocapture          # 200 random sessions on bad lines
 cargo test -p rsz-net --test localhost -- --ignored --nocapture forty   # all trains near each other
+cargo test -p rsz-net --test strangers                                  # an hour of tried passwords, in virtual time
 cargo test -p rsz-net --test crowd -- --nocapture                       # 16 players: the numbers below
 RUST_LOG=info cargo test -p rsz-net --test internet -- --ignored --nocapture  # over the public relays and the public directory
 RSZ_RELAY=https://relay.example.org/ RUST_LOG=info cargo test ...             # the same over a relay of our own
@@ -239,7 +256,7 @@ Known weaknesses:
 - after an uncoupling which gives a part of a train a reference vehicle of its own, that part has no replica until its first report, a few
   tenths of a second: the game leaves the vehicles where they were;
 - a table of climates which isn't the built-in one has to be the same on all machines; nothing here checks it;
-- several misbehaving connections lock out everybody behind the same address for ten minutes;
+- several misbehaving connections, or five wrong passwords, lock out everybody behind the same address for ten minutes;
 - the ranges of handheld and station radios are assumed, not taken from anywhere;
 - somebody who stands still and whose last report was lost is known to the host a second later;
 - not all public fields and variants have a doc comment of their own, where the name was thought to say it.

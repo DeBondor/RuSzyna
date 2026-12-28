@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! One connection: the messages one after another in one stream, each with its length before it, and the packets in datagrams.
 
-use super::{HANDSHAKE, LAST_WORDS};
+use super::{CLOSED_WITHIN, HANDSHAKE, LAST_WORDS};
 use crate::session::CloseReason;
 use iroh::endpoint::{Connection, ConnectionError, RecvStream, SendStream, VarInt};
 use iroh::{RelayUrl, TransportAddr};
+use std::net::IpAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -21,6 +22,7 @@ pub(super) struct Line {
     items: mpsc::UnboundedSender<Item>,
     /// Bytes of messages which haven't gone out yet. The session gives the line up when it's too many.
     waiting: Arc<AtomicUsize>,
+    closing: AtomicBool,
 }
 
 /// By which way a connection goes. Addresses of players are nobody's business.
@@ -49,6 +51,7 @@ impl Line {
             connection,
             items,
             waiting,
+            closing: AtomicBool::new(false),
         }
     }
 
@@ -65,11 +68,33 @@ impl Line {
         }
     }
 
-    /// Closes it when everything before has come to the other side.
+    /// Closes it when everything before has come to the other side, or after a while if it doesn't read.
     pub fn close(&self, reason: CloseReason) {
         if self.items.send(Item::Close(reason)).is_err() {
-            close_now(&self.connection, reason);
+            return self.close_now(reason);
         }
+        if self.closing.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let connection = self.connection.clone();
+        tokio::spawn(async move {
+            if tokio::time::timeout(CLOSED_WITHIN, connection.closed())
+                .await
+                .is_err()
+            {
+                close_now(&connection, reason);
+            }
+        });
+    }
+
+    /// Closes it whatever still waits.
+    pub fn close_now(&self, reason: CloseReason) {
+        close_now(&self.connection, reason);
+    }
+
+    /// It's only there for the last words.
+    pub fn is_closing(&self) -> bool {
+        self.closing.load(Ordering::Relaxed)
     }
 
     pub fn waiting(&self) -> usize {
@@ -88,6 +113,16 @@ impl Line {
             TransportAddr::Relay(relay) => Way::Relay(relay.clone()),
             _ => Way::Straight,
         })
+    }
+
+    /// The address of the other computer, if it's reached straight.
+    pub fn address(&self) -> Option<IpAddr> {
+        let paths = self.connection.paths();
+        let used = paths.iter().find(|path| path.is_selected())?;
+        match used.remote_addr() {
+            TransportAddr::Ip(address) => Some(address.ip()),
+            _ => None,
+        }
     }
 
     /// Seconds there and back on the way which is used.

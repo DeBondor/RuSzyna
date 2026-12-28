@@ -6,6 +6,7 @@
 
 mod client;
 mod directory;
+mod door;
 mod host;
 mod line;
 mod nearby;
@@ -36,6 +37,9 @@ const KEEP_ALIVE: Duration = Duration::from_secs(4);
 const HANDSHAKE: Duration = Duration::from_secs(10);
 /// The last words have to be through by then.
 const LAST_WORDS: Duration = Duration::from_secs(2);
+/// A line which is to be closed is closed after this time even if the other side reads nothing of what waits before the last words.
+/// Through a slow relay that takes some seconds.
+const CLOSED_WITHIN: Duration = Duration::from_secs(5);
 
 /// How far a host can be reached, and a client reaches.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

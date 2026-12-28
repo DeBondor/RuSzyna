@@ -84,6 +84,11 @@ impl Permissions {
         Self(self.0 & !(1 << one as u8))
     }
 
+    /// What is in both.
+    pub fn shared_with(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+
     /// Everything which is in `other` is in this one as well.
     pub fn covers(self, other: Self) -> bool {
         self.0 & other.0 == other.0
@@ -125,5 +130,7 @@ mod tests {
         assert!(!Role::Dispatcher.permissions().covers(Role::Shunter.permissions()));
         let quiet = Role::Driver.permissions().without(Permission::Chat);
         assert!(!quiet.has(Permission::Chat) && quiet.has(Permission::Drive));
+        let shared = quiet.shared_with(Role::Conductor.permissions());
+        assert_eq!(shared, Permissions::of(&[Permission::Voice]));
     }
 }

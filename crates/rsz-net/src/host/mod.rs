@@ -14,6 +14,7 @@ mod joining;
 mod limits;
 mod moving;
 mod trains;
+mod tries;
 mod watch;
 mod world;
 
@@ -59,6 +60,8 @@ const STATE_EVERY: f64 = 2.0;
 enum Stage {
     /// Nothing but a hello may come.
     Hello,
+    /// Too many wrong passwords came from places nobody knows: this one is looked at when it's their turn.
+    Queued,
     /// The host is asked.
     Asking {
         request: u32,
@@ -90,6 +93,8 @@ struct Connection {
     /// When anything came last.
     heard: f64,
     hello: Option<Hello>,
+    /// What the host was asked about them on an older connection, and when.
+    request: Option<(u32, f64)>,
     player: Option<PlayerId>,
     greeted: bool,
     outgoing: BlobSender,
@@ -160,7 +165,9 @@ pub struct HostSession {
     /// The same for those behind a public relay, and behind one of ours.
     relay_limits: [RateLimit; 2],
     bans: Vec<Ban>,
-    strikes: joining::Tries,
+    strikes: tries::Tries,
+    guesses: tries::Guesses,
+    restricted: VecDeque<joining::Restricted>,
     /// The game was asked for the world and hasn't begun, or packs it.
     world_asked: bool,
     world_packing: bool,
@@ -216,7 +223,9 @@ impl HostSession {
             ),
             relay_limits: [config.relay_rate, config.own_relay_rate].map(state_of_relay),
             bans: std::mem::take(&mut config.bans),
-            strikes: joining::Tries::default(),
+            strikes: tries::Tries::default(),
+            guesses: tries::Guesses::default(),
+            restricted: VecDeque::new(),
             world_asked: false,
             world_packing: false,
             wanted: Vec::new(),
@@ -738,6 +747,13 @@ impl HostSession {
             ClientMessage::Note { channel, data } => self.on_note(player, channel, data),
             ClientMessage::AskWeather => self.on_ask_weather(conn, player),
             ClientMessage::BlobBegin(begin) => {
+                // the parts count as they come: what they grow by when they are unpacked is work and memory as well
+                let grows = begin.whole.saturating_sub(begin.size);
+                let now = self.now;
+                if !self.connections.get_mut(&conn)?.bytes.take(now, f64::from(grows)) {
+                    self.misbehaved(conn, "too much to unpack");
+                    return Some(());
+                }
                 let whole = self.connections.get_mut(&conn)?.incoming.begin(begin).ok()?;
                 if let Some((kind, bytes)) = whole {
                     self.on_blob(player, kind, bytes)?;
@@ -771,6 +787,7 @@ impl Connection {
             since: now,
             heard: now,
             hello: None,
+            request: None,
             player: None,
             greeted: false,
             outgoing: BlobSender::default(),
