@@ -150,3 +150,32 @@ fn everything_kept() {
         });
     }
 }
+
+/// A file of some kilobytes whose frames together have far more than it says.
+#[test]
+fn the_frames_of_a_package_take_no_more_than_it_says() {
+    // blocks which each repeat one byte 128 KiB times, 16 MiB of them, in a window as large
+    let frame = |says: Option<u64>| {
+        let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD];
+        frame.extend([if says.is_some() { 0xC0 } else { 0 }, 0x70]);
+        frame.extend(says.map(u64::to_le_bytes).into_iter().flatten());
+        for block in 1..=128_u32 {
+            let head = (1 << 17) << 3 | 1 << 1 | u32::from(block == 128);
+            frame.extend(&head.to_le_bytes()[..3]);
+            frame.push(0);
+        }
+        frame
+    };
+    for (says, frames) in [(None, 1), (None, 40), (Some(16 << 20), 40), (Some(1000), 40)] {
+        let mut file = b"EU07ESPK\x05\0\0\0\0\0\0\0".to_vec();
+        file.extend((16_u64 << 20).to_le_bytes());
+        for _ in 0..frames {
+            file.extend(frame(says));
+        }
+        let before = HEAP.allocated();
+        assert!(rsz_scenery::world::Header::parse(&file).is_err());
+        let most = mb(HEAP.max_allocated() - before);
+        // what it says, and what one frame keeps until it shows, both with room to grow
+        assert!(most < 100.0, "{} bytes took {most:.0} MB", file.len());
+    }
+}
