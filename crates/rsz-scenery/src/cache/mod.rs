@@ -38,6 +38,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::ops::ControlFlow;
+use std::time::Duration;
 
 use rsz_text::Diagnostics;
 use rsz_vfs::UserDir;
@@ -69,6 +70,8 @@ const VERSION: u32 = 3;
 const HEADER: usize = 40;
 /// What the names of the files end with.
 const EXTENSION: &str = ".scenery";
+/// No reading of a scenery takes so long: a cache still not whole after that will never be.
+const LONGEST_READING: Duration = Duration::from_secs(60 * 60);
 
 /// Where the cache of a scenery comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -361,16 +364,23 @@ impl<'a> Cache<'a> {
         }
     }
 
-    /// Removes the oldest caches until those left have no more bytes than that. Returns how many were removed.
+    /// Removes the oldest caches until those left have no more bytes than that, and what is left of those which were never finished,
+    /// as when the program was ended while it read. Returns how many files were removed.
     pub fn tidy(&self, most: u64) -> Result<usize, rsz_vfs::Error> {
-        let mut files: Vec<_> = self
-            .folder
-            .list("")?
-            .into_iter()
-            .filter(|file| !file.is_folder && file.name.ends_with(EXTENSION))
-            .collect();
+        let mut files = self.folder.list("")?;
+        files.retain(|file| !file.is_folder);
+        // another program may be writing one now, so a new one stays
+        let unfinished = files.iter().filter(|file| {
+            let age = file.modified.and_then(|modified| modified.elapsed().ok());
+            is_unfinished(&file.name) && age.is_some_and(|age| age > LONGEST_READING)
+        });
+        // one which can't be removed is no reason to keep the others
+        let left_over = unfinished
+            .filter(|file| self.folder.remove_file(&file.name).is_ok())
+            .count();
+        files.retain(|file| file.name.ends_with(EXTENSION));
         files.sort_by_key(|file| std::cmp::Reverse(file.modified));
-        let (mut size, mut removed) = (0_u64, 0);
+        let (mut size, mut removed) = (0_u64, left_over);
         for file in files {
             size = size.saturating_add(file.size);
             if size > most {
@@ -380,6 +390,12 @@ impl<'a> Cache<'a> {
         }
         Ok(removed)
     }
+}
+
+/// Whether the file is a cache as [`UserDir::create`] writes it before it's whole: with a number and `.tmp` behind its name.
+fn is_unfinished(name: &str) -> bool {
+    let number = name.strip_suffix(".tmp").and_then(|name| name.rsplit_once('.'));
+    number.is_some_and(|(name, number)| name.ends_with(EXTENSION) && number.parse::<u16>().is_ok())
 }
 
 /// Wants nothing of it.
