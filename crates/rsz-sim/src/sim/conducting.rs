@@ -13,6 +13,7 @@ use rsz_physics::VehicleCommand;
 use rsz_physics::commands::WireCommand;
 use rsz_physics::types::{Scope, Side};
 use rsz_vehicle_def::fiz::{Couplings, DoorControl, Doors};
+use serde::{Deserialize, Serialize};
 
 use super::{FRAME, Simulation};
 use crate::action::{Conducting, Refusal};
@@ -33,10 +34,11 @@ const MOUTH: f64 = 1.6;
 const NOWHERE: Couplings = Couplings(!0);
 
 /// Doors which are about to shut.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Closing {
-    vehicle: VehicleId,
-    left: f64,
+    pub(crate) vehicle: VehicleId,
+    /// How long still \[s\].
+    pub(crate) left: f64,
 }
 
 /// Doors people get in and out by.

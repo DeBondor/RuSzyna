@@ -392,22 +392,63 @@ mod tests {
         }
     }
 
+    /// Somebody drives, so there is no duty, no conductor and no door about to shut: the counts of the three are the last bytes.
     #[test]
-    fn a_drive_saved_before_there_were_duties_is_read() {
+    fn drives_saved_by_versions_before_are_read() {
         let (simulation, engine) = driven();
         let bytes = simulation.save().expect("saved").to_bytes().expect("written");
         assert_eq!(
             bytes[8..12],
-            4_u32.to_le_bytes(),
-            "another version: is the one before still read?"
+            5_u32.to_le_bytes(),
+            "another version: are the ones before still read?"
         );
-        // somebody drives, so there is no duty, and the count of them is the last byte
-        let mut older = bytes[..bytes.len() - 1].to_vec();
-        older[8..12].copy_from_slice(&3_u32.to_le_bytes());
-        let saved = crate::save::Saved::from_bytes(&older).expect("read");
+        for (version, lists) in [(4_u32, 2), (3, 3)] {
+            let mut older = bytes[..bytes.len() - lists].to_vec();
+            older[8..12].copy_from_slice(&version.to_le_bytes());
+            let saved = crate::save::Saved::from_bytes(&older).expect("read");
+            let content = simulation.content().clone();
+            let again = Simulation::restore(&content, &saved).expect("and gone on from");
+            assert!(again.driver(engine).is_some_and(|driver| driver.person));
+        }
+    }
+
+    #[test]
+    fn doors_about_to_shut_are_saved() {
+        let (mut simulation, engine) = driven();
+        simulation.closing.push(crate::sim::conducting::Closing {
+            vehicle: engine,
+            left: 2.5,
+        });
+        let bytes = simulation.save().expect("saved").to_bytes().expect("written");
+        let saved = crate::save::Saved::from_bytes(&bytes).expect("read");
         let content = simulation.content().clone();
-        let again = Simulation::restore(&content, &saved).expect("and gone on from");
-        assert!(again.driver(engine).is_some_and(|driver| driver.person));
+        let mut again = Simulation::restore(&content, &saved).expect("and gone on from");
+        assert_eq!(again.closing, simulation.closing);
+        for _ in 0..200 {
+            again.step();
+        }
+        assert_eq!(again.closing, [], "they are shut");
+    }
+
+    #[test]
+    fn who_joins_with_the_version_before_can_read_the_state() {
+        let (mut simulation, engine) = driven();
+        let conductor = rsz_ai::service::Conductor {
+            player: rsz_core::PlayerId(7),
+            vehicle: engine,
+            signal: None,
+        };
+        simulation.rail.drivers.set_conductors(vec![conductor]);
+        let state = simulation.state(false).expect("saved");
+        let bytes = state.to_bytes().expect("written");
+        // the version of 28 December 2026
+        assert_eq!(bytes[8..12], 4_u32.to_le_bytes());
+        let read = crate::save::Saved::from_bytes(&bytes).expect("read");
+        assert!(
+            read.conductors.is_empty(),
+            "they are told of them beside the state"
+        );
+        assert!(read.to_bytes().expect("written") == bytes);
     }
 
     #[test]

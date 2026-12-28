@@ -638,3 +638,25 @@ fn the_program_waits_for_the_signal_of_a_person_who_is_the_conductor() {
     );
     assert_eq!(conduct(&mut simulation, Conducting::Signal), Err(Refusal::Moving));
 }
+
+#[test]
+fn a_train_waits_for_its_conductor_after_loading_too() {
+    let mut simulation = begun(DRIVE);
+    let me = simulation.enter_alone("Conductor", DVec3::new(-4.1, 1.2, 53.0), 0.0);
+    let (engine, coach) = (vehicle(&simulation, ENGINE), vehicle(&simulation, "TWP2-011"));
+    let place = DVec3::new(0.0, 1.3, 0.0);
+    simulation.place_person(walker_of(me), Frame::Vehicle(coach), place, 0.0);
+    let act =
+        |simulation: &mut Simulation, what| simulation.act(me, &Action::Conduct { vehicle: coach, what });
+    assert_eq!(act(&mut simulation, Conducting::Serve(true)), Ok(()));
+    let saved = Saved::from_bytes(&bytes(&mut simulation)).expect("read");
+    let mut again = Simulation::restore(&content(DRIVE), &saved).expect("gone on from");
+    assert_eq!(again.conductor_of(engine), simulation.conductor_of(engine));
+    assert!(again.conductor_of(engine).is_some());
+    // it is 10:00, and the train would leave by itself at 10:05
+    run(&mut again, 420.0);
+    assert!(speed(&again, engine).abs() < 0.1, "nobody let it go");
+    assert_eq!(act(&mut again, Conducting::Signal), Ok(()));
+    run(&mut again, 60.0);
+    assert!(speed(&again, engine).abs() > 3.0);
+}

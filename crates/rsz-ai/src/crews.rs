@@ -37,7 +37,7 @@ pub struct Drivers {
     /// The duties of trains nobody leads since the person who did got up, by the vehicles they sat in. Saved beside the drivers.
     #[serde(skip)]
     duties: BTreeMap<VehicleId, Duty>,
-    /// The persons who serve trains as their conductors, one a train.
+    /// The persons who serve trains as their conductors, one a train. Saved beside the drivers, and told of beside them in a session.
     #[serde(skip)]
     conductors: Vec<Conductor>,
 }

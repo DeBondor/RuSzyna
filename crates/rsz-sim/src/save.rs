@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_ai::Drivers;
-use rsz_ai::service::Duty;
+use rsz_ai::service::{Conductor, Duty};
 use rsz_core::{InstanceId, VehicleId};
 use rsz_events::{Events, Standing, State as EventState};
 use rsz_script::ScriptEvents;
@@ -30,14 +30,18 @@ use crate::people::PersonState;
 use crate::people::doors::Doors;
 use crate::rules::Rules;
 use crate::sim::Simulation;
+use crate::sim::conducting::Closing;
 use crate::sim::desks::DeskState;
 use crate::sim::wildlife::WildlifeState;
 
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has.
-const VERSION: u32 = 4;
-/// The one before, which ended before the duties: they are the last thing in a state, and none of them is a zero.
+const VERSION: u32 = 5;
+/// The one before, which ended before the conductors and the doors about to shut: the last two lists of a state, and an empty list
+/// is a zero.
+const WITHOUT_CONDUCTORS: u32 = 4;
+/// The one before that, which ended before the duties, the list ahead of those two.
 const WITHOUT_DUTIES: u32 = 3;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
@@ -78,8 +82,12 @@ pub struct Saved {
     pub(crate) ladders: LaddersState,
     /// The clips and the channels of the models of the scenery.
     pub(crate) movements: BTreeMap<InstanceId, Movement>,
-    /// What persons who got up from the desks left to the next driver. The last one, see [`WITHOUT_DUTIES`].
+    /// What persons who got up from the desks left to the next driver. From here on the order counts, see [`WITHOUT_DUTIES`].
     pub(crate) duties: BTreeMap<VehicleId, Duty>,
+    /// The persons who serve trains, whose signal those wait for. Empty for who joins: they are told of them beside the state.
+    pub(crate) conductors: Vec<Conductor>,
+    /// The doors about to shut. Empty for who joins: they shut on the machine the train is on.
+    pub(crate) closing: Vec<Closing>,
 }
 
 /// Why a state can't be gone on from.
@@ -124,6 +132,16 @@ pub enum SaveError {
     Write(String),
 }
 
+/// How many lists at the end of a state a version doesn't have, none for a version which can't be read.
+fn missing_lists(version: u32) -> Option<usize> {
+    match version {
+        VERSION => Some(0),
+        WITHOUT_CONDUCTORS => Some(2),
+        WITHOUT_DUTIES => Some(3),
+        _ => None,
+    }
+}
+
 impl Saved {
     /// The parts in which two states differ, for whoever looks for the reason two machines went apart.
     pub fn differences(&self, other: &Self) -> Vec<String> {
@@ -142,6 +160,8 @@ impl Saved {
         look("power of the lines made by types", self.supply == other.supply);
         look("drivers", self.drivers == other.drivers);
         look("duties", self.duties == other.duties);
+        look("conductors", self.conductors == other.conductors);
+        look("doors about to shut", self.closing == other.closing);
         look("traffic", self.traffic == other.traffic);
         look("scripts", self.scripts == other.scripts);
         for (one, other) in self.people.iter().zip(&other.people) {
@@ -164,11 +184,19 @@ impl Saved {
         found
     }
 
-    /// As bytes, for a file. They aren't packed: whoever stores or sends them does that.
+    /// As bytes, for a file or for who joins. They aren't packed: whoever stores or sends them does that.
     pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
+        // who joins may have the version of the game before this one, and nothing for them is in the lists it doesn't know
+        let is_as_before = self.for_joining && self.conductors.is_empty() && self.closing.is_empty();
+        let version = if is_as_before { WITHOUT_CONDUCTORS } else { VERSION };
         let mut bytes = MAGIC.to_vec();
-        bytes.extend(VERSION.to_le_bytes());
-        postcard::to_extend(self, bytes).map_err(|error| SaveError::Write(error.to_string()))
+        bytes.extend(version.to_le_bytes());
+        let mut bytes =
+            postcard::to_extend(self, bytes).map_err(|error| SaveError::Write(error.to_string()))?;
+        if is_as_before {
+            bytes.truncate(bytes.len() - missing_lists(version).unwrap_or(0));
+        }
+        Ok(bytes)
     }
 
     /// From bytes, wherever they are from.
@@ -176,23 +204,23 @@ impl Saved {
         let rest = bytes.strip_prefix(&MAGIC).ok_or(RestoreError::NotASave)?;
         let (version, rest) = rest.split_first_chunk().ok_or(RestoreError::NotASave)?;
         let found = u32::from_le_bytes(*version);
-        if ![VERSION, WITHOUT_DUTIES].contains(&found) {
-            return Err(RestoreError::Version { found });
-        }
+        let missing = missing_lists(found).ok_or(RestoreError::Version { found })?;
         if rest.len() > MOST_BYTES {
             return Err(RestoreError::Damaged("it is too large".into()));
         }
         let damaged = |error: &dyn std::fmt::Display| RestoreError::Damaged(error.to_string());
         let mut older = Vec::new();
-        let rest = if found == WITHOUT_DUTIES {
+        let rest = if missing > 0 {
             older.extend_from_slice(rest);
-            older.push(0);
+            older.resize(rest.len() + missing, 0);
             &older
         } else {
             rest
         };
         let saved: Self = postcard::from_bytes(rest).map_err(|error| damaged(&error))?;
         check(&saved.duties, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.conductors, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.closing, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.vehicles, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.drivers, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.desks, &Limits::STATE).map_err(|error| damaged(&error))?;
@@ -236,6 +264,16 @@ impl Simulation {
             ladders: self.ladders.state(),
             movements: self.rail.objects.movements(),
             duties: self.rail.drivers.duties().clone(),
+            conductors: if with_desks {
+                self.rail.drivers.conductors().to_vec()
+            } else {
+                Vec::new()
+            },
+            closing: if with_desks {
+                self.closing.clone()
+            } else {
+                Vec::new()
+            },
         })
     }
 
@@ -309,6 +347,8 @@ impl Simulation {
             })?;
         rail.drivers = saved.drivers.clone();
         rail.drivers.set_duties(saved.duties.clone());
+        rail.drivers.set_conductors(saved.conductors.clone());
+        simulation.closing.clone_from(&saved.closing);
         rail.traffic = saved.traffic.clone();
         if let Some(scripts) = &saved.scripts {
             simulation.scripts = Some(crate::sim::Scripts::restore(content, scripts)?);
