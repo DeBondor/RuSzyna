@@ -40,19 +40,19 @@ fn angle(before: f64, after: f64, share: f64) -> f64 {
     after - turn * (1.0 - share.clamp(0.0, 1.0))
 }
 
-fn vehicle(before: &VehicleScene, after: &VehicleScene, share: f64) -> VehicleScene {
-    let mut now = after.clone();
-    let jump = before.motion.pose.position.distance(after.motion.pose.position) > MOST_BLENDED;
-    now.motion.pose = pose(&before.motion.pose, &after.motion.pose, share);
+/// Puts a vehicle, which is as the second scene has it, between the two.
+fn vehicle(before: &VehicleScene, now: &mut VehicleScene, share: f64) {
+    let (motion, shake) = (now.motion.pose, now.shake);
+    let jump = before.motion.pose.position.distance(motion.position) > MOST_BLENDED;
+    now.motion.pose = pose(&before.motion.pose, &motion, share);
     if !jump && share < 1.0 {
         let share = share.max(0.0);
         now.shake = VehicleShake {
-            offset: before.shake.offset.lerp(after.shake.offset, share),
-            roll: before.shake.roll + (after.shake.roll - before.shake.roll) * share,
-            pitch: before.shake.pitch + (after.shake.pitch - before.shake.pitch) * share,
+            offset: before.shake.offset.lerp(shake.offset, share),
+            roll: before.shake.roll + (shake.roll - before.shake.roll) * share,
+            pitch: before.shake.pitch + (shake.pitch - before.shake.pitch) * share,
         };
     }
-    now
 }
 
 fn player(before: &PlayerScene, after: &PlayerScene, share: f64) -> PlayerScene {
@@ -95,7 +95,7 @@ pub fn scene(before: &Arc<Scene>, after: &Arc<Scene>, share: f64) -> Arc<Scene> 
     };
     for slot in &mut now.vehicles {
         if let Some(old) = before.vehicle(slot.id) {
-            *slot = vehicle(old, slot, share);
+            vehicle(old, slot, share);
         }
     }
     for person in &mut now.people {
