@@ -11,6 +11,7 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
 use crate::bending::WeightStore;
+use crate::geometry::{Geometry, Place};
 use crate::gpu::Gpu;
 use crate::ids::{MaterialId, ModelId, TextureId};
 use crate::material::{Features, MaterialDesc, Role, TEXTURES};
@@ -82,21 +83,13 @@ pub(crate) struct MaterialSlot {
     checked: u64,
 }
 
-#[derive(Debug)]
-pub(crate) struct ModelBuffers {
-    pub vertices: wgpu::Buffer,
-    /// The places of the corners alone, for pictures of the depth: the card reads a third of the bytes there.
-    pub places: wgpu::Buffer,
-    pub indices: wgpu::Buffer,
-}
-
 #[derive(Debug, Default)]
 enum ModelState {
     #[default]
     Absent,
-    /// So many bytes are sent. The buffers are made with the first of them.
-    Arriving(Option<ModelBuffers>, u64),
-    Whole(ModelBuffers),
+    /// So many bytes are sent. It has a place from the first of them on.
+    Arriving(Option<Place>, u64),
+    Whole(Place),
     Failed,
 }
 
@@ -117,10 +110,19 @@ pub(crate) struct ModelSlot {
 }
 
 impl ModelSlot {
-    /// The buffers, once all is in them.
-    pub fn buffers(&self) -> Option<&ModelBuffers> {
-        match &self.state {
-            ModelState::Whole(buffers) => Some(buffers),
+    /// Where its corners and triangles are, once all of them are there.
+    pub fn place(&self) -> Option<Place> {
+        match self.state {
+            ModelState::Whole(place) => Some(place),
+            _ => None,
+        }
+    }
+
+    /// The place which is to be given back when another state follows.
+    fn held(&self) -> Option<Place> {
+        match self.state {
+            ModelState::Whole(place) => Some(place),
+            ModelState::Arriving(place, _) => place,
             _ => None,
         }
     }
@@ -150,6 +152,7 @@ pub struct Resources {
     pub(crate) materials: Vec<MaterialSlot>,
     pages: Vec<wgpu::Buffer>,
     pub(crate) models: Vec<ModelSlot>,
+    pub(crate) geometry: Geometry,
     model_names: HashMap<Arc<str>, ModelId>,
     arriving: Vec<ModelId>,
     model_bytes: u64,
@@ -248,6 +251,7 @@ impl Resources {
             materials: Vec::new(),
             pages: Vec::new(),
             models: Vec::new(),
+            geometry: Geometry::default(),
             model_names: HashMap::new(),
             arriving: Vec::new(),
             model_bytes: 0,
@@ -367,6 +371,9 @@ impl Resources {
         };
         self.model_bytes = self.model_bytes.saturating_sub(slot.bytes);
         self.arriving.retain(|other| *other != id);
+        if let Some(place) = slot.held() {
+            self.geometry.give(place);
+        }
         slot.asked = true;
         slot.known = true;
         // on a full card it isn't to go before anybody could see it
@@ -403,6 +410,9 @@ impl Resources {
     pub fn model_missing(&mut self, id: ModelId) {
         if let Some(slot) = self.models.get_mut(id.index()) {
             self.model_bytes = self.model_bytes.saturating_sub(slot.bytes);
+            if let Some(place) = slot.held() {
+                self.geometry.give(place);
+            }
             slot.bytes = 0;
             slot.model = PreparedModel::default();
             slot.state = ModelState::Failed;

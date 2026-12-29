@@ -75,8 +75,10 @@ pub(crate) struct Batch {
     pub two_sided: bool,
     pub known: Known,
     pub material: MaterialId,
-    /// Number of the model; nothing for a person.
-    pub model: u32,
+    /// The page of the geometry their model is in, or [`BODY`].
+    pub page: u32,
+    /// The first corner of the model there, from which its indices count.
+    pub base: u32,
     pub first_index: u32,
     pub index_count: u32,
     /// Where its records are in the order.
@@ -84,10 +86,22 @@ pub(crate) struct Batch {
     pub count: u32,
 }
 
+/// In the place of a page: the corners of a person.
+pub(crate) const BODY: u32 = u32::MAX;
+
+impl Batch {
+    /// Whether the same pipeline draws both.
+    pub fn is_drawn_as(&self, other: &Self) -> bool {
+        (self.way, self.two_sided, self.known) == (other.way, other.two_sided, other.known)
+    }
+}
+
 /// A part of a thing to be drawn, before things alike are put together.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Draw {
-    /// Things with the same key are drawn at a time.
+    /// The way, the sides, what is known and the page: those with the same number are drawn out of the same buffers by the same program.
+    rank: u64,
+    /// Things with the same key and rank are drawn at a time.
     pub key: u64,
     pub record: u32,
     /// The same for all things of a material and a part, where it isn't left out.
@@ -95,11 +109,23 @@ pub(crate) struct Draw {
 }
 
 pub(crate) const PERSON: u32 = (1 << 22) - 1;
+/// Pages are told apart by so many bits. Some hundred GB of models would take more.
+const PAGES: u64 = (1 << 16) - 1;
 
 impl Draw {
-    /// Things drawn by the same program follow each other, then those of the same material.
-    pub fn order(&self) -> (u64, Known, u64, u32) {
-        (self.key >> 61, self.known, self.key, self.record)
+    /// `page`: that of the model.
+    pub fn new(key: u64, known: Known, page: u32, record: u32) -> Self {
+        Self {
+            rank: rank(key, known, u64::from(page) & PAGES),
+            key,
+            record,
+            known,
+        }
+    }
+
+    /// Things drawn by the same program follow each other, then those out of the same buffers, then those of the same material.
+    pub fn order(&self) -> (u64, u64, u32) {
+        (self.rank, self.key, self.record)
     }
 
     /// The same for a picture of the depth alone: that of the scene, or a map of `shadows`, which has both sides of everything. Of what has no
@@ -118,6 +144,14 @@ impl Draw {
         if shadows {
             self.key |= 1 << 61;
         }
+        self.rank = rank(self.key, self.known, self.rank & PAGES);
+        self
+    }
+
+    /// With nothing known of it.
+    pub fn unknown(mut self) -> Self {
+        self.known = Known::NOTHING;
+        self.rank = rank(self.key, self.known, self.rank & PAGES);
         self
     }
 
@@ -131,32 +165,42 @@ impl Draw {
             | u64::from(part & 0x1_ffff)
     }
 
-    pub fn batch(key: u64, resources: &Resources, body_indices: u32) -> Option<Batch> {
+    fn batch(&self, resources: &Resources, body_indices: u32) -> Option<Batch> {
+        let key = self.key;
         let model = (key >> 17) as u32 & 0x3f_ffff;
         let way = [Way::Solid, Way::Holes, Way::Blended, Way::Person][(key >> 62) as usize];
-        let (first_index, index_count) = if model == PERSON {
-            (0, body_indices)
+        let (page, base, first_index, index_count) = if model == PERSON {
+            (BODY, 0, 0, body_indices)
         } else {
-            let part = resources
-                .models
-                .get(model as usize)?
-                .model
-                .parts
-                .get((key & 0x1_ffff) as usize)?;
-            (part.first_index, part.index_count)
+            let slot = resources.models.get(model as usize)?;
+            let (place, part) = (slot.place()?, slot.model.parts.get((key & 0x1_ffff) as usize)?);
+            (
+                place.page,
+                place.first_corner,
+                place.first_index + part.first_index,
+                part.index_count,
+            )
         };
         Some(Batch {
             way,
             two_sided: key >> 61 & 1 != 0,
-            known: Known::NOTHING,
+            known: self.known,
             material: MaterialId((key >> 39) as u32 & 0x3f_ffff),
-            model,
+            page,
+            base,
             first_index,
             index_count,
             first: 0,
             count: 0,
         })
     }
+}
+
+fn rank(key: u64, known: Known, page: u64) -> u64 {
+    // 20 bits of features, 3 of `Known` and its 2 highest
+    let bits = u64::from(known.0);
+    let known = bits & 0xf_ffff | (bits >> 24 & 7) << 20 | (bits >> 30 & 3) << 23;
+    key >> 61 << 61 | known << 16 | page
 }
 
 /// Puts draws which follow each other and are alike into batches.
@@ -169,21 +213,20 @@ pub(crate) fn gather(
 ) {
     let mut last = None;
     for draw in draws {
-        if last == Some((draw.key, draw.known))
+        if last == Some((draw.rank, draw.key))
             && let Some(batch) = batches.last_mut()
         {
             batch.count += 1;
         } else {
-            let Some(batch) = Draw::batch(draw.key, resources, body) else {
+            let Some(batch) = draw.batch(resources, body) else {
                 continue;
             };
             batches.push(Batch {
                 first: order.len() as u32,
                 count: 1,
-                known: draw.known,
                 ..batch
             });
-            last = Some((draw.key, draw.known));
+            last = Some((draw.rank, draw.key));
         }
         order.push(draw.record);
     }
@@ -195,34 +238,32 @@ mod tests {
 
     #[test]
     fn what_is_drawn_by_a_program_follows_each_other() {
-        let draw = |way, material, features| Draw {
-            key: Draw::key(way, false, material, 7, 0),
-            record: material,
-            known: Known::of(features, false, false, false),
+        let draw = |way, material, features, page| {
+            let known = Known::of(features, false, false, false);
+            Draw::new(Draw::key(way, false, material, 7, 0), known, page, material)
         };
         let mut draws = [
-            draw(Way::Holes, 1, Features::MATTE),
-            draw(Way::Solid, 4, Features::MATTE),
-            draw(Way::Solid, 3, Features::NORMAL),
-            draw(Way::Solid, 2, Features::MATTE | Features::WHOLE),
+            draw(Way::Holes, 1, Features::MATTE, 0),
+            draw(Way::Solid, 4, Features::MATTE, 0),
+            draw(Way::Solid, 3, Features::NORMAL, 0),
+            draw(Way::Solid, 5, Features::MATTE, 1),
+            draw(Way::Solid, 2, Features::MATTE | Features::WHOLE, 0),
         ];
         draws.sort_unstable_by_key(Draw::order);
-        assert_eq!(draws.map(|draw| draw.record), [2, 4, 3, 1]);
+        assert_eq!(draws.map(|draw| draw.record), [2, 4, 5, 3, 1]);
         let inside = Known::of(Features::NORMAL, true, false, false);
-        assert_ne!(inside, draws[2].known);
+        assert_ne!(inside, draws[3].known);
         assert!(inside.needless().has(Switches::LAKE) && !inside.needless().has(Switches::CAB_LIGHT));
     }
 
     #[test]
     fn a_depth_needs_the_material_only_of_what_has_holes_or_moves() {
         let deep = |way, features, bends, shadows| {
-            let draw = Draw {
-                key: Draw::key(way, false, 5, 7, 3),
-                record: 1,
-                known: Known::of(features, false, false, bends),
-            };
+            let known = Known::of(features, false, false, bends);
+            let draw = Draw::new(Draw::key(way, false, 5, 7, 3), known, 9, 1);
             let deep = draw.deep(shadows);
             assert_eq!(deep.key >> 61 & 1 != 0, shadows);
+            assert_eq!(deep.rank & PAGES, 9);
             assert_eq!(deep.key & 0x7f_ffff_ffff, draw.key & 0x7f_ffff_ffff);
             (deep.key >> 39 & 0x3f_ffff, deep.known)
         };

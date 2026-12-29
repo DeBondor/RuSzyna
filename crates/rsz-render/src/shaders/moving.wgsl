@@ -31,7 +31,8 @@ struct Moved {
 // a corner which follows bones, where it is around the camera already: `instance.now` changes nothing then. Before the matrices is a
 // vector with their number; those of the last picture follow those of this one
 fn bent(corner: Corner, instance: Instance) -> Moved {
-    let first = ((instance.flags >> 2u) + corner.number) * 3u;
+    // the number of a corner counts from the first one of its page, which is taken off the place of the weights already, in 30 bits
+    let first = (((instance.flags >> 2u) + corner.number) & 0x3fffffffu) * 3u;
     let pair = vec2u(bone_weights[first], bone_weights[first + 1u]);
     let joints = vec4u(pair.x & 0xffffu, pair.x >> 16u, pair.y & 0xffffu, pair.y >> 16u);
     let shares = unpack4x8unorm(bone_weights[first + 2u]);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Draws the lists of things made for a frame.
 
-use crate::batches::{Batch, Way};
+use crate::batches::{BODY, Batch};
 use crate::collect::Collector;
 use crate::kinds::Kinds;
 use crate::layouts::{OWN, VIEW};
@@ -51,17 +51,20 @@ impl<'a> Painter<'a> {
         batches: &[Batch],
         pipeline: impl Fn(&Batch) -> Option<Drawer<'a>>,
     ) {
-        let (mut last_way, mut last_material, mut last_model) = (None, None, None);
-        let mut places = false;
+        let (mut last_material, mut last_page) = (None, None);
+        let mut drawn: Option<(&Batch, bool)> = None;
         for batch in batches {
-            if last_way != Some((batch.way, batch.two_sided, batch.known)) {
-                let Some(drawer) = pipeline(batch) else {
-                    continue;
-                };
-                last_way = Some((batch.way, batch.two_sided, batch.known));
-                pass.set_pipeline(drawer.pipeline);
-                places = drawer.places;
-            }
+            let places = match drawn {
+                Some((last, places)) if last.is_drawn_as(batch) => places,
+                _ => {
+                    let Some(drawer) = pipeline(batch) else {
+                        continue;
+                    };
+                    pass.set_pipeline(drawer.pipeline);
+                    drawn = Some((batch, drawer.places));
+                    drawer.places
+                }
+            };
             if last_material != Some(batch.material) {
                 let slot = self.resources.materials.get(batch.material.index());
                 let Some(group) = slot.and_then(|slot| slot.group.as_ref()) else {
@@ -70,29 +73,25 @@ impl<'a> Painter<'a> {
                 last_material = Some(batch.material);
                 pass.set_bind_group(OWN, group, &[]);
             }
-            if last_model != Some((batch.model, places)) {
-                let buffers = if batch.way == Way::Person {
+            if last_page != Some((batch.page, places)) {
+                let buffers = if batch.page == BODY {
                     Some((&self.body[0], &self.body[1]))
                 } else {
-                    let slot = self.resources.models.get(batch.model as usize);
-                    slot.and_then(|slot| slot.buffers()).map(|buffers| {
-                        let corners = if places {
-                            &buffers.places
-                        } else {
-                            &buffers.vertices
-                        };
-                        (corners, &buffers.indices)
+                    self.resources.geometry.page(batch.page).map(|page| {
+                        let corners = if places { &page.places } else { &page.vertices };
+                        (corners, &page.indices)
                     })
                 };
                 let Some((vertices, indices)) = buffers else {
                     continue;
                 };
-                last_model = Some((batch.model, places));
+                last_page = Some((batch.page, places));
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
             }
             let indices = batch.first_index..batch.first_index + batch.index_count;
-            pass.draw_indexed(indices, 0, batch.first..batch.first + batch.count);
+            let records = batch.first..batch.first + batch.count;
+            pass.draw_indexed(indices, batch.base as i32, records);
         }
     }
 

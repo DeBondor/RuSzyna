@@ -9,9 +9,10 @@ use bytemuck::{Pod, Zeroable};
 use glam::{DMat4, DVec3, Mat4, Vec3};
 
 use crate::avatar::{Avatar, skeleton};
-use crate::batches::{Batch, Draw, Known, PERSON, Way, gather};
+use crate::batches::{BODY, Batch, Draw, Known, PERSON, Way, gather};
 use crate::camera::{Camera, Frustum};
 use crate::frame::{Instance, SubmodelState, Surrounding};
+use crate::geometry::Place;
 use crate::ids::MaterialId;
 use crate::lights::{self, Darkness, GlowData, LampData};
 use crate::material::Features;
@@ -187,6 +188,8 @@ struct Placed<'a> {
     lasts: bool,
     /// How far it went since the depth was seen by which things are hidden.
     went: f32,
+    /// Where its model is on the card.
+    place: Option<Place>,
 }
 
 impl Collector {
@@ -243,6 +246,7 @@ impl Collector {
                     still: false,
                     lasts: false,
                     went: 0.0,
+                    place: None,
                 },
             );
         }
@@ -260,6 +264,7 @@ impl Collector {
                 still: true,
                 lasts,
                 went: 0.0,
+                place: None,
             },
         );
     }
@@ -328,6 +333,7 @@ impl Collector {
         }
         let placed = Placed {
             went: went.iter().take(eye.occluders.age()).sum(),
+            place: slot.place(),
             ..placed
         };
         let seen = eye.sees_moving(centre, radius, placed.went);
@@ -357,9 +363,8 @@ impl Collector {
 
         // the lists of the model are taken out while materials are looked at
         let index = instance.model.index();
-        let whole = resources.models[index].buffers().is_some();
         let parts = std::mem::take(&mut resources.models[index].model.parts);
-        if whole && (seen || casts != 0) {
+        if placed.place.is_some() && (seen || casts != 0) {
             for (number, part) in parts.iter().enumerate() {
                 let visible = self.shown.get(part.origin as usize).copied().unwrap_or(true);
                 if !visible || level < part.nearest || level >= part.farthest {
@@ -608,7 +613,10 @@ impl Collector {
             0
         };
         if let Some((_, _, _)) = bones {
-            flags |= resources.weights.first(instance.model.0).unwrap_or(0) << 2;
+            // the shader has the number of a corner in its page
+            let base = placed.place.map_or(0, |place| place.first_corner);
+            let first = resources.weights.first(instance.model.0).unwrap_or(0);
+            flags |= first.wrapping_sub(base) << 2;
         } else if look.moves {
             flags |= match instance.moment {
                 Some(moment) => {
@@ -645,6 +653,7 @@ impl Collector {
             bones: bones.map_or(0, |(first, _, _)| first),
         });
         let model = instance.model.0;
+        let page = placed.place.map_or(0, |place| place.page);
         let inside = instance.place == Surrounding::Inside;
         let known = Known::of(look.features, inside, screen.is_some(), bones.is_some());
         self.list(
@@ -652,7 +661,7 @@ impl Collector {
             look,
             known,
             material,
-            model,
+            (model, page),
             number,
             record,
             (opaque, blended),
@@ -684,7 +693,7 @@ impl Collector {
         look: MaterialLook,
         known: Known,
         material: MaterialId,
-        model: u32,
+        (model, page): (u32, u32),
         part: u32,
         record: u32,
         (opaque, blended): (bool, bool),
@@ -699,33 +708,24 @@ impl Collector {
             Way::Solid
         };
         if seen && opaque {
-            self.solid.push(Draw {
-                key: Draw::key(way, look.two_sided, material.0, model, part),
-                record,
-                known,
-            });
+            let key = Draw::key(way, look.two_sided, material.0, model, part);
+            self.solid.push(Draw::new(key, known, page, record));
         }
         if seen && blended {
             let key = Draw::key(Way::Blended, look.two_sided, material.0, model, part);
-            self.glass.push((centre.length(), Draw { key, record, known }));
+            self.glass
+                .push((centre.length(), Draw::new(key, known, page, record)));
         }
         if !opaque {
             return;
         }
         for (index, map) in eye.shadows.iter().enumerate().take(64) {
             if casts >> index & 1 != 0 && radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
-                let draw = Draw {
-                    key: Draw::key(way, true, material.0, model, part),
-                    record,
-                    known,
-                };
+                let draw = Draw::new(Draw::key(way, true, material.0, model, part), known, page, record);
                 if let Some(list) = self.casting.get_mut(index) {
                     // the inside of a cab is drawn in its colours too
                     list.push(if map.casts == Casts::Inside {
-                        Draw {
-                            known: Known::NOTHING,
-                            ..draw
-                        }
+                        draw.unknown()
                     } else {
                         draw.deep(true)
                     });

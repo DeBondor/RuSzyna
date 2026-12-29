@@ -3,10 +3,12 @@
 
 use std::time::{Duration, Instant};
 
-use super::{ModelBuffers, ModelSlot, ModelState, Resources};
+use super::{ModelSlot, ModelState, Resources};
+use crate::geometry::Geometry;
 use crate::gpu::Gpu;
 use crate::ids::ModelId;
 use crate::memory::Full;
+use crate::mesh::GpuVertex;
 use crate::settings::Settings;
 use crate::textures::{FORGOTTEN, PART};
 
@@ -69,7 +71,7 @@ impl Resources {
         for id in arriving {
             let slot = &mut self.models[id.index()];
             while for_models > 0 && room.is_ok() {
-                match send(&self.gpu, slot, for_models.min(PART)) {
+                match send(&self.gpu, &mut self.geometry, slot, for_models.min(PART)) {
                     Ok(0) => break,
                     Ok(sent) => {
                         for_models -= sent.min(for_models);
@@ -149,6 +151,9 @@ impl Resources {
                     self.model_bytes = self.model_bytes.saturating_sub(slot.bytes);
                     slot.bytes = 0;
                     slot.asked = false;
+                    if let Some(place) = slot.held() {
+                        self.geometry.give(place);
+                    }
                     slot.state = ModelState::Absent;
                     self.weights.put(id.0, Vec::new());
                     self.arriving.retain(|other| *other != id);
@@ -161,59 +166,49 @@ impl Resources {
 }
 
 /// Sends a part of a model, at most `budget` bytes. Returns how many were sent. With no room for it on the card it waits.
-fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> Result<u64, Full> {
-    let ModelState::Arriving(buffers, done) = &mut slot.state else {
+fn send(gpu: &Gpu, geometry: &mut Geometry, slot: &mut ModelSlot, budget: u64) -> Result<u64, Full> {
+    let ModelState::Arriving(place, done) = &mut slot.state else {
         return Ok(0);
     };
     let mut sent = 0;
-    let vertices: &[u8] = bytemuck::cast_slice(&slot.model.vertices);
-    let places: &[u8] = bytemuck::cast_slice(&slot.model.places);
-    let indices: &[u8] = bytemuck::cast_slice(&slot.model.indices);
-    let buffers = match buffers {
-        Some(buffers) => buffers,
+    let model = &slot.model;
+    let place = match *place {
+        Some(place) => place,
         None => {
-            let name = &slot.name;
-            let made = gpu.roomy(|device| {
-                let buffer = |bytes: usize, usage| {
-                    device.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some(name),
-                        size: bytes.max(4) as u64,
-                        usage: usage | wgpu::BufferUsages::COPY_DST,
-                        mapped_at_creation: false,
-                    })
-                };
-                ModelBuffers {
-                    vertices: buffer(vertices.len(), wgpu::BufferUsages::VERTEX),
-                    places: buffer(places.len(), wgpu::BufferUsages::VERTEX),
-                    indices: buffer(indices.len(), wgpu::BufferUsages::INDEX),
-                }
-            });
-            buffers.insert(made?)
+            let taken = geometry.take(gpu, model.vertices.len() as u32, model.indices.len() as u32)?;
+            *place.insert(taken)
         }
     };
+    let Some(page) = geometry.page(place.page) else {
+        return Ok(0);
+    };
+    let vertices: &[u8] = bytemuck::cast_slice(&model.vertices);
+    let places: &[u8] = bytemuck::cast_slice(&model.places);
+    let indices: &[u8] = bytemuck::cast_slice(&model.indices);
+    let (corner, index) = (u64::from(place.first_corner), u64::from(place.first_index));
     let budget = (budget & !3).max(4);
-    for (bytes, buffer, start) in [
-        (vertices, &buffers.vertices, 0),
-        (places, &buffers.places, vertices.len() as u64),
-        (indices, &buffers.indices, (vertices.len() + places.len()) as u64),
+    let mut start = 0;
+    for (bytes, buffer, at) in [
+        (vertices, &page.vertices, corner * size_of::<GpuVertex>() as u64),
+        (places, &page.places, corner * size_of::<[f32; 3]>() as u64),
+        (indices, &page.indices, index * size_of::<u32>() as u64),
     ] {
         let from = done.saturating_sub(start).min(bytes.len() as u64);
         let count = (bytes.len() as u64 - from).min(budget - sent);
         if count > 0 && *done >= start {
             let part = &bytes[from as usize..(from + count) as usize];
             // on its way there it needs room, too
-            gpu.roomy(|_| gpu.queue.write_buffer(buffer, from, part))?;
+            gpu.roomy(|_| gpu.queue.write_buffer(buffer, at + from, part))?;
             *done += count;
             sent += count;
         }
+        start += bytes.len() as u64;
     }
-    if *done >= (vertices.len() + places.len() + indices.len()) as u64 {
+    if *done >= start {
+        slot.state = ModelState::Whole(place);
         slot.model.vertices = Vec::new();
         slot.model.places = Vec::new();
         slot.model.indices = Vec::new();
-        if let ModelState::Arriving(Some(buffers), _) = std::mem::take(&mut slot.state) {
-            slot.state = ModelState::Whole(buffers);
-        }
     }
     Ok(sent)
 }

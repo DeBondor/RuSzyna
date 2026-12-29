@@ -131,20 +131,15 @@ impl Collector {
             flags: if avatar.inside { INSIDE } else { 0 },
             bones,
         });
-        let draw = Draw {
-            key: Draw::key(Way::Person, false, plain.0, PERSON, 0),
-            record,
-            known: Known::of(Features::COLOURED, avatar.inside, false, true),
-        };
+        let known = Known::of(Features::COLOURED, avatar.inside, false, true);
+        let key = Draw::key(Way::Person, false, plain.0, PERSON, 0);
+        let draw = Draw::new(key, known, BODY, record);
         if seen {
             self.solid.push(draw);
         }
         for (list, map) in self.casting.iter_mut().zip(eye.shadows) {
             if casts(map) {
-                list.push(Draw {
-                    known: Known::NOTHING,
-                    ..draw
-                });
+                list.push(draw.unknown());
             }
         }
         self.next_steps.insert(
