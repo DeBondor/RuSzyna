@@ -16,6 +16,7 @@ use rsz_vehicle::own_wipers::has_own;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 use rsz_weather::Season;
+use rustc_hash::FxHashMap;
 
 use crate::content::Content;
 use crate::content::materials::MaterialSpec;
@@ -62,21 +63,33 @@ struct Look {
 type Skins = [Option<MaterialId>; 4];
 /// The materials of a livery as they were found.
 type Specs = [Option<Arc<MaterialSpec>>; 4];
-/// A kind of vehicles with its models and its skin.
-type Drawn = (Arc<VehicleKind>, Vec<(VehicleModel, ModelId)>, Skins);
+/// The models of a kind of vehicles.
+type Models = Arc<[(VehicleModel, ModelId)]>;
+
+/// A kind of vehicles as it is drawn.
+struct Drawn {
+    /// It keeps the address its own.
+    _kind: Arc<VehicleKind>,
+    models: Models,
+    skins: Skins,
+    /// The models of the loads some vehicle of it had, by their names. Nothing for a load without one.
+    loads: Vec<(Option<Name>, Option<ModelId>)>,
+}
 
 /// What is kept of the vehicles from picture to picture.
 #[derive(Default)]
 pub struct Trains {
-    /// The models and the skin of each kind, by its address, and the kind, which keeps the address its own.
-    kinds: HashMap<usize, Drawn>,
+    /// By their addresses.
+    kinds: FxHashMap<usize, Drawn>,
     /// The liveries of the others: nothing while they are read.
     liveries: HashMap<usize, (Arc<VehicleKind>, Option<Specs>)>,
     unread: Vec<Arc<VehicleKind>>,
-    looks: HashMap<(VehicleId, VehicleModel), Look>,
+    looks: FxHashMap<(VehicleId, VehicleModel), Look>,
+    /// The vehicles there were in the last picture, in the order of their numbers.
+    there: Vec<VehicleId>,
     /// The models of the bodies with wet glass and with wipers which can move, once they are on the card: of the vehicle whose cab the player is
     /// in, and of those around whose wipers work.
-    bodies: HashMap<VehicleId, ModelId>,
+    bodies: FxHashMap<VehicleId, ModelId>,
     /// Such bodies are asked for before they are drawn: each once.
     asked: HashSet<ModelId>,
     /// The models of the adapters of couplers, by their names. Nothing for one whose file isn't there.
@@ -121,8 +134,8 @@ impl Trains {
         {
             return Some(*body);
         }
-        let (_, models, _) = self.kinds.get(&(Arc::as_ptr(&vehicle.kind) as usize))?;
-        let found = models.iter().find(|(own, _)| *own == which);
+        let drawn = self.kinds.get(&(Arc::as_ptr(&vehicle.kind) as usize))?;
+        let found = drawn.models.iter().find(|(own, _)| *own == which);
         found.map(|(_, model)| *model)
     }
 
@@ -154,10 +167,10 @@ impl Trains {
         renderer: &mut Renderer,
         view: &mut View<'_>,
         kind: &Arc<VehicleKind>,
-    ) -> Option<(Vec<(VehicleModel, ModelId)>, Skins)> {
+    ) -> Option<(Models, Skins)> {
         let address = Arc::as_ptr(kind) as usize;
-        if let Some((_, models, skins)) = self.kinds.get(&address) {
-            return Some((models.clone(), *skins));
+        if let Some(drawn) = self.kinds.get(&address) {
+            return Some((Arc::clone(&drawn.models), drawn.skins));
         }
         let skins = if kind.skin.is_some() {
             let (_, specs) = self.liveries.entry(address).or_insert_with(|| {
@@ -170,14 +183,37 @@ impl Trains {
         } else {
             [None; 4]
         };
-        let models: Vec<_> = kind
+        let models: Models = kind
             .models
             .iter()
             .map(|(which, path)| (*which, model_of(renderer, view, kind, path)))
             .collect();
-        self.kinds
-            .insert(address, (Arc::clone(kind), models.clone(), skins));
+        let drawn = Drawn {
+            _kind: Arc::clone(kind),
+            models: Arc::clone(&models),
+            skins,
+            loads: Vec::new(),
+        };
+        self.kinds.insert(address, drawn);
         Some((models, skins))
+    }
+
+    /// The model of what a vehicle of a kind carries, if it has one. The kind has to be known already.
+    fn load(
+        &mut self,
+        renderer: &mut Renderer,
+        view: &mut View<'_>,
+        kind: &Arc<VehicleKind>,
+        load: Option<&Name>,
+    ) -> Option<ModelId> {
+        let drawn = self.kinds.get_mut(&(Arc::as_ptr(kind) as usize))?;
+        if let Some((_, model)) = drawn.loads.iter().find(|(known, _)| known.as_ref() == load) {
+            return *model;
+        }
+        let path = kind.model_of_load(load.map(|load| &**load));
+        let model = path.map(|path| model_of(renderer, view, kind, path));
+        drawn.loads.push((load.cloned(), model));
+        model
     }
 
     /// The kinds whose livery is to be read.
@@ -197,7 +233,7 @@ impl Trains {
         vehicle: &'t VehicleScene,
     ) -> impl Iterator<Item = (ModelId, Option<&'t [Mat4]>, &'t [SubmodelState])> {
         let address = Arc::as_ptr(&vehicle.kind) as usize;
-        let models = self.kinds.get(&address).map(|(_, models, _)| models.as_slice());
+        let models = self.kinds.get(&address).map(|drawn| &*drawn.models);
         let cabs = models.unwrap_or_default().iter();
         cabs.filter(|(which, _)| matches!(which, VehicleModel::Cab(_)))
             .filter_map(|(which, model)| {
@@ -259,7 +295,12 @@ impl Trains {
         shelters: &mut Vec<Shelter>,
     ) {
         let scene = view.scene;
-        self.looks.retain(|(id, _), _| scene.vehicle(*id).is_some());
+        let there = scene.vehicles.iter().map(|vehicle| vehicle.id);
+        if !there.clone().eq(self.there.iter().copied()) {
+            self.there.clear();
+            self.there.extend(there);
+            self.looks.retain(|(id, _), _| scene.vehicle(*id).is_some());
+        }
         let riding = scene.player.map(|player| player.frame);
         let last = std::mem::take(&mut self.bodies);
         for vehicle in &scene.vehicles {
@@ -268,13 +309,12 @@ impl Trains {
             if away > SEEN || !pose.position.is_finite() {
                 continue;
             }
-            let Some((mut models, skins)) = self.models(renderer, &mut view, &vehicle.kind) else {
+            let Some((models, skins)) = self.models(renderer, &mut view, &vehicle.kind) else {
                 continue;
             };
-            if let Some(path) = vehicle.kind.model_of_load(vehicle.works.load.kind.as_deref()) {
-                let id = model_of(renderer, &mut view, &vehicle.kind, path);
-                models.push((VehicleModel::Load, id));
-            }
+            let load = vehicle.works.load.kind.as_ref();
+            let load = self.load(renderer, &mut view, &vehicle.kind, load);
+            let load = load.map(|model| (VehicleModel::Load, model));
             let rides = riding == Some(Frame::Vehicle(vehicle.id));
             // a cab is there before the simple one goes
             let near = away < CABS || rides;
@@ -295,7 +335,7 @@ impl Trains {
                 // the numbers of its submodels may be others
                 self.looks.remove(&(vehicle.id, VehicleModel::Main));
             }
-            for (which, model) in &models {
+            for (which, model) in models.iter().chain(&load) {
                 let model = &wet.filter(|_| *which == VehicleModel::Main).unwrap_or(*model);
                 let is_cab = matches!(which, VehicleModel::Cab(_));
                 if is_cab && cab_presence <= 0.0 {

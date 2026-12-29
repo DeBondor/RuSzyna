@@ -4551,6 +4551,7 @@ dependencies = [
  "rsz-walk",
  "rsz-weather",
  "rsz-wildlife",
+ "rustc-hash 2.1.5",
  "serde",
  "serde_json",
  "tempfile",
