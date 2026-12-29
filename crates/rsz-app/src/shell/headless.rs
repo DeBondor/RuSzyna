@@ -39,8 +39,9 @@ fn file_for(path: &Path, number: usize, count: usize) -> PathBuf {
     path.with_file_name(format!("{stem}-{}.{ending}", number + 1))
 }
 
-fn save(gpu: &Gpu, target: &Offscreen, path: &Path) -> Result<(), Message> {
-    let image = target.read(gpu).map_err(|error| plain(error.to_string()))?;
+fn save(game: &mut Game, target: &Offscreen, path: &Path) -> Result<(), Message> {
+    let image = game.renderer().read(target);
+    let image = image.map_err(|error| plain(error.to_string()))?;
     let png = image.to_png().map_err(|error| plain(error.to_string()))?;
     std::fs::write(path, png).map_err(|error| plain(format!("{}: {error}", path.display())))?;
     println!("{}", path.display());
@@ -97,7 +98,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     while game.progress() == Some(Progress::Loading) {
         game.frame(&target.target(), FRAME, &[]);
         if args.screen == Some(ScreenArg::Loading) && begun.elapsed().as_secs_f64() > args.advance {
-            return save(&gpu, &target, &path);
+            return save(&mut game, &target, &path);
         }
         if begun.elapsed().as_secs_f64() > LONGEST {
             return Err(plain("the loading takes too long"));
@@ -161,6 +162,8 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         give(&mut game, &target, input);
     }
     game.renderer().measure(true);
+    // as in a window without VSync
+    game.renderer().set_overlap(true);
     let pace = 1.0 / args.frame_rate.clamp(1.0, 10_000.0);
     let count = args.camera.len().max(1);
     for number in 0..count {
@@ -209,7 +212,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         }
         // the last frame comes again, with the interface or without it
         game.picture_into(&target, shows);
-        save(&gpu, &target, &file_for(&path, number, count))?;
+        save(&mut game, &target, &file_for(&path, number, count))?;
         tell(&mut game, &mut times, &mut card, &parts);
         let worst = pictures.iter().copied().fold(0.0, f64::max);
         let long = pictures.iter().filter(|time| **time > 25.0).count();

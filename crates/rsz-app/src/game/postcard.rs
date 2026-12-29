@@ -462,7 +462,7 @@ impl Postcard {
                         begun,
                     });
                 }
-                let image = target.read(&gpu)?;
+                let image = renderer.read(&target)?;
                 let shot = *play.shot();
                 let back = shot.rotation.inverse();
                 let light = brightness(&spot, &image, |place| back * (place - shot.position));
@@ -518,6 +518,7 @@ fn judge(
     target: &Offscreen,
 ) -> Result<f64, CaptureError> {
     play.draw(renderer, &target.target(), spot.fov, None, STEP);
+    renderer.settle();
     let shot = *play.shot();
     let pictures = renderer.pictures().ok_or(CaptureError::Mapping)?;
     let depth = pictures.depth.texture();

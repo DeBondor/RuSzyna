@@ -3,12 +3,11 @@
 
 use std::time::Duration;
 
-use rsz_input::PadState;
 use rsz_launcher_core::saves::SaveKind;
 use rsz_launcher_core::settings::Settings;
 use rsz_render::{Gpu, Renderer};
 
-use super::{Game, Seen, State};
+use super::{Game, State};
 use crate::play::Told;
 use crate::screens::Menu;
 use crate::session::saving::SaveWish;
@@ -27,19 +26,6 @@ pub(super) fn made_for(gpu: &Gpu, settings: &Settings, wishes: &Wishes) -> rsz_r
 }
 
 impl Game {
-    /// The same without a picture, for nobody would see it: the window is folded up, or covered. Nothing but the drawing is left out. What is
-    /// held is let go as with every window which lost the keyboard, the sound and the pause are as the settings say, and a session goes on.
-    pub fn frame_unseen(&mut self, seconds: f64, pads: &[PadState]) {
-        self.step(Seen::Nowhere, seconds, pads);
-    }
-
-    /// The same while the graphics card is lost. Nobody drives a train blind: the time stands still until [`Game::rebuild`], but not that of
-    /// a session, which belongs to the others as well.
-    pub fn frame_without_card(&mut self, seconds: f64, pads: &[PadState]) {
-        self.without_card = true;
-        self.step(Seen::WithoutCard, seconds, pads);
-    }
-
     /// Another graphics card took the place of one which was lost.
     pub fn rebuild(&mut self, gpu: &Gpu) {
         self.renew_renderer(gpu);

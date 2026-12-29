@@ -3,6 +3,7 @@
 //! So it runs the same behind a window, for pictures without one, and in tests.
 
 mod card;
+mod frames;
 mod friends;
 mod hands;
 mod hours;
@@ -11,13 +12,13 @@ mod show;
 mod together;
 mod windows;
 
+pub use frames::Step;
 pub use show::scale_for;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
-use std::time::Instant;
 
 use rsz_core::glam::Vec2;
 use rsz_input::{
@@ -27,7 +28,7 @@ use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::saves::SaveKind;
 use rsz_launcher_core::settings::Settings;
 use rsz_launcher_core::text::{Language, Message};
-use rsz_render::{Gpu, Renderer, Target};
+use rsz_render::{Gpu, Renderer};
 use rsz_vfs::UserDir;
 
 use crate::clipboard::Clipboard;
@@ -44,7 +45,7 @@ use crate::session::{Again, SessionAct, SessionScene, Ways, screens as session};
 use crate::settings::wishes::Wishes;
 use crate::shell::guard::CardGuard;
 use crate::sound::{Mixing, Sound};
-use crate::text::{say, say_with, say_with_message};
+use crate::text::{say, say_with_message};
 use crate::ui::canvas::Slot;
 use crate::ui::paint::Painter;
 use crate::ui::{Ui, UiInput};
@@ -53,8 +54,6 @@ use card::made_for;
 
 /// The view stands still while the mouse moves by no more than this, pixels.
 const STEADY: f64 = 2.0;
-/// After so many seconds without a picture the next one is not blended with the last.
-const LONG_AGO: f64 = 0.5;
 
 /// What a window tells the game.
 #[derive(Clone, Debug, PartialEq)]
@@ -139,17 +138,6 @@ pub enum Progress {
     Loading,
     /// The player plays.
     Playing,
-}
-
-/// What becomes of a step of the game.
-#[derive(Clone, Copy, Debug)]
-enum Seen<'t> {
-    /// A picture.
-    In(&'t Target<'t>),
-    /// None, for nobody would see it.
-    Nowhere,
-    /// None, for there is no graphics card.
-    WithoutCard,
 }
 
 /// Averages of the last pictures, for the corner.
@@ -701,77 +689,6 @@ impl Game {
     /// Asks for a picture of the next frame, with the interface or without it.
     pub fn take_picture(&mut self, with_interface: bool) {
         self.picture = Some(with_interface);
-    }
-
-    /// Goes on by some seconds and draws into the target. `pads` are the gamepads connected.
-    pub fn frame(&mut self, target: &Target<'_>, seconds: f64, pads: &[PadState]) {
-        self.size = target.size;
-        self.pictures += 1;
-        if self.unseen > LONG_AGO
-            && let State::Playing(play) = &mut self.state
-        {
-            play.cut();
-        }
-        self.unseen = 0.0;
-        self.step(Seen::In(target), seconds, pads);
-    }
-
-    fn step(&mut self, seen: Seen<'_>, seconds: f64, pads: &[PadState]) {
-        let start = Instant::now();
-        // after a halt of the whole computer the game goes on where it was
-        let seconds = if seconds.is_finite() {
-            seconds.clamp(0.0, 0.5)
-        } else {
-            0.0
-        };
-        if !matches!(seen, Seen::In(_)) {
-            self.unseen += seconds;
-        }
-        self.toasts.pass(seconds);
-        while let Ok(saved) = self.saved.1.try_recv() {
-            self.toasts.say(match saved {
-                Ok(path) => {
-                    let name = path.file_name().unwrap_or(path.as_os_str());
-                    say_with("say.picture", &[("file", &name.to_string_lossy())])
-                }
-                Err(reason) => say_with("say.no_picture", &[("reason", &reason)]),
-            });
-        }
-        let size = (self.size.0.max(1), self.size.1.max(1));
-        self.input.set_window_height(f64::from(size.1));
-        let size = Vec2::new(size.0 as f32, size.1 as f32);
-        let pointer = self
-            .pointer
-            .filter(|_| self.input.is_cursor_shown())
-            .map(|pointer| (pointer / size * 2.0 - 1.0) * Vec2::new(1.0, -1.0));
-        if let State::Playing(play) = &mut self.state {
-            play.set_pointer(pointer, size.x / size.y);
-        }
-        self.poll(seconds, pads);
-        self.go_on(seconds);
-        let asked = match seen {
-            // what lies on the card is gone, the letters of the interface too
-            Seen::WithoutCard => None,
-            _ => self.interface(size, seconds),
-        };
-        match seen {
-            Seen::In(target) => self.draw(target, seconds),
-            Seen::Nowhere => self.renderer.pass(),
-            Seen::WithoutCard => {}
-        }
-        if self.renderer.resources.take_full() {
-            self.tell_full();
-        }
-        if let Some(ask) = asked {
-            self.answer(ask);
-        }
-        self.heard(seconds);
-        if !self.without_card {
-            // whoever goes to another session needs a card for it
-            self.follow_friends(seconds);
-        }
-        self.follow_hours();
-        self.measure(seconds, start.elapsed().as_secs_f64());
     }
 
     fn poll(&mut self, seconds: f64, pads: &[PadState]) {

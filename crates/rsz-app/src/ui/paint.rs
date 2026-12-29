@@ -205,16 +205,17 @@ impl Painter {
         self.pipelines.len() - 1
     }
 
-    /// Draws the canvas over what is in the target, or over `background` (linear) in place of it.
+    /// Draws the canvas over what is in the target, or over `background` (linear) in place of it. The commands are still to be given to the
+    /// card, if there are any.
     pub fn draw(
         &mut self,
         gpu: &Gpu,
         canvas: &mut Canvas,
         target: &Target<'_>,
         background: Option<wgpu::Color>,
-    ) {
+    ) -> Option<wgpu::CommandEncoder> {
         if canvas.quads.is_empty() && background.is_none() {
-            return;
+            return None;
         }
         if self.version != canvas.fonts.version {
             // only the rows with new letters, but all of them for a card which has none yet
@@ -299,6 +300,6 @@ impl Painter {
                 pass.draw(0..4, 0..canvas.quads.len() as u32);
             }
         }
-        gpu.queue.submit([encoder.finish()]);
+        Some(encoder)
     }
 }

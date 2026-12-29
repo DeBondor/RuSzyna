@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Puts a frame together: collects what is seen, sends it to the card, and records the passes one after another.
 
+mod ahead;
 mod canvases;
 mod data;
 mod finishing;
@@ -56,9 +57,6 @@ use views::{KEPT, SharedMaps, ViewState};
 
 /// The brightness of the picture is looked at so often, seconds: at most 70 times. An eye is slower than that.
 const EYE_BEAT: f32 = 1.0 / 70.0;
-
-/// The frames given to the card before it is waited for: a window has two on their way.
-const MOST_AHEAD: usize = 3;
 
 /// Where a frame is drawn to.
 #[derive(Clone, Copy, Debug)]
@@ -278,6 +276,7 @@ impl Renderer {
     /// Other settings from the next frame on. A change of the anti-aliasing, or an effect which is switched on or off, makes the
     /// pipelines anew; the rest costs nothing.
     pub fn set_settings(&mut self, settings: Settings) {
+        self.settle();
         let old = self.pipelines.clone();
         let making::Made {
             settings,
@@ -345,6 +344,9 @@ impl Renderer {
 
     /// Measures from now on how long the card works on each pass, or stops it. Returns whether the card can. It costs a little.
     pub fn measure(&mut self, on: bool) -> bool {
+        if self.measuring != on {
+            self.settle();
+        }
         self.measuring = on;
         self.timers.switch(&self.gpu, detail(on, &self.needs)) && on
     }
@@ -392,6 +394,8 @@ impl Renderer {
             ..wgpu::TextureViewDescriptor::default()
         });
         let (format, size) = (texture.format(), (texture.width(), texture.height()));
+        // the painter writes over what the last picture was painted from
+        self.settle();
         let mut encoder = self
             .gpu
             .device
@@ -406,7 +410,7 @@ impl Renderer {
             size,
             true,
         );
-        self.gpu.queue.submit([encoder.finish()]);
+        self.hand_in(encoder);
         self.resources.textures.stale.push(canvas);
     }
 
@@ -424,6 +428,10 @@ impl Renderer {
         others: &[ExtraView<'_>],
     ) -> Stats {
         self.laps.begin();
+        let begun = std::time::Instant::now();
+        self.settle();
+        let settled = begun.elapsed();
+        self.laps.lap("the last frame");
         self.wait_for_card();
         self.laps.lap(Self::WAITING);
         let begun = std::time::Instant::now();
@@ -476,10 +484,12 @@ impl Renderer {
             };
             self.draw_other(frame, view, turn, &whole);
         }
-        self.timers.sent();
+        if !self.finisher.overlaps() {
+            self.timers.sent();
+        }
         let number = self.number;
         self.views.retain(|_, state| state.seen + KEPT > number);
-        self.worked = begun.elapsed().as_secs_f32() * 1000.0;
+        self.worked = (settled + begun.elapsed()).as_secs_f32() * 1000.0;
         Stats { uploaded, ..stats }
     }
 
@@ -572,21 +582,6 @@ impl Renderer {
         }
     }
 
-    /// Waits until the card has done all frames but the last few. A window does so by itself; pictures without one would be given to the
-    /// card faster than it draws them, and what each brings to it stays in memory until then.
-    fn wait_for_card(&mut self) {
-        while self.given.len() >= MOST_AHEAD {
-            let wait = wgpu::PollType::Wait {
-                submission_index: self.given.pop_front(),
-                timeout: Some(std::time::Duration::from_secs(2)),
-            };
-            if let Err(error) = self.gpu.device.poll(wait) {
-                // a lost card is found by who owns it
-                tracing::debug!(%error, "the card doesn't get done");
-            }
-        }
-    }
-
     /// Ends the time of a frame whose last picture was not drawn.
     fn end_frame(&mut self, mark: crate::timers::Mark) {
         let mut encoder = self
@@ -594,7 +589,7 @@ impl Renderer {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.timers.stop(&mut encoder, mark);
-        self.gpu.queue.submit([encoder.finish()]);
+        self.hand_in(encoder);
     }
 
     fn draw_view(
@@ -604,6 +599,10 @@ impl Renderer {
         turn: Turn,
         time: &std::cell::Cell<Option<crate::timers::Mark>>,
     ) -> Stats {
+        if !turn.first {
+            // the pictures of a frame are drawn from the same buffers
+            self.join();
+        }
         let gpu = self.gpu.clone();
         let settings = self.settings.clone();
         let shape = self.pipelines.shape;
@@ -848,13 +847,9 @@ impl Renderer {
             self.timers.stop(&mut encoder, mark);
         }
         self.laps.lap("recording");
-        let commands = parts.end(encoder);
-        self.laps.lap("finishing");
-        let given = gpu.queue.submit(commands);
+        let given = self.finisher.finish(&gpu.queue, parts, encoder, turn.last);
+        self.given.extend(given);
         self.laps.lap("giving to the card");
-        if turn.last {
-            self.given.extend(given);
-        }
         let mut counts = self.collector.counts;
         counts.lamps = self.collector.lamps.len() as u32;
         Stats {

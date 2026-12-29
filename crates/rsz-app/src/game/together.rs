@@ -120,8 +120,9 @@ impl Game {
         for _ in 0..frames {
             self.picture_into(&offscreen, false);
         }
-        let image = offscreen
-            .read(&gpu)
+        let image = self
+            .renderer
+            .read(&offscreen)
             .map_err(|error| tracing::warn!("no picture of the drive: {error}"))
             .ok()?;
         Some(Arc::new(shrink(image, PICTURE)))

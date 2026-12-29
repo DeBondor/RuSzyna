@@ -7,6 +7,7 @@ impl Renderer {
     /// A frame goes by without a picture, for nobody would see it. What the card was given since the last one still goes there: else all of
     /// it would wait in memory until there is a picture again, and textures and models would never be done.
     pub fn pass(&mut self) {
+        self.settle();
         self.wait_for_card();
         self.resources.begin(&self.settings);
         self.resources.weights.send(&self.gpu);

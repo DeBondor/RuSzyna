@@ -417,7 +417,14 @@ impl Game {
             background = None;
         }
         if with_interface {
-            self.painter.draw(&gpu, &mut self.ui.canvas, target, background);
+            if background.is_some() {
+                // the letters are written over what the last interface was drawn from; the world has waited for that already
+                self.renderer.settle();
+            }
+            let commands = self.painter.draw(&gpu, &mut self.ui.canvas, target, background);
+            if let Some(commands) = commands {
+                self.renderer.hand_in(commands);
+            }
         }
     }
 
@@ -433,7 +440,7 @@ impl Game {
         let Some(dir) = self.setup.pictures.clone() else {
             return;
         };
-        let image = match offscreen.read(&gpu) {
+        let image = match self.renderer.read(&offscreen) {
             Ok(image) => image,
             Err(error) => {
                 let _ = self.saved.0.send(Err(error.to_string()));

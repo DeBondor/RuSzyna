@@ -97,6 +97,23 @@ impl Screen {
             self.surface.configure(&self.gpu.device, &self.config);
         }
     }
+
+    /// What the next picture is drawn into, if there is anything. The last one has to be shown before.
+    fn target(&mut self, size: PhysicalSize<u32>, hidden: &mut bool) -> Option<wgpu::SurfaceTexture> {
+        use wgpu::CurrentSurfaceTexture as T;
+        match self.surface.get_current_texture() {
+            T::Success(texture) => return Some(texture),
+            T::Suboptimal(texture) => {
+                drop(texture);
+                self.resize(size);
+            }
+            T::Outdated | T::Validation => self.resize(size),
+            T::Lost => self.lost.store(true, Ordering::Relaxed),
+            T::Occluded => *hidden = true,
+            T::Timeout => {}
+        }
+        None
+    }
 }
 
 fn present_mode(settings: &Settings) -> wgpu::PresentMode {
@@ -165,6 +182,10 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
     events
         .run_app(&mut shell)
         .map_err(|error| plain(error.to_string()))?;
+    if let Some(game) = &mut shell.game {
+        // the last picture is shown before its window goes
+        game.renderer().settle();
+    }
     // the card and the window go before the mark: a crash in there should be known
     let (failure, mark) = (shell.failure.take(), shell.mark.take());
     drop(shell);
@@ -294,38 +315,27 @@ impl Shell<'_> {
         }
         let size = window.inner_size();
         self.hidden = size.width == 0 || size.height == 0;
+        // With VSync the next target comes when the screen has shown another picture: what the player wants is asked after that wait. Else
+        // the last picture is still on its way to the card while the world of the next one is prepared.
+        let ahead = !self.hidden && screen.config.present_mode != wgpu::PresentMode::AutoVsync;
+        game.renderer().set_overlap(ahead);
+        let shown = (screen.config.width, screen.config.height);
+        let begun = Instant::now();
+        let step = ahead.then(|| game.begin(shown, seconds, &pads));
+        game.renderer().settle();
+        let worked = begun.elapsed();
         let texture = if self.hidden {
             None
         } else {
-            use wgpu::CurrentSurfaceTexture as T;
-            match screen.surface.get_current_texture() {
-                T::Success(texture) => Some(texture),
-                T::Suboptimal(texture) => {
-                    drop(texture);
-                    screen.resize(size);
-                    None
-                }
-                T::Outdated | T::Validation => {
-                    screen.resize(size);
-                    None
-                }
-                T::Lost => {
-                    screen.lost.store(true, Ordering::Relaxed);
-                    None
-                }
-                T::Occluded => {
-                    self.hidden = true;
-                    None
-                }
-                T::Timeout => None,
-            }
+            screen.target(size, &mut self.hidden)
         };
         let Some(texture) = texture else {
             // the game goes on also when nobody looks: keys are let go, and the sound and the pause are as the settings say
-            if screen.lost.load(Ordering::Relaxed) {
-                game.frame_without_card(seconds, &pads);
-            } else {
-                game.frame_unseen(seconds, &pads);
+            match (step, screen.lost.load(Ordering::Relaxed)) {
+                (Some(step), true) => game.end_without_card(step),
+                (Some(step), false) => game.end(step, None),
+                (None, true) => game.frame_without_card(seconds, &pads),
+                (None, false) => game.frame_unseen(seconds, &pads),
             }
             self.obey(events);
             return;
@@ -336,18 +346,21 @@ impl Shell<'_> {
         let target = Target {
             view: &view,
             format: screen.config.format,
-            size: (screen.config.width, screen.config.height),
+            size: shown,
         };
         let begun = Instant::now();
-        game.frame(&target, seconds, &pads);
+        match step {
+            Some(step) => game.end(step, Some(&target)),
+            None => game.frame(&target, seconds, &pads),
+        }
         if self.args.quit_after.is_some() {
             game.renderer().measure(self.args.passes);
-            self.work.push(begun.elapsed().as_secs_f64() * 1000.0);
+            self.work.push((worked + begun.elapsed()).as_secs_f64() * 1000.0);
             self.parts.add(game.measured());
             self.card.add(game.renderer().times());
         }
         window.pre_present_notify();
-        screen.gpu.queue.present(texture);
+        game.renderer().show(texture);
         self.recovery.picture(now);
         if game.progress() == Some(Progress::Playing)
             && let Some(mark) = &mut self.mark
@@ -389,6 +402,8 @@ impl Shell<'_> {
                 let _ = window.request_inner_size(window_size(&settings));
             }
             if let Some(screen) = &mut self.screen {
+                // no picture may be on its way into a surface which is made anew
+                game.renderer().settle();
                 screen.config.present_mode = present_mode(&settings);
                 screen.surface.configure(&screen.gpu.device, &screen.config);
             }
@@ -442,6 +457,7 @@ impl Shell<'_> {
             Turn::Waits => false,
             Turn::Tries => {
                 // the old surface has to be gone before the window gets another one
+                game.renderer().settle();
                 self.screen = None;
                 match Screen::open(window, game.settings(), self.folders) {
                     Ok(screen) => {
@@ -523,6 +539,7 @@ impl ApplicationHandler for Shell<'_> {
             WindowEvent::Destroyed => events.exit(),
             WindowEvent::Resized(size) => {
                 if let Some(screen) = &mut self.screen {
+                    game.renderer().settle();
                     screen.resize(size);
                 }
             }

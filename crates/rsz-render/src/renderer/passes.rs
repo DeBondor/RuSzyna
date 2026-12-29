@@ -51,7 +51,7 @@ pub(super) struct Recorder<'r, 'a> {
     pub scene: Scene<'a>,
     pub encoder: wgpu::CommandEncoder,
     /// What was recorded before.
-    pub parts: Parts<'r>,
+    pub parts: Parts,
     pub timers: &'r Timers,
     pub needs: Needs,
     pub effects: &'r mut Effects,
