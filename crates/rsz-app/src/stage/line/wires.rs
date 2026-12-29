@@ -5,8 +5,6 @@
 //! scenery. Near the camera they are put into every frame, so that the wind sways them and the ice makes them thicker, and what is within
 //! reach of the hand is round.
 
-use std::sync::Arc;
-
 use rsz_core::glam::{DMat4, DQuat, DVec3, Vec3, Vec4};
 use rsz_dynamics::weather::{Settings as WeatherPhysics, sway_profile, wire_sway};
 use rsz_render::frame::{Instance, Wire};
@@ -216,11 +214,77 @@ fn round(material: rsz_render::MaterialId) -> PreparedModel {
     model
 }
 
+/// A piece of a strand which is cut where it sways.
+#[derive(Clone, Copy, Debug)]
+struct Cut {
+    /// It has so many parts, and a point more.
+    parts: usize,
+    thickness: f32,
+    /// Its colour as authored, sRGB.
+    colour: Vec3,
+    /// The same with the ice on it, as the card takes it.
+    shown: Vec3,
+}
+
+/// A strand with all that is the same in every picture.
+#[derive(Debug)]
+struct Swaying {
+    id: StrandId,
+    strand: Strand,
+    /// Its length, metres, not counting what it climbs.
+    length: f64,
+    /// The way across it.
+    across: DVec3,
+    /// Where the parts of its pieces meet when it hangs still, each with the share of the sway it gets.
+    points: Vec<(DVec3, f64)>,
+    cuts: Vec<Cut>,
+}
+
+impl Swaying {
+    fn new(id: StrandId, strand: Strand) -> Self {
+        let level = (strand.run[1] - strand.run[0]).with_y(0.0);
+        let length = level.length();
+        let share = |place: DVec3| {
+            let along = (place - strand.run[0]).dot(level) / (length * length).max(1e-6);
+            sway_profile(along)
+        };
+        let (mut points, mut cuts) = (Vec::new(), Vec::new());
+        for piece in &strand.pieces {
+            let run = piece.ends[1] - piece.ends[0];
+            let parts = (run.length() / PIECE).ceil().clamp(1.0, 40.0) as usize;
+            let places = (0..=parts).map(|part| piece.ends[0] + run * (part as f64 / parts as f64));
+            points.extend(places.map(|place| (place, share(place))));
+            cuts.push(Cut {
+                parts,
+                thickness: piece.thickness,
+                colour: piece.colour,
+                shown: linear(piece.colour),
+            });
+        }
+        Self {
+            across: DVec3::new(-level.z, 0.0, level.x) / length.max(1e-6),
+            id,
+            strand,
+            length,
+            points,
+            cuts,
+        }
+    }
+
+    fn cover(&mut self, ice: [f32; 4]) {
+        for cut in &mut self.cuts {
+            cut.shown = linear(iced(cut.colour, ice));
+        }
+    }
+}
+
 /// The wires near the camera.
 #[derive(Default)]
 pub struct Wires {
-    strands: Vec<(StrandId, Arc<Strand>)>,
+    strands: Vec<Swaying>,
     looked_from: Option<DVec3>,
+    /// The ice their colours were worked out with.
+    ice: [f32; 4],
     lines: Vec<Wire>,
     /// A round one for each colour.
     round: Vec<([u8; 3], ModelId)>,
@@ -243,13 +307,17 @@ impl Wires {
         let mut old = std::mem::take(&mut self.strands);
         let near = lines.wires_near(eye, NEAR + 2.0 * STEP);
         for id in near {
-            let known = old.iter().position(|(known, _)| *known == id);
+            let known = old.iter().position(|known| known.id == id);
             let strand = match known {
-                Some(place) => old.swap_remove(place).1,
-                None => Arc::new(Strand::of(content, id)),
+                Some(place) => old.swap_remove(place),
+                None => {
+                    let mut strand = Swaying::new(id, Strand::of(content, id));
+                    strand.cover(self.ice);
+                    strand
+                }
             };
-            if strand.distance(eye) < NEAR + STEP {
-                self.strands.push((id, strand));
+            if strand.strand.distance(eye) < NEAR + STEP {
+                self.strands.push(strand);
             }
         }
     }
@@ -265,41 +333,39 @@ impl Wires {
         instances: &mut Vec<Instance>,
     ) {
         self.look(content, lines, eye);
+        if self.ice != weather.wire_ice {
+            self.ice = weather.wire_ice;
+            self.strands.iter_mut().for_each(|strand| strand.cover(self.ice));
+        }
         self.lines.clear();
         let physics = WeatherPhysics::default();
         let ice: f32 = weather.wire_ice.iter().sum();
-        for (number, (_, strand)) in self.strands.iter().enumerate() {
-            let level = (strand.run[1] - strand.run[0]).with_y(0.0);
-            let length = level.length();
-            let across = DVec3::new(-level.z, 0.0, level.x) / length.max(1e-6);
+        for (number, strand) in self.strands.iter().enumerate() {
+            let Swaying { length, across, .. } = *strand;
+            let run = strand.strand.run;
             // the gust which bends the grass under it goes through the span; the vehicles feel the wind without it, as in the original
-            let wind = weather.wind_at(strand.run[0].midpoint(strand.run[1]));
+            let wind = weather.wind_at(run[0].midpoint(run[1]));
             let wind = DVec3::new(wind.x.into(), 0.0, wind.y.into()).dot(across);
             let sway = if length > 1.0 {
                 wire_sway(&physics, length, wind, ice.into(), 1.0)
             } else {
                 0.0
             };
-            let moved = |place: DVec3| {
-                let along = (place - strand.run[0]).dot(level) / (length * length).max(1e-6);
-                place + across * (sway * sway_profile(along))
-            };
+            let moved = |(place, share): (DVec3, f64)| place + across * (sway * share);
             let mut place = 0_u64;
-            for piece in &strand.pieces {
-                let colour = iced(piece.colour, weather.wire_ice);
-                let thickness = piece.thickness + 2.0 * ice;
-                let run = piece.ends[1] - piece.ends[0];
-                let parts = (run.length() / PIECE).ceil().clamp(1.0, 40.0) as usize;
-                let mut from = moved(piece.ends[0]);
-                for part in 1..=parts {
-                    let to = moved(piece.ends[0] + run * (part as f64 / parts as f64));
+            let mut points = strand.points.iter().copied();
+            for cut in &strand.cuts {
+                let thickness = cut.thickness + 2.0 * ice;
+                let mut points = points.by_ref().take(cut.parts + 1).map(moved);
+                let Some(mut from) = points.next() else { break };
+                for to in points {
                     place += 1;
-                    if distance_to([from, to], eye) < ROUND {
+                    if is_round([from, to], eye) {
                         let way = to - from;
                         let turn = DQuat::from_rotation_arc(DVec3::Z, way.normalize_or(DVec3::Z));
                         let half = f64::from(thickness) * 0.5;
                         let shape = DVec3::new(half, half, way.length());
-                        let model = round_of(&mut self.round, resources, colour);
+                        let model = round_of(&mut self.round, resources, iced(cut.colour, weather.wire_ice));
                         let id = ids::WIRE | (number as u64) << 16 | place & 0xffff;
                         instances.push(Instance {
                             shadows: false,
@@ -314,7 +380,7 @@ impl Wires {
                             from,
                             to,
                             thickness,
-                            colour: linear(colour),
+                            colour: cut.shown,
                             nearest: 0.0,
                         });
                     }
@@ -323,6 +389,16 @@ impl Wires {
             }
         }
     }
+}
+
+/// Whether a part of a wire is so near that one sees it is round.
+fn is_round(ends: [DVec3; 2], eye: DVec3) -> bool {
+    // most are so far away that no line between their ends could come near, which costs less to find
+    let far = |axis: usize| {
+        let (one, other) = (ends[0][axis] - eye[axis], ends[1][axis] - eye[axis]);
+        one.min(other) > ROUND || one.max(other) < -ROUND
+    };
+    !far(0) && !far(2) && distance_to(ends, eye) < ROUND
 }
 
 /// The round wire of a colour, each made once.
@@ -391,5 +467,39 @@ mod tests {
         let ends = [DVec3::ZERO, DVec3::new(0.0, 0.0, 60.0)];
         assert_eq!(distance_to(ends, DVec3::new(3.0, 0.0, 30.0)), 3.0);
         assert_eq!(distance_to(ends, DVec3::new(0.0, 4.0, -3.0)), 5.0);
+    }
+
+    #[test]
+    fn only_wires_near_the_eye_are_round() {
+        let ends = [DVec3::new(-20.0, 5.0, 1.0), DVec3::new(30.0, 6.0, -2.0)];
+        for x in -60..=60 {
+            for z in -40..=40 {
+                let eye = DVec3::new(f64::from(x), 1.7, f64::from(z));
+                assert_eq!(is_round(ends, eye), distance_to(ends, eye) < ROUND, "{eye}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_strand_is_cut_where_it_sways() {
+        let ends = [DVec3::ZERO, DVec3::new(0.0, 0.0, 60.0)];
+        let strand = Strand {
+            pieces: vec![Piece {
+                ends,
+                thickness: 0.012,
+                colour: Vec3::splat(0.5),
+            }],
+            run: ends,
+        };
+        let mut swaying = Swaying::new(StrandId::Span(0), strand);
+        assert_eq!((swaying.length, swaying.across), (60.0, DVec3::NEG_X));
+        assert_eq!((swaying.cuts[0].parts, swaying.points.len()), (8, 9));
+        assert_eq!(swaying.points[0], (ends[0], 0.0));
+        assert_eq!(swaying.points[4], (DVec3::new(0.0, 0.0, 30.0), 1.0));
+        assert_eq!(swaying.points[8], (ends[1], 0.0));
+        assert_eq!(swaying.cuts[0].shown, linear(Vec3::splat(0.5)));
+        let ice = [0.0, 0.008, 0.0, 0.0];
+        swaying.cover(ice);
+        assert_eq!(swaying.cuts[0].shown, linear(iced(Vec3::splat(0.5), ice)));
     }
 }
