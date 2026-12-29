@@ -252,13 +252,8 @@ impl Post {
     ) {
         for pair in levels.windows(2) {
             let group = self.filter.group(gpu, &pair[0]);
-            fill(
-                encoder,
-                pipeline,
-                &group,
-                &pair[1],
-                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-            );
+            // all of it is drawn over: to clear it first would only take time
+            fill(encoder, pipeline, &group, &pair[1], wgpu::LoadOp::Load);
         }
     }
 
@@ -340,7 +335,6 @@ impl Post {
         self.blooms.insert(0, bloom);
         self.blooms.truncate(BLOOMS);
         let bloom = &self.blooms[0].levels;
-        let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
         let mut from = source;
         for (index, level) in bloom.iter().enumerate() {
             let pipeline = if index == 0 {
@@ -348,7 +342,13 @@ impl Post {
             } else {
                 &self.bloom_down
             };
-            fill(encoder, pipeline, &self.filter.group(gpu, from), level, clear);
+            fill(
+                encoder,
+                pipeline,
+                &self.filter.group(gpu, from),
+                level,
+                wgpu::LoadOp::Load,
+            );
             from = level;
         }
         for pair in bloom.windows(2).rev() {

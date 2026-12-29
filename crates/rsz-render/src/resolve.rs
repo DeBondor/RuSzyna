@@ -6,7 +6,7 @@ use crate::layouts::{EXACT, picture_entry};
 use crate::pipelines::{Surfaces, module, whole};
 use crate::shaders;
 use crate::targets::{
-    ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, colour_attachment, depth_attachment, kept_attachment,
+    ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, colour_attachment, kept_attachment, kept_depth,
 };
 
 #[derive(Debug)]
@@ -100,7 +100,7 @@ impl Resolve {
 
     /// The colour alone.
     pub fn colour(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, from: &Layers, to: &Layers) {
-        let targets = [colour_attachment(&to.colour)];
+        let targets = [kept_attachment(&to.colour)];
         draw(
             gpu,
             encoder,
@@ -162,7 +162,8 @@ fn draw(
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("resolve"),
         color_attachments: targets,
-        depth_stencil_attachment: depth.map(|depth| depth_attachment(depth, 0.0)),
+        // the programs write every pixel of it, whatever was there
+        depth_stencil_attachment: depth.map(kept_depth),
         ..wgpu::RenderPassDescriptor::default()
     });
     pass.set_pipeline(pipeline);

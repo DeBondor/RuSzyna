@@ -392,8 +392,8 @@ impl Filling {
                 layout: &self.layout,
                 entries: &entries,
             });
-        let load = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-        crate::upscale::fill(work.encoder, &self.pipeline, &group, to, load);
+        // all of it is drawn over: to clear it first would only take time
+        crate::upscale::fill(work.encoder, &self.pipeline, &group, to, wgpu::LoadOp::Load);
     }
 }
 

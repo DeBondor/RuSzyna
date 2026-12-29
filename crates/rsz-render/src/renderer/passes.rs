@@ -247,9 +247,11 @@ impl<'a> Recorder<'_, 'a> {
             // nobody else reads the movement here, and at the end it comes with the rest where it is needed
             let moves = self.effects.picture.occluders().measures(self.scene.look);
             let layers = self.canvases.many.as_ref().unwrap_or(&self.canvases.one);
+            // Every sample is drawn over: by a thing, or by the sky, which writes all of these pictures but the last two. So what the frame before
+            // left there needs no clearing, which takes the card longer with several samples than the maps of the shadows
             let mut targets: Vec<_> = pictures(layers)
-                .chain(layers.normal.iter().chain(&layers.albedo).map(Some))
-                .map(|view| view.and_then(colour_attachment))
+                .map(|view| view.and_then(kept_attachment))
+                .chain(layers.normal.iter().chain(&layers.albedo).map(colour_attachment))
                 .collect();
             // what is seen in drops and reflections is made of this picture. The card itself makes one sample of several for it, for to read them
             // in a program takes long however few are read. That mean lets bright edges have stairs, so the picture itself follows at the end
