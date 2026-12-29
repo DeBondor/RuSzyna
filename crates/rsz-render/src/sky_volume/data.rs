@@ -29,6 +29,10 @@ pub(super) struct AirData {
     pub fog_more: Vec4,
     pub fog_place: Vec4,
     pub layers: [LayerData; MOST_LAYERS],
+    pub fog_view: Mat4,
+    pub fog_since: Vec4,
+    pub clouds_view: Mat4,
+    pub clouds_since: Vec4,
 }
 
 /// `Task` in medium.wgsl: what one of the programs has to do.
@@ -73,7 +77,8 @@ mod tests {
             };
         }
         same!("CloudLayer", LayerData, heights shape profile place more);
-        same!("AirData", AirData, camera wind shade_place shade fog fog_more fog_place layers);
+        same!("AirData", AirData, camera wind shade_place shade fog fog_more fog_place layers
+            fog_view fog_since clouds_view clouds_since);
         same!("Task", Task, air rays last hidden size part quality share indoors);
     }
 }

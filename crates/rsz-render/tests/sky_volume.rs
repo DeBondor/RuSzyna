@@ -771,3 +771,64 @@ fn clear_air_takes_the_formula_without_a_jump() {
         );
     }
 }
+
+/// Frames which follow each other fast take the clouds and the fog of a frame some frames ago. When the camera turns, both are to stay where they
+/// are in the world.
+#[test]
+fn fast_frames_show_the_clouds_and_the_fog_where_slow_ones_do() {
+    let layers = layers_of(0.5);
+    let lamps = [Lamp {
+        position: DVec3::new(0.0, 2.0, 14.0),
+        colour: Vec3::splat(300.0),
+        ..Lamp::default()
+    }];
+    let clouds = Frame {
+        sky: covered(0.5),
+        sky_volume: SkyVolumeInput {
+            clouds: &layers,
+            ..SkyVolumeInput::default()
+        },
+        ..Frame::default()
+    };
+    // the halo of a lamp
+    let fog = Frame {
+        sky: night(),
+        lamps: &lamps,
+        fog: Fog {
+            visibility: 300.0,
+            ..Fog::default()
+        },
+        ..Frame::default()
+    };
+    // the last five frames of a turn of 23 degrees a second at 300 frames a second, so that the picture goes four pixels in four of them
+    let turning = |frame: &Frame<'_>, elapsed: f32| {
+        let mut stage = Stage::new((960, 540), Settings { stars: 0, ..deep() })?;
+        let mut pictures = Vec::new();
+        for number in 0..65 {
+            let turn = DQuat::from_rotation_y((f64::from(number) - 62.0) * 0.4 / 300.0);
+            stage.draw(&Frame {
+                camera: Camera::looking_at(DVec3::ZERO, turn * DVec3::new(0.0, 4.0, 10.0)),
+                elapsed,
+                cut: number == 0,
+                ..*frame
+            });
+            if number >= 60 {
+                pictures.push(stage.read());
+            }
+        }
+        Some(pictures)
+    };
+    // The grain of the clouds is another one, for those of the slow frames were made five times as often. Without the turn the shaders take back,
+    // five to eight times as many pixels differ
+    for (name, frame, least, most) in [("clouds", clouds, 8, 4500), ("fog", fog, 3, 0)] {
+        let (Some(fast), Some(slow)) = (turning(&frame, 1.0 / 300.0), turning(&frame, 1.0 / 60.0)) else {
+            return;
+        };
+        for (number, (fast, slow)) in fast.iter().zip(&slow).enumerate() {
+            fast.save(&format!("{name} fast {number}"));
+            slow.save(&format!("{name} slow {number}"));
+            let changed = fast.changed(slow, least);
+            assert!(changed <= most, "{name} {number}: {changed} pixels");
+        }
+    }
+}

@@ -40,6 +40,8 @@ pub(super) struct Clouds {
     pub map: wgpu::TextureView,
     /// The map around the camera has something in all of its bands.
     map_made: bool,
+    /// The band of it which comes next.
+    band: u32,
 }
 
 #[derive(Debug)]
@@ -102,7 +104,13 @@ impl Clouds {
             view: None,
             map: light(gpu, "clouds around", [AROUND.0, AROUND.1, 1], false),
             map_made: false,
+            band: 0,
         }
+    }
+
+    /// Whether there is a map around the camera.
+    pub fn has_map(&self) -> bool {
+        self.map_made
     }
 
     /// The clouds over the view, once they are made.
@@ -123,11 +131,12 @@ impl Clouds {
     }
 
     /// Works on the map around the camera: a band, or all of it.
-    pub fn look_around(&mut self, to: &mut Doing<'_, '_>, mut task: Task, number: u64, cut: bool) {
+    pub fn look_around(&mut self, to: &mut Doing<'_, '_>, mut task: Task, cut: bool) {
         let (width, height) = AROUND;
         let whole = cut || !self.map_made;
         let rows = height / BANDS;
-        let band = (number % u64::from(BANDS)) as u32;
+        let band = self.band;
+        self.band = (band + 1) % BANDS;
         task.size = UVec4::new(width, height, 1, 0);
         // it is seen blurred: fewer samples
         task.quality.x = (task.quality.x * 0.5).max(24.0);
@@ -282,6 +291,12 @@ impl Shade {
             .then(|| offset.as_vec2().extend(1.0 / range).extend(1.0))
     }
 
+    /// Where the map in use lies, if it is of the sky of the frame.
+    pub fn there(&self, above: &Above) -> Option<Vec4> {
+        self.place(above.camera, above.carried, above.range)
+            .filter(|_| !above.cut)
+    }
+
     /// Goes on with the map, with `task` holding the sky of this frame. Returns where the one in use lies.
     pub fn work(&mut self, to: &mut Doing<'_, '_>, task: &Task, above: &Above) -> Vec4 {
         let Above {
@@ -289,9 +304,9 @@ impl Shade {
             camera,
             carried,
             range,
-            cut,
+            ..
         } = *above;
-        let known = self.place(camera, carried, range).filter(|_| !cut);
+        let known = self.there(above);
         let whole = known.is_none();
         let rows = self.side.div_ceil(BANDS * 8) * 8;
         if whole {

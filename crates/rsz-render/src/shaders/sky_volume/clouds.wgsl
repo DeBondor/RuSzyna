@@ -34,6 +34,12 @@ struct AirData {
     // place of the camera in the tile of the patches, 1 when the sun casts shadows into the fog
     fog_place: vec4f,
     layers: array<CloudLayer, 4>,
+    // to the clip space the fog was made for, and how far the camera went since; w: 1 when that was in an earlier frame. The same for the
+    // clouds of the view
+    fog_view: mat4x4f,
+    fog_since: vec4f,
+    clouds_view: mat4x4f,
+    clouds_since: vec4f,
 }
 
 // added to the depth before its logarithm, metres: so the first slices are not much thinner than the others

@@ -45,7 +45,11 @@ fn air_beyond(direction: vec3f, near: f32, far: f32, haze: f32) -> vec4f {
 // rgb: light the air adds on the way from the camera, a: what it lets through. In the place of `plain_fog`. The sky asks with a thinner
 // haze than that of the frame, for the rest of it is in its colours
 fn volume_fog(direction: vec3f, far: f32, haze: f32) -> vec4f {
-    let clip = frame.steady_clip * vec4f(direction, 0.0);
+    var clip = frame.steady_clip * vec4f(direction, 0.0);
+    if (air_data.fog_since.w > 0.5) {
+        // where the end of the way was in the view of that time
+        clip = air_data.fog_view * vec4f(direction + air_data.fog_since.xyz / max(far, 1.0), 0.0);
+    }
     let uv = clip.xy / max(clip.w, 1e-4) * vec2f(0.5, -0.5) + 0.5;
     // while the map of the sky is drawn there is no volume yet
     if (air_data.fog.x < 0.5 || textureDimensions(air_map).x < 2u || clip.w < 0.01 || any(abs(uv - 0.5) > vec2f(0.55))) {
@@ -103,6 +107,10 @@ fn volume_clouds(direction: vec3f, pixel: vec2f, behind: vec3f) -> vec4f {
         uv = cloud_map_place(direction);
         let half_texel = 0.5 / f32(textureDimensions(cloud_map).y);
         uv.y = clamp(uv.y, half_texel, 1.0 - half_texel);
+    } else if (air_data.clouds_since.w > 0.5) {
+        // clouds are too far away for the way the camera went to matter
+        let clip = air_data.clouds_view * vec4f(direction, 0.0);
+        uv = clip.xy / max(clip.w, 1e-4) * vec2f(0.5, -0.5) + 0.5;
     }
     var cloud = vec4f(0.0);
     if (pixel.x < 0.0) {

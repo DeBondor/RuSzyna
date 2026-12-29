@@ -13,9 +13,10 @@ mod data;
 mod fog;
 mod kernels;
 mod layers;
+mod made;
 mod noise;
 
-use glam::{DVec2, Mat4, Vec2, Vec3, Vec4};
+use glam::{DVec2, Vec2, Vec3, Vec4};
 
 use crate::effects::slots::{Slot, Uniform, uniform_buffer};
 use crate::effects::{Effect, Look, Needs, Setup, Slots, Steps, Switches, Work};
@@ -32,6 +33,7 @@ use data::{AirData, Task};
 use fog::Fog;
 use kernels::Doing;
 use layers::{Sky, number};
+use made::Made;
 use noise::Noise;
 
 /// The clouds, the fog and the shafts of light in depth.
@@ -191,7 +193,13 @@ pub(crate) struct SkyVolume {
     bound: Bound,
     /// There is something in the air which is worth its depth.
     thick: bool,
+    /// The views the clouds and the fog were made for last.
+    clouds_made: Option<Made>,
+    fog_made: Option<Made>,
 }
+
+/// The numbers for [`Look::spares`] of the clouds, of the fog, and of the maps around the camera.
+const TURNS: [u64; 3] = [2, 4, 5];
 
 /// How far one sees in air which is not worth its depth: its haze is even, and the formula gives the same light. Between the two it stays as
 /// it was, metres.
@@ -212,6 +220,25 @@ fn wanted(gpu: &Gpu, settings: &Settings) -> (bool, bool) {
 }
 
 impl SkyVolume {
+    /// Decides whether the clouds and the fog of the view are those of an earlier frame, and tells the shaders where to look for them then.
+    fn keep_made(&mut self, look: &Look<'_>) {
+        let wind = look.frame.sky_volume.wind;
+        let wind = if wind.is_finite() { wind } else { Vec2::ZERO };
+        if let Some(made) = &mut self.clouds_made {
+            made.blown += Vec3::new(wind.x, 0.0, wind.y) * look.went;
+        }
+        let there = self.clouds.as_ref().is_some_and(|clouds| clouds.view().is_some());
+        let holds = |made: &Made, turn| !broken(look) && made.holds(look, turn);
+        let clouds = self.clouds_made.filter(|made| there && holds(made, TURNS[0]));
+        if let Some(made) = clouds.filter(|_| self.air.camera.z > 0.0) {
+            (self.air.clouds_view, self.air.clouds_since) = made.since(look);
+        }
+        let fog = self.fog_made.filter(|made| holds(made, TURNS[1]));
+        if let Some(made) = fog.filter(|_| self.air.fog.x > 0.5) {
+            (self.air.fog_view, self.air.fog_since) = made.since(look);
+        }
+    }
+
     /// Whether the air is thick enough to be worked out cell by cell: haze, fog, rain, beams of headlights, or dust in a hall.
     fn is_thick(&self, look: &Look<'_>, data: &crate::uniforms::FrameData) -> bool {
         let (frame, input) = (look.frame, &look.frame.sky_volume);
@@ -289,7 +316,6 @@ impl SkyVolume {
         Task {
             air: self.air,
             rays: look.view.steady_clip.inverse(),
-            last: look.last_clip * Mat4::from_translation(look.moved),
             quality: Vec4::new(
                 settings.cloud_steps as f32,
                 settings.cloud_light_steps as f32,
@@ -347,6 +373,7 @@ impl Effect for SkyVolume {
 
     fn set(&mut self, setup: &Setup<'_>) {
         let gpu = setup.gpu;
+        (self.clouds_made, self.fog_made) = (None, None);
         let settings = &setup.settings.sky_volume;
         let (clouds, fog) = wanted(gpu, setup.settings);
         // the fog in depth has the beams in it
@@ -385,6 +412,7 @@ impl Effect for SkyVolume {
         self.bound = Bound::Around;
         self.thick = self.is_thick(look, work.scene.data);
         self.air = self.describe(look, work.scene.data.sun_disc.w);
+        self.keep_made(look);
         let task = self.task(look);
         let settings = &look.settings.sky_volume;
         let (Some(noise), Some(buffer)) = (&self.noise, &self.buffer) else {
@@ -395,31 +423,42 @@ impl Effect for SkyVolume {
                 let data = work.scene.data;
                 let sun = data.key_direction.truncate();
                 let lit = data.key_direction.w > 0.0 && data.key_colour.truncate().max_element() > 0.0;
-                let mark = work.timers.start(work.encoder, "clouds: shade and map");
-                let mut pass = compute(work.encoder, "shade of the clouds");
-                let mut to = Doing {
-                    gpu: look.gpu,
-                    noise,
-                    frame: &work.scene.group,
-                    pass: &mut pass,
+                let above = clouds::Above {
+                    sun,
+                    camera: look.camera.position,
+                    carried: finite(look.frame.sky_volume.carried),
+                    range: settings.cloud_shade_range,
+                    cut: broken(look),
                 };
-                if settings.cloud_shade > 0 && lit && sun.y > 0.02 {
-                    let above = clouds::Above {
-                        sun,
-                        camera: look.camera.position,
-                        carried: finite(look.frame.sky_volume.carried),
-                        range: settings.cloud_shade_range,
-                        cut: broken(look),
+                let shades = settings.cloud_shade > 0 && lit && sun.y > 0.02;
+                // a frame goes on with a part of both maps, but no more often than sixty times a second
+                let there = clouds.shade.there(&above).filter(|_| shades);
+                let waits = look.spares(TURNS[2])
+                    && there.is_some() == shades
+                    && (clouds.has_map() || !look.settings.reflections);
+                if waits {
+                    self.air.shade_place = there.unwrap_or(Vec4::ZERO);
+                } else {
+                    let mark = work.timers.start(work.encoder, "clouds: shade and map");
+                    let mut pass = compute(work.encoder, "shade of the clouds");
+                    let mut to = Doing {
+                        gpu: look.gpu,
+                        noise,
+                        frame: &work.scene.group,
+                        pass: &mut pass,
                     };
-                    self.air.shade_place = clouds.shade.work(&mut to, &task, &above);
+                    if shades {
+                        self.air.shade_place = clouds.shade.work(&mut to, &task, &above);
+                    }
+                    if look.settings.reflections {
+                        clouds.look_around(&mut to, task, look.cut);
+                    }
+                    drop(pass);
+                    work.timers.stop(work.encoder, mark);
                 }
-                if look.settings.reflections {
-                    clouds.look_around(&mut to, task, look.number, look.cut);
-                }
-                drop(pass);
-                work.timers.stop(work.encoder, mark);
             } else {
                 clouds.forget();
+                self.clouds_made = None;
             }
         }
         look.gpu
@@ -435,18 +474,18 @@ impl Effect for SkyVolume {
         let Some(noise) = &self.noise else { return };
         let pyramid = work.kept.pyramids()[0].map(|pyramid| &pyramid.whole);
         let cut = broken(look);
-        if let Some(clouds) = self.clouds.as_mut().filter(|_| self.air.camera.z > 0.0) {
-            let wind = look.frame.sky_volume.wind;
-            let wind = if wind.is_finite() { wind } else { Vec2::ZERO };
-            let blown = Vec3::new(wind.x, 0.0, wind.y) * look.went;
+        let is_new = |since: Vec4| since.w < 0.5;
+        let draws_clouds = self.air.camera.z > 0.0 && is_new(self.air.clouds_since);
+        if let Some(clouds) = self.clouds.as_mut().filter(|_| draws_clouds) {
+            let made = Made::after(self.clouds_made.as_ref(), look);
             let scale = look.settings.render_scale;
             let part = |side: u32| ((side as f32 * scale).round() as u32).max(1);
             let now = clouds::Now {
                 task: Task {
-                    last: look.last_clip * Mat4::from_translation(look.moved - blown),
+                    last: self.clouds_made.map_or(made.back(look), |last| last.back(look)),
                     ..task
                 },
-                number: look.number,
+                number: made.round,
                 cut,
                 turned: turned(look),
                 pyramid,
@@ -463,20 +502,26 @@ impl Effect for SkyVolume {
             };
             clouds.look(&mut to, &now, settings);
             drop(pass);
+            self.clouds_made = Some(made);
             work.timers.stop(work.encoder, mark);
         }
         if self.air.fog.x < 0.5
             && let Some(fog) = &mut self.fog
         {
             fog.rest();
-        } else if let Some(fog) = &mut self.fog {
+            self.fog_made = None;
+        } else if let Some(fog) = self.fog.as_mut().filter(|_| is_new(self.air.fog_since)) {
+            let made = Made::after(self.fog_made.as_ref(), look);
             let shaded = self.air.shade_place.w > 0.0;
             let now = fog::Now {
-                task,
+                task: Task {
+                    last: self.fog_made.map_or(made.back(look), |last| last.back(look)),
+                    ..task
+                },
                 data: work.scene.data,
                 lamps: work.scene.lamps(),
                 beams: look.settings.beams,
-                number: look.number,
+                number: made.round,
                 cut,
                 pyramid,
                 shade: self
@@ -496,6 +541,7 @@ impl Effect for SkyVolume {
             };
             fog.work(&mut to, &now, settings.fog_share);
             drop(pass);
+            self.fog_made = Some(made);
             work.timers.stop(work.encoder, mark);
         }
     }
