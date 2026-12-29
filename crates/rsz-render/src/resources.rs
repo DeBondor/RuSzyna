@@ -67,6 +67,8 @@ pub(crate) struct MaterialLook {
     pub moves: bool,
     /// What is behind it is seen bent.
     pub water: bool,
+    /// Those the program finds in its numbers: without the ones whose textures there are not.
+    pub features: Features,
 }
 
 #[derive(Debug)]
@@ -75,12 +77,16 @@ pub(crate) struct MaterialSlot {
     pub look: MaterialLook,
     pub group: Option<wgpu::BindGroup>,
     generations: Option<([u32; TEXTURES], u32)>,
+    /// The features in its numbers on the card.
+    sent: Features,
     checked: u64,
 }
 
 #[derive(Debug)]
 pub(crate) struct ModelBuffers {
     pub vertices: wgpu::Buffer,
+    /// The places of the corners alone, for pictures of the depth: the card reads a third of the bytes there.
+    pub places: wgpu::Buffer,
     pub indices: wgpu::Buffer,
 }
 
@@ -287,6 +293,7 @@ impl Resources {
             look: MaterialLook::default(),
             group: None,
             generations: None,
+            sent: Features::NONE,
             checked: 0,
         });
         MaterialId(self.materials.len() as u32 - 1)
@@ -472,6 +479,8 @@ impl Resources {
             slot.look = look_of(&slot.desc, &self.textures);
             if slot.look.ready {
                 self.bind(id);
+                let slot = &mut self.materials[id.index()];
+                slot.look.features = slot.sent;
             }
         }
         self.materials
@@ -556,6 +565,7 @@ impl Resources {
         self.gpu
             .queue
             .write_buffer(&self.pages[page as usize], offset, bytemuck::bytes_of(&data));
+        slot.sent = features;
 
         let physical = features.has(Features::PBR);
         let view = |role: Role| {
@@ -654,6 +664,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
             two_sided,
             moves,
             water: false,
+            features: desc.features,
         };
     }
     let has_alpha = texture.is_some_and(|texture| texture.has_alpha);
@@ -672,6 +683,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
         two_sided,
         moves,
         water,
+        features: desc.features,
     }
 }
 

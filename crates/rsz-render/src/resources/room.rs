@@ -167,6 +167,7 @@ fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> Result<u64, Full> {
     };
     let mut sent = 0;
     let vertices: &[u8] = bytemuck::cast_slice(&slot.model.vertices);
+    let places: &[u8] = bytemuck::cast_slice(&slot.model.places);
     let indices: &[u8] = bytemuck::cast_slice(&slot.model.indices);
     let buffers = match buffers {
         Some(buffers) => buffers,
@@ -183,6 +184,7 @@ fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> Result<u64, Full> {
                 };
                 ModelBuffers {
                     vertices: buffer(vertices.len(), wgpu::BufferUsages::VERTEX),
+                    places: buffer(places.len(), wgpu::BufferUsages::VERTEX),
                     indices: buffer(indices.len(), wgpu::BufferUsages::INDEX),
                 }
             });
@@ -192,7 +194,8 @@ fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> Result<u64, Full> {
     let budget = (budget & !3).max(4);
     for (bytes, buffer, start) in [
         (vertices, &buffers.vertices, 0),
-        (indices, &buffers.indices, vertices.len() as u64),
+        (places, &buffers.places, vertices.len() as u64),
+        (indices, &buffers.indices, (vertices.len() + places.len()) as u64),
     ] {
         let from = done.saturating_sub(start).min(bytes.len() as u64);
         let count = (bytes.len() as u64 - from).min(budget - sent);
@@ -204,8 +207,9 @@ fn send(gpu: &Gpu, slot: &mut ModelSlot, budget: u64) -> Result<u64, Full> {
             sent += count;
         }
     }
-    if *done >= (vertices.len() + indices.len()) as u64 {
+    if *done >= (vertices.len() + places.len() + indices.len()) as u64 {
         slot.model.vertices = Vec::new();
+        slot.model.places = Vec::new();
         slot.model.indices = Vec::new();
         if let ModelState::Arriving(Some(buffers), _) = std::mem::take(&mut slot.state) {
             slot.state = ModelState::Whole(buffers);

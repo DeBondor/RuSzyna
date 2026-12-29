@@ -129,6 +129,13 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     return out;
 }
 
+// where the corners of a thing are which neither bends nor sways, from a list of the places alone: the same numbers in the same order as in
+// `vs_model`, for the depth has to be the same to the last bit
+@vertex
+fn vs_laid(@location(0) position: vec3f, @builtin(instance_index) index: u32) -> @invariant @builtin(position) vec4f {
+    return frame.clip * vec4f(move_point(instances[order[index]].now, position), 1.0);
+}
+
 // ---- people
 
 const REGIONS = 9u;
@@ -203,6 +210,11 @@ fn vs_cast(corner: Corner, @builtin(instance_index) index: u32) -> Cast {
     out.uv = corner.uv;
     out.fade = instance.fade;
     return out;
+}
+
+@vertex
+fn vs_cast_laid(@location(0) position: vec3f, @builtin(instance_index) index: u32) -> @builtin(position) vec4f {
+    return pressed(pass_view.clip * vec4f(move_point(instances[order[index]].now, position), 1.0));
 }
 
 @vertex

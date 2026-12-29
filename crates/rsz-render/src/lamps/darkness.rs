@@ -437,7 +437,9 @@ impl Darkness {
                 painter.view(&mut pass, seen.view as u32);
                 if let Some(list) = painter.lists.casters.get(seen.view) {
                     // trees and fences let the light of the sky through
-                    painter.batches(&mut pass, list, |way, _| (way == Way::Solid).then_some(pipeline));
+                    painter.batches(&mut pass, list, |batch| {
+                        (batch.way == Way::Solid).then_some(pipeline.into())
+                    });
                 }
             }
         }

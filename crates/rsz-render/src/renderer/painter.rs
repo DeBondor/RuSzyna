@@ -10,6 +10,23 @@ use crate::resources::Resources;
 /// Bytes between two views or places in the group [`VIEW`].
 pub(crate) const PASS: usize = 256;
 
+/// A pipeline for some of the things of a list.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Drawer<'a> {
+    pub pipeline: &'a wgpu::RenderPipeline,
+    /// It takes the places of the corners alone.
+    pub places: bool,
+}
+
+impl<'a> From<&'a wgpu::RenderPipeline> for Drawer<'a> {
+    fn from(pipeline: &'a wgpu::RenderPipeline) -> Self {
+        Self {
+            pipeline,
+            places: false,
+        }
+    }
+}
+
 /// Everything it takes to draw the things of a frame.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Painter<'a> {
@@ -24,21 +41,23 @@ pub(crate) struct Painter<'a> {
 }
 
 impl<'a> Painter<'a> {
-    /// Draws batches with a pipeline for each way. All groups the pipelines want but the material are bound already.
+    /// Draws batches with a pipeline for each way and what is known of them. All groups the pipelines want but the material are bound already.
     pub fn batches(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         batches: &[Batch],
-        pipeline: impl Fn(Way, bool) -> Option<&'a wgpu::RenderPipeline>,
+        pipeline: impl Fn(&Batch) -> Option<Drawer<'a>>,
     ) {
         let (mut last_way, mut last_material, mut last_model) = (None, None, None);
+        let mut places = false;
         for batch in batches {
-            if last_way != Some((batch.way, batch.two_sided)) {
-                let Some(pipeline) = pipeline(batch.way, batch.two_sided) else {
+            if last_way != Some((batch.way, batch.two_sided, batch.known)) {
+                let Some(drawer) = pipeline(batch) else {
                     continue;
                 };
-                last_way = Some((batch.way, batch.two_sided));
-                pass.set_pipeline(pipeline);
+                last_way = Some((batch.way, batch.two_sided, batch.known));
+                pass.set_pipeline(drawer.pipeline);
+                places = drawer.places;
             }
             if last_material != Some(batch.material) {
                 let slot = self.resources.materials.get(batch.material.index());
@@ -48,18 +67,24 @@ impl<'a> Painter<'a> {
                 last_material = Some(batch.material);
                 pass.set_bind_group(OWN, group, &[]);
             }
-            if last_model != Some(batch.model) {
+            if last_model != Some((batch.model, places)) {
                 let buffers = if batch.way == Way::Person {
                     Some((&self.body[0], &self.body[1]))
                 } else {
                     let slot = self.resources.models.get(batch.model as usize);
-                    slot.and_then(|slot| slot.buffers())
-                        .map(|buffers| (&buffers.vertices, &buffers.indices))
+                    slot.and_then(|slot| slot.buffers()).map(|buffers| {
+                        let corners = if places {
+                            &buffers.places
+                        } else {
+                            &buffers.vertices
+                        };
+                        (corners, &buffers.indices)
+                    })
                 };
                 let Some((vertices, indices)) = buffers else {
                     continue;
                 };
-                last_model = Some(batch.model);
+                last_model = Some((batch.model, places));
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
             }
@@ -78,7 +103,7 @@ impl<'a> Painter<'a> {
     pub fn casters(&self, pass: &mut wgpu::RenderPass<'_>, view: usize) {
         self.view(pass, view as u32);
         if let Some(batches) = self.lists.casters.get(view) {
-            self.batches(pass, batches, |way, _| Some(self.pipelines.casting(way)));
+            self.batches(pass, batches, |batch| Some(self.pipelines.casting(batch)));
         }
     }
 }

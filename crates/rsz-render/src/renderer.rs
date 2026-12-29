@@ -704,6 +704,7 @@ impl Renderer {
             shadows: &maps.all,
             occluders: self.effects.picture.occluders(),
         };
+        self.collector.lays_depth = self.needs.early_depth;
         gather::collect(
             &mut self.collector,
             &mut self.resources,

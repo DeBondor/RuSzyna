@@ -2,6 +2,7 @@
 //! Things alike put together, so that they are drawn at a time.
 
 use crate::ids::MaterialId;
+use crate::material::Features;
 use crate::resources::Resources;
 
 /// Which program draws a thing.
@@ -17,11 +18,46 @@ pub(crate) enum Way {
     Person,
 }
 
+/// What is known of a surface before it is drawn: the features of its material and where it is. A pipeline made for it leaves out of its
+/// program all the rest ([`Kinds`](crate::kinds::Kinds)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct Known(pub u32);
+
+impl Known {
+    /// Nothing is known.
+    pub const NOTHING: Self = Self(1 << 31);
+    /// Only the places of the corners matter, which lie as they are in the model.
+    pub const LAID: Self = Self(1 << 30);
+    /// `Surrounding::Inside`; the numbers are in surface.wgsl too.
+    const INSIDE: u32 = 1 << 24;
+    /// It shows the picture of a screen.
+    const SCREEN: u32 = 1 << 25;
+    /// It follows bones.
+    const BENDS: u32 = 1 << 26;
+    /// Those the program doesn't ask for: they decide over the way and the sides.
+    const ELSEWHERE: u32 = Features::TWO_SIDED.0 | Features::WHOLE.0 | Features::CUT_OUT.0;
+
+    pub fn of(features: Features, inside: bool, screen: bool, bends: bool) -> Self {
+        let bit = |on: bool, bit: u32| if on { bit } else { 0 };
+        Self(
+            features.0 & !Self::ELSEWHERE
+                | bit(inside, Self::INSIDE)
+                | bit(screen, Self::SCREEN)
+                | bit(bends, Self::BENDS),
+        )
+    }
+
+    fn has(self, features: Features) -> bool {
+        Features(self.0).has(features)
+    }
+}
+
 /// Things drawn at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Batch {
     pub way: Way,
     pub two_sided: bool,
+    pub known: Known,
     pub material: MaterialId,
     /// Number of the model; nothing for a person.
     pub model: u32,
@@ -38,11 +74,37 @@ pub(crate) struct Draw {
     /// Things with the same key are drawn at a time.
     pub key: u64,
     pub record: u32,
+    /// The same for all things of a material and a part, where it isn't left out.
+    pub known: Known,
 }
 
 pub(crate) const PERSON: u32 = (1 << 22) - 1;
 
 impl Draw {
+    /// Things drawn by the same program follow each other, then those of the same material.
+    pub fn order(&self) -> (u64, Known, u64, u32) {
+        (self.key >> 61, self.known, self.key, self.record)
+    }
+
+    /// The same for a picture of the depth alone: that of the scene, or a map of `shadows`, which has both sides of everything. Of what has no
+    /// holes the material doesn't matter there unless it moves the corners, so more things go together.
+    pub fn deep(mut self, shadows: bool) -> Self {
+        let known = self.known;
+        self.known = Known::NOTHING;
+        // the shadow of a trunk which sways stands still
+        let moves = known.has(Features::VERTEX_ANIMATION) || known.has(Features::SWAYS) && !shadows;
+        if self.key >> 62 == Way::Solid as u64 && !moves {
+            self.key &= !(0x3f_ffff << 39);
+            if known.0 & Known::BENDS == 0 {
+                self.known = Known::LAID;
+            }
+        }
+        if shadows {
+            self.key |= 1 << 61;
+        }
+        self
+    }
+
     /// The way, the sides, the material, the model and its part in one number, so that sorting puts things alike together.
     pub fn key(way: Way, two_sided: bool, material: u32, model: u32, part: u32) -> u64 {
         let way = way as u64;
@@ -70,6 +132,7 @@ impl Draw {
         Some(Batch {
             way,
             two_sided: key >> 61 & 1 != 0,
+            known: Known::NOTHING,
             material: MaterialId((key >> 39) as u32 & 0x3f_ffff),
             model,
             first_index,
@@ -90,7 +153,7 @@ pub(crate) fn gather(
 ) {
     let mut last = None;
     for draw in draws {
-        if last == Some(draw.key)
+        if last == Some((draw.key, draw.known))
             && let Some(batch) = batches.last_mut()
         {
             batch.count += 1;
@@ -101,9 +164,10 @@ pub(crate) fn gather(
             batches.push(Batch {
                 first: order.len() as u32,
                 count: 1,
+                known: draw.known,
                 ..batch
             });
-            last = Some(draw.key);
+            last = Some((draw.key, draw.known));
         }
         order.push(draw.record);
     }
@@ -112,6 +176,48 @@ pub(crate) fn gather(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_drawn_by_a_program_follows_each_other() {
+        let draw = |way, material, features| Draw {
+            key: Draw::key(way, false, material, 7, 0),
+            record: material,
+            known: Known::of(features, false, false, false),
+        };
+        let mut draws = [
+            draw(Way::Holes, 1, Features::MATTE),
+            draw(Way::Solid, 4, Features::MATTE),
+            draw(Way::Solid, 3, Features::NORMAL),
+            draw(Way::Solid, 2, Features::MATTE | Features::WHOLE),
+        ];
+        draws.sort_unstable_by_key(Draw::order);
+        assert_eq!(draws.map(|draw| draw.record), [2, 4, 3, 1]);
+        let inside = Known::of(Features::NORMAL, true, false, false);
+        assert_ne!(inside, draws[2].known);
+    }
+
+    #[test]
+    fn a_depth_needs_the_material_only_of_what_has_holes_or_moves() {
+        let deep = |way, features, bends, shadows| {
+            let draw = Draw {
+                key: Draw::key(way, false, 5, 7, 3),
+                record: 1,
+                known: Known::of(features, false, false, bends),
+            };
+            let deep = draw.deep(shadows);
+            assert_eq!(deep.key >> 61 & 1 != 0, shadows);
+            assert_eq!(deep.key & 0x7f_ffff_ffff, draw.key & 0x7f_ffff_ffff);
+            (deep.key >> 39 & 0x3f_ffff, deep.known)
+        };
+        let (plain, sways) = (Features::NORMAL, Features::SWAYS);
+        assert_eq!(deep(Way::Solid, plain, false, false), (0, Known::LAID));
+        assert_eq!(deep(Way::Solid, plain, true, false), (0, Known::NOTHING));
+        assert_eq!(deep(Way::Holes, plain, false, true), (5, Known::NOTHING));
+        assert_eq!(deep(Way::Solid, sways, false, false), (5, Known::NOTHING));
+        assert_eq!(deep(Way::Solid, sways, false, true), (0, Known::LAID));
+        let moved = Features::VERTEX_ANIMATION;
+        assert_eq!(deep(Way::Solid, moved, false, true), (5, Known::NOTHING));
+    }
 
     #[test]
     fn a_key_keeps_all_it_is_made_of() {

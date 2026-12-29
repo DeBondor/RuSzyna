@@ -516,8 +516,8 @@ impl Made {
             if let Some(list) = painter.lists.casters.get(view) {
                 painter.view(&mut pass, view as u32);
                 // snow falls through trees and fences
-                painter.batches(&mut pass, list, |way, _| {
-                    (way == Drawn::Solid).then_some(pipeline)
+                painter.batches(&mut pass, list, |batch| {
+                    (batch.way == Drawn::Solid).then_some(pipeline.into())
                 });
             }
         }

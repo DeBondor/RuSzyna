@@ -2,6 +2,7 @@
 //! People, and models which bend: what has bones.
 
 use super::*;
+use crate::material::Features;
 
 impl Collector {
     /// Puts the bones a part follows into the list, once for each skeleton of a thing. Gives where they are, and a ball around the part.
@@ -133,13 +134,17 @@ impl Collector {
         let draw = Draw {
             key: Draw::key(Way::Person, false, plain.0, PERSON, 0),
             record,
+            known: Known::of(Features::COLOURED, avatar.inside, false, true),
         };
         if seen {
             self.solid.push(draw);
         }
         for (list, map) in self.casting.iter_mut().zip(eye.shadows) {
             if casts(map) {
-                list.push(draw);
+                list.push(Draw {
+                    known: Known::NOTHING,
+                    ..draw
+                });
             }
         }
         self.next_steps.insert(

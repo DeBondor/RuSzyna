@@ -3,11 +3,12 @@
 //! they fit the same passes.
 
 use crate::avatar::body::SkinVertex;
-use crate::batches::Way;
+use crate::batches::{Batch, Known, Way};
 use crate::effects::Switches;
 use crate::gpu::Gpu;
 use crate::layouts::Layouts;
 use crate::mesh::GpuVertex;
+use crate::renderer::painter::Drawer;
 use crate::scenery::WireData;
 use crate::shaders::{self, Program};
 use crate::sky::stars::StarVertex;
@@ -81,6 +82,8 @@ pub(crate) struct Pipelines {
     blended: [wgpu::RenderPipeline; 2],
     person: wgpu::RenderPipeline,
     pub cast_solid: wgpu::RenderPipeline,
+    /// By the places of the corners alone.
+    cast_laid: wgpu::RenderPipeline,
     pub cast_holes: wgpu::RenderPipeline,
     pub cast_person: wgpu::RenderPipeline,
     pub sky: wgpu::RenderPipeline,
@@ -94,6 +97,8 @@ pub(crate) struct Pipelines {
 #[derive(Clone, Debug)]
 struct Early {
     solid: [wgpu::RenderPipeline; 2],
+    /// By the places of the corners alone.
+    laid: [wgpu::RenderPipeline; 2],
     holes: [wgpu::RenderPipeline; 2],
     person: wgpu::RenderPipeline,
 }
@@ -327,6 +332,8 @@ impl Pipelines {
         let lines = module(gpu, &shaders::LINES);
 
         let corners = [per_vertex(size_of::<GpuVertex>(), &GpuVertex::ATTRIBUTES)];
+        let of_places = wgpu::vertex_attr_array![0 => Float32x3];
+        let places = [per_vertex(size_of::<[f32; 3]>(), &of_places)];
         let skin = [per_vertex(size_of::<SkinVertex>(), &SkinVertex::ATTRIBUTES)];
         let stars_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
         let stars = [per_instance(size_of::<StarVertex>(), &stars_attributes)];
@@ -390,24 +397,25 @@ impl Pipelines {
                 },
             )
         };
-        let early = |of: Kind<'_>, fragment| {
+        let early = |vertex, fragment, buffers, cull| {
             deep(
                 device,
                 &Deep {
                     label: "early depth",
-                    layout: of.layout,
-                    module: of.module,
-                    vertex: of.vertex,
+                    layout: &of_surface,
+                    module: &surface,
+                    vertex,
                     fragment,
-                    buffers: of.buffers,
+                    buffers,
                     samples: shape.samples,
-                    cull: of.cull,
+                    cull,
                     shadows: false,
                     switches: shape.switches,
                 },
             )
         };
         let one_sided = [true, false];
+        let two_sided = [false, true];
         Self {
             shape,
             solid: one_sided.map(|cull| main(Kind { cull, ..plain })),
@@ -415,12 +423,14 @@ impl Pipelines {
             blended: one_sided.map(|cull| main(blended(cull))),
             person: main(person),
             cast_solid: casts("vs_cast", None, &corners),
+            cast_laid: casts("vs_cast_laid", None, &places),
             cast_holes: casts("vs_cast", Some("fs_cast"), &corners),
             cast_person: casts("vs_cast_person", None, &skin),
             early: shape.early_depth.then(|| Early {
-                solid: one_sided.map(|cull| early(Kind { cull, ..plain }, None)),
-                holes: one_sided.map(|cull| early(holes(cull), Some("fs_depth_holes"))),
-                person: early(person, None),
+                solid: two_sided.map(|two| early("vs_model", None, &corners, !two)),
+                laid: two_sided.map(|two| early("vs_laid", None, &places, !two)),
+                holes: two_sided.map(|two| early("vs_model", Some("fs_depth_holes"), &corners, !two)),
+                person: early("vs_person", None, &skin, true),
             }),
             sky: main(Kind {
                 vertex: "vs_sky",
@@ -470,22 +480,28 @@ impl Pipelines {
     }
 
     /// The pipeline for their early depth, if it is drawn.
-    pub fn early(&self, way: Way, two_sided: bool) -> Option<&wgpu::RenderPipeline> {
-        let (early, side) = (self.early.as_ref()?, usize::from(two_sided));
-        Some(match way {
+    pub fn early(&self, batch: &Batch) -> Option<Drawer<'_>> {
+        let (early, side) = (self.early.as_ref()?, usize::from(batch.two_sided));
+        let places = batch.known == Known::LAID;
+        let pipeline = match batch.way {
+            Way::Solid if places => &early.laid[side],
             Way::Solid | Way::Blended => &early.solid[side],
             Way::Holes => &early.holes[side],
             Way::Person => &early.person,
-        })
+        };
+        Some(Drawer { pipeline, places })
     }
 
     /// The pipeline for their shadows.
-    pub fn casting(&self, way: Way) -> &wgpu::RenderPipeline {
-        match way {
+    pub fn casting(&self, batch: &Batch) -> Drawer<'_> {
+        let places = batch.known == Known::LAID;
+        let pipeline = match batch.way {
+            Way::Solid if places => &self.cast_laid,
             Way::Solid | Way::Blended => &self.cast_solid,
             Way::Holes => &self.cast_holes,
             Way::Person => &self.cast_person,
-        }
+        };
+        Drawer { pipeline, places }
     }
 }
 

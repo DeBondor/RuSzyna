@@ -98,8 +98,9 @@ impl Within<'_> {
         let painter = &scene.painter;
         self.visit(pass, |effect, pass| effect.over_opaque(scene, pass));
         let things = |pass: &mut wgpu::RenderPass<'_>, batches: std::ops::Range<usize>| {
-            painter.batches(pass, &painter.lists.blended[batches], |way, sides| {
-                Some(painter.pipelines.of(way, sides))
+            let batches = &painter.lists.blended[batches];
+            painter.batches(pass, batches, |batch| {
+                Some(painter.pipelines.of(batch.way, batch.two_sided).into())
             });
         };
         let mut done = 0;
@@ -280,8 +281,8 @@ impl<'a> Recorder<'_, 'a> {
             let painter = &scene.painter;
             scene.bind(&mut pass);
             let part = self.timers.start_within(&mut pass, "models");
-            painter.batches(&mut pass, &painter.lists.opaque, |way, sides| {
-                Some(painter.pipelines.of(way, sides))
+            painter.batches(&mut pass, &painter.lists.opaque, |batch| {
+                Some(painter.pipelines.of(batch.way, batch.two_sided).into())
             });
             self.timers.stop_within(&mut pass, part);
             within.visit(&mut pass, |effect, pass| effect.opaque(scene, pass));
@@ -348,8 +349,8 @@ impl<'a> Recorder<'_, 'a> {
             let scene = &self.scene;
             let painter = &scene.painter;
             scene.bind(&mut pass);
-            painter.batches(&mut pass, &painter.lists.opaque, |way, sides| {
-                painter.pipelines.early(way, sides)
+            painter.batches(&mut pass, &painter.lists.laid, |batch| {
+                painter.pipelines.early(batch)
             });
             within.visit(&mut pass, |effect, pass| effect.depth(scene, pass));
         }

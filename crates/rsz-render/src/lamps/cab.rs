@@ -186,8 +186,8 @@ impl CabLight {
             painter.view(&mut pass, (first + side) as u32);
             if let Some(list) = painter.lists.casters.get(first + side) {
                 // people have corners of another kind; the driver is not missed
-                painter.batches(&mut pass, list, |way, _| {
-                    (way != Way::Person).then_some(&made.pipeline)
+                painter.batches(&mut pass, list, |batch| {
+                    (batch.way != Way::Person).then_some((&made.pipeline).into())
                 });
             }
         }

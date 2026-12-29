@@ -9,7 +9,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{DMat4, DVec3, Mat4, Vec3};
 
 use crate::avatar::{Avatar, skeleton};
-use crate::batches::{Batch, Draw, PERSON, Way, gather};
+use crate::batches::{Batch, Draw, Known, PERSON, Way, gather};
 use crate::camera::{Camera, Frustum};
 use crate::frame::{Instance, SubmodelState, Surrounding};
 use crate::ids::MaterialId;
@@ -140,6 +140,10 @@ pub(crate) struct Collector {
     pub order: Vec<u32>,
     pub bones: Vec<[f32; 4]>,
     pub opaque: Vec<Batch>,
+    /// The same things for the early depth, if [`Collector::lays_depth`]: more of them go together.
+    pub laid: Vec<Batch>,
+    /// The depth of the opaque things is drawn before them.
+    pub lays_depth: bool,
     /// Water is among the translucent things.
     pub water: bool,
     /// The translucent things, the farthest first.
@@ -151,6 +155,7 @@ pub(crate) struct Collector {
     pub glows: Vec<GlowData>,
     pub counts: Counts,
     solid: Vec<Draw>,
+    deep: Vec<Draw>,
     glass: Vec<(f32, Draw)>,
     casting: Vec<Vec<Draw>>,
     // for one thing at a time
@@ -202,6 +207,7 @@ impl Collector {
         self.order.clear();
         self.bones.clear();
         self.opaque.clear();
+        self.laid.clear();
         self.blended.clear();
         self.lamps.clear();
         self.glows.clear();
@@ -636,9 +642,12 @@ impl Collector {
             bones: bones.map_or(0, |(first, _, _)| first),
         });
         let model = instance.model.0;
+        let inside = instance.place == Surrounding::Inside;
+        let known = Known::of(look.features, inside, screen.is_some(), bones.is_some());
         self.list(
             eye,
             look,
+            known,
             material,
             model,
             number,
@@ -659,6 +668,7 @@ impl Collector {
         &mut self,
         eye: &Eye<'_>,
         look: MaterialLook,
+        known: Known,
         material: MaterialId,
         model: u32,
         part: u32,
@@ -678,11 +688,12 @@ impl Collector {
             self.solid.push(Draw {
                 key: Draw::key(way, look.two_sided, material.0, model, part),
                 record,
+                known,
             });
         }
         if seen && blended {
             let key = Draw::key(Way::Blended, look.two_sided, material.0, model, part);
-            self.glass.push((centre.length(), Draw { key, record }));
+            self.glass.push((centre.length(), Draw { key, record, known }));
             self.water |= look.water;
         }
         if !opaque {
@@ -690,17 +701,20 @@ impl Collector {
         }
         for (index, map) in eye.shadows.iter().enumerate().take(64) {
             if casts >> index & 1 != 0 && radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
-                // without holes the material doesn't matter unless it moves the corners, so more things go together. The inside of a cab is
-                // drawn in its colours too
-                let material = if way == Way::Holes || look.moves || map.casts == Casts::Inside {
-                    material.0
-                } else {
-                    0
+                let draw = Draw {
+                    key: Draw::key(way, true, material.0, model, part),
+                    record,
+                    known,
                 };
                 if let Some(list) = self.casting.get_mut(index) {
-                    list.push(Draw {
-                        key: Draw::key(way, true, material, model, part),
-                        record,
+                    // the inside of a cab is drawn in its colours too
+                    list.push(if map.casts == Casts::Inside {
+                        Draw {
+                            known: Known::NOTHING,
+                            ..draw
+                        }
+                    } else {
+                        draw.deep(true)
                     });
                 }
             }
@@ -759,7 +773,7 @@ impl Collector {
 
     /// Puts things alike together and the translucent ones in order.
     pub fn end(&mut self, resources: &Resources) {
-        self.solid.sort_unstable_by_key(|draw| (draw.key, draw.record));
+        self.solid.sort_unstable_by_key(Draw::order);
         let body = self.body_indices;
         gather(
             self.solid.iter().copied(),
@@ -768,6 +782,18 @@ impl Collector {
             resources,
             body,
         );
+        if self.lays_depth {
+            self.deep.clear();
+            self.deep.extend(self.solid.iter().map(|draw| draw.deep(false)));
+            self.deep.sort_unstable_by_key(Draw::order);
+            gather(
+                self.deep.iter().copied(),
+                &mut self.order,
+                &mut self.laid,
+                resources,
+                body,
+            );
+        }
         // the farthest first; of two in the same place the order must not change from frame to frame
         self.glass
             .sort_unstable_by(|(a, x), (b, y)| b.total_cmp(a).then(x.record.cmp(&y.record)));
@@ -781,7 +807,7 @@ impl Collector {
         let rest = rest.iter().map(|(_, draw)| *draw);
         gather(rest, &mut self.order, &mut self.blended, resources, body);
         for (draws, batches) in self.casting.iter_mut().zip(&mut self.casters) {
-            draws.sort_unstable_by_key(|draw| (draw.key, draw.record));
+            draws.sort_unstable_by_key(Draw::order);
             gather(draws.iter().copied(), &mut self.order, batches, resources, body);
         }
         let drawn = self.opaque.iter().chain(&self.blended);

@@ -48,7 +48,7 @@ impl Role {
     }
 }
 
-/// What the shader does for a material. Several at a time.
+/// What the shader does for a material. Several at a time. The bits from 24 on are those of `Known` in batches.rs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Features(pub u32);
 

@@ -160,6 +160,8 @@ pub struct Joint {
 #[derive(Clone, Debug, Default)]
 pub struct PreparedModel {
     pub(crate) vertices: Vec<GpuVertex>,
+    /// The places of the vertices once more.
+    pub(crate) places: Vec<[f32; 3]>,
     pub(crate) indices: Vec<u32>,
     pub(crate) parts: Vec<Part>,
     pub(crate) lamps: Vec<ModelLamp>,
@@ -604,6 +606,7 @@ impl PreparedModel {
                 .sqrt();
         }
         self.vertices.extend_from_slice(vertices);
+        self.places.extend(vertices.iter().map(|vertex| vertex.position));
         self.indices.extend(indices.iter().map(|index| base + index));
         self.parts.push(part);
     }
@@ -651,8 +654,12 @@ impl PreparedModel {
 
     /// Bytes it takes on the card.
     pub fn bytes(&self) -> u64 {
-        (size_of_val(self.vertices.as_slice()) + size_of_val(self.indices.as_slice())) as u64
-            + self.bending.bytes()
+        let lists = [
+            size_of_val(self.vertices.as_slice()),
+            size_of_val(self.places.as_slice()),
+            size_of_val(self.indices.as_slice()),
+        ];
+        lists.iter().sum::<usize>() as u64 + self.bending.bytes()
     }
 
     /// A ball around the model at rest: its middle and radius.
