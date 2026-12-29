@@ -100,6 +100,17 @@ fn fs_resolve_colour(@builtin(position) clip: vec4f) -> @location(0) vec4f {
     return mean_colour(vec2i(clip.xy), i32(textureNumSamples(colours)));
 }
 
+// the mean as the card makes it itself
+@fragment
+fn fs_resolve_mean(@builtin(position) clip: vec4f) -> @location(0) vec4f {
+    let count = i32(textureNumSamples(colours));
+    var sum = vec4f(0.0);
+    for (var sample = 0; sample < count; sample++) {
+        sum += textureLoad(colours, vec2i(clip.xy), sample);
+    }
+    return sum / f32(count);
+}
+
 @fragment
 fn fs_resolve_normals(@builtin(position) clip: vec4f) -> ResolvedNormals {
     let pixel = vec2i(clip.xy);

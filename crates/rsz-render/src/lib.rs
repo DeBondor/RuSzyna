@@ -78,6 +78,7 @@ pub mod mesh;
 pub mod nature;
 pub mod overlay;
 pub mod particles;
+mod patch;
 pub mod picture;
 mod pipelines;
 mod post;

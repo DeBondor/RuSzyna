@@ -5,7 +5,9 @@ use crate::gpu::Gpu;
 use crate::layouts::{EXACT, picture_entry};
 use crate::pipelines::{Surfaces, module, whole};
 use crate::shaders;
-use crate::targets::{ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, colour_attachment, depth_attachment};
+use crate::targets::{
+    ALBEDO, COLOUR, Layers, MOTION, NORMAL, REACTIVE, colour_attachment, depth_attachment, kept_attachment,
+};
 
 #[derive(Debug)]
 pub(crate) struct Resolve {
@@ -16,6 +18,8 @@ pub(crate) struct Resolve {
     depth: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
     /// The colour alone.
     colour: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
+    /// The mean of the colour, for a part of the picture.
+    mean: (wgpu::BindGroupLayout, wgpu::RenderPipeline),
 }
 
 impl Resolve {
@@ -62,6 +66,7 @@ impl Resolve {
                 &targets[..2],
             ),
             colour: build(&entries[..1], "fs_resolve_colour", &targets[..1], false),
+            mean: build(&entries[..1], "fs_resolve_mean", &targets[..1], false),
             surfaces: match surfaces {
                 Surfaces::None => None,
                 Surfaces::Normals => Some(make(&entries[..5], "fs_resolve_normals", &targets[..4])),
@@ -90,13 +95,35 @@ impl Resolve {
             let more = to.reactive.iter().chain(&to.normal).chain(&to.albedo);
             targets.extend(more.map(colour_attachment));
         }
-        draw(gpu, encoder, with, &views, &targets, Some(&to.depth));
+        draw(gpu, encoder, with, &views, &targets, Some(&to.depth), None);
     }
 
     /// The colour alone.
     pub fn colour(&self, gpu: &Gpu, encoder: &mut wgpu::CommandEncoder, from: &Layers, to: &Layers) {
         let targets = [colour_attachment(&to.colour)];
-        draw(gpu, encoder, &self.colour, &[(0, &from.colour)], &targets, None);
+        draw(
+            gpu,
+            encoder,
+            &self.colour,
+            &[(0, &from.colour)],
+            &targets,
+            None,
+            None,
+        );
+    }
+
+    /// The colour of a part of the picture: its left upper corner and its size. The mean is the one the card makes itself for what is seen
+    /// in drops and reflections, and the rest of `to` stays.
+    pub fn part(
+        &self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        from: &wgpu::TextureView,
+        to: &wgpu::TextureView,
+        part: [u32; 4],
+    ) {
+        let targets = [kept_attachment(to)];
+        draw(gpu, encoder, &self.mean, &[(0, from)], &targets, None, Some(part));
     }
 
     /// The depth alone.
@@ -107,7 +134,7 @@ impl Resolve {
         from: &wgpu::TextureView,
         to: &wgpu::TextureView,
     ) {
-        draw(gpu, encoder, &self.depth, &[(6, from)], &[], Some(to));
+        draw(gpu, encoder, &self.depth, &[(6, from)], &[], Some(to), None);
     }
 }
 
@@ -118,6 +145,7 @@ fn draw(
     views: &[(u32, &wgpu::TextureView)],
     targets: &[Option<wgpu::RenderPassColorAttachment<'_>>],
     depth: Option<&wgpu::TextureView>,
+    part: Option<[u32; 4]>,
 ) {
     let entries: Vec<_> = views
         .iter()
@@ -139,5 +167,8 @@ fn draw(
     });
     pass.set_pipeline(pipeline);
     pass.set_bind_group(0, &group, &[]);
+    if let Some([x, y, width, height]) = part {
+        pass.set_scissor_rect(x, y, width, height);
+    }
     pass.draw(0..3, 0..1);
 }

@@ -107,6 +107,8 @@ pub struct Part {
     pub centre: Vec3,
     /// Radius of that ball.
     pub radius: f32,
+    /// Half of the sides of a box around it with the same middle.
+    pub half: Vec3,
     /// The number of the skeleton it bends by.
     pub skeleton: Option<u32>,
 }
@@ -534,6 +536,7 @@ impl PreparedModel {
             farthest: f32::INFINITY,
             centre: Vec3::ZERO,
             radius: 0.0,
+            half: Vec3::ZERO,
             skeleton: None,
         };
         self.push(part, packed, indices);
@@ -600,6 +603,7 @@ impl PreparedModel {
         let positions = || vertices.iter().map(|vertex| Vec3::from_array(vertex.position));
         if let Some(bounds) = rsz_model::Aabb::around(positions()) {
             part.centre = bounds.centre();
+            part.half = bounds.size() * 0.5;
             part.radius = positions()
                 .map(|p| p.distance_squared(part.centre))
                 .fold(0.0, f32::max)
@@ -717,6 +721,7 @@ fn part_of(
         farthest: range.1,
         centre: Vec3::ZERO,
         radius: 0.0,
+        half: Vec3::ZERO,
         skeleton: None,
     }
 }

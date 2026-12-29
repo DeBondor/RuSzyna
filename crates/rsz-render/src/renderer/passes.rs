@@ -399,7 +399,22 @@ impl<'a> Recorder<'_, 'a> {
 
     /// Whether the copy of the picture is wanted in its own size in this frame.
     fn copies_whole(&self) -> bool {
-        self.needs.copy || self.needs.copy_for_water && self.scene.painter.lists.water
+        // without one yet there is nothing the part for the water could be put into
+        self.needs.copy || self.kept.copy().is_none() && self.behind_water().is_some()
+    }
+
+    /// The part of the picture in which water shows what is behind it, bent: its left upper corner and its size.
+    fn behind_water(&self) -> Option<[u32; 4]> {
+        // so many times its depth something a metre under the surface may be bent aside by a wave (`lake_bend` in lake.wgsl)
+        const BENT: f32 = 0.12 * 2.0;
+        let water = self
+            .scene
+            .painter
+            .lists
+            .water
+            .filter(|_| self.needs.copy_for_water)?;
+        let drawn = self.scene.look.drawn;
+        Some(water.pixels(drawn, BENT * drawn.1 as f32 / water.nearest.max(1.0) + 2.0))
     }
 
     /// Whether the transparent things of this frame show the picture without themselves. Else the copy is made at the end, for the opaque
@@ -439,11 +454,30 @@ impl<'a> Recorder<'_, 'a> {
             }
             self.timers.stop(&mut self.encoder, mark);
         }
+        self.copy_behind_water();
         if !self.needs.early_depth {
             self.pyramid();
         }
         self.bind(Bound::Buffers);
         self.visit(|effect, work| effect.after_opaque(work));
+    }
+
+    /// Brings the part of the copy which water shows to this frame. The smaller levels wait for their turn.
+    fn copy_behind_water(&mut self) {
+        let Some(part) = self.behind_water().filter(|_| !self.copies_whole()) else {
+            return;
+        };
+        let Some(to) = self.kept.copy().and_then(|copy| copy.each.first()) else {
+            return;
+        };
+        let mark = self.timers.start(&mut self.encoder, "behind water");
+        match (self.resolve, &self.canvases.many) {
+            (Some(resolve), Some(many)) => {
+                resolve.part(self.scene.gpu(), &mut self.encoder, &many.colour, to, part);
+            }
+            _ => crate::kept::copy_part(&mut self.encoder, &self.canvases.one.colour, to, part),
+        }
+        self.timers.stop(&mut self.encoder, mark);
     }
 
     fn transparent(&mut self, wires: &[Wires]) {

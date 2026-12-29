@@ -703,6 +703,7 @@ impl Renderer {
             camera,
             last: past.map(|past| past.position),
             view: view.view,
+            clip: view.clip,
             frustum: view.frustum(),
             nearness: zoom.min(1.0) / (settings.detail_distance * turn.range.max(0.01)),
             smallest: settings.smallest * (camera.fov * 0.5).tan() / height,

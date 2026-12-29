@@ -314,14 +314,36 @@ impl Kept {
 
 /// Copies the first level of a texture whole.
 fn copy(encoder: &mut wgpu::CommandEncoder, from: &wgpu::TextureView, to: &wgpu::TextureView) {
-    let (from, to) = (from.texture(), to.texture());
-    encoder.copy_texture_to_texture(
-        from.as_image_copy(),
-        to.as_image_copy(),
-        wgpu::Extent3d {
-            width: from.width().min(to.width()),
-            height: from.height().min(to.height()),
-            depth_or_array_layers: 1,
-        },
-    );
+    let (width, height) = (from.texture().width(), from.texture().height());
+    let part = [
+        0,
+        0,
+        width.min(to.texture().width()),
+        height.min(to.texture().height()),
+    ];
+    copy_part(encoder, from, to, part);
+}
+
+/// Copies a part of the first level of a texture to the same place in another: its left upper corner and its size.
+pub(crate) fn copy_part(
+    encoder: &mut wgpu::CommandEncoder,
+    from: &wgpu::TextureView,
+    to: &wgpu::TextureView,
+    [x, y, width, height]: [u32; 4],
+) {
+    let origin = wgpu::Origin3d { x, y, z: 0 };
+    let from = wgpu::TexelCopyTextureInfo {
+        origin,
+        ..from.texture().as_image_copy()
+    };
+    let to = wgpu::TexelCopyTextureInfo {
+        origin,
+        ..to.texture().as_image_copy()
+    };
+    let size = wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
+    encoder.copy_texture_to_texture(from, to, size);
 }

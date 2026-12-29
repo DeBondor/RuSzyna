@@ -16,6 +16,7 @@ use crate::ids::MaterialId;
 use crate::lights::{self, Darkness, GlowData, LampData};
 use crate::material::Features;
 use crate::mesh::{Part, PartSurface, scale_of};
+use crate::patch::Patch;
 use crate::picture::{OLDEST, Occluders};
 use crate::resources::{MaterialLook, Resources};
 use crate::shadows::{Casts, ShadowMap};
@@ -53,6 +54,8 @@ pub(crate) struct Eye<'a> {
     /// Where the camera was in the last frame, if that has anything to do with this one.
     pub last: Option<DVec3>,
     pub view: Mat4,
+    /// To the clip space.
+    pub clip: Mat4,
     pub frustum: Frustum,
     /// Distances for the levels of detail are multiplied by this.
     pub nearness: f32,
@@ -144,8 +147,8 @@ pub(crate) struct Collector {
     pub laid: Vec<Batch>,
     /// The depth of the opaque things is drawn before them.
     pub lays_depth: bool,
-    /// Water is among the translucent things.
-    pub water: bool,
+    /// Where water is among the translucent things.
+    pub water: Option<Patch>,
     /// The translucent things, the farthest first.
     pub blended: Vec<Batch>,
     /// How many of these batches are farther away than each of [`WIRES_BETWEEN`].
@@ -213,7 +216,7 @@ impl Collector {
         self.glows.clear();
         self.solid.clear();
         self.glass.clear();
-        self.water = false;
+        self.water = None;
         self.casters.iter_mut().for_each(Vec::clear);
         self.casters.resize_with(shadows, Vec::new);
         self.casting.iter_mut().for_each(Vec::clear);
@@ -658,6 +661,17 @@ impl Collector {
             casts,
             (centre, radius),
         );
+        if look.water && seen && blended {
+            // what bends or is moved by textures may be anywhere in its ball
+            let (to_clip, centre, half) = if bones.is_some() || look.moves {
+                (eye.clip, centre, Vec3::splat(radius))
+            } else {
+                (eye.clip * now, part.centre, part.half)
+            };
+            if let Some(patch) = Patch::of_box(centre, half, &to_clip, eye.camera.near) {
+                self.water = Some(self.water.map_or(patch, |water| water.with(patch)));
+            }
+        }
     }
 
     #[allow(
@@ -694,7 +708,6 @@ impl Collector {
         if seen && blended {
             let key = Draw::key(Way::Blended, look.two_sided, material.0, model, part);
             self.glass.push((centre.length(), Draw { key, record, known }));
-            self.water |= look.water;
         }
         if !opaque {
             return;
