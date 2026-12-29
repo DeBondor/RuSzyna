@@ -448,6 +448,15 @@ impl Game {
         &mut self.renderer
     }
 
+    /// What is played, if anything is, and the renderer: both know how long their parts of the last picture took.
+    pub fn measured(&self) -> (Option<&Play>, &Renderer) {
+        let play = match &self.state {
+            State::Playing(play) => Some(play),
+            _ => None,
+        };
+        (play.map(|play| &**play), &self.renderer)
+    }
+
     /// How many seconds of the world go by in a second, as the panel of the weather sets it.
     pub fn set_speed(&mut self, speed: f64) {
         self.speed = speed;

@@ -31,7 +31,7 @@ use rsz_render::avatar::{Avatar, Figure};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter};
 use rsz_render::nature::{Ground, NatureInput, TrackPassing};
 use rsz_render::{
-    Gpu, MaterialId, ModelId, PreparedModel, PreparedTexture, Renderer, SectionId, TextureId, Wanted,
+    Gpu, Laps, MaterialId, ModelId, PreparedModel, PreparedTexture, Renderer, SectionId, TextureId, Wanted,
 };
 use rsz_scenery::Lines as SceneryLines;
 use rsz_texture::Image;
@@ -296,6 +296,8 @@ pub struct Stage {
     most_waiting: usize,
     /// Textures scripts are to draw, for the displays.
     made: Vec<Asked>,
+    /// How long each part of the last update took.
+    pub laps: Laps,
 }
 
 impl Stage {
@@ -387,6 +389,7 @@ impl Stage {
             looked_from: None,
             most_waiting: 0,
             made: Vec::new(),
+            laps: Laps::default(),
             content,
         }
     }
@@ -523,10 +526,12 @@ impl Stage {
             self.keep_tracks(renderer, eye);
             self.objects.keep(eye, self.reach.objects, &self.ahead);
         }
+        self.laps.lap("stage: work of the threads");
         self.growth.push(scene, eye);
         self.passings.clear();
         self.passings.extend(self.rails.passings());
         self.follow_tracks(scene, eye);
+        self.laps.lap("stage: tracks");
         self.instances.clear();
         self.figures.drawn = 0;
         self.lamps.clear();
@@ -542,6 +547,7 @@ impl Stage {
         };
         let skins = self.objects.update(renderer, view, &mut self.instances);
         self.ask_skins(skins);
+        self.laps.lap("stage: objects");
         self.add_switches(eye);
         self.wires.update(
             &self.content,
@@ -551,6 +557,7 @@ impl Stage {
             eye,
             &mut self.instances,
         );
+        self.laps.lap("stage: switches and wires");
         let wets_glass = renderer.settings().windscreen.water;
         let view = trains::View {
             content: &self.content,
@@ -587,7 +594,9 @@ impl Stage {
         for lamp in scene.lamps.iter() {
             self.lamps.extend(trains::lamp(lamp, &rsz_core::Pose::IDENTITY));
         }
+        self.laps.lap("stage: trains");
         self.step_effects(renderer, scene, eye, around, dt);
+        self.laps.lap("stage: effects");
     }
 
     fn step_effects(&mut self, renderer: &mut Renderer, scene: &Scene, eye: DVec3, around: Around, dt: f32) {

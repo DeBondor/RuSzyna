@@ -8,6 +8,7 @@ use crate::collect::{Collector, Eye};
 use crate::effects::{Effects, Look};
 use crate::frame::Frame;
 use crate::gpu::Gpu;
+use crate::laps::Laps;
 use crate::lights::{self, Clusters, LampData};
 use crate::resources::Resources;
 use crate::scenery::{Scenery, WireData};
@@ -178,6 +179,7 @@ pub(super) fn collect(
     mut lamps: Vec<LampData>,
     settings: &Settings,
     first: bool,
+    laps: &mut Laps,
 ) {
     collector.begin(eye.shadows.len(), first);
     for section in scenery.sections() {
@@ -198,9 +200,11 @@ pub(super) fn collect(
             }
         }
     }
+    laps.lap("scenery");
     for instance in frame.instances {
         collector.add(eye, resources, instance);
     }
+    laps.lap("things");
     let (number, plain) = (resources.frame(), resources.plain);
     resources.see_material(plain, 0.0);
     crate::nature::see(frame, resources, &settings.nature);
@@ -208,6 +212,7 @@ pub(super) fn collect(
         collector.person(eye, number, plain, avatar);
     }
     collector.end(resources);
+    laps.lap("sorting");
     lamps.append(&mut collector.lamps);
     lights::choose(&mut lamps, settings.lamps);
     collector.lamps = lamps;

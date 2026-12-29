@@ -705,7 +705,9 @@ impl Play {
     pub fn update(&mut self, renderer: &mut Renderer, seconds: f64, patient: bool) {
         let begun = Instant::now();
         renderer.resources.set_patient(patient);
+        self.stage.laps.begin();
         let passed = self.go_on(seconds);
+        self.stage.laps.lap("going on");
         let scene = Arc::clone(&self.scene);
         let start = Instant::now();
         self.stage.update(
@@ -735,6 +737,7 @@ impl Play {
         for event in self.displays.take_commands() {
             self.act(Act::Input(event));
         }
+        self.stage.laps.lap("displays");
         self.costs.0 = start.elapsed().as_secs_f64();
         self.look(&scene, seconds);
         self.worked = begun.elapsed().as_secs_f64();

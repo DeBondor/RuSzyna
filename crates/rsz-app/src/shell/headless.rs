@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Pictures without a window, from places given on the command line. Every frame is a sixtieth of a second, so the pictures come out
-//! the same each time.
+//! Pictures without a window, from places given on the command line. Every frame is a sixtieth of a second, or what `--frame-rate` says, so
+//! the pictures come out the same each time.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,6 +19,7 @@ use crate::settings::wishes::Wishes;
 use crate::shell::args::{Args, CameraArg, InputArg, ScreenArg, Size};
 use crate::shell::card_times::CardTimes;
 use crate::shell::guard::CardGuard;
+use crate::shell::part_times::{PartTimes, Spread};
 use crate::shell::start;
 use crate::text::{plain, say};
 
@@ -160,6 +161,7 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         give(&mut game, &target, input);
     }
     game.renderer().measure(true);
+    let pace = 1.0 / args.frame_rate.clamp(1.0, 10_000.0);
     let count = args.camera.len().max(1);
     for number in 0..count {
         if let Some(camera) = args.camera.get(number)
@@ -185,29 +187,30 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             );
         }
         let (mut times, mut pictures) = (Vec::new(), Vec::new());
-        let mut card = CardTimes::default();
+        let (mut card, mut parts) = (CardTimes::default(), PartTimes::default());
         let from = game.play().map(|play| play.camera.here());
         for number in 0..frames {
             if let Some(from) = from.filter(|_| args.fly != 0.0) {
-                fly(&mut game, from, args.fly * FRAME * f64::from(number));
+                fly(&mut game, from, args.fly * pace * f64::from(number));
             }
             let start = Instant::now();
-            game.frame(&target.target(), FRAME, &[]);
+            game.frame(&target.target(), pace, &[]);
             times.push(start.elapsed().as_secs_f64() * 1000.0);
             // in a window the world is stepped on a thread of its own
             let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
             pictures.push((stage + drawing) * 1000.0);
             card.add(game.renderer().times());
+            parts.add(game.measured());
             if args.fly != 0.0 {
                 // the threads which bring what comes nearer have as long as they have in a window
-                let left = FRAME - start.elapsed().as_secs_f64();
+                let left = pace - start.elapsed().as_secs_f64();
                 std::thread::sleep(std::time::Duration::from_secs_f64(left.max(0.0)));
             }
         }
         // the last frame comes again, with the interface or without it
         game.picture_into(&target, shows);
         save(&gpu, &target, &file_for(&path, number, count))?;
-        tell(&mut game, &mut times, &mut card);
+        tell(&mut game, &mut times, &mut card, &parts);
         let worst = pictures.iter().copied().fold(0.0, f64::max);
         let long = pictures.iter().filter(|time| **time > 25.0).count();
         println!(
@@ -295,7 +298,7 @@ fn fly(game: &mut Game, from: Bookmark, way: f64) {
     }
 }
 
-fn tell(game: &mut Game, times: &mut [f64], card: &mut CardTimes) {
+fn tell(game: &mut Game, times: &mut [f64], card: &mut CardTimes, parts: &PartTimes) {
     times.sort_by(f64::total_cmp);
     let late = times.iter().filter(|time| **time > FRAME * 1000.0).count();
     if late > 0 {
@@ -309,17 +312,20 @@ fn tell(game: &mut Game, times: &mut [f64], card: &mut CardTimes) {
     let holdings = game.renderer().resources.holdings();
     let (card, passes) = card.tell();
     let counts = game.stats().counts;
-    let (stage, drawing) = game.play().map_or((0.0, 0.0), |play| play.costs());
+    let [stage, drawing, both, waiting] =
+        [&parts.stage, &parts.drawing, &parts.both, &parts.waiting].map(|times| Spread::of(times));
     println!(
-        "  processor {median:.1} ms (worst {worst:.1}; stage {:.1}, drawing {:.1}), card {card:.1} ms, {} things, {} draws, {:.1} M triangles, {} MB on the card",
-        stage * 1000.0,
-        drawing * 1000.0,
+        "  processor {median:.1} ms (worst {worst:.1}), card {card:.2} ms, {} things, {} draws, {:.1} M triangles, {} MB on the card",
         counts.seen,
         counts.draws,
         counts.triangles as f64 / 1e6,
         (holdings.texture_bytes + holdings.model_bytes) >> 20
     );
     println!("  passes: {passes}");
+    println!(
+        "  without waiting: stage {stage}, drawing {drawing}, both {both}; waiting for the card {waiting}"
+    );
+    println!("  parts: {}", parts.tell());
 }
 
 #[cfg(test)]

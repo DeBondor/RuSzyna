@@ -43,6 +43,10 @@ pub struct Args {
     /// Flies ahead during --headless-frames, so many metres a second, to see whether the frames keep pace
     #[arg(long, value_name = "SPEED", default_value_t = 0.0)]
     pub fly: f64,
+    /// So many pictures a second in --headless-frames, by the clock of the game. What is done some sixty times a second is not in each of
+    /// them then, as in a fast window
+    #[arg(long, value_name = "NUMBER", hide = true, default_value_t = 60.0)]
+    pub frame_rate: f64,
     /// Opens a screen in --headless-frames
     #[arg(long, value_enum)]
     pub screen: Option<ScreenArg>,

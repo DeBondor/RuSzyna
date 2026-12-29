@@ -7,6 +7,7 @@ pub mod console;
 pub mod guard;
 pub mod headless;
 pub mod log;
+mod part_times;
 mod recovery;
 pub mod start;
 pub mod window;

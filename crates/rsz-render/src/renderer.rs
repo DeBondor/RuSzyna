@@ -25,6 +25,7 @@ use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::ids::TextureId;
 use crate::kept::Kept;
+use crate::laps::Laps;
 use crate::layouts::Layouts;
 use crate::lights::{self, Clusters, Darkness};
 use crate::overlay::{Overlay, OverlayPainter};
@@ -166,6 +167,7 @@ pub struct Renderer {
     range: Range,
     /// Milliseconds the last frame took here.
     worked: f32,
+    laps: Laps,
     /// What was made without a crash, and what is left out because of one.
     made: std::collections::HashSet<String>,
     left_out: Vec<&'static str>,
@@ -257,6 +259,7 @@ impl Renderer {
             shared: SharedMaps::default(),
             range: Range::default(),
             worked: 0.0,
+            laps: Laps::default(),
             made,
             left_out,
             settings,
@@ -341,6 +344,15 @@ impl Renderer {
         self.timers.times()
     }
 
+    /// How long the processor worked on each part of the last frame. The first one, [`Renderer::WAITING`], is no work: the card had not done
+    /// the frames before.
+    pub fn laps(&self) -> &Laps {
+        &self.laps
+    }
+
+    /// The name of the time the processor waited for the card in [`Renderer::laps`].
+    pub const WAITING: &'static str = "waiting";
+
     /// The pictures of the last frame.
     pub fn pictures(&self) -> Option<Pictures<'_>> {
         let [pyramid, last_pyramid] = self.kept.pyramids();
@@ -401,7 +413,9 @@ impl Renderer {
         target: &Target<'_>,
         others: &[ExtraView<'_>],
     ) -> Stats {
+        self.laps.begin();
         self.wait_for_card();
+        self.laps.lap(Self::WAITING);
         let begun = std::time::Instant::now();
         self.number += 1;
         self.timers.begin(self.number);
@@ -433,6 +447,7 @@ impl Renderer {
         let uploaded = self.resources.begin(&self.settings);
         self.resources.weights.send(&self.gpu);
         self.scenery.settle(&self.resources);
+        self.laps.lap("resources");
         let whole = std::cell::Cell::new(None);
         let stats = self.draw_view(frame, target, turn, &whole);
         for (index, view) in others.iter().enumerate() {
@@ -672,6 +687,7 @@ impl Renderer {
         };
         let (maps, lamps) = gather::maps(&look, &light, sun_share, &mut self.effects, shadows_of);
         self.size_shadows(maps.own() as u32, settings.shadow_size);
+        self.laps.lap("sky and maps");
         let zoom = (camera.fov * 0.5).tan() / 22.5_f32.to_radians().tan();
         let eye = Eye {
             camera,
@@ -697,6 +713,7 @@ impl Renderer {
             lamps,
             &settings,
             turn.first,
+            &mut self.laps,
         );
         let half = (camera.fov * 0.5).tan();
         self.clusters.fill(
@@ -706,6 +723,7 @@ impl Renderer {
             view.ahead,
         );
 
+        self.laps.lap("lamps");
         let mut data = self.numbers(&look, &light, &clear, &bodies, &maps);
         data.shade.x = sun_share;
         data.shade.y = sky_share;
@@ -717,6 +735,8 @@ impl Renderer {
             &self.collector,
             &self.clusters,
         );
+
+        self.laps.lap("sending");
 
         // the passes
         let mut encoder = gpu
@@ -809,8 +829,11 @@ impl Renderer {
         if let (true, Some(mark)) = (turn.last, time.take()) {
             self.timers.stop(&mut encoder, mark);
         }
+        self.laps.lap("recording");
         let commands = parts.end(encoder);
+        self.laps.lap("finishing");
         let given = gpu.queue.submit(commands);
+        self.laps.lap("giving to the card");
         if turn.last {
             self.given.extend(given);
         }
