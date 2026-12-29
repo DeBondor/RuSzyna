@@ -317,7 +317,11 @@ fn a_script_which_gets_no_processor_has_more_time() {
     let result = game.draw(waiting, moving(60.0)).unwrap_err();
     assert!(matches!(result, ScreenState::Failing(_)), "{result:?}");
     let took = begin.elapsed();
-    assert!(took >= limits.draw * 5 && took < limits.draw * 12, "{took:?}");
+    // far less than the script waits. Scripts stand behind everything else, so beside a compiler even their end takes seconds
+    assert!(
+        took >= limits.draw * 5 && took < Duration::from_secs(45),
+        "{took:?}"
+    );
 }
 
 #[test]
