@@ -66,11 +66,24 @@ impl Shape {
     }
 }
 
+/// The program for the card.
+#[allow(
+    unsafe_code,
+    reason = "wgpu has no other way to leave the counters of the loops out"
+)]
 pub(crate) fn module(gpu: &Gpu, program: &Program) -> wgpu::ShaderModule {
-    gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+    let checks = wgpu::ShaderRuntimeChecks {
+        // a counter in each loop, against loops without an end, which keeps the driver from unrolling the short ones
+        force_loop_bounding: false,
+        // what is read from files gets no further than the end of a buffer
+        ..wgpu::ShaderRuntimeChecks::checked()
+    };
+    let module = wgpu::ShaderModuleDescriptor {
         label: Some(program.name),
         source: wgpu::ShaderSource::Wgsl(program.text(gpu.takes_effects()).into()),
-    })
+    };
+    // SAFETY: the programs are our own, no part of them comes from a file of the player, and all of their loops end: a test looks at that.
+    unsafe { gpu.device.create_shader_module_trusted(module, checks) }
 }
 
 /// What the pipelines of models are made with.

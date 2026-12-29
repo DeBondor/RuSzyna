@@ -265,6 +265,37 @@ mod tests {
         });
     }
 
+    /// They are compiled without the counters `wgpu` puts into loops against those without an end (`module` in pipelines.rs), so each has to
+    /// count its own steps up to a limit.
+    #[test]
+    fn all_loops_come_to_an_end() {
+        let mut count = 0;
+        for program in ALL.iter().copied().flatten() {
+            for line in program.text(true).lines() {
+                let code = line.split("//").next().unwrap_or_default().trim();
+                let words = || code.split(|letter: char| !letter.is_alphanumeric() && letter != '_');
+                assert!(!words().any(|word| word == "loop"), "{}: {code}", program.name);
+                if words().any(|word| word == "while") {
+                    // the clouds sort their four layers with it, and each step takes one off
+                    assert_eq!(code, "while (at > 0u) {", "{}", program.name);
+                }
+                let Some(head) = code.strip_prefix("for (var ") else {
+                    assert!(!words().any(|word| word == "for"), "{}: {code}", program.name);
+                    continue;
+                };
+                count += 1;
+                let counter = words().nth(3).unwrap_or_default();
+                let parts: Vec<&str> = head.split(';').map(str::trim).collect();
+                assert_eq!(parts.len(), 3, "{}: {code}", program.name);
+                let up_to = [" < ", " <= "].map(|than| format!("{counter}{than}"));
+                assert!(up_to.iter().any(|limit| parts[1].starts_with(limit)), "{code}");
+                let steps = ["++", " += 1.0", " *= 2u"].map(|step| format!("{counter}{step})"));
+                assert!(steps.iter().any(|step| parts[2].starts_with(step)), "{code}");
+            }
+        }
+        assert!(count > 100, "{count}");
+    }
+
     /// The heads of all functions: names, kinds of the arguments and of the result.
     fn heads(module: &naga::Module) -> BTreeMap<String, Vec<String>> {
         let kind = |ty| {
