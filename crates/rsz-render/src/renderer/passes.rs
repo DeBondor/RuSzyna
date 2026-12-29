@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The passes of a frame, as they are recorded, and the places of the effects between and in them.
 
+use crate::batches::Batch;
 use crate::collect::WIRES_BETWEEN;
 use crate::effects::slots::{Binder, Slot};
 use crate::effects::{Effect, Effects, Needs, Scene, Slots, Steps, Work};
@@ -18,6 +19,9 @@ use crate::timers::Timers;
 use super::Target;
 use super::canvases::Canvases;
 use super::finishing::Parts;
+
+/// So many batches in the pass of the scene take `wgpu` longer to finish than all that follows it.
+pub(super) const WORTH_HALVING: usize = 200;
 
 /// Wires of a section.
 #[derive(Debug)]
@@ -54,6 +58,8 @@ pub(super) struct Recorder<'r, 'a> {
     pub parts: Parts,
     pub timers: &'r Timers,
     pub needs: Needs,
+    /// [`WORTH_HALVING`], or what a test wants.
+    pub halves_from: usize,
     pub effects: &'r mut Effects,
     /// Which of them do something in this frame, in their order.
     pub on: Vec<bool>,
@@ -237,6 +243,12 @@ impl<'a> Recorder<'_, 'a> {
         let mark = self
             .timers
             .start(&mut self.encoder, if split { "opaque" } else { "scene" });
+        let (first, rest) = self.halves(split);
+        let begun = !first.is_empty();
+        if begun {
+            self.first_things(first);
+            self.cut();
+        }
         {
             let within = Within {
                 effects: self.effects,
@@ -247,11 +259,12 @@ impl<'a> Recorder<'_, 'a> {
             // nobody else reads the movement here, and at the end it comes with the rest where it is needed
             let moves = self.effects.picture.occluders().measures(self.scene.look);
             let layers = self.canvases.many.as_ref().unwrap_or(&self.canvases.one);
+            let surfaces = if begun { kept_attachment } else { colour_attachment };
             // Every sample is drawn over: by a thing, or by the sky, which writes all of these pictures but the last two. So what the frame before
             // left there needs no clearing, which takes the card longer with several samples than the maps of the shadows
             let mut targets: Vec<_> = pictures(layers)
                 .map(|view| view.and_then(kept_attachment))
-                .chain(layers.normal.iter().chain(&layers.albedo).map(colour_attachment))
+                .chain(layers.normal.iter().chain(&layers.albedo).map(surfaces))
                 .collect();
             // what is seen in drops and reflections is made of this picture. The card itself makes one sample of several for it, for to read them
             // in a program takes long however few are read. That mean lets bright edges have stairs, so the picture itself follows at the end
@@ -270,7 +283,7 @@ impl<'a> Recorder<'_, 'a> {
             let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(if split { "opaque" } else { "scene" }),
                 color_attachments: &targets,
-                depth_stencil_attachment: Some(if self.needs.early_depth {
+                depth_stencil_attachment: Some(if self.needs.early_depth || begun {
                     kept_depth(&layers.depth)
                 } else {
                     depth_attachment(&layers.depth, 0.0)
@@ -281,9 +294,7 @@ impl<'a> Recorder<'_, 'a> {
             let painter = &scene.painter;
             scene.bind(&mut pass);
             let part = self.timers.start_within(&mut pass, "models");
-            painter.batches(&mut pass, &painter.lists.opaque, |batch| {
-                Some(painter.seen(batch).into())
-            });
+            painter.batches(&mut pass, rest, |batch| Some(painter.seen(batch).into()));
             self.timers.stop_within(&mut pass, part);
             within.visit(&mut pass, |effect, pass| effect.opaque(scene, pass));
             let part = self.timers.start_within(&mut pass, "sky");
@@ -311,6 +322,40 @@ impl<'a> Recorder<'_, 'a> {
             self.copy();
             self.timers.stop(&mut self.encoder, mark);
         }
+    }
+
+    /// The opaque things in two parts of about as much work, for lists of commands which are finished at the same time; the first is empty if
+    /// that isn't worth another pass.
+    fn halves(&self, split: bool) -> (&'a [Batch], &'a [Batch]) {
+        let lists = self.scene.painter.lists;
+        let with_them = if split { 0 } else { lists.blended.len() };
+        let all = lists.opaque.len() + with_them;
+        let first = if all < self.halves_from { 0 } else { all / 2 };
+        lists.opaque.split_at(first.min(lists.opaque.len()))
+    }
+
+    /// The pass before that of the scene, for the first half of the opaque things.
+    fn first_things(&mut self, batches: &[Batch]) {
+        let layers = self.canvases.many.as_ref().unwrap_or(&self.canvases.one);
+        let targets: Vec<_> = pictures(layers)
+            .map(|view| view.and_then(kept_attachment))
+            .chain(layers.normal.iter().chain(&layers.albedo).map(colour_attachment))
+            .collect();
+        let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("first things"),
+            color_attachments: &targets,
+            depth_stencil_attachment: Some(if self.needs.early_depth {
+                kept_depth(&layers.depth)
+            } else {
+                depth_attachment(&layers.depth, 0.0)
+            }),
+            ..wgpu::RenderPassDescriptor::default()
+        });
+        let painter = &self.scene.painter;
+        self.scene.bind(&mut pass);
+        let part = self.timers.start_within(&mut pass, "models");
+        painter.batches(&mut pass, batches, |batch| Some(painter.seen(batch).into()));
+        self.timers.stop_within(&mut pass, part);
     }
 
     /// From several samples to one when everything is drawn.

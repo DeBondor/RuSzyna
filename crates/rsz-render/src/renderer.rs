@@ -50,7 +50,7 @@ use canvases::Canvases;
 use finishing::Finisher;
 use gather::{Buffers, Maps, ShadowsOf};
 use painter::Painter;
-use passes::Recorder;
+use passes::{Recorder, WORTH_HALVING};
 use range::{Range, Took};
 pub use views::{ExtraView, ViewTarget};
 use views::{KEPT, SharedMaps, ViewState};
@@ -156,6 +156,8 @@ pub struct Renderer {
     /// The frames the card may still have to draw, the oldest first.
     given: std::collections::VecDeque<wgpu::SubmissionIndex>,
     finisher: Finisher,
+    /// Batches from which the scene is drawn in two passes.
+    halves_from: usize,
     /// Seconds since the brightness of the picture was looked at.
     since_exposed: f32,
     past: Option<Past>,
@@ -252,6 +254,7 @@ impl Renderer {
             ],
             given: Default::default(),
             finisher: Finisher::new(),
+            halves_from: WORTH_HALVING,
             since_exposed: 0.0,
             past: None,
             cloud_drift: DVec3::ZERO,
@@ -793,6 +796,7 @@ impl Renderer {
             parts: self.finisher.begin(),
             timers: &self.timers,
             needs: self.needs,
+            halves_from: self.halves_from,
             effects: &mut self.effects,
             binder: &self.binder,
             kept: &mut self.kept,

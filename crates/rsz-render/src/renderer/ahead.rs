@@ -77,8 +77,9 @@ mod tests {
     use crate::settings::{AntiAliasing, Settings};
 
     /// Things of many models and colours, behind each other and behind glass, with shadows. They move, so that every frame has other numbers.
-    fn pictures(gpu: &Gpu, settings: Settings, overlap: bool) -> Vec<Picture> {
+    fn pictures(gpu: &Gpu, settings: Settings, overlap: bool, halves_from: usize) -> Vec<Picture> {
         let mut stage = Stage::on(gpu, (160, 120), settings);
+        stage.renderer.halves_from = halves_from;
         let models: Vec<_> = (0..24_u8)
             .map(|number| {
                 let glass = if number.is_multiple_of(4) { 120 } else { 255 };
@@ -129,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn frames_which_overlap_look_the_same() {
+    fn frames_which_overlap_or_come_in_halves_look_the_same() {
         let Some(gpu) = gpu() else { return };
         let plain = Settings {
             anti_aliasing: AntiAliasing::None,
@@ -142,11 +143,13 @@ mod tests {
             ..plain_settings()
         };
         for settings in [plain, rich] {
-            let whole = pictures(&gpu, settings.clone(), false);
+            let whole = pictures(&gpu, settings.clone(), false, usize::MAX);
             assert!(whole[0].difference(&whole[3]) > 50, "the things move");
-            let others = pictures(&gpu, settings, true);
-            for (number, (one, other)) in whole.iter().zip(&others).enumerate() {
-                assert_eq!(one.difference(other), 0, "{number}");
+            for (overlap, halves_from) in [(true, usize::MAX), (false, 2), (true, 2)] {
+                let others = pictures(&gpu, settings.clone(), overlap, halves_from);
+                for (number, (one, other)) in whole.iter().zip(&others).enumerate() {
+                    assert_eq!(one.difference(other), 0, "{number}, {overlap}, {halves_from}");
+                }
             }
         }
     }
