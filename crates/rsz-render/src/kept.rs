@@ -156,6 +156,8 @@ impl PyramidMaker {
 pub(crate) struct Kept {
     size: (u32, u32),
     depth: Option<wgpu::TextureView>,
+    /// The depth is lent by whoever draws it, and none of ours.
+    lent: bool,
     copy: Option<Levels>,
     /// The copy holds a picture: that of the last frame until it is made anew.
     copied: bool,
@@ -171,18 +173,23 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    /// Makes room for what is needed and throws away what is not.
-    pub fn size(&mut self, gpu: &Gpu, size: (u32, u32), needs: &Needs) {
+    /// Makes room for what is needed and throws away what is not. `lends`: nobody draws over the depth once it is there, so it comes with
+    /// [`Kept::take_depth`] and needs no room.
+    pub fn size(&mut self, gpu: &Gpu, size: (u32, u32), needs: &Needs, lends: bool) {
+        if self.lent != lends {
+            (self.lent, self.depth) = (lends, None);
+        }
         if self.size != size {
             *self = Self {
                 size,
+                lent: lends,
                 maker: self.maker.take(),
                 ..Self::default()
             };
         }
         if !needs.depth {
             self.depth = None;
-        } else if self.depth.is_none() {
+        } else if self.depth.is_none() && !self.lent {
             let usage = wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::COPY_SRC;
@@ -231,8 +238,10 @@ impl Kept {
     }
 
     /// Keeps the depth as it is now.
-    pub fn take_depth(&self, encoder: &mut wgpu::CommandEncoder, from: &wgpu::TextureView) {
-        if let Some(to) = &self.depth {
+    pub fn take_depth(&mut self, encoder: &mut wgpu::CommandEncoder, from: &wgpu::TextureView) {
+        if self.lent {
+            self.depth = Some(from.clone());
+        } else if let Some(to) = &self.depth {
             copy(encoder, from, to);
         }
     }

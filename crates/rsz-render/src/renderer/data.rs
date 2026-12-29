@@ -83,7 +83,12 @@ impl Renderer {
             self.canvases = None;
             self.canvases = Some(Canvases::new(&self.gpu, drawn, shown, shape, scaled));
         }
-        self.kept.size(&self.gpu, drawn, &self.needs);
+        // with several samples the early depth goes into a picture of its own with one, which is drawn anew only when all pictures are put
+        // together at the end
+        let needs = &self.needs;
+        let anew = !needs.split() || needs.all_moves || scaled || shape.surfaces > Surfaces::None;
+        let lends = needs.early_depth && shape.samples > 1 && !anew;
+        self.kept.size(&self.gpu, drawn, needs, lends);
     }
 
     pub(super) fn size_shadows(&mut self, layers: u32, size: u32) {
