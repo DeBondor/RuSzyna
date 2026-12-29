@@ -17,6 +17,7 @@ use crate::ids::{MaterialId, ModelId, TextureId};
 use crate::material::{Features, MaterialDesc, Role, TEXTURES};
 use crate::mesh::PreparedModel;
 use crate::textures::{CanvasBrush, PreparedTexture, Textures};
+use crate::tint::Tint;
 
 /// Something the renderer needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -75,6 +76,8 @@ pub(crate) struct MaterialLook {
 #[derive(Debug)]
 pub(crate) struct MaterialSlot {
     pub desc: MaterialDesc,
+    /// That of its description.
+    pub colour: Option<Tint>,
     pub look: MaterialLook,
     pub group: Option<wgpu::BindGroup>,
     generations: Option<([u32; TEXTURES], u32)>,
@@ -293,6 +296,7 @@ impl Resources {
     /// A new material.
     pub fn material(&mut self, desc: MaterialDesc) -> MaterialId {
         self.materials.push(MaterialSlot {
+            colour: desc.colour.map(|colour| Tint::new(colour.truncate())),
             desc,
             look: MaterialLook::default(),
             group: None,

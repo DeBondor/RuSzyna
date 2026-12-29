@@ -3,14 +3,6 @@
 use super::*;
 
 #[test]
-fn colours_are_linear_with_the_brightness_of_the_material() {
-    assert!((tint(Vec3::ONE, None) - Vec3::ONE).length() < 1e-6);
-    assert!((tint(Vec3::splat(0.5), Some(0.5)) - Vec3::splat(0.5_f32.powf(2.2))).length() < 1e-6);
-    assert!((tint(Vec3::splat(0.5), Some(1.0)) - Vec3::splat(2.0 * 0.5_f32.powf(2.2))).length() < 1e-6);
-    assert!(tint(Vec3::ZERO, None).is_finite());
-}
-
-#[test]
 fn chance_goes_by_the_place_and_the_turn() {
     let at = |x: f64, turn: f64| {
         let place = DMat4::from_translation(DVec3::new(x, 0.0, 50_000.0));

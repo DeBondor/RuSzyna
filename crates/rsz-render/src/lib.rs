@@ -97,6 +97,7 @@ pub mod targets;
 pub mod terrain;
 mod textures;
 mod timers;
+mod tint;
 mod uniforms;
 pub mod upscale;
 pub mod upscaling;

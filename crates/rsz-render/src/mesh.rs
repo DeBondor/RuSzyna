@@ -12,6 +12,7 @@ use rsz_model::{Animation, Kind, Model, Passes, Submodel, SubmodelId, Surface};
 use crate::bending::Bending;
 use crate::ids::MaterialId;
 use crate::material::ModelMaterials;
+pub use crate::tint::Tint;
 
 /// A corner of a triangle on the card.
 #[repr(C)]
@@ -92,7 +93,7 @@ pub struct Part {
     /// When it is drawn.
     pub passes: Passes,
     /// Diffuse colour of the submodel, as authored.
-    pub diffuse: Vec3,
+    pub diffuse: Tint,
     /// Brightness of the specular colour.
     pub specular: f32,
     /// It shines when the light around is below this.
@@ -528,7 +529,7 @@ impl PreparedModel {
             origin,
             surface: PartSurface::Material(material),
             passes: Passes::ByMaterial,
-            diffuse: Vec3::ONE,
+            diffuse: Tint::new(Vec3::ONE),
             specular: 0.0,
             self_illumination: 0.0,
             light_level: 0.0,
@@ -713,7 +714,7 @@ fn part_of(
         origin: index,
         surface,
         passes: submodel.passes,
-        diffuse: submodel.diffuse,
+        diffuse: Tint::new(submodel.diffuse),
         specular: submodel.specular.max_element(),
         self_illumination: submodel.self_illumination,
         light_level: submodel.light_level,
@@ -728,9 +729,9 @@ fn part_of(
 
 fn likeness(part: &Part) -> Likeness {
     let numbers = [
-        part.diffuse.x,
-        part.diffuse.y,
-        part.diffuse.z,
+        part.diffuse.authored.x,
+        part.diffuse.authored.y,
+        part.diffuse.authored.z,
         part.specular,
         part.self_illumination,
         part.light_level,

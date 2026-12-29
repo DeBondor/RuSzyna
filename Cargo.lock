@@ -4888,6 +4888,7 @@ dependencies = [
  "rsz-texture",
  "rsz-vfs",
  "rsz-wildlife",
+ "rustc-hash 2.1.5",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",

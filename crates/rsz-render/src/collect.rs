@@ -2,11 +2,11 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/scenewalk.cpp in what it does, written anew
 //! From the things of a frame to lists of what the card draws: what is seen, what casts shadows, with which transforms, in which order.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{DMat4, DVec3, Mat4, Vec3};
+use rustc_hash::FxHashMap;
 
 use crate::avatar::{Avatar, skeleton};
 use crate::batches::{BODY, Batch, Draw, Known, PERSON, Way, gather};
@@ -21,6 +21,7 @@ use crate::patch::Patch;
 use crate::picture::{OLDEST, Occluders};
 use crate::resources::{MaterialLook, Resources};
 use crate::shadows::{Casts, ShadowMap};
+use crate::tint::Tint;
 
 /// What the vertex shader needs to know of a thing.
 #[repr(C)]
@@ -135,10 +136,10 @@ pub(crate) const WIRES_BETWEEN: [f32; 5] = [300.0, 120.0, 50.0, 15.0, 4.0];
 #[derive(Debug, Default)]
 pub(crate) struct Collector {
     /// Where things were in the last frame, and where they are in this one.
-    traces: HashMap<u64, Trace>,
-    steps: HashMap<u64, Steps>,
-    next_traces: HashMap<u64, Trace>,
-    next_steps: HashMap<u64, Steps>,
+    traces: FxHashMap<u64, Trace>,
+    steps: FxHashMap<u64, Steps>,
+    next_traces: FxHashMap<u64, Trace>,
+    next_steps: FxHashMap<u64, Steps>,
     pub records: Vec<Record>,
     /// Numbers of records in the order they are drawn in.
     pub order: Vec<u32>,
@@ -567,7 +568,8 @@ impl Collector {
             return;
         }
 
-        let desc = &resources.materials[material.index()].desc;
+        let slot = &resources.materials[material.index()];
+        let desc = &slot.desc;
         let threshold = desc.self_illumination.unwrap_or(part.self_illumination);
         let own_light = if eye.darkness.luminance < threshold {
             part.light_level
@@ -575,13 +577,13 @@ impl Collector {
             0.0
         };
         let emission = state.and_then(|state| state.emission);
-        let colour = match (state.and_then(|state| state.colour), desc.colour) {
-            (Some(colour), _) => tint(colour, None),
-            (None, Some(colour)) => tint(
-                colour.truncate(),
-                Some(desc.diffuse.unwrap_or_else(|| part.diffuse.max_element())),
-            ),
-            (None, None) => tint(part.diffuse, desc.diffuse),
+        let colour = match (state.and_then(|state| state.colour), slot.colour) {
+            (Some(colour), _) => Tint::new(colour).with(None),
+            (None, Some(colour)) => colour.with(Some(
+                desc.diffuse
+                    .unwrap_or_else(|| part.diffuse.authored.max_element()),
+            )),
+            (None, None) => part.diffuse.with(desc.diffuse),
         };
         let fade = instance.presence.clamp(0.0, 1.0);
         let opacity = state
@@ -872,13 +874,6 @@ fn chance_of(transform: &DMat4) -> u32 {
     seed = seed.wrapping_mul(0x846c_a68b);
     seed ^= seed >> 16;
     seed >> 2
-}
-
-/// The linear colour a texture is multiplied by, for a colour as authored and its brightness.
-fn tint(colour: Vec3, brightness: Option<f32>) -> Vec3 {
-    let colour = colour.max(Vec3::ZERO);
-    let brightest = colour.max_element().max(1e-4);
-    colour.powf(2.2) * (brightness.unwrap_or(brightest) / brightest)
 }
 
 mod bodies;
