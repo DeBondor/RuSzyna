@@ -210,7 +210,7 @@ fn lake_light(colour: vec4f, s: Surface, spot: Spot) -> vec4f {
 // lies on the upper edges of the clumps, where the texture is clear a little higher, and in flakes over the rest. `ground_cover`
 // draws it
 fn snowy_leaves(given: Surface, spot: Spot) -> Surface {
-    if ((ground.flags.x & GROUND_COVER) == 0u || ground.snow.x <= 0.0005 || given.inside
+    if (MILD || (ground.flags.x & GROUND_COVER) == 0u || ground.snow.x <= 0.0005 || given.inside
         || (spot.features & (WATER | WIPED)) != 0u) {
         return given;
     }

@@ -18,6 +18,7 @@ use crate::effects::{Effect, Look, Needs, Scene, Setup, Slots, Switches, Work};
 use crate::frame::Weather;
 use crate::gpu::Gpu;
 use crate::lights::LampData;
+use crate::pipelines::Calm;
 use crate::settings::{Quality, Settings};
 use crate::shaders::Program;
 use crate::shadows::ShadowMap;
@@ -364,6 +365,31 @@ pub(crate) struct Ground {
 }
 
 impl Ground {
+    /// What there is nothing of on the surfaces in a frame. `bare`: `ground_cover` and `plain_cover` of the shaders do nothing. `mild`: they do
+    /// nothing with snow and ice.
+    pub fn calm(&self, look: &Look<'_>) -> Calm {
+        let (input, weather) = (&look.frame.ground, &look.frame.weather);
+        let covers = self.settings.as_ref().is_some_and(|settings| settings.cover);
+        match cover_of(input, weather).filter(|_| covers) {
+            Some((snow, water)) => {
+                let wet = water.film.max(water.standing.unwrap_or(0.0)).max(water.ice);
+                let snowless = snow.depth <= 0.0005 && snow.plaster <= 0.01;
+                let bare = snowless && wet <= 0.005;
+                Calm {
+                    bare,
+                    mild: bare || snowless && water.ice <= 0.0,
+                    ..Calm::default()
+                }
+            }
+            // the plain cover is another program; of a number which is none the shaders get 0
+            None => Calm {
+                bare: !(weather.wetness > 0.01 || weather.snow_cover > 0.01),
+                mild: true,
+                ..Calm::default()
+            },
+        }
+    }
+
     fn numbers(&self, look: &Look<'_>, settings: &GroundSettings) -> GroundData {
         let (frame, input) = (look.frame, &look.frame.ground);
         let mut data = GroundData::zeroed();

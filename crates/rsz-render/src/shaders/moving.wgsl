@@ -117,7 +117,7 @@ fn moment(m: Movement, clip: i32, length: i32, phase: f32, time: f32) -> Moment 
 // where a corner is now and was in the last picture. The corner keeps its number in the length of `normal.w`
 fn moved(corner: Corner, instance: Instance) -> Moved {
     var out = Moved(corner.position, corner.position, corner.normal.xyz, corner.tangent.xyz);
-    if ((material.features & VERTEX_ANIMATION) == 0u) {
+    if ((features_of() & VERTEX_ANIMATION) == 0u) {
         return out;
     }
     let m = header();

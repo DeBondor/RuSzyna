@@ -280,6 +280,10 @@ fn settle(game: &mut Game, target: &Offscreen) {
         let busy = game.renderer().resources.holdings().busy || game.stats().uploaded > 0;
         calm = if waiting == 0 && !busy { calm + 1 } else { 0 };
         if calm > 12 {
+            // no frame is drawn meanwhile, or the world would be older by as long as the driver takes
+            while game.renderer().is_preparing() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
             return;
         }
         if waiting > 0 {

@@ -25,11 +25,12 @@ use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::ids::TextureId;
 use crate::kept::Kept;
+use crate::kinds::Kinds;
 use crate::laps::Laps;
 use crate::layouts::Layouts;
 use crate::lights::{self, Clusters, Darkness};
 use crate::overlay::{Overlay, OverlayPainter};
-use crate::pipelines::{Pipelines, Shape, Surfaces};
+use crate::pipelines::{Calm, Pipelines, Shape, Surfaces};
 use crate::post::{BLOOM_SHARE, ExposureRules, Post};
 use crate::resolve::Resolve;
 use crate::resources::Resources;
@@ -136,6 +137,7 @@ pub struct Renderer {
     layouts: Layouts,
     binder: Binder,
     pipelines: Pipelines,
+    kinds: Kinds,
     resolve: Option<Resolve>,
     post: Post,
     painter: OverlayPainter,
@@ -217,6 +219,7 @@ impl Renderer {
         let mut timers = Timers::default();
         timers.switch(gpu, detail(false, &needs));
         Self {
+            kinds: Kinds::new(gpu, &pipelines.models),
             pipelines,
             resolve: resolve_for(gpu, shape),
             binder: Binder::new(gpu, &layouts.effects),
@@ -297,6 +300,7 @@ impl Renderer {
         let shape = self.pipelines.shape;
         if anew {
             self.resolve = resolve_for(&self.gpu, shape);
+            self.kinds = Kinds::new(&self.gpu, &self.pipelines.models);
         }
         for state in self.views.values_mut() {
             state.set(&Setup {
@@ -316,6 +320,12 @@ impl Renderer {
     /// [`GpuOptions::guard`]: crate::GpuOptions::guard
     pub fn left_out(&self) -> &[&'static str] {
         &self.left_out
+    }
+
+    /// Whether programs are being made for what was seen in the last frames. Until they are there the one for all kinds of things draws, more
+    /// slowly.
+    pub fn is_preparing(&mut self) -> bool {
+        self.kinds.is_busy()
     }
 
     /// Tries every effect again, including any the driver crashed on before ([`Renderer::left_out`]).
@@ -737,6 +747,10 @@ impl Renderer {
             &self.clusters,
         );
 
+        self.kinds.begin(Calm {
+            unlit: self.collector.lamps.is_empty(),
+            ..self.effects.ground.calm(&look)
+        });
         self.laps.lap("sending");
 
         // the passes
@@ -765,6 +779,7 @@ impl Renderer {
                 data: &data,
                 painter: Painter {
                     pipelines: &self.pipelines,
+                    kinds: &self.kinds,
                     resources: &self.resources,
                     lists: &self.collector,
                     body: &self.body,
@@ -824,6 +839,7 @@ impl Renderer {
         recorder.interface(&mut self.painter, target);
         let windscreen_crashed = recorder.effects.windscreen.is_crashed();
         let (mut encoder, parts) = (recorder.encoder, recorder.parts);
+        self.kinds.end();
         if windscreen_crashed && !self.left_out.contains(&"windscreen") {
             self.left_out.push("windscreen");
         }

@@ -69,7 +69,7 @@ fn turn_back(rows: array<vec4f, 3>, way: vec3f) -> vec3f {
 // a corner of a model moved by the wind, now and in the last picture, before it goes from the model to the world. The shadows and
 // the early depth ask for it too
 fn sway(at: Moved, corner: Corner, instance: Instance) -> Moved {
-    if ((material.features & SWAYS) == 0u || nature.wind.z + nature.wind.w + nature.last_wind.z + nature.last_wind.w <= 0.0) {
+    if ((features_of() & SWAYS) == 0u || nature.wind.z + nature.wind.w + nature.last_wind.z + nature.last_wind.w <= 0.0) {
         return at;
     }
     let from_root = turn(instance.now, at.position);
@@ -85,7 +85,7 @@ fn sway(at: Moved, corner: Corner, instance: Instance) -> Moved {
 
 // the ballast or the rails of a track with those of the tracks joined to it, near its ends
 fn track_blend(given: Surface, spot: Spot) -> Surface {
-    if ((material.features & PASSES) == 0u) {
+    if ((features_of() & PASSES) == 0u) {
         return given;
     }
     let number = min(u32(max(material.effect_a, 0.0)), 4095u);

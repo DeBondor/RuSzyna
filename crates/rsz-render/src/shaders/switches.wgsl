@@ -30,3 +30,16 @@ override WITH_CAB_LIGHT: bool = false;
 override WITH_GLASS: bool = false;
 // small shadows where things touch
 override WITH_CONTACT: bool = false;
+
+// What a pipeline knows of everything it draws (kinds.rs). It changes no pixel: what would do nothing is left out of the program.
+
+// the features of the material, the place and the bones are those of KNOWN
+override IS_KNOWN: bool = false;
+// `Features`, and the bits KNOWN_ in surface.wgsl
+override KNOWN: u32 = 0u;
+// neither water nor snow lies on anything in this frame
+override BARE: bool = false;
+// there is neither snow nor ice but on lakes
+override MILD: bool = false;
+// no lamp is lit in this frame
+override UNLIT: bool = false;

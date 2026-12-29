@@ -3,6 +3,7 @@
 
 use crate::batches::{Batch, Way};
 use crate::collect::Collector;
+use crate::kinds::Kinds;
 use crate::layouts::{OWN, VIEW};
 use crate::pipelines::Pipelines;
 use crate::resources::Resources;
@@ -31,6 +32,8 @@ impl<'a> From<&'a wgpu::RenderPipeline> for Drawer<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Painter<'a> {
     pub pipelines: &'a Pipelines,
+    /// Those for what is known of the things.
+    pub kinds: &'a Kinds,
     pub resources: &'a Resources,
     /// The lists of the frame.
     pub lists: &'a Collector,
@@ -91,6 +94,12 @@ impl<'a> Painter<'a> {
             let indices = batch.first_index..batch.first_index + batch.index_count;
             pass.draw_indexed(indices, 0, batch.first..batch.first + batch.count);
         }
+    }
+
+    /// The pipeline for a thing in the pass of the opaque or of the transparent things.
+    pub fn seen(&self, batch: &Batch) -> &'a wgpu::RenderPipeline {
+        let of_all = || self.pipelines.of(batch.way, batch.two_sided);
+        self.kinds.of(batch).unwrap_or_else(of_all)
     }
 
     /// Binds the view or the place of the given number.

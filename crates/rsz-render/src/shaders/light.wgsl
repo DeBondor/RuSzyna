@@ -435,7 +435,10 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
         diffuse += sun * 0.1 * max(sun_way.y, 0.1);
     }
 
-    let lamp = lamp_light(s, view, f0, pixel, distance);
+    var lamp = Lit(vec3f(0.0), vec3f(0.0), vec3f(0.0));
+    if (!UNLIT) {
+        lamp = lamp_light(s, view, f0, pixel, distance);
+    }
     diffuse += lamp.diffuse;
     result += lamp.specular * bounces + diffuse * albedo + s.emission;
 

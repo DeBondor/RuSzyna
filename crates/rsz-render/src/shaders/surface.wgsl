@@ -24,6 +24,11 @@ struct Instance {
 const INSTANCE_INSIDE = 1u;
 const INSTANCE_SCREEN = 2u;
 
+// the bits of KNOWN which are no features of the material: `Known` in batches.rs
+const KNOWN_INSIDE = 0x1000000u;
+const KNOWN_SCREEN = 0x2000000u;
+const KNOWN_BENDS = 0x4000000u;
+
 struct Material {
     features: u32,
     // pixels under the first are left out among the opaque ones, pixels over the second among the translucent ones
@@ -77,6 +82,19 @@ struct Shown {
     @location(7) @interpolate(flat) flags: u32,
 }
 
+// the features of the material
+fn features_of() -> u32 {
+    return select(material.features, KNOWN, IS_KNOWN);
+}
+
+fn is_inside(flags: u32) -> bool {
+    return select((flags & INSTANCE_INSIDE) != 0u, (KNOWN & KNOWN_INSIDE) != 0u, IS_KNOWN);
+}
+
+fn is_screen(flags: u32) -> bool {
+    return select((flags & INSTANCE_SCREEN) != 0u, (KNOWN & KNOWN_SCREEN) != 0u, IS_KNOWN);
+}
+
 fn move_point(rows: array<vec4f, 3>, p: vec3f) -> vec3f {
     let q = vec4f(p, 1.0);
     return vec3f(dot(rows[0], q), dot(rows[1], q), dot(rows[2], q));
@@ -97,7 +115,7 @@ fn turn_normal(rows: array<vec4f, 3>, n: vec3f) -> vec3f {
 
 // where a corner is, now and in the last picture, before it goes from the model to the world
 fn corner_of(corner: Corner, instance: Instance) -> Moved {
-    if (instance.bones > 0u) {
+    if ((!IS_KNOWN || (KNOWN & KNOWN_BENDS) != 0u) && instance.bones > 0u) {
         return bent(corner, instance);
     }
     let at = moved(corner, instance);
@@ -118,7 +136,7 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     out.normal = turn_normal(instance.now, at.normal);
     out.tangent = vec4f(turn(instance.now, at.tangent), sign(corner.normal.w));
     out.uv = corner.uv;
-    if ((material.features & CORNER_COLOURS) != 0u) {
+    if ((features_of() & CORNER_COLOURS) != 0u) {
         // red and green are in the place in the texture, the root of blue is where the texture would run to
         out.tangent = vec4f(turn(instance.now, vec3f(1.0, 0.0, 0.0)), corner.tangent.x * corner.tangent.x);
     }
@@ -240,7 +258,7 @@ fn fs_cast(in: Cast) {
 
 // how deep a place of the surface lies under its highest one, as each kind of material has it
 fn hollow(spot: vec2f, dx: vec2f, dy: vec2f) -> f32 {
-    if ((material.features & PBR) != 0u) {
+    if ((features_of() & PBR) != 0u) {
         // a picture of its own, white the highest
         return 1.0 - textureSampleGrad(detail_map, other_sampler, spot, dx, dy).r;
     }
@@ -295,11 +313,11 @@ const HOLES = 1u;
 const BLENDED = 2u;
 
 fn surface(in: Shown, front: bool, way: u32) -> Shaded {
-    let features = material.features;
+    let features = features_of();
     let far = length(in.place);
     let bias = frame.time.w;
-    let screen = (in.flags & INSTANCE_SCREEN) != 0u;
-    let inside = (in.flags & INSTANCE_INSIDE) != 0u;
+    let screen = is_screen(in.flags);
+    let inside = is_inside(in.flags);
 
     // steps to the next pixels, taken before the ways of the pixels part
     let uv_dx = dpdx(in.uv);
@@ -478,13 +496,15 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         s = track_blend(s, spot);
     }
     // water and snow on what is in the open
-    if (WITH_GROUND) {
-        if (way != SOLID) {
-            s = snowy_leaves(s, spot);
+    if (!BARE) {
+        if (WITH_GROUND) {
+            if (way != SOLID) {
+                s = snowy_leaves(s, spot);
+            }
+            s = ground_cover(s, spot);
+        } else {
+            s = plain_cover(s, spot);
         }
-        s = ground_cover(s, spot);
-    } else {
-        s = plain_cover(s, spot);
     }
     if (WITH_OCCLUSION) {
         s.occlusion *= scene_occlusion(s, spot);
@@ -504,7 +524,7 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
 
 fn drawn_model(in: Shown, shaded: Shaded) -> Drawn {
     // the picture of a screen changes without anything moving
-    return drawn(shaded, in.place, in.last, select(0.0, 0.8, (in.flags & INSTANCE_SCREEN) != 0u));
+    return drawn(shaded, in.place, in.last, select(0.0, 0.8, is_screen(in.flags)));
 }
 
 @fragment
@@ -558,7 +578,7 @@ fn fs_depth_holes(in: Shown) {
     let step = max(fwidth(alpha), 1e-3);
     let cover = clamp((alpha - material.opaque_from) / step + 0.5, 0.0, 1.0);
     let least = select(0.5, 0.999, EDGE_SAMPLES);
-    if (cover < least || sieve(in.clip.xy) >= in.fade_emission.x || (material.features & PARALLAX) != 0u) {
+    if (cover < least || sieve(in.clip.xy) >= in.fade_emission.x || (features_of() & PARALLAX) != 0u) {
         discard;
     }
 }

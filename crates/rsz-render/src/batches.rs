@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Things alike put together, so that they are drawn at a time.
 
+use crate::effects::Switches;
 use crate::ids::MaterialId;
 use crate::material::Features;
 use crate::resources::Resources;
@@ -49,6 +50,21 @@ impl Known {
 
     fn has(self, features: Features) -> bool {
         Features(self.0).has(features)
+    }
+
+    /// The switches whose functions do nothing for such a surface.
+    pub fn needless(self) -> Switches {
+        let lit_from_walls = self.0 & Self::INSIDE != 0 || self.has(Features::SUNLESS);
+        [
+            (self.has(Features::WATER), Switches::LAKE),
+            (self.has(Features::WIPED), Switches::GLASS),
+            (self.has(Features::SWAYS), Switches::SWAY),
+            (self.has(Features::PASSES), Switches::TRACK),
+            (lit_from_walls, Switches::CAB_LIGHT),
+        ]
+        .into_iter()
+        .filter(|(needed, _)| !needed)
+        .fold(Switches::NONE, |all, (_, switch)| all | switch)
     }
 }
 
@@ -194,6 +210,7 @@ mod tests {
         assert_eq!(draws.map(|draw| draw.record), [2, 4, 3, 1]);
         let inside = Known::of(Features::NORMAL, true, false, false);
         assert_ne!(inside, draws[2].known);
+        assert!(inside.needless().has(Switches::LAKE) && !inside.needless().has(Switches::CAB_LIGHT));
     }
 
     #[test]

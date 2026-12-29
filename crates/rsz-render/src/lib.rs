@@ -67,6 +67,7 @@ pub mod ground;
 mod guard;
 mod ids;
 mod kept;
+mod kinds;
 pub mod lamps;
 mod laps;
 mod layouts;

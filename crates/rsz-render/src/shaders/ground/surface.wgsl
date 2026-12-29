@@ -354,7 +354,7 @@ fn wetted(given: Surface, there: Ground, dry: f32, stable: vec3f, pixel: f32, sp
     var s = shining(given);
     let film = ground.water.x;
     let standing = ground.water.y;
-    let ice = ground.water.z;
+    let ice = select(ground.water.z, 0.0, MILD);
     // walls let the water run off
     let up = smoothstep(-0.2, 0.6, s.normal.y);
     let level = smoothstep(0.965, 0.995, s.flat_normal.y);
@@ -441,7 +441,7 @@ fn ground_cover(given: Surface, spot: Spot) -> Surface {
         || (on_ice && ice_for_snow <= 0.0)) {
         return given;
     }
-    let snowy = ground.snow.x > 0.0005 || ground.wind.w > 0.01;
+    let snowy = !MILD && (ground.snow.x > 0.0005 || ground.wind.w > 0.01);
     let wet = !on_ice && !given.sunless && max(max(ground.water.x, ground.water.y), ground.water.z) > 0.005;
     if (!snowy && !wet) {
         return given;

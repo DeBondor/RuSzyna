@@ -73,10 +73,100 @@ pub(crate) fn module(gpu: &Gpu, program: &Program) -> wgpu::ShaderModule {
     })
 }
 
+/// What the pipelines of models are made with.
+#[derive(Clone, Debug)]
+pub(crate) struct Models {
+    device: wgpu::Device,
+    layout: wgpu::PipelineLayout,
+    module: wgpu::ShaderModule,
+    shape: Shape,
+}
+
+/// What nothing is drawn of in a frame, so that no program has to have it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Calm {
+    /// Neither water nor snow lies on anything.
+    pub bare: bool,
+    /// There is neither snow nor ice but on lakes.
+    pub mild: bool,
+    /// No lamp is lit.
+    pub unlit: bool,
+}
+
+impl Models {
+    pub fn shape(&self) -> Shape {
+        self.shape
+    }
+
+    /// A pipeline of the scene for models drawn in this way. With `known` it draws only what that is true of, in frames which are as calm as
+    /// it says. The picture is the same, but the program is shorter, and the card runs more of it at a time.
+    pub fn pipeline(&self, way: Way, two_sided: bool, known: Option<(Known, Calm)>) -> wgpu::RenderPipeline {
+        let corners = [per_vertex(size_of::<GpuVertex>(), &GpuVertex::ATTRIBUTES)];
+        let skin = [per_vertex(size_of::<SkinVertex>(), &SkinVertex::ATTRIBUTES)];
+        let names = [self.shape.entry("fs_opaque"), self.shape.entry("fs_holes")];
+        let mut switches = self.shape.switches;
+        if way != Way::Blended {
+            // water is never among the opaque things, and compilers take long over what it brings
+            switches = switches.without(Switches::LAKE);
+        }
+        let mut constants: Vec<(&str, f64)> = Vec::new();
+        if let Some((known, calm)) = known {
+            switches = switches.without(known.needless());
+            if calm.bare {
+                switches = switches.without(Switches::GROUND);
+            }
+            constants.extend([("IS_KNOWN", 1.0), ("KNOWN", f64::from(known.0))]);
+            for (on, name) in [(calm.bare, "BARE"), (calm.mild, "MILD"), (calm.unlit, "UNLIT")] {
+                constants.extend(on.then_some((name, 1.0)));
+            }
+        }
+        let shape = Shape {
+            switches,
+            ..self.shape
+        };
+        let plain = Kind {
+            vertex: "vs_model",
+            fragment: &names[0],
+            buffers: &corners,
+            cull: !two_sided,
+            constants: &constants,
+            ..Kind::opaque("solid", &self.layout, &self.module)
+        };
+        let kind = match way {
+            Way::Solid => plain,
+            Way::Holes => Kind {
+                label: "holes",
+                fragment: &names[1],
+                coverage: true,
+                ..plain
+            },
+            Way::Blended => Kind {
+                label: "blended",
+                fragment: "fs_blend",
+                stage: Stage::Transparent,
+                mix: Mix::Over,
+                moves: false,
+                surfaces: false,
+                writes_depth: false,
+                ..plain
+            },
+            Way::Person => Kind {
+                label: "person",
+                vertex: "vs_person",
+                buffers: &skin,
+                cull: true,
+                ..plain
+            },
+        };
+        make(&self.device, shape, &kind)
+    }
+}
+
 /// The pipelines of the scene.
 #[derive(Clone, Debug)]
 pub(crate) struct Pipelines {
     pub shape: Shape,
+    pub models: Models,
     solid: [wgpu::RenderPipeline; 2],
     holes: [wgpu::RenderPipeline; 2],
     blended: [wgpu::RenderPipeline; 2],
@@ -149,6 +239,8 @@ pub(crate) struct Kind<'a> {
     pub writes_depth: bool,
     /// The opacity is the share of the samples which are covered. The shader has the constant `EDGE_SAMPLES`.
     pub coverage: bool,
+    /// Constants of the program besides those of the switches.
+    pub constants: &'a [(&'a str, f64)],
 }
 
 impl<'a> Kind<'a> {
@@ -170,6 +262,7 @@ impl<'a> Kind<'a> {
             surfaces: true,
             writes_depth: true,
             coverage: false,
+            constants: &[],
         }
     }
 
@@ -270,7 +363,8 @@ pub(crate) fn make(device: &wgpu::Device, shape: Shape, kind: &Kind<'_>) -> wgpu
         }
     }
     let coverage = kind.coverage && shape.samples > 1;
-    let mut constants = shape.switches.constants();
+    let mut constants: Vec<(&str, f64)> = shape.switches.constants();
+    constants.extend(kind.constants);
     if coverage {
         constants.push(("EDGE_SAMPLES", 1.0));
     }
@@ -339,45 +433,19 @@ impl Pipelines {
         let stars = [per_instance(size_of::<StarVertex>(), &stars_attributes)];
         let wires = [per_instance(size_of::<WireData>(), &WireData::ATTRIBUTES)];
 
-        let names = [shape.entry("fs_opaque"), shape.entry("fs_holes")];
-        let plain = Kind {
-            vertex: "vs_model",
-            fragment: &names[0],
-            buffers: &corners,
-            ..Kind::opaque("solid", &of_surface, &surface)
+        let models = Models {
+            device: device.clone(),
+            layout: of_surface.clone(),
+            module: surface.clone(),
+            shape,
         };
-        // water is never among the opaque things, and compilers take long over what it brings
-        let of_opaque = Shape {
-            switches: shape.switches.without(Switches::LAKE),
-            ..shape
-        };
-        let main = |kind: Kind<'_>| match kind.stage {
-            Stage::Opaque => make(device, of_opaque, &kind),
-            Stage::Transparent => make(device, shape, &kind),
-        };
-        let holes = |cull| Kind {
-            label: "holes",
-            fragment: &names[1],
-            coverage: true,
-            cull,
-            ..plain
-        };
-        let blended = |cull| Kind {
-            label: "blended",
-            fragment: "fs_blend",
-            stage: Stage::Transparent,
-            mix: Mix::Over,
-            moves: false,
-            surfaces: false,
-            writes_depth: false,
-            cull,
-            ..plain
-        };
-        let person = Kind {
-            label: "person",
-            vertex: "vs_person",
-            buffers: &skin,
-            ..plain
+        let main = |kind: Kind<'_>| {
+            let switches = match kind.stage {
+                // as for the models
+                Stage::Opaque => shape.switches.without(Switches::LAKE),
+                Stage::Transparent => shape.switches,
+            };
+            make(device, Shape { switches, ..shape }, &kind)
         };
         let casts = |vertex, fragment, buffers| {
             deep(
@@ -414,14 +482,13 @@ impl Pipelines {
                 },
             )
         };
-        let one_sided = [true, false];
         let two_sided = [false, true];
         Self {
             shape,
-            solid: one_sided.map(|cull| main(Kind { cull, ..plain })),
-            holes: one_sided.map(|cull| main(holes(cull))),
-            blended: one_sided.map(|cull| main(blended(cull))),
-            person: main(person),
+            solid: two_sided.map(|two| models.pipeline(Way::Solid, two, None)),
+            holes: two_sided.map(|two| models.pipeline(Way::Holes, two, None)),
+            blended: two_sided.map(|two| models.pipeline(Way::Blended, two, None)),
+            person: models.pipeline(Way::Person, false, None),
             cast_solid: casts("vs_cast", None, &corners),
             cast_laid: casts("vs_cast_laid", None, &places),
             cast_holes: casts("vs_cast", Some("fs_cast"), &corners),
@@ -465,6 +532,7 @@ impl Pipelines {
                 writes_depth: true,
                 ..Kind::sprite("wire", &of_wire, &lines, Mix::Over)
             }),
+            models,
         }
     }
 

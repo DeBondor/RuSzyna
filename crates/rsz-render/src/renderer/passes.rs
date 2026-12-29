@@ -99,9 +99,7 @@ impl Within<'_> {
         self.visit(pass, |effect, pass| effect.over_opaque(scene, pass));
         let things = |pass: &mut wgpu::RenderPass<'_>, batches: std::ops::Range<usize>| {
             let batches = &painter.lists.blended[batches];
-            painter.batches(pass, batches, |batch| {
-                Some(painter.pipelines.of(batch.way, batch.two_sided).into())
-            });
+            painter.batches(pass, batches, |batch| Some(painter.seen(batch).into()));
         };
         let mut done = 0;
         for (band, &farther) in painter.lists.farther.iter().enumerate() {
@@ -282,7 +280,7 @@ impl<'a> Recorder<'_, 'a> {
             scene.bind(&mut pass);
             let part = self.timers.start_within(&mut pass, "models");
             painter.batches(&mut pass, &painter.lists.opaque, |batch| {
-                Some(painter.pipelines.of(batch.way, batch.two_sided).into())
+                Some(painter.seen(batch).into())
             });
             self.timers.stop_within(&mut pass, part);
             within.visit(&mut pass, |effect, pass| effect.opaque(scene, pass));
