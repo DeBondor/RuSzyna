@@ -7,10 +7,13 @@ folder=${1:?the folder which cargo xtask dist has made}
 app="$folder/RuSzyna.app"
 [ -d "$app" ] || { echo "$app isn't there" >&2; exit 1; }
 sign=${SIGN_AS:--}
+# notarytool wants the hardened runtime, which also takes the microphone away from a program without an entitlement: no use of it "ad hoc"
+runtime=
+[ "$sign" = - ] || runtime="--options runtime"
 for program in "$app"/Contents/MacOS/*; do
-  codesign --force --options runtime --timestamp=none --sign "$sign" "$program"
+  codesign --force $runtime --timestamp=none --sign "$sign" "$program"
 done
-codesign --force --options runtime --timestamp=none --sign "$sign" "$app"
+codesign --force $runtime --timestamp=none --sign "$sign" "$app"
 codesign --verify --strict "$app"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT

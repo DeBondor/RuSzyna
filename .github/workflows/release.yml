@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# The packages for players, and the release which offers them. Only when somebody asks: Actions > Release > Run workflow, or
+#   gh workflow run release.yml                                    builds all three, to be found at the run for a week
+#   gh workflow run release.yml -f systems=macOS                   builds one
+#   gh workflow run release.yml -f publish=true                    builds all three and makes the release v<version of Cargo.toml>
+# The tag is made together with the release, and only when every package was built and tried.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: For which systems
+        type: choice
+        options: [all, Linux, Windows, macOS]
+        default: all
+      publish:
+        description: Make a release of them (needs all)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.publish && 'publish' || github.run_id }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    # also on Windows
+    shell: bash
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          SYSTEMS: ${{ inputs.systems }}
+          PUBLISH: ${{ inputs.publish }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          test -n "$version"
+          if [ "$PUBLISH" = true ]; then
+            [ "$SYSTEMS" = all ] || { echo "::error::A release needs the packages for all systems"; exit 1; }
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" > /dev/null 2>&1; then
+              echo "::error::v$version is there already: raise the version in Cargo.toml and launcher/Cargo.toml"; exit 1
+            fi
+          fi
+          # an older Linux, as the programs need a glibc as new as that of the computer they were built on
+          matrix=$(jq -cn --arg systems "$SYSTEMS" '{include: [
+            {name: "Linux", os: "ubuntu-22.04"}, {name: "Windows", os: "windows-2025"}, {name: "macOS", os: "macos-15"}
+          ] | map(select($systems == "all" or .name == $systems))}')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Package (${{ matrix.name }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: System packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev \
+            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      # no cache: seldom run, and a release is better built from nothing
+      - run: cargo run --locked -p xtask -- dist --locked
+      # the whole way of a player, in folders of its own: look at the zip, install it, ask the installed one, remove it
+      - name: Try the package
+        if: runner.os != 'macOS'
+        run: |
+          unpacked=$(find dist -maxdepth 1 -mindepth 1 -type d)
+          "$unpacked/ruszyna" --home home program inspect dist/*.zip
+          "$unpacked/ruszyna" --home home program install --to installed
+          installed/ruszyna --home home program
+          installed/ruszyna --home home program remove
+          test ! -e installed
+      # the zip is left out: the bundle in it isn't signed as a whole, and macOS calls such a download damaged
+      - name: An image to drag the program from
+        if: runner.os == 'macOS'
+        run: |
+          unpacked=$(find dist -maxdepth 1 -mindepth 1 -type d)
+          plutil -lint "$unpacked/RuSzyna.app/Contents/Info.plist"
+          sh tools/package/macos/dmg.sh "$unpacked"
+          rm dist/*.zip dist/*.zip.sha256
+          (cd dist && for image in *.dmg; do shasum -a 256 "$image" > "$image.sha256"; done)
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" dist/*.dmg
+          codesign --verify --deep --strict "$RUNNER_TEMP/image/RuSzyna.app"
+          "$RUNNER_TEMP/image/RuSzyna.app/Contents/MacOS/ruszyna" --home home program
+          hdiutil detach "$RUNNER_TEMP/image"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruszyna-${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+            dist/*.dmg
+            dist/*.dmg.sha256
+          if-no-files-found: error
+          # packed already
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Release
+    if: inputs.publish
+    needs: [plan, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          path: files
+          merge-multiple: true
+      - name: Are they all there, and whole
+        working-directory: files
+        run: |
+          ls -l
+          for kind in 'linux-*.zip' 'windows-*.zip' 'macos-*.dmg'; do ls ruszyna-*-$kind; done
+          sha256sum -c ./*.sha256
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          sed "s/{version}/$VERSION/g" tools/package/release.md > notes.md
+          gh release create "v$VERSION" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "RuSzyna $VERSION (early development)" --notes-file notes.md
