@@ -632,8 +632,12 @@ mod tests {
     pub(super) fn facts(json: bool) -> ServiceFacts {
         let diagnostics = Diagnostics::default();
         let mut files = MemoryFiles::default();
-        let text = std::fs::read_to_string(crate::content::files::own_world().expect("content/testowo").join("scenery/te101.txt"))
-            .expect("a timetable of ours");
+        let text = std::fs::read_to_string(
+            crate::content::files::own_world()
+                .expect("content/testowo")
+                .join("scenery/te101.txt"),
+        )
+        .expect("a timetable of ours");
         files.insert("scenery/te101.txt", text);
         let mut table = Timetable::load(&files, "te101", &diagnostics).expect("our own timetable");
         if json {
