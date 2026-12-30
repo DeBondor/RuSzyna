@@ -5,6 +5,8 @@
 //! The layout is fixed. An effect fills its places in [`Effect::bind`](super::Effect::bind); in the others are a buffer of zeros and
 //! pictures of one texel of zeros. The declarations are in `shaders/effects.wgsl`, and a test compares both.
 
+use std::cell::RefCell;
+
 use crate::gpu::Gpu;
 use crate::layouts::{EXACT, SMOOTH, sampler_entry, uniform_entry};
 use crate::targets::{COLOUR, DEPTH, TEXTURE};
@@ -230,7 +232,34 @@ impl<'a> Slots<'a> {
     }
 }
 
-/// Makes the groups.
+/// A group with what is in it.
+#[derive(Debug)]
+struct Made {
+    uniforms: [Option<wgpu::Buffer>; UNIFORMS],
+    pictures: [Option<wgpu::TextureView>; PICTURES],
+    group: wgpu::BindGroup,
+    /// The frame it was wanted in last.
+    wanted: u64,
+}
+
+impl Made {
+    fn holds(&self, slots: &Slots<'_>) -> bool {
+        let same =
+            |(own, given): (&Option<wgpu::TextureView>, &Option<&wgpu::TextureView>)| own.as_ref() == *given;
+        self.uniforms
+            .iter()
+            .zip(&slots.uniforms)
+            .all(|(own, given)| own.as_ref() == *given)
+            && self.pictures.iter().zip(&slots.pictures).all(same)
+    }
+}
+
+/// A group nobody wanted for so many frames is given back: it keeps its pictures on the card.
+const KEPT: u64 = 4;
+/// So many are kept at most, also by whoever tells of no frames.
+const MOST: usize = 24;
+
+/// Makes the groups, each once while the same is put into it: from frame to frame they come again.
 #[derive(Debug)]
 pub(crate) struct Binder {
     layout: wgpu::BindGroupLayout,
@@ -238,6 +267,8 @@ pub(crate) struct Binder {
     nothing: wgpu::BindGroup,
     /// In the place of what is not there, and the samplers; `None` for cards which take too few textures.
     rest: Option<Rest>,
+    made: RefCell<Vec<Made>>,
+    frame: u64,
 }
 
 #[derive(Debug)]
@@ -278,7 +309,16 @@ impl Binder {
             nothing: make(gpu, layout, rest.as_ref(), &Slots::default()),
             layout: layout.clone(),
             rest,
+            made: RefCell::default(),
+            frame: 0,
         }
+    }
+
+    /// Another frame begins.
+    pub fn begin(&mut self) {
+        self.frame += 1;
+        let frame = self.frame;
+        self.made.get_mut().retain(|made| made.wanted + KEPT > frame);
     }
 
     /// The group with nothing in it.
@@ -290,7 +330,22 @@ impl Binder {
         if slots.is_empty() || self.rest.is_none() {
             return self.nothing.clone();
         }
-        make(gpu, &self.layout, self.rest.as_ref(), slots)
+        let mut all = self.made.borrow_mut();
+        if let Some(made) = all.iter_mut().find(|made| made.holds(slots)) {
+            made.wanted = self.frame;
+            return made.group.clone();
+        }
+        let group = make(gpu, &self.layout, self.rest.as_ref(), slots);
+        if all.len() >= MOST {
+            all.remove(0);
+        }
+        all.push(Made {
+            uniforms: slots.uniforms.map(Option::<&_>::cloned),
+            pictures: slots.pictures.map(Option::<&_>::cloned),
+            group: group.clone(),
+            wanted: self.frame,
+        });
+        group
     }
 }
 
@@ -339,6 +394,35 @@ mod tests {
     use super::*;
     use crate::shaders::{SURFACE, parsed};
     use naga::{ImageClass, ImageDimension, TypeInner};
+
+    #[test]
+    fn a_group_comes_again_while_the_same_is_in_it() {
+        let Some(gpu) = crate::common::gpu() else {
+            return;
+        };
+        let layouts = crate::layouts::Layouts::new(&gpu, &crate::resources::Resources::new(&gpu).layout);
+        let mut binder = Binder::new(&gpu, &layouts.effects);
+        let buffers = [
+            uniform_buffer::<glam::Vec4>(&gpu, "one"),
+            uniform_buffer::<glam::Vec4>(&gpu, "other"),
+        ];
+        let group = |binder: &Binder, buffer: &wgpu::Buffer| {
+            let mut slots = Slots::default();
+            slots.uniform(Uniform::Nature, buffer);
+            binder.group(&gpu, &slots)
+        };
+        let [one, other] = [0, 1].map(|number| group(&binder, &buffers[number]));
+        assert_ne!(one, other);
+        for _ in 0..2 * KEPT {
+            binder.begin();
+            assert_eq!(group(&binder, &buffers[0]), one);
+        }
+        assert_eq!(binder.made.borrow().len(), 1, "the other one is given back");
+        for _ in 0..2 * MOST {
+            group(&binder, &uniform_buffer::<glam::Vec4>(&gpu, "always another"));
+        }
+        assert_eq!(binder.made.borrow().len(), MOST);
+    }
 
     #[test]
     fn the_layout_is_that_of_the_shaders() {

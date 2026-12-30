@@ -440,6 +440,7 @@ impl Renderer {
         let begun = std::time::Instant::now();
         self.number += 1;
         self.timers.begin(self.number);
+        self.binder.begin();
         let first = frame.camera.checked();
         let mut others: Vec<ExtraView<'_>> = others
             .iter()
