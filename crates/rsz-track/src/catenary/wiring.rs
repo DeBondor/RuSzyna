@@ -5,7 +5,7 @@
 //! - the spans of a chain are joined at their ends, and apart at a section insulator; chains are joined only by connectors,
 //!   disconnectors and overlaps which aren't insulated;
 //! - a substation goes in where a disconnector of a feeder leads to, otherwise with one cable to the nearest end of a span which
-//!   names it. A sectioning cabin without such disconnectors goes into every part which names it;
+//!   names it. A sectioning cabin without such disconnectors, and a power source of the scenery, go into every part which names them;
 //! - the resistance of a span is that of its wires and of the track under it.
 
 use std::collections::{BTreeMap, HashMap};
@@ -83,6 +83,9 @@ pub struct Supplier {
     pub at: DVec3,
     /// A sectioning cabin: a bus without a source.
     pub cabin: bool,
+    /// Without entrances it feeds each separate part of the line which names it, such as the two tracks of a line, not only the
+    /// nearest one: a power source of the scenery, which can't say where its cables go.
+    pub each_part: bool,
     /// Where its cables go in. None: the nearest end of a span.
     pub entrances: Vec<Entrance>,
     /// The breakers of its outlets.
@@ -150,7 +153,7 @@ struct Builder<'a> {
     nodes: HashMap<usize, usize>,
     buses: HashMap<usize, usize>,
     outlets: HashMap<(usize, usize), usize>,
-    /// The nearest end for a cable: by the substation, and for a cabin by the part of the line as well.
+    /// The nearest end for a cable: by the substation, and for one which feeds every part by the part of the line as well.
     nearest: BTreeMap<(usize, usize), (f64, usize)>,
     wiring: Wiring,
 }
@@ -331,7 +334,10 @@ impl Builder<'_> {
             let ends = if span.gap().is_some() { 1 } else { 2 };
             for (end, at) in span.ends.iter().take(ends).enumerate() {
                 let item = 2 * index + end;
-                let part = if supplier.cabin { root(&mut parts, item) } else { 0 };
+                let part = match supplier.cabin || supplier.each_part {
+                    true => root(&mut parts, item),
+                    false => 0,
+                };
                 let gap = at.distance(supplier.at);
                 let nearest = self.nearest.entry((which, part)).or_insert((gap, item));
                 if gap < nearest.0 {

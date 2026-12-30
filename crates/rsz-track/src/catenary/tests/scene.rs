@@ -3,7 +3,7 @@ use std::fmt::Write;
 
 use rsz_core::glam::DVec3;
 use rsz_core::math;
-use rsz_scenery::{Entry, Item, Node};
+use rsz_scenery::{Entry, Item, Node, PowerSource};
 use rsz_text::{Diagnostics, Location, MemoryFiles};
 
 use crate::Wires;
@@ -379,6 +379,40 @@ fn a_line_nobody_feeds_has_its_nominal_voltage() {
     assert!(supply.is_nominal(wire));
     supply.update(0.01);
     assert_eq!(supply.voltage(wire, 0.5, 5000.0), Some(3000.0));
+}
+
+/// The two tracks of a line, not joined, which name the same supply.
+#[test]
+fn a_power_source_of_the_scenery_feeds_every_part_which_names_it() {
+    let mut text = String::new();
+    supports(&mut text, "a", 4, 0.0, 0.0);
+    supports(&mut text, "b", 4, 30.0, 0.0);
+    for (name, chain) in [("a", "first"), ("b", "second")] {
+        let _ = writeln!(
+            text,
+            "node -1 0 {chain} chain power pt type C120-2C suspensions {} endchain",
+            names(name, 4)
+        );
+    }
+    let line = quiet(&text, 10.0);
+    let mut source = PowerSource {
+        nominal_voltage: 3580.0,
+        internal_resistance: 0.2,
+        ..PowerSource::default()
+    };
+    source.node.name = Some("pt".into());
+    let entry = Entry {
+        at: Location::new("test.scn", 1),
+        from: rsz_scenery::Includes::default(),
+        template: None,
+        group: None,
+        item: Item::PowerSource(source),
+    };
+    let mut supply = Supply::new(&line, [&entry], Resistances::default(), &Diagnostics::default());
+    for chain in &line.chains {
+        let volts = volts(&mut supply, &line, chain.spans[1].unwrap(), 0.0);
+        assert!((volts - 3580.0).abs() < 1.0, "{volts}");
+    }
 }
 
 #[test]

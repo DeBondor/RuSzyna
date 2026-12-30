@@ -464,6 +464,7 @@ fn supplier(line: &Catenary, name: &str) -> Option<Supplier> {
         },
         at: station.at,
         cabin: station.cabin,
+        each_part: false,
         entrances: Vec::new(),
         outlets: station.outlets.iter().map(outlet).collect(),
         partners: station
@@ -492,6 +493,7 @@ fn of_scenery(name: &str, source: &PowerSource) -> Option<Supplier> {
         },
         at: source.position,
         cabin: source.kind == PowerSourceKind::Section,
+        each_part: true,
         ..Supplier::default()
     })
 }
