@@ -73,11 +73,12 @@ pub fn cells_near(place: DVec3, distance: f64) -> impl Iterator<Item = Cell> {
 
 /// The triangles of a model, in its frame.
 type Solid = Arc<Vec<[Vec3; 3]>>;
+type SolidKey = (Arc<str>, Option<Name>);
 
 #[derive(Default)]
 struct Shelf {
-    solids: HashMap<Arc<str>, Solid>,
-    order: VecDeque<Arc<str>>,
+    solids: HashMap<SolidKey, Solid>,
+    order: VecDeque<SolidKey>,
     triangles: usize,
 }
 
@@ -246,7 +247,11 @@ impl Footing {
         };
         let pose = model.pose(&Surroundings::default(), motion);
         let keep = |submodel: &Submodel| is_solid(submodel) && !is_moving(submodel);
-        let solid = self.triangles_of(model.parts_posed(&pose, keep), &place.folder);
+        let solid = self.triangles_of(
+            model.parts_posed(&pose, keep),
+            &place.folder,
+            place.skin.as_deref(),
+        );
         let origin = place.transform.w_axis.truncate();
         let triangles = solid.into_iter().filter_map(|corners| {
             let corners = corners.map(|point| place.transform.transform_point3(point.as_dvec3()) - origin);
@@ -305,7 +310,7 @@ impl Footing {
                 continue;
             };
             let Some(path) = &place.path else { continue };
-            for triangle in self.solid(path, &place.folder).iter() {
+            for triangle in self.solid(path, &place.folder, place.skin.as_ref()).iter() {
                 builder.add(triangle.map(|point| place.transform.transform_point3(point.as_dvec3())));
             }
         }
@@ -313,18 +318,15 @@ impl Footing {
     }
 
     /// The triangles of a model one can stand on or bump into.
-    fn solid(&self, path: &Arc<str>, folder: &str) -> Solid {
-        if let Some(known) = lock(&self.shelf).solids.get(path) {
+    fn solid(&self, path: &Arc<str>, folder: &str, skin: Option<&Name>) -> Solid {
+        let key = (Arc::clone(path), skin.cloned());
+        if let Some(known) = lock(&self.shelf).solids.get(&key) {
             return Arc::clone(known);
         }
-        let solid = Arc::new(self.read_solid(path, folder));
+        let solid = Arc::new(self.read_solid(path, folder, skin.map(AsRef::as_ref)));
         let mut shelf = lock(&self.shelf);
-        if shelf
-            .solids
-            .insert(Arc::clone(path), Arc::clone(&solid))
-            .is_none()
-        {
-            shelf.order.push_back(Arc::clone(path));
+        if shelf.solids.insert(key.clone(), Arc::clone(&solid)).is_none() {
+            shelf.order.push_back(key);
             shelf.triangles += solid.len();
         }
         while shelf.triangles > KEPT && shelf.order.len() > 1 {
@@ -352,20 +354,21 @@ impl Footing {
         }
     }
 
-    fn read_solid(&self, path: &str, folder: &str) -> Vec<[Vec3; 3]> {
+    fn read_solid(&self, path: &str, folder: &str, skin: Option<&str>) -> Vec<[Vec3; 3]> {
         let triangles = self
             .read(path)
-            .map(|model| self.triangles_of(model.parts(is_solid), folder));
+            .map(|model| self.triangles_of(model.parts(is_solid), folder, skin));
         triangles.unwrap_or_default()
     }
 
     /// The triangles of the parts of a model one can't see through.
-    fn triangles_of(&self, parts: Vec<Part<'_>>, folder: &str) -> Vec<[Vec3; 3]> {
+    fn triangles_of(&self, parts: Vec<Part<'_>>, folder: &str, skin: Option<&str>) -> Vec<[Vec3; 3]> {
         let mut triangles = Vec::new();
         for part in parts {
             let is_seen_through = match part.surface() {
                 rsz_model::Surface::Material(name) => self.has_holes(folder, name),
-                _ => false,
+                rsz_model::Surface::Skin(_) => skin.is_some_and(|name| self.has_holes(folder, name)),
+                rsz_model::Surface::Colour => false,
             };
             if !is_seen_through {
                 triangles.extend(part.triangles());

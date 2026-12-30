@@ -326,7 +326,9 @@ pub fn build_without(
         }
     });
     add_tracks(content, &mut builder);
-    let mut solids: HashMap<Arc<str>, Vec<([DVec3; 3], Floor)>> = HashMap::new();
+    type SolidKey = (Arc<str>, Option<rsz_scenery::Name>);
+    type SolidTriangles = Vec<([DVec3; 3], Floor)>;
+    let mut solids: HashMap<SolidKey, SolidTriangles> = HashMap::new();
     for id in grid.near(low, high, MODEL_REACH) {
         if hidden.contains(&id) {
             continue;
@@ -337,11 +339,16 @@ pub fn build_without(
         let Some(path) = place.path.as_ref().filter(|_| place.nearest <= 0.0) else {
             continue;
         };
-        let solid = solids.entry(Arc::clone(path)).or_insert_with(|| {
+        let key = (Arc::clone(path), place.skin.clone());
+        let solid = solids.entry(key).or_insert_with(|| {
             let Some(loaded) = scenery_model(content, path, &place.folder) else {
                 return Vec::new();
             };
-            let triangles = solid_triangles(&loaded, &content.materials);
+            let skin = place
+                .skin
+                .as_deref()
+                .and_then(|skin| content.materials.find(&place.folder, skin));
+            let triangles = solid_triangles(&loaded, &content.materials, skin.as_ref());
             if triangles.len() > MOST_TRIANGLES {
                 return Vec::new();
             }

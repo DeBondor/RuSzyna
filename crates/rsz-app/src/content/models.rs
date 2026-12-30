@@ -403,6 +403,7 @@ pub fn prepare(
 pub fn solid_triangles(
     loaded: &LoadedModel,
     materials: &Materials,
+    skin: Option<&Arc<MaterialSpec>>,
 ) -> Vec<([Vec3; 3], Option<Arc<MaterialSpec>>)> {
     let specs: HashMap<&str, &Option<Arc<MaterialSpec>>> = loaded
         .materials
@@ -416,7 +417,8 @@ pub fn solid_triangles(
     for part in loaded.model.parts(keep) {
         let spec = match part.surface() {
             Surface::Material(name) => specs.get(name.as_str()).copied().cloned().flatten(),
-            _ => None,
+            Surface::Skin(_) => skin.cloned(),
+            Surface::Colour => None,
         };
         if spec.as_ref().is_some_and(|spec| materials.has_holes(spec)) {
             continue;

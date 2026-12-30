@@ -427,7 +427,11 @@ fn classic(content: &Content, soil: &Soil, grid: &ModelGrid, square: ClassicSqua
         let Some(loaded) = scenery_model(content, path, &place.folder) else {
             continue;
         };
-        let solid = solid_triangles(&loaded, &content.materials);
+        let skin = place
+            .skin
+            .as_deref()
+            .and_then(|skin| content.materials.find(&place.folder, skin));
+        let solid = solid_triangles(&loaded, &content.materials, skin.as_ref());
         if solid.len() > MOST_TRIANGLES {
             continue;
         }
