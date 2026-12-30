@@ -7,11 +7,11 @@ także razem z innymi graczami.
 URUCHOMIENIE
 
 1. Rozpakuj cały folder. Nie uruchamiaj programów wprost z archiwum zip.
-2. Otwórz {launcher}. Zapyta o język, znajdzie MaSzynę, jeśli ją masz, i zaproponuje pierwszą jazdę.
+2. Otwórz {launcher}. Zapyta o język, znajdzie Twoją MaSzynę i zaproponuje pierwszą jazdę.
 
-Bez MaSzyny można jeździć po Testowie, małej linii, która jest w tej paczce. Ze scenerii, pojazdów
-i dźwięków zainstalowanej MaSzyny RuSzyna korzysta, ale niczego w jej folderze nie zmienia, dopóki sam
-o to nie poprosisz w Dodatkach.
+Do jazdy potrzebna jest zainstalowana MaSzyna, bo ta paczka nie ma własnej scenerii. RuSzyna korzysta
+ze scenerii, pojazdów i dźwięków MaSzyny, ale niczego w jej folderze nie zmienia, dopóki o to nie
+poprosisz w Dodatkach.
 
 INSTALACJA, AKTUALIZACJA, USUWANIE
 
@@ -42,7 +42,7 @@ CO JEST W FOLDERZE
 {check}   sprawdza scenerie, pojazdy i dodatki
 {cli}   launcher w wierszu poleceń: {cli} help
 {pyhost}   rysuje ekrany w kabinach, bez dostępu do twoich plików
-content/   Testowo, nasza własna linia (CC0)
+content/   ustawienia Discorda
 LICENSE, THIRD-PARTY.txt   licencje RuSzyny (MPL-2.0) i bibliotek
 package.json   lista plików z sumami
 

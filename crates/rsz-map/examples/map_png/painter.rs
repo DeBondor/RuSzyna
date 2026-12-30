@@ -4,7 +4,6 @@
 use image::{Rgb, RgbImage};
 use rsz_map::{Align, Role, Shape, Theme};
 
-#[path = "../../../../content/generator/src/font.rs"]
 mod font;
 
 /// The size of a letter of the font, dots.

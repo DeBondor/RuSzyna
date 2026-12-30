@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! A font of squares, five wide and seven high, drawn for the signs of Testowo. Capitals only, with those of Polish.
+//! A font of squares, five wide and seven high, Capitals only, with those of Polish.
 
 /// The rows of a letter from the top: two for accents, seven for the letter and two for what hangs below it. The leftmost
 /// square is the highest of the five bits. A letter which isn't known is an empty box.

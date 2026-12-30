@@ -4,3 +4,6 @@ target/
 .env
 node_modules/
 /data/maszyna/
+# Testowo and its generator are kept on the owner's computer only
+/content/testowo/
+/content/generator/

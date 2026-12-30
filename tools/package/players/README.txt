@@ -7,11 +7,11 @@ platforms, also together with other players.
 STARTING
 
 1. Unpack the whole folder. Don't start the programs from inside the zip.
-2. Open {launcher}. It asks for the language, finds MaSzyna if you have it, and offers a first drive.
+2. Open {launcher}. It asks for the language, finds your MaSzyna, and offers a first drive.
 
-Without MaSzyna you can drive in Testowo, a small line which is in this package. RuSzyna uses the
-sceneries, vehicles and sounds of an installed MaSzyna, but changes nothing in its folder unless you
-ask for it under Add-ons.
+You need an installed MaSzyna to drive: this package has no scenery of its own. RuSzyna uses the
+sceneries, vehicles and sounds of MaSzyna, but changes nothing in its folder unless you ask for it
+under Add-ons.
 
 INSTALLING, UPDATING, REMOVING
 
@@ -42,7 +42,7 @@ WHAT IS IN THE FOLDER
 {check}   checks sceneries, vehicles and add-ons
 {cli}   the launcher on the command line: {cli} help
 {pyhost}   draws the screens in cabs, without access to your files
-content/   Testowo, our own line (CC0)
+content/   settings for Discord
 LICENSE, THIRD-PARTY.txt   the licences of RuSzyna (MPL-2.0) and of the libraries
 package.json   the list of files with their sums
 

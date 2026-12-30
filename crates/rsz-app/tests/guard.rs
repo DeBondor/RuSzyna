@@ -83,7 +83,7 @@ impl DriverGuard for DyingGuard {
 }
 
 fn begin_testowo() -> Begin {
-    let world = own_world().expect("content/testowo is in the repository");
+    let world = own_world().expect("content/testowo, which is not in the repository");
     let wish = Wish {
         scenery: OWN_SCENERY.to_owned(),
         simulated: true,

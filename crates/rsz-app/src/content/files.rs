@@ -85,7 +85,7 @@ mod tests {
 
     #[test]
     fn our_own_world_is_there_and_has_its_scenery() {
-        let world = own_world().expect("content/testowo is in the repository");
+        let world = own_world().expect("content/testowo, which is not in the repository");
         let files = mount(&world, None, None, false).expect("a view of it");
         assert!(files.find(&format!("scenery/{OWN_SCENERY}")).is_some());
     }

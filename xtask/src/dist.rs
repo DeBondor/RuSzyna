@@ -43,7 +43,7 @@ const WINDOWED: [&str; 3] = ["ruszyna-launcher", "ruszyna-game", "rsz-pyhost"];
 /// The list of the recordings the game carries.
 const SOUNDS: &str = "crates/rsz-app/assets/sounds/SOURCES.md";
 /// Texts which belong to files that go into the programs or beside them, by the name they get and where they are.
-const LICENCES: [(&str, &str); 6] = [
+const LICENCES: [(&str, &str); 5] = [
     (
         "Instrument Sans, the letters of the game and the launcher",
         "launcher/assets/fonts/InstrumentSans-LICENSE.txt",
@@ -64,7 +64,6 @@ const LICENCES: [(&str, &str); 6] = [
         "The shaders of GPUI, in the launcher for Windows",
         "launcher/shaders/LICENSE-APACHE",
     ),
-    ("Testowo, the folder content", "content/LICENSE-CC0"),
 ];
 
 /// What the game and the launcher tell Discord with: they look for it beside them.
@@ -124,10 +123,6 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         .iter()
         .map(|item| (item.name.clone(), item.content.len()))
         .collect();
-    files.extend(package::folder(
-        "content/testowo",
-        &workspace.root.join("content/testowo"),
-    )?);
     files.push(Item::file(DISCORD, &workspace.root.join(DISCORD))?);
 
     let mut notices = notices::collect(&sources)?;
@@ -527,7 +522,7 @@ mod tests {
         game.program = true;
         let files = vec![
             game,
-            Item::text("content/testowo/a.scn", "a"),
+            Item::text("content/a.toml", "a"),
             Item::text("LICENSE", "l"),
         ];
         let names: Vec<_> = bundle(files, "plist".into(), vec![1])
@@ -538,7 +533,7 @@ mod tests {
             names,
             [
                 "RuSzyna.app/Contents/MacOS/ruszyna-game",
-                "RuSzyna.app/Contents/content/testowo/a.scn",
+                "RuSzyna.app/Contents/content/a.toml",
                 "LICENSE",
                 "RuSzyna.app/Contents/Info.plist",
                 "RuSzyna.app/Contents/PkgInfo",

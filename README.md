@@ -5,20 +5,21 @@ A free railway simulator in Rust. Drive a train, leave the cab and walk through 
 [Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Checks](#checks) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Plan](docs/PLAN.md)
 
 > [!NOTE]
-> Early development, without a download yet. You can start a scenario from the launcher, walk around, sit down in a cab and drive
+> Early development. Packages for Windows, Linux and macOS are under [Releases](https://github.com/DeBondor/RuSzyna/releases); you also
+> need an installed MaSzyna. You can start a scenario from the launcher, walk around, sit down in a cab and drive
 > while the other trains keep their timetables. One line on the screen names the next thing to do, and its control is marked.
 
-RuSzyna's engine is a port of the [MaSzyna](https://github.com/MaSzyna-EU07/maszyna) engine (C++, MPL-2.0). The name, the launcher,
-the vehicles and the test line in this repository are its own. It can also play the content of a MaSzyna installation you already
-have, which it only reads and never changes. It is an unofficial project, not affiliated with the MaSzyna team.
+RuSzyna's engine is a port of the [MaSzyna](https://github.com/MaSzyna-EU07/maszyna) engine (C++, MPL-2.0). The name and the launcher
+are its own. It plays the content of a MaSzyna installation you already have, which it only reads and never
+changes. It is an unofficial project, not affiliated with the MaSzyna team.
 
 ## Status
 
 | | |
 | --- | --- |
 | **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
-| **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), a session through the relay of our own between two homes, joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux. |
-| **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own, macOS. VR has only its beginnings. |
+| **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), a session through the relay of our own between two homes, joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux, macOS. |
+| **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own. VR has only its beginnings. |
 | **Known faults** | A train longer than the siding it begins on derails at once; the launcher warns of it. Drives saved before 25 December 2026 don't open. |
 
 ## Coverage
@@ -90,17 +91,18 @@ alone would have been $18,589.
 ```sh
 git clone https://github.com/DeBondor/RuSzyna
 cd RuSzyna
-cargo run                               # the game, on our own test line
+cargo run -- --game <MaSzyna> --scenery td.scn   # the game
 cd launcher && cargo run --release      # the launcher
 ```
 
-On Windows you need Rust and the MSVC build tools. `cargo xtask doctor` tells what is missing on your system.
+The line most tests drive on, `content/testowo`, isn't in the repository: without it those tests fail. On Windows you need Rust and the
+MSVC build tools. `cargo xtask doctor` tells what is missing on your system.
 
 | Folder | What is in it |
 | --- | --- |
 | [`crates`](crates) | The engine and the game, 36 crates, almost all with a `README.md` of their own |
 | [`launcher`](launcher) | The launcher |
-| [`content`](content) | Testowo, and the program that makes it |
+| [`content`](content) | What the game tells Discord, and a line for tests |
 | [`tools`](tools) | The C++ reference for the comparisons, and the charts on this page |
 | [`docs`](docs) | The plan and the list of features |
 

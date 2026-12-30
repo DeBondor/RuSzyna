@@ -38,9 +38,9 @@ Then open a new terminal and run the doctor.
   than AGENTS.md gives, or names no file, and when a `.e3d .dds .t3d .scm .fiz .mmd` file lies outside of a folder named
   `fixtures` or `content`. With `RSZ_CPP_DIR` set it also looks up the named files in the C++. A file which mentions a C++
   file but has no such line gets a note: only a person can tell a port from a mention.
-- `dist` packs the launcher, the game, the server, `rsz-pyhost`, `rsz-check`, the command line `ruszyna`, Testowo, the readme for players in
+- `dist` packs the launcher, the game, the server, `rsz-pyhost`, `rsz-check`, the command line `ruszyna`, the readme for players in
   Polish and English (`tools/package/players`), `LICENSE`, `BUILD.txt` (commit, compiler), `THIRD-PARTY.txt` and `package.json`, the list by which
-  the launcher installs and updates. `THIRD-PARTY.txt` has the licences of the libraries of both workspaces, of the letters, the shaders of GPUI and Testowo,
+  the launcher installs and updates. `THIRD-PARTY.txt` has the licences of the libraries of both workspaces, of the letters and the shaders of GPUI,
   and the notices in our own sources which have code of others in them. On Linux there is `install.sh`, on macOS the programs are in
   `RuSzyna.app`. `--without-launcher` makes a package for a server, `--target-dir` builds elsewhere. The same programs give the same zip. The paths of your computer are
   kept out of the Rust code of the programs, and on Windows the runtime of C is linked in.
@@ -50,9 +50,9 @@ There is no `tests/` folder here, see the top of `src/main.rs`.
 ## Missing
 
 - Signing of the programs. Without it Windows and macOS warn of an unknown publisher. The installer is the launcher itself, or `ruszyna program install`.
-- Packages for Linux and macOS were never made: `dist` for them compiles, but was not run.
+- Packages for Linux and macOS are made by `.github/workflows/release.yml`; nobody has played them yet.
 - `licenses` cannot recognise a ported file that does not mention its origin, nor a file of the game that was renamed
   or put into `fixtures`.
 - `dist` for another system than the one it runs on. A Linux package needs a glibc as new as that of the computer it was
   built on.
-- The daily build from nothing and the packages for each pull request that the plan wants: left out while minutes cost.
+- The daily build from nothing and the packages for each pull request that the plan wants: left out while the port is under way.
