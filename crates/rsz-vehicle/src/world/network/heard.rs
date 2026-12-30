@@ -7,6 +7,7 @@ use rsz_core::{ByEnd, VehicleId};
 use rsz_physics::event::{CouplerSound, VehicleSound};
 use rsz_physics::types::BySide;
 use rsz_physics::{Event, VehicleEvent, VehicleState};
+use rsz_protection::etcs::EtcsCalls;
 
 use crate::world::VehicleWorld;
 
@@ -180,6 +181,8 @@ pub struct Heard {
     pub doors: BySide<DoorMoves>,
     /// What calls the driver.
     pub calls: Calls,
+    /// What the ETCS sounds for.
+    pub etcs: EtcsCalls,
 }
 
 impl Heard {
@@ -206,6 +209,7 @@ impl Heard {
                 cab_signal: protection.security.is_cab_signal_beeping(),
                 radio_stop: protection.radio_stop_state().is_braking(),
             },
+            etcs: protection.atp.etcs().map(EtcsCalls::of).unwrap_or_default(),
         }
     }
 }

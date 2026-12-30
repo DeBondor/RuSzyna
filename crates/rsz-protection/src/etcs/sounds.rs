@@ -18,35 +18,87 @@ pub struct EtcsSoundEvents {
     pub warning: bool,
 }
 
+/// What of a unit its sounds follow from, small enough to be told to other machines all the time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EtcsCalls {
+    /// [`EtcsOnboard::information_sound`], its last four bits: it goes round, and only its change matters.
+    pub information: u8,
+    /// The speed is over the permitted one braking to a target.
+    pub overspeed: bool,
+    /// The warning status lasts.
+    pub warning: bool,
+}
+
+impl EtcsCalls {
+    /// The bits of the count.
+    const COUNT: i32 = 0b1111;
+    /// The most [`EtcsCalls::bits`] can be.
+    pub const MOST: i32 = 0b11_1111;
+
+    /// Of a unit. Nothing calls where there is none.
+    pub fn of(etcs: &EtcsOnboard) -> Self {
+        if !etcs.is_equipped() {
+            return Self::default();
+        }
+        // S1 as the speed goes over the permitted one braking to a target, not over the ceiling speed (ERA_ERTMS_015560 14.3.2)
+        let supervision = etcs.supervision();
+        Self {
+            information: (etcs.information_sound() & Self::COUNT) as u8,
+            overspeed: supervision.status >= SupervisionStatus::Overspeed
+                && supervision.monitoring == Monitoring::Target,
+            // S2 as long as the warning status lasts (14.3.3)
+            warning: supervision.status == SupervisionStatus::Warning,
+        }
+    }
+
+    /// As one number.
+    pub fn bits(self) -> i32 {
+        i32::from(self.information) & Self::COUNT
+            | i32::from(self.overspeed) << 4
+            | i32::from(self.warning) << 5
+    }
+
+    /// Of such a number.
+    pub fn of_bits(bits: i32) -> Self {
+        Self {
+            information: (bits & Self::COUNT) as u8,
+            overspeed: bits & 1 << 4 != 0,
+            warning: bits & 1 << 5 != 0,
+        }
+    }
+}
+
 /// Turns the state of the unit into the moments its sounds go off at. One for each listener: what was already heard is kept
 /// here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EtcsSounds {
-    information: Option<i32>,
+    information: Option<u8>,
     overspeed: bool,
 }
 
 impl EtcsSounds {
     /// To be called once a frame; `powered`: the low voltage is there, without it nothing sounds.
     pub fn update(&mut self, etcs: &EtcsOnboard, powered: bool) -> EtcsSoundEvents {
-        if !powered || !etcs.is_equipped() {
+        if !etcs.is_equipped() {
+            return EtcsSoundEvents::default();
+        }
+        self.follow(EtcsCalls::of(etcs), powered)
+    }
+
+    /// The same of a unit which works on another machine, by what that one tells.
+    pub fn follow(&mut self, calls: EtcsCalls, powered: bool) -> EtcsSoundEvents {
+        if !powered {
             return EtcsSoundEvents::default();
         }
         // S_info once for each new message or refused request
-        let count = etcs.information_sound();
+        let count = calls.information;
         let information = self.information.replace(count).is_some_and(|last| last != count);
-        // S1 once as the speed goes over the permitted one braking to a target, not over the ceiling speed (ERA_ERTMS_015560
-        // 14.3.2)
-        let supervision = etcs.supervision();
-        let over = supervision.status >= SupervisionStatus::Overspeed
-            && supervision.monitoring == Monitoring::Target;
-        let overspeed = over && !self.overspeed;
-        self.overspeed = over;
+        let overspeed = calls.overspeed && !self.overspeed;
+        self.overspeed = calls.overspeed;
         EtcsSoundEvents {
             information,
             overspeed,
-            // S2 as long as the warning status lasts (14.3.3)
-            warning: supervision.status == SupervisionStatus::Warning,
+            warning: calls.warning,
         }
     }
 }
@@ -73,6 +125,8 @@ mod tests {
         };
         unit.start_directly(EtcsLevel::Level1, train);
         let mut sounds = EtcsSounds::default();
+        // the same unit heard on another machine, which knows only the numbers it is told
+        let mut told = EtcsSounds::default();
         // what was told before the listener came isn't heard
         assert_eq!(sounds.update(&unit, true), EtcsSoundEvents::default());
         unit.read(&EtcsMessage {
@@ -91,6 +145,10 @@ mod tests {
         assert!(!sounds.update(&unit, true).information);
 
         // at the ceiling speed on to the end of the authority: over it no S1, in the braking to the target S1 once, then S2
+        assert_eq!(
+            told.follow(EtcsCalls::of(&unit), true),
+            EtcsSoundEvents::default()
+        );
         let mut heard = Vec::new();
         for _ in 0..1200 {
             let inputs = AtpInputs {
@@ -103,6 +161,9 @@ mod tests {
             };
             unit.update(&inputs, 0.1);
             let events = sounds.update(&unit, true);
+            let calls = EtcsCalls::of(&unit);
+            assert_eq!(EtcsCalls::of_bits(calls.bits()), calls);
+            assert_eq!(told.follow(EtcsCalls::of_bits(calls.bits()), true), events);
             if events.overspeed || events.warning {
                 heard.push((events.overspeed, events.warning));
             }

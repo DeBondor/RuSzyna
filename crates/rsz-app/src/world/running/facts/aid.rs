@@ -129,7 +129,9 @@ pub fn aid(simulation: &Simulation, vehicle: VehicleId) -> Option<AidFacts> {
         holds_speed: state.controllers.speed_control.active,
         vigilance: security.is_vigilance_blinking(),
         cab_signal: security.is_cab_signal_lit(),
-        braked: security.is_braking(),
+        braked: security.is_braking()
+            || state.security.protection.atp.demand().emergency_brake
+            || state.security.protection.atp.demand().service_brake,
     })
 }
 

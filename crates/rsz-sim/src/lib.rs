@@ -45,6 +45,7 @@ pub mod record;
 pub mod rules;
 pub mod save;
 pub mod sim;
+pub mod trackside;
 pub mod trial;
 pub mod view;
 

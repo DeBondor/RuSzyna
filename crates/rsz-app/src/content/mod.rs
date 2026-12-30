@@ -28,17 +28,18 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use rayon::prelude::*;
-use rsz_core::Rng;
+use rsz_core::{InstanceId, Rng};
 use rsz_launcher_core::text::Message;
 use rsz_model::Conditions;
 use rsz_scenery::heightmap::Heightmap;
-use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Name, Traction};
+use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Model, Name, Node, Traction};
 use rsz_sim::load::start::{Asked, Settings};
-use rsz_text::{Diagnostics, Severity};
+use rsz_text::{Diagnostics, Location, Severity};
 use rsz_track::Network;
 use rsz_track::look::{Look, SleeperKind, Sleepers};
 use rsz_track::mesh::{RailProfile, TextureInfo};
 use rsz_track::road::{RoadPlan, Roads};
+use rsz_track::wayside::{TrackPoints, track_points};
 use rsz_vfs::{UserDir, Vfs};
 use rsz_weather::{Date, Season, Setup};
 
@@ -153,6 +154,8 @@ pub struct Content {
     pub structures: Structures,
     /// The models.
     pub places: Places,
+    /// The models of track-side protection points (balises and magnets), by point index and model instance.
+    pub point_models: Vec<(usize, InstanceId)>,
     /// The triangles.
     pub ground: GroundStore,
     /// The triangles which are platforms, for the map.
@@ -266,7 +269,15 @@ impl Content {
         );
         let trains = take_trains(&entries);
         let wires = take_wires(&entries);
-        let places = Places::find(&files, &entries);
+        let mut places = Places::find(&files, &entries);
+        let point_models = add_point_models(
+            &files,
+            &wish.scenery,
+            &network,
+            &entries,
+            &mut places,
+            &diagnostics,
+        );
         clock.note(Stage::Tracks);
         stop(watch)?;
 
@@ -308,6 +319,7 @@ impl Content {
             wires,
             structures,
             places,
+            point_models,
             ground,
             platforms,
             ground_materials,
@@ -508,6 +520,69 @@ fn take_wires(entries: &[Entry]) -> Vec<Traction> {
         _ => None,
     });
     spans.collect()
+}
+
+/// Appends the 3D models of track-side protection points (ETCS balises and SHP magnets) after the scenery's own models.
+fn add_point_models(
+    files: &Vfs,
+    scenery: &str,
+    network: &Network,
+    entries: &[Entry],
+    places: &mut Places,
+    diagnostics: &Diagnostics,
+) -> Vec<(usize, InstanceId)> {
+    /// Drawn from so far, metres, matching [`rsz_sim::trackside`].
+    const RANGE: f64 = 400.0;
+    let points = TrackPoints::new(
+        network,
+        track_points(entries.iter(), diagnostics),
+        &SceneryNames::new(entries),
+        diagnostics,
+    );
+    let mut numbers = Vec::new();
+    let mut generated = Vec::new();
+    for (number, placed) in points.points().iter().enumerate() {
+        let Some(model) = &placed.point.model else {
+            continue;
+        };
+        for stand in placed.models(network) {
+            numbers.push(number);
+            generated.push(Entry {
+                at: Location::new(scenery, 0),
+                from: Default::default(),
+                template: None,
+                group: None,
+                item: Item::Model(Box::new(Model {
+                    node: Node {
+                        range_max: RANGE,
+                        range_min: 0.0,
+                        name: None,
+                    },
+                    position: stand.position,
+                    angles: stand.rotation.as_vec3(),
+                    scale: stand.scale.as_vec3(),
+                    model: model.file.to_lowercase().into(),
+                    skin: (model.skin != "none").then(|| model.skin.as_str().into()),
+                    lights: Box::default(),
+                    light_colours: Box::default(),
+                    light_transition: true,
+                    terrain: false,
+                })),
+            });
+        }
+    }
+    if generated.is_empty() {
+        return Vec::new();
+    }
+    let found = Places::find(files, &generated);
+    let start = places.models.len();
+    places.models.extend(found.models);
+    places.missing.extend(found.missing);
+    numbers
+        .into_iter()
+        .enumerate()
+        .map(|(offset, point)| (point, InstanceId((start + offset) as u32)))
+        .collect()
 }
 
 /// The day, the hour and the weather, worked out as the simulation does.

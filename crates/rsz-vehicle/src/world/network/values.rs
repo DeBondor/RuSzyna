@@ -9,6 +9,7 @@ use rsz_brakes::{BrakeDelays, OperatingModes};
 use rsz_core::VehicleId;
 use rsz_physics::types::{BySide, Damage, Faults, Horns, LampSet, LoadExchange, TractionMode};
 use rsz_physics::{VehicleDefinition, VehicleState};
+use rsz_protection::etcs::EtcsCalls;
 
 use super::heard::{Calls, DoorMoves, Heard, Tally};
 use crate::world::vehicle::DoorPlaces;
@@ -111,6 +112,15 @@ impl Value for DoorMoves {
 }
 
 impl Value for Calls {
+    fn get(&self) -> f64 {
+        f64::from(self.bits())
+    }
+    fn set(&mut self, value: f64) {
+        *self = Self::of_bits(value as i32);
+    }
+}
+
+impl Value for EtcsCalls {
     fn get(&self) -> f64 {
         f64::from(self.bits())
     }
@@ -588,6 +598,8 @@ numbers! {
         GensetCranks = 94, 1.0, (0.0, 1.0), [body.electrics.genset.cranking];
         /// The fuse of the radio is in.
         RadioFuse = 95, 1.0, (0.0, 1.0), [body.cab.radio_fuse];
+        /// What the ETCS sounds for: a count of its information sounds, and bits.
+        EtcsCalls = 96, 1.0, (0.0, f64::from(EtcsCalls::MOST)), [heard.etcs];
     }
 }
 
@@ -798,6 +810,7 @@ mod tests {
         assert_eq!(Switched::Hunting.id(), 82);
         assert_eq!((Level::MotorMoment.id(), Level::RearCouplerCounts.id()), (60, 82));
         assert_eq!((Switched::LeftDoorMoves.id(), Switched::RadioFuse.id()), (83, 95));
+        assert_eq!(Switched::EtcsCalls.id(), 96);
     }
 
     #[test]

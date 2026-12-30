@@ -485,6 +485,55 @@ fn what_is_only_heard_of_a_vehicle_is_told_too() {
 }
 
 #[test]
+fn the_calls_of_an_etcs_are_told_too() {
+    use rsz_protection::etcs::{EtcsCalls, EtcsLevel, EtcsMessage, MovementAuthority, TrainData};
+    use rsz_protection::{AtpConfig, ProtectionConfig, Telegram, TrainProtection};
+
+    let mut pair = Pair::new(&with_switch(), "before", 180.0);
+    let id = pair.train[0];
+    let tell = |pair: &mut Pair| {
+        let switched = pair.host.world.switched(id);
+        assert!(pair.guest.world.show_switched(id, &switched));
+        pair.guest.world.heard(id).expect("it is there").etcs
+    };
+    assert_eq!(tell(&mut pair), EtcsCalls::default());
+    let protection = &mut pair
+        .host
+        .world
+        .fleet_mut()
+        .vehicle_mut(id)
+        .expect("there")
+        .state
+        .security
+        .protection;
+    *protection = TrainProtection::new(&ProtectionConfig {
+        atp: AtpConfig {
+            etcs_level1: true,
+            ..AtpConfig::default()
+        },
+        ..ProtectionConfig::default()
+    });
+    let train = TrainData {
+        length: 100.0,
+        brake_percentage: 100.0,
+        max_speed: 100.0,
+        ..TrainData::default()
+    };
+    protection.atp.etcs_start_directly(EtcsLevel::Level1, train);
+    let message = EtcsMessage {
+        authority: Some(MovementAuthority {
+            end_of_authority: 3000.0,
+            ..MovementAuthority::default()
+        }),
+        ..EtcsMessage::default()
+    };
+    assert!(protection.read(&Telegram::etcs(message)));
+    let own = EtcsCalls::of(protection.atp.etcs().expect("it is fitted"));
+    assert!(own.information > 0, "{own:?}");
+    assert_eq!(tell(&mut pair), own);
+}
+
+#[test]
 fn everybody_sees_the_same_wipers() {
     use rsz_vehicle_def::fiz::Wipers;
 

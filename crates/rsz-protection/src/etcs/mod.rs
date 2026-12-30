@@ -24,5 +24,5 @@ pub use display::{
     Acknowledgement, BrakeShown, BrakeTest, DriverRequest, EtcsDisplay, RadioState, StartStep, TextMessage,
 };
 pub use onboard::{EtcsConfig, EtcsOnboard};
-pub use sounds::{EtcsSoundEvents, EtcsSounds};
+pub use sounds::{EtcsCalls, EtcsSoundEvents, EtcsSounds};
 pub use types::*;

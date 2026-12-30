@@ -49,7 +49,7 @@ impl Work<'_> {
         self.hear_riding(around);
         self.hear_devices(around);
         self.hear_buzzers(around);
-        self.hear_etcs();
+        self.hear_etcs(around);
     }
 
     fn definition_of(&self, sound: CabSound) -> Option<Figures> {
@@ -337,12 +337,16 @@ impl Work<'_> {
         });
     }
 
-    fn hear_etcs(&mut self) {
+    fn hear_etcs(&mut self, around: &Surroundings) {
         let has_power = self.has_low_voltage();
         let events = match self.occupied().security.protection.atp.etcs() {
             Some(etcs) => {
                 let mut sounds = self.cab.etcs_sounds;
-                let events = sounds.update(etcs, has_power);
+                let events = match around.heard {
+                    // it works on the machine which moves the vehicle
+                    Some(heard) => sounds.follow(heard.etcs, has_power),
+                    None => sounds.update(etcs, has_power),
+                };
                 self.cab.etcs_sounds = sounds;
                 events
             }

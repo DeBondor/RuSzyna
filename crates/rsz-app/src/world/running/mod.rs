@@ -118,6 +118,8 @@ pub struct RunningWorld {
     sweeps: u64,
     swept_at: f64,
     models: Arc<BTreeMap<InstanceId, ModelChange>>,
+    /// Whether each track-side protection point model is currently hidden by its memory cell.
+    hidden_points: Vec<bool>,
     /// Buttons pressed by hand, to be let go after the next frame.
     pressed: Vec<Command>,
     cab: Option<Arc<CabScene>>,
@@ -179,6 +181,7 @@ impl RunningWorld {
             sweeps: 0,
             swept_at: f64::NEG_INFINITY,
             models: Arc::default(),
+            hidden_points: vec![false; content.point_models.len()],
             pressed: Vec::new(),
             cab: None,
             driving: None,
@@ -283,9 +286,34 @@ impl RunningWorld {
                 kept.shape.update(&look, &mut self.names);
             }
         }
-        if !Arc::ptr_eq(&self.objects, view.objects()) {
-            let last = std::mem::replace(&mut self.objects, Arc::clone(view.objects()));
-            self.models = Arc::new(changes(&self.content, &self.objects, &last, &self.models));
+        let objects_changed = !Arc::ptr_eq(&self.objects, view.objects());
+        let mut points_changed = false;
+        for (slot, &(point, _)) in self.hidden_points.iter_mut().zip(&self.content.point_models) {
+            let hidden = self.simulation.is_point_hidden(point);
+            if *slot != hidden {
+                *slot = hidden;
+                points_changed = true;
+            }
+        }
+        if objects_changed || points_changed {
+            let last = if objects_changed {
+                std::mem::replace(&mut self.objects, Arc::clone(view.objects()))
+            } else {
+                Arc::clone(&self.objects)
+            };
+            let mut models = changes(&self.content, &self.objects, &last, &self.models);
+            for (&hidden, &(_, id)) in self.hidden_points.iter().zip(&self.content.point_models) {
+                if hidden {
+                    models.insert(
+                        id,
+                        ModelChange {
+                            hidden: true,
+                            ..ModelChange::default()
+                        },
+                    );
+                }
+            }
+            self.models = Arc::new(models);
         }
     }
 
