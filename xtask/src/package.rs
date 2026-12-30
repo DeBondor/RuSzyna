@@ -57,26 +57,6 @@ pub fn read(path: &Path) -> Result<Vec<u8>> {
     fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The files below a folder, with their names under `name`, in the same order on every system.
-pub fn folder(name: &str, path: &Path) -> Result<Vec<Item>> {
-    let fault = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut entries: Vec<_> = fs::read_dir(path)
-        .map_err(fault)?
-        .collect::<std::io::Result<_>>()
-        .map_err(fault)?;
-    entries.sort_by_key(fs::DirEntry::file_name);
-    let mut items = Vec::new();
-    for entry in entries {
-        let own = format!("{name}/{}", entry.file_name().to_string_lossy());
-        if entry.file_type().map_err(fault)?.is_dir() {
-            items.extend(folder(&own, &entry.path())?);
-        } else {
-            items.push(Item::file(own, &entry.path())?);
-        }
-    }
-    Ok(items)
-}
-
 #[derive(Serialize)]
 struct Listed<'a> {
     path: &'a str,
@@ -269,19 +249,5 @@ mod tests {
         assert!(!second.folder.join("old.dll").exists());
         let twice = items().into_iter().chain(items()).collect();
         assert!(pack(dir.path(), "game-1", twice, &ABOUT).is_err());
-    }
-
-    #[test]
-    fn a_folder_with_its_folders() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join("b/c")).unwrap();
-        fs::write(dir.path().join("b/c/d.txt"), "d").unwrap();
-        fs::write(dir.path().join("a.txt"), "a").unwrap();
-        let names: Vec<_> = folder("content", dir.path())
-            .unwrap()
-            .into_iter()
-            .map(|item| item.name)
-            .collect();
-        assert_eq!(names, ["content/a.txt", "content/b/c/d.txt"]);
     }
 }
