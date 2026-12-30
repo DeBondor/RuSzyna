@@ -292,13 +292,27 @@ What was found to be drawn or worked out for nothing, and is not any more:
   frame or every few frames. At 250 frames a second they are as new as at 60 now.
 - Maps of the shadows for the headlights of trains half a kilometre away, at noon too: 0.35 ms for two of them.
 - The commands of a frame were finished on the thread which draws, 1.9 ms for 1500 draws. Three threads finish them, part by part, while the next
-  part is recorded: 0.5 ms are left to wait for.
+  part is recorded, and a scene of more than 200 batches is cut in two for them. With `Renderer::set_overlap` the last part is finished and given
+  to the card while the application prepares the next frame. Whoever reads a picture then asks `Renderer::read`, or `Renderer::settle` before.
+- One program for all kinds of surfaces, which asked for each feature at every pixel. `kinds.rs` makes programs for what is known of a surface, in
+  the background; until one is there the general one draws. With the next three points and two smaller ones the card needs 0.2 to
+  0.7 ms less for a frame.
+- All 32 bytes of a corner for the early depth and the shadows, which need its place alone: the places are a stream of their own now. It takes a
+  third more memory for the triangles.
+- The whole picture copied for water. It is only the part in which water is seen.
+- Counters which `naga` puts into every loop of a shader. A test shows that all loops of ours come to an end.
+- Clouds and fog of the view in every frame. They are made some sixty times a second and moved with the camera in between: 0.2 to 0.3 ms.
+- Buffers of its own for each model, bound for every thing. `geometry.rs` keeps the corners of many models in a page.
 - Fog in depth in clear air, where the formula gives the same light (over about 10 km of sight without rain, ground fog, beams or dust).
 - The scenery seen from above, by the dark places tile after tile and by the ground every 5 s, though nothing had changed. Both look again when
   something arrives or goes, else seldom. Their pictures stay two: they differ in size, place and what counts as open.
 - Two passes for the opaque and the transparent things at Low, for the search for hidden things. It comes at the end of the scene now.
 - Medium has no ambient occlusion: it needs all triangles twice, which weak cards take worst. Contact shadows are for Ultra: eight steps towards the sun alone took 0.25 ms at
   2560x1440.
+
+What was tried and gave nothing: triangles in the order of the card's cache with equal corners put together (0.01 ms), no depth written by solid
+things (0.003 ms), `multi_draw_indexed_indirect` (slower than one draw after another with few draws of each material), and leaving out things
+whose shadow falls out of the view (1 %).
 
 Two builds are compared by drawing their frames in turn in one program: single runs differ by more than what is to be found.
 

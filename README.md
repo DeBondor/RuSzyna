@@ -44,7 +44,7 @@ other five within 4.3 · 10⁻⁷.
 
 | What is checked | Result |
 | --- | --- |
-| Automatic tests | 5,910 run in the night to 29 December 2026, those of the launcher among them, and all passed, one of them (about a script which gets no processor) only when run again on a quieter computer. 546 more need an installation of MaSzyna or take long, and are run by hand |
+| Automatic tests | 5,975 run in the night to 30 December 2026, those of the launcher among them, and all passed. 547 more need an installation of MaSzyna or take long, and are run by hand |
 | The scenarios with which MaSzyna tests itself | 117 of 158 pass. 29 fail only because they look for a line of MaSzyna's log which ours never has, 2 fail for other reasons, 2 are marked there as expected to fail, 8 were left out as slow or for want of a file |
 | Every kind of cab in an installation, 190 of them | Each moving part is moved and the drawn picture compared: 13,613 of 13,786 change it. The mouse moves 6,740 controls |
 
@@ -64,15 +64,17 @@ This is the time to read a scenery, without its models and textures. Ten minutes
 
 Frames a second in a window, where the player begins, beside MaSzyna as of 20 December 2026 in the same place on the same summer day:
 
-| Scenery | RuSzyna | MaSzyna | RuSzyna: until one can play |
-| --- | ---: | ---: | ---: |
-| td | 543 | 383 | 2.1 s |
-| l053_poranek | 300 | 266 | 3.1 s |
-| baltyk_skm1 | 285 | 286 | 3.4 s |
+| Scenery | RuSzyna | MaSzyna, shadows of 2048 | MaSzyna, shadows of 8192 | RuSzyna: until one can play |
+| --- | ---: | ---: | ---: | ---: |
+| td | 740 | 493 | 384 | 2.2 s |
+| l053_poranek | 400 | 316 | 265 | 4.0 s |
+| baltyk_skm1 | 397 | 331 | 285 | 3.6 s |
 
-Both at 1920x1080 with eight samples a pixel, without VSync and without sound; ours at the quality High, MaSzyna with settings close to that, for
-the two don't have the same ones. Means of two runs, taken in turn on 26 December 2026 with an i7-13700F and a Radeon RX 9070 XT, with no
-other work on the computer. The two pictures are close but not the same, so a few frames more or less mean nothing.
+All at 1920x1080 with eight samples a pixel, without VSync and without sound; ours at the quality High. The two games don't have the same settings.
+Shadows are aligned in the first column of MaSzyna: its maps have a side of 2048 texels there, as ours have at High, and textures are filtered
+eightfold in both. The second one is MaSzyna with maps of 8192 and sixteenfold filtering. Middle ones of three runs, taken in turn on 30 December 2026
+with an i7-13700F and a Radeon RX 9070 XT, with no other work on the computer. The two pictures are close but not the same, so a few frames
+more or less mean nothing. How the renderer got there is in its [README](crates/rsz-render/README.md).
 
 ## Cost
 
