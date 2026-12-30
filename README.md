@@ -2,7 +2,7 @@
 
 A free railway simulator in Rust. Drive a train, leave the cab and walk through it, and work it together with other players.
 
-[Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Checks](#checks) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Plan](docs/PLAN.md)
+[Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Checks](#checks) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Contribute](CONTRIBUTING.md) · [Plan](docs/PLAN.md)
 
 > [!NOTE]
 > Early development. Packages for Windows, Linux and macOS are under [Releases](https://github.com/DeBondor/RuSzyna/releases); you also
@@ -106,7 +106,10 @@ MSVC build tools. `cargo xtask doctor` tells what is missing on your system.
 | [`tools`](tools) | The C++ reference for the comparisons, and the charts on this page |
 | [`docs`](docs) | The plan and the list of features |
 
-Rules for contributors are in [AGENTS.md](AGENTS.md).
+## Help
+
+[Report a fault or an idea](https://github.com/DeBondor/RuSzyna/issues/new/choose), in English or Polish. How to test, build and send in code
+is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

@@ -1,0 +1,69 @@
+name: Something is broken / Coś nie działa
+description: The game or the launcher crashes, or does something wrong. / Gra lub launcher się wysypuje albo działa źle.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write in English or Polish, whichever you prefer. / Pisz po polsku albo po angielsku, jak wolisz.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Co się stało?
+      description: And what should have happened instead? / I co powinno było się stać?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves? / Jak to powtórzyć?
+      placeholder: |
+        1. Start tomaszewo_eie1401.scn
+        2. Raise the pantograph / Podnieś pantograf
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Scenery and vehicle / Sceneria i pojazd
+      placeholder: "tomaszewo_eie1401.scn, 6193-573"
+  - type: dropdown
+    id: original
+    attributes:
+      label: Is it right in the original MaSzyna? / Czy w oryginalnej MaSzynie jest dobrze?
+      options:
+        - I haven't checked / Nie sprawdzałem(-am)
+        - Yes, it is right there / Tak, tam jest dobrze
+        - No, it is the same there / Nie, tam jest tak samo
+        - It has nothing to do with MaSzyna / Nie dotyczy
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of RuSzyna / Wersja RuSzyny
+      description: The first line of the report below, or the commit you built. / Pierwsza linia raportu poniżej albo commit, z którego budujesz.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, Linux, macOS]
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report / Raport
+      description: |
+        Launcher > Help > *Report for whoever helps* > Copy. It leaves out your name and folders; read it before you paste it.
+        Launcher > Pomoc > *Raport dla pomagającego* > Skopiuj. Nie ma w nim Twojego imienia ani folderów, ale przeczytaj go przed wklejeniem.
+      render: text
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures or a film / Zrzuty ekranu lub film
+      description: Drag them here. / Przeciągnij je tutaj.

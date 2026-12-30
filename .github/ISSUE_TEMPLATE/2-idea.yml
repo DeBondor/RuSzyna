@@ -1,0 +1,30 @@
+name: An idea / Pomysł
+description: Something RuSzyna should have or do better. / Coś, co RuSzyna powinna mieć albo robić lepiej.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [PARITY.md](https://github.com/DeBondor/RuSzyna/blob/main/docs/PARITY.md) lists the features of MaSzyna and which of them are still missing here.
+        Write in English or Polish. / Pisz po polsku albo po angielsku.
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you miss? / Czego Ci brakuje?
+      description: What are you trying to do, and what gets in the way? / Co chcesz zrobić i co Ci przeszkadza?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work? / Jak mogłoby to działać?
+  - type: dropdown
+    id: maszyna
+    attributes:
+      label: Does MaSzyna have it? / Czy MaSzyna to ma?
+      options:
+        - I don't know / Nie wiem
+        - "Yes / Tak"
+        - "No / Nie"
+    validations:
+      required: true

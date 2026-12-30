@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A fault of MaSzyna itself / Błąd samej MaSzyny
+    url: https://github.com/MaSzyna-EU07/maszyna/issues
+    about: Does it happen in the original MaSzyna too? Then it belongs there. / Dzieje się też w oryginalnej MaSzynie? Wtedy zgłoś to tam.
+  - name: A security hole / Luka w zabezpieczeniach
+    url: https://github.com/DeBondor/RuSzyna/security/advisories/new
+    about: Please report it privately, not in a public issue. / Zgłoś ją prywatnie, nie w publicznym zgłoszeniu.
