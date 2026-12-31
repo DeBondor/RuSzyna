@@ -4637,6 +4637,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rsz-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rsz-input",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "rsz-discord"
 version = "0.1.0"
 dependencies = [
