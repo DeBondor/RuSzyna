@@ -70,6 +70,7 @@ impl Standing {
             | Effect::DriverCommand { .. }
             | Effect::VehicleCommand { .. }
             | Effect::Crew { .. }
+            | Effect::Timetable { .. }
             | Effect::Message(_) => return,
         };
         self.0.insert(subject, effect.clone());

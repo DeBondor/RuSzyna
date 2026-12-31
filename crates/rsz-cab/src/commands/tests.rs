@@ -27,6 +27,7 @@ fn every_command_of_a_vehicle_is_handled() {
         include_str!("power.rs"),
         include_str!("radio.rs"),
         include_str!("seat.rs"),
+        include_str!("steam.rs"),
     ]
     .concat();
     let is_named = |command: C| {

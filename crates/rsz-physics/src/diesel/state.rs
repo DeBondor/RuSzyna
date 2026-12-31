@@ -4,8 +4,8 @@
 //! engine: what they keep from step to step.
 
 use rsz_dynamics::diesel_cooling::DieselCooling;
-use rsz_steam::LocomotiveState;
 
+use super::steam::SteamState;
 use crate::types::Device;
 use crate::types::state_macro::state;
 
@@ -272,9 +272,9 @@ state! {
         pub water_heater: WaterHeater,
         /// The two water circuits are joined (`WaterCircuitsLink`).
         pub water_circuits_link: bool,
-        /// The boiler and the cylinders of a steam locomotive, for the model of `rsz_steam`. The original keeps it apart
-        /// from its vehicle.
-        pub steam: Option<Box<LocomotiveState>>,
+        /// The boiler, the cylinders and the stores of a steam locomotive, for the model of `rsz_steam`, or the stores of its
+        /// tender. The original keeps it apart from its vehicle.
+        pub steam: Option<Box<SteamState>>,
         /// The levers of the steam locomotive.
         pub steam_controls: rsz_steam::Controls,
     }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use rsz_core::InstanceId;
 use rsz_core::glam::{DVec3, Vec3};
-use rsz_events::{Effect, Events, SceneNode, Standing};
+use rsz_events::{Effect, Events, MovedPart, SceneNode, Standing};
 use rsz_scenery::{Animation, Name};
 use serde::{Deserialize, Serialize};
 
@@ -133,10 +133,15 @@ impl Objects {
 
     /// The parts the events move are where they are now.
     pub(crate) fn follow(&mut self, events: &Events) {
+        self.follow_parts(events.moved_parts());
+    }
+
+    /// The same for parts somebody else moves: the scripts.
+    pub(crate) fn follow_parts<'a>(&mut self, parts: impl Iterator<Item = MovedPart<'a>>) {
         if self.remote {
             return;
         }
-        for part in events.moved_parts() {
+        for part in parts {
             let known = self.states.get(&part.model).and_then(|state| {
                 let parts = &state.parts;
                 parts.iter().find(|own| own.submodel == *part.submodel)

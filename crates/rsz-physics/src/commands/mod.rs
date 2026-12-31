@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::cab::state::Odometer;
+use crate::diesel::steam::SteamLever;
 use crate::types::{
     CoolingSwitchKind, DerailReason, Faults, Horns, LampSet, Operation, Relays, Scope, Side, TractionMode,
 };
@@ -214,7 +215,7 @@ pub enum VehicleCommand {
     EmergencyExcitationSwitch { on: bool },
     /// The engine warm by so much, as a scenery sets it \[0 to 1\] (`dizel_HeatSet`).
     DieselHeatSet { value: f32 },
-    /// The levers of a steam locomotive.
+    /// All the levers of a steam locomotive at once.
     SteamControls(Box<rsz_steam::Controls>),
 
     // ---- the air and the brakes (D) ----
@@ -467,4 +468,13 @@ pub enum VehicleCommand {
         couplings: Couplings,
         argument: String,
     },
+
+    // ---- the steam locomotive, at the end for the numbers of the others to stay ----
+    /// One lever of a steam locomotive, in its own range (`SteamLever::range`).
+    SteamLever { lever: SteamLever, value: f64 },
+    /// The fireman tends the fire and the water, or leaves them to the driver.
+    SteamFireman { on: bool },
+    /// The water, the coal and the sand of a steam locomotive or of its tender \[kg\], no more than there is room for: a stop at a
+    /// water crane and a coal stage.
+    SteamStores { water: f64, coal: f64, sand: f64 },
 }

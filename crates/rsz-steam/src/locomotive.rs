@@ -15,7 +15,7 @@ use crate::effects::{Effects, Working};
 use crate::engine::{Engine, EngineInput};
 use crate::parameters::{Ambient, AuxiliaryParameters, ParameterError, Parameters, usable_step};
 use crate::properties::{BAR, KELVIN, SteamTables};
-use crate::state::{LocomotiveState, StateError, Stores};
+use crate::state::{BoilerState, LocomotiveState, StateError, Stores};
 use crate::valve_gear::ValvePosition;
 
 /// K the exhaust steam injector warms its water.
@@ -274,6 +274,32 @@ fn feed(
     }
 }
 
+fn locomotive_mass(parameters: &Parameters, boiler: &BoilerState, stores: &Stores) -> f64 {
+    let auxiliaries = &parameters.auxiliaries;
+    auxiliaries.empty_mass
+        + boiler.mass
+        + boiler.fuel_mass
+        + boiler.clinker_mass
+        + stores.sand
+        + auxiliaries.crew_mass
+}
+
+fn tender_mass(parameters: &Parameters, stores: &Stores) -> f64 {
+    parameters.auxiliaries.tender_empty_mass + stores.water + stores.coal
+}
+
+impl LocomotiveState {
+    /// kg of a locomotive of these figures in this state, with what it carries but the tender.
+    pub fn locomotive_mass(&self, parameters: &Parameters) -> f64 {
+        locomotive_mass(parameters, &self.boiler, &self.stores)
+    }
+
+    /// kg of its tender, with what is in it.
+    pub fn tender_mass(&self, parameters: &Parameters) -> f64 {
+        tender_mass(parameters, &self.stores)
+    }
+}
+
 /// A steam locomotive: its figures and its state.
 #[derive(Clone, Debug)]
 pub struct Locomotive {
@@ -349,19 +375,12 @@ impl Locomotive {
 
     /// kg, with what it carries but the tender.
     pub fn locomotive_mass(&self) -> f64 {
-        let auxiliaries = &self.parameters.auxiliaries;
-        let boiler = &self.boiler.state;
-        auxiliaries.empty_mass
-            + boiler.mass
-            + boiler.fuel_mass
-            + boiler.clinker_mass
-            + self.stores.sand
-            + auxiliaries.crew_mass
+        locomotive_mass(&self.parameters, &self.boiler.state, &self.stores)
     }
 
     /// kg, with what is in it.
     pub fn tender_mass(&self) -> f64 {
-        self.parameters.auxiliaries.tender_empty_mass + self.stores.water + self.stores.coal
+        tender_mass(&self.parameters, &self.stores)
     }
 
     /// A vacuum in the smokebox, held to half the pressure of the air. A blast draws a twentieth of that; the dampers shut on

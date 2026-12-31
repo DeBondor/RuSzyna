@@ -8,7 +8,7 @@ use super::circuit::Vehicle;
 use super::line::At;
 use super::{
     BrakeSubsystem, BrakeSystem, Circuit, CompressorSupply, EimController, EngineKind, FizDef, PowerKind,
-    ShuntModeGenerator, SourceDetails, SourceKind, Start, lights,
+    ShuntModeGenerator, SourceDetails, SourceKind, Start, lights, steam,
 };
 
 /// How many rows `MotorParamTable:` has past the one of the full field.
@@ -16,6 +16,7 @@ const MOTOR_ROWS: i32 = 10;
 
 pub(super) fn finish(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
     lights::finish(def);
+    steam::finish(def, at);
     controls(def, at);
     diesel_electric(def, circuit, at);
     checks(def, at);

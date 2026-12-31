@@ -22,7 +22,9 @@ use crate::action::{Action, Refusal};
 use crate::inspect::Inspection;
 use crate::load::Wish;
 use crate::load::ground::GroundDetail;
+use crate::planet::PlanetSettings;
 use crate::rules::Rules;
+use crate::signals::DispatchNews;
 use crate::sim::FRAME;
 
 /// What players ask the host for, and what they tell of their trains ([`ToHost`]).
@@ -120,6 +122,8 @@ impl Terms {
             vehicle_models,
             // the scripts run on the machine of the host
             script_data: None,
+            // the sky of the host comes with the state of the world, and the globe is only drawn
+            planet: PlanetSettings::default(),
         }
     }
 
@@ -228,6 +232,8 @@ pub enum OfVehicles {
     /// How the lights of a desk are switched, whoever sits there. After the others, so that a game of before only fails to understand
     /// this one.
     Lights(VehicleId, Lighting),
+    /// The routes of the dispatchers and the obstacles of an instructor.
+    Dispatch(Box<DispatchNews>),
 }
 
 /// What the events did to the world, on [`ChannelId::EVENTS`].

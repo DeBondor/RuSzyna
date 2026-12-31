@@ -791,9 +791,9 @@ impl ClientBridge {
                 for effect in read::<Effects>(data).unwrap_or_default() {
                     // what is said to a train is for the machine which moves it
                     let is_for_others = match &effect {
-                        Effect::DriverCommand { vehicle, .. } | Effect::VehicleCommand { vehicle, .. } => {
-                            !session.is_own(*vehicle)
-                        }
+                        Effect::DriverCommand { vehicle, .. }
+                        | Effect::VehicleCommand { vehicle, .. }
+                        | Effect::Timetable { vehicle, .. } => !session.is_own(*vehicle),
                         Effect::Crew { .. } => true,
                         _ => false,
                     };
@@ -1005,6 +1005,7 @@ fn follow_vehicles(simulation: &mut Simulation, session: &ClientSession, news: O
             }
         }
         OfVehicles::Conductors(all) => simulation.rail.drivers.set_conductors(all.into_vec()),
+        OfVehicles::Dispatch(news) => simulation.hear_dispatch(*news),
         // of the own desk it is known here already
         OfVehicles::Lights(id, lighting) => {
             let known = simulation.vehicles().vehicle(id);

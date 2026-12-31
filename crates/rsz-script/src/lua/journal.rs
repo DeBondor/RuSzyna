@@ -15,10 +15,11 @@ use serde::{Deserialize, Serialize};
 
 use super::guard::Stop;
 use crate::files::{self, Folders, MAX_DATA_FILE, MAX_SCRIPT_FILE};
+use crate::request::{Kind, Reply, Request, Told};
 use crate::world::{CellValues, CircuitId, HandlerCall, NewEvent, SimulationTime, World};
 
 /// The form of the saved states this program writes and reads.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// What a call into the scripts was.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,6 +43,7 @@ enum Answer {
     Dispatched(Vec<HandlerCall>),
     File(Option<u32>),
     Written(Option<String>),
+    Reply(Reply),
 }
 
 /// A call into the scripts, all that came in, and where it was stopped, if it was.
@@ -59,7 +61,7 @@ pub(super) struct Print {
     pub asked: u64,
     /// Where the generators of random numbers are.
     pub random: [u64; 2],
-    pub events: u32,
+    pub handlers: u32,
 }
 
 /// A saved state.
@@ -294,6 +296,8 @@ impl<'a> Recorder<'a> {
         let text = match &answer {
             Answer::Text(Some(text)) | Answer::Written(Some(text)) => text.len(),
             Answer::Cell(Some(values)) => values.text.len(),
+            Answer::Reply(Ok(told)) => told.iter().map(Told::size).sum(),
+            Answer::Reply(Err(why)) => why.len(),
             _ => 0,
         };
         self.bytes.set(self.bytes.get() + text);
@@ -363,6 +367,21 @@ pub(super) fn source(journal: &Journal, number: u32) -> Option<Arc<[u8]>> {
 }
 
 impl World for Recorder<'_> {
+    fn exists(&self, kind: Kind, id: u32) -> bool {
+        let exists = self.world.exists(kind, id);
+        self.note(Answer::Truth(Some(exists)));
+        exists
+    }
+    fn find(&mut self, kind: Kind, name: &str) -> Option<u32> {
+        let found = self.world.find(kind, name);
+        self.note(Answer::Id(found));
+        found
+    }
+    fn ask(&mut self, request: &Request) -> Reply {
+        let reply = self.world.ask(request);
+        self.note(Answer::Reply(reply.clone()));
+        reply
+    }
     fn time(&self) -> SimulationTime {
         let time = self.world.time();
         self.note(Answer::Time(time));
@@ -502,6 +521,20 @@ answers! {
 }
 
 impl World for Replay<'_> {
+    fn exists(&self, _: Kind, _: u32) -> bool {
+        self.told_truth().unwrap_or_default()
+    }
+    fn find(&mut self, _: Kind, _: &str) -> Option<u32> {
+        self.told_id()
+    }
+    fn ask(&mut self, _: &Request) -> Reply {
+        let reply = self.next(|answer| match answer {
+            Answer::Reply(reply) => Some(Some(reply.clone())),
+            _ => None,
+        });
+        // it asked for something else than then: what it does from now on doesn't count
+        reply.unwrap_or_else(|| Err(String::new()))
+    }
     fn time(&self) -> SimulationTime {
         self.told_time()
     }

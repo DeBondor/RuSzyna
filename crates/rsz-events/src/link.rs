@@ -10,7 +10,8 @@ use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
 use rsz_scenery::config::{Config, Setting};
 use rsz_scenery::{
-    Comparison, Entry, Event, Item, Launcher, MemoryCell, Name, Operator, Timing, Track, TrackEvents, Trigger,
+    Comparison, Entry, Event, Item, Launcher, MemoryCell, Name, Operator, Timing, Track, TrackEvents,
+    TrackKind, Trigger,
 };
 use rsz_text::Location;
 
@@ -79,7 +80,7 @@ pub struct Linker {
     leads: HashSet<EventId>,
     /// The first event of each name and the last one so far.
     ends_of_name: HashMap<Name, (EventId, EventId)>,
-    track_events: Vec<(Location, TrackEvents)>,
+    track_events: Vec<(Location, TrackEvents, TrackKind)>,
     track_names: HashMap<Name, TrackId>,
     wire_names: HashMap<Name, rsz_core::WireId>,
     wires: u32,
@@ -197,6 +198,7 @@ impl Linker {
                 }
             }
             Item::Config(words) => self.configure(words),
+            Item::Lua(_) => self.program.scripted = true,
             Item::Other {
                 kind,
                 node,
@@ -241,7 +243,8 @@ impl Linker {
             sections,
             ..LinkedTrack::default()
         });
-        self.track_events.push((at.clone(), track.events.clone()));
+        self.track_events
+            .push((at.clone(), track.events.clone(), track.kind));
         if let Some(name) = &track.node.name {
             self.track_names.insert(name.clone(), id);
         }
@@ -352,25 +355,44 @@ impl Linker {
         }
     }
 
-    fn event_named(&self, name: &str) -> Option<EventId> {
-        self.program.event_names.get(name).copied()
+    /// The event of a name nobody has to give. Where the scenery has scripts one of theirs may have it.
+    fn event_named(&mut self, name: &str) -> Option<EventId> {
+        let known = self.program.event_names.get(name).copied();
+        known.or_else(|| {
+            let scripted = self.program.scripted;
+            scripted.then(|| self.program.add_absent(name, self.chain.len()))
+        })
+    }
+
+    /// The event of a name the scenery gives outright. It is a fault when there is none, but where the scenery has scripts: then it is one
+    /// if none of them makes it.
+    fn event_wanted(&mut self, at: &Location, subject: Subject, name: &Name) -> Option<EventId> {
+        if let Some(event) = self.program.event_names.get(name) {
+            return Some(*event);
+        }
+        if !self.program.scripted {
+            self.fault(at, subject, missing(Wanted::Event, name));
+            return None;
+        }
+        let problem = missing(Wanted::Event, name);
+        let at = at.clone();
+        self.program
+            .wanted
+            .push((name.clone(), Fault { at, subject, problem }));
+        self.event_named(name)
     }
 
     fn link_tracks(&mut self) {
         let drafts = std::mem::take(&mut self.track_events);
-        for (index, (at, events)) in drafts.iter().enumerate() {
+        for (index, (at, events, kind)) in drafts.iter().enumerate() {
             let name = self.program.tracks[index].name.clone();
             let mut linked: [[Vec<EventId>; 3]; 2] = Default::default();
             // the original goes through event0, eventall0, event1, eventall1, event2, eventall2
             for which in 0..3 {
                 for (names, linked) in [&events.driven, &events.any].into_iter().zip(&mut linked) {
                     for event in &names[which] {
-                        match self.event_named(event) {
-                            Some(event) => linked[which].push(event),
-                            None => {
-                                self.fault(at, Subject::Track(name.clone()), missing(Wanted::Event, event))
-                            }
-                        }
+                        let event = self.event_wanted(at, Subject::Track(name.clone()), event);
+                        linked[which].extend(event);
                     }
                 }
             }
@@ -383,6 +405,17 @@ impl Linker {
                     }
                 }
             }
+            if let (true, Some(name)) = (self.program.scripted, &name) {
+                // those which the tracks set off by themselves
+                let own: &[&str] = match kind {
+                    TrackKind::Switch => &["forced+", "forced-"],
+                    TrackKind::Table => &["joined", "done"],
+                    _ => &[],
+                };
+                for what in own {
+                    self.event_named(&format!("{name}:{what}"));
+                }
+            }
             let track = &mut self.program.tracks[index];
             [track.driven, track.any] = linked;
         }
@@ -390,7 +423,7 @@ impl Linker {
 
     fn link_sections(&mut self) {
         for draft in std::mem::take(&mut self.sections) {
-            let event = |what: &str| self.event_named(&format!("{}:{what}", draft.name));
+            let mut event = |what: &str| self.event_named(&format!("{}:{what}", draft.name));
             let (busy, free, more, fewer) = (event("busy"), event("free"), event("inc"), event("dec"));
             let cell = match self.program.cell(&draft.name) {
                 Some(cell) => cell,
@@ -440,14 +473,8 @@ impl Linker {
                 }
                 Some((cell?, comparison))
             });
-            let [event, shift_event] = [&launcher.event, &launcher.shift_event].map(|name| {
-                let name = name.as_ref()?;
-                let event = self.event_named(name);
-                if event.is_none() {
-                    self.fault(&at, subject.clone(), missing(Wanted::Event, name));
-                }
-                event
-            });
+            let [event, shift_event] = [&launcher.event, &launcher.shift_event]
+                .map(|name| self.event_wanted(&at, subject.clone(), name.as_ref()?));
             let radius = match launcher.radius {
                 radius if radius > 0.0 => radius * radius,
                 radius => radius,

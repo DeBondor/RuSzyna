@@ -195,7 +195,7 @@ fn tick(scene: &mut Scene, number: u32) -> (Vec<String>, Result<(), ScriptError>
     let index = events.iter().position(|(known, _)| known == name).unwrap();
     let call = HandlerCall {
         handler: events[index].1.as_ref().unwrap().handler,
-        event: rsz_core::EventId(index as u32),
+        by: rsz_script::Cause::Event(rsz_core::EventId(index as u32)),
         activator: (!number.is_multiple_of(4)).then_some(VehicleId(number % 5)),
     };
     scene.yard.cells[0].1.value1 = f64::from(number % 6);
@@ -301,7 +301,7 @@ fn what_repeats_takes_little_and_what_is_too_much_is_told() {
         .unwrap();
     let call = HandlerCall {
         handler: scene.yard.events[1].1.as_ref().unwrap().handler,
-        event: rsz_core::EventId(1),
+        by: rsz_script::Cause::Event(rsz_core::EventId(1)),
         activator: None,
     };
     scene.scripts.call_handler(call, &mut scene.yard).unwrap();

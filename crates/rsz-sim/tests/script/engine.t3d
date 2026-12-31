@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MPL-2.0
+// The locomotive for whoever is to stand in it: a slab with the floor of the cabs on it, all along.
+parent: none
+type: mesh
+name: frame
+anim: false
+ambient: 255 255 255
+diffuse: 255 255 255
+specular: 20 20 20
+selfillum: false
+wire: false
+wiresize: 1
+opacity: 100
+map: -1
+maxdistance: -1
+mindistance: 0
+transform:
+1 0 0 0
+0 1 0 0
+0 0 1 0
+0 0 0 1
+numverts: 36
+0
+-1.45 -7 1 0 0
+1.45 -7 1 0 0
+1.45 7 1 0 0
+0
+-1.45 -7 1 0 0
+1.45 7 1 0 0
+-1.45 7 1 0 0
+0
+-1.45 -7 1.6 0 0
+-1.45 7 1.6 0 0
+1.45 7 1.6 0 0
+0
+-1.45 -7 1.6 0 0
+1.45 7 1.6 0 0
+1.45 -7 1.6 0 0
+0
+-1.45 -7 1 0 0
+-1.45 -7 1.6 0 0
+1.45 -7 1.6 0 0
+0
+-1.45 -7 1 0 0
+1.45 -7 1.6 0 0
+1.45 -7 1 0 0
+0
+-1.45 7 1 0 0
+1.45 7 1 0 0
+1.45 7 1.6 0 0
+0
+-1.45 7 1 0 0
+1.45 7 1.6 0 0
+-1.45 7 1.6 0 0
+0
+-1.45 -7 1 0 0
+-1.45 7 1 0 0
+-1.45 7 1.6 0 0
+0
+-1.45 -7 1 0 0
+-1.45 7 1.6 0 0
+-1.45 -7 1.6 0 0
+0
+1.45 -7 1 0 0
+1.45 -7 1.6 0 0
+1.45 7 1.6 0 0
+0
+1.45 -7 1 0 0
+1.45 7 1.6 0 0
+1.45 7 1 0 0

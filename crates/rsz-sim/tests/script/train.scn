@@ -1,0 +1,5 @@
+FirstInit
+trainset none track1 490 20
+node -1 0 ENGINE dynamic made none engine 0 headdriver 3 0 enddynamic
+node -1 0 WAGON dynamic made none wagon 0 nobody 0 20 coal enddynamic
+endtrainset

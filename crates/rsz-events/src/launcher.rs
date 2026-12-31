@@ -9,10 +9,12 @@ use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId};
 use rsz_scenery::{Timing, Trigger};
 
-use crate::events::Events;
+use crate::events::{Events, Moment};
 use crate::ids::LauncherId;
 use crate::program::{LinkedLauncher, Program};
 use crate::world::{Note, World};
+
+pub(crate) mod loose;
 
 /// The world is cut into sections of so many metres, and these into cells.
 const SECTION: f64 = 1000.0;
@@ -153,23 +155,52 @@ impl Grid {
     }
 }
 
+/// Whether an observer is near enough to a launcher. The radius is squared, but for a negative one.
+fn reaches(launcher: DVec3, radius: f64, by_train: bool, observer: &Observer, dt: f64) -> bool {
+    let (place, limit) = match observer.train {
+        // the original multiplies the radius by the way made in the step, and then only looks at its sign: with an
+        // unlimited one the launcher goes off only for a train on the move
+        Some(train) if by_train => (train.head, radius * dt * train.velocity * 0.277),
+        _ => (observer.position, radius),
+    };
+    limit < 0.0 || launcher.distance_squared(place) < radius
+}
+
+/// Counts the seconds of a launcher on: what they are then, and whether its time has come.
+fn count(timer: f64, timing: Timing, moment: &Moment) -> (f64, bool) {
+    /// The count of one which went off in the hour it is for.
+    const WENT_OFF: f64 = 20.0;
+    /// The count of one whose hour it isn't.
+    const READY: f64 = 1.0;
+    match timing {
+        Timing::Never => (timer, false),
+        Timing::Once => (READY, timer == 0.0),
+        Timing::Every(seconds) if timer > seconds => (0.0, true),
+        Timing::Every(_) => (timer + moment.dt, false),
+        Timing::At { hour, .. } if hour != moment.hour => (READY, false),
+        Timing::At { minute, .. } if minute == moment.minute && timer < WENT_OFF / 2.0 => (WENT_OFF, true),
+        Timing::At { .. } => (timer, false),
+    }
+}
+
+impl Observer {
+    /// Whether they hold the key of a launcher.
+    fn presses(&self, trigger: Option<Trigger>) -> bool {
+        match trigger {
+            Some(Trigger::Key { code, shift }) => self.keys.contains(&code) && (self.shift || !shift),
+            _ => false,
+        }
+    }
+}
+
 impl LinkedLauncher {
     /// Whether the observer is near enough.
     fn reaches(&self, observer: &Observer, dt: f64) -> bool {
-        let (place, radius) = match observer.train {
-            // the original multiplies the radius by the way made in the step, and then only looks at its sign: with an
-            // unlimited one the launcher goes off only for a train on the move
-            Some(train) if self.by_train => (train.head, self.radius * dt * train.velocity * 0.277),
-            _ => (observer.position, self.radius),
-        };
-        radius < 0.0 || self.position.distance_squared(place) < self.radius
+        reaches(self.position, self.radius, self.by_train, observer, dt)
     }
 
     fn is_pressed(&self, observer: &Observer) -> bool {
-        match self.trigger {
-            Some(Trigger::Key { code, shift }) => observer.keys.contains(&code) && (observer.shift || !shift),
-            _ => false,
-        }
+        observer.presses(self.trigger)
     }
 
     /// The event to set off, with or without shift held.
@@ -189,23 +220,8 @@ impl Events {
 
     /// Whether the time of the launcher has come. Counts it on as well.
     fn is_time(&mut self, id: LauncherId, timing: Timing) -> bool {
-        /// The count of one which went off in the hour it is for.
-        const WENT_OFF: f64 = 20.0;
-        /// The count of one whose hour it isn't.
-        const READY: f64 = 1.0;
-        let moment = self.state.moment;
         let timer = self.state.timers.get(&id).copied().unwrap_or_default();
-        let (timer, goes_off) = match timing {
-            Timing::Never => return false,
-            Timing::Once => (READY, timer == 0.0),
-            Timing::Every(seconds) if timer > seconds => (0.0, true),
-            Timing::Every(_) => (timer + moment.dt, false),
-            Timing::At { hour, .. } if hour != moment.hour => (READY, false),
-            Timing::At { minute, .. } if minute == moment.minute && timer < WENT_OFF / 2.0 => {
-                (WENT_OFF, true)
-            }
-            Timing::At { .. } => (timer, false),
-        };
+        let (timer, goes_off) = count(timer, timing, &self.state.moment);
         if timer == 0.0 {
             self.state.timers.remove(&id);
         } else {
@@ -270,6 +286,7 @@ impl Events {
 
     /// A player clicked a model: the launchers of its name near it go off.
     pub fn click(&mut self, world: &mut dyn World, model: InstanceId, shift: bool) {
+        self.tell_clicked(model, shift);
         let program = Arc::clone(&self.program);
         let Some((Some(name), position)) = program.models.get(model.index()) else {
             return;
@@ -288,6 +305,7 @@ impl Events {
     /// A radio message sent from the place: the launchers which wait for it and hear it go off. `radio_call1` is -1,
     /// `radio_call3` is -3.
     pub fn radio(&mut self, world: &mut dyn World, message: i32, from: DVec3) {
+        self.tell_radio(message, from);
         let program = Arc::clone(&self.program);
         for id in &program.radio {
             let launcher = &program.launchers[id.index()];

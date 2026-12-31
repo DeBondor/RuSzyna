@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::*;
 use rsz_steam::*;
 
@@ -138,4 +140,29 @@ fn the_heat_of_the_fire_is_accounted_for() {
         // the most a boiler makes of its coal is some 85%
         assert!(to_metal / fire.fire_heat < 0.9 && to_metal / fire.fire_heat > 0.7);
     }
+}
+
+/// With the dampers shut hardly any gas flows, and what flows can't give more heat than the fire has made.
+#[test]
+fn a_fire_without_air_heats_no_more_than_it_burns() {
+    let mut locomotive =
+        Locomotive::new(Arc::new(Parameters::default()), Arc::new(SteamTables::new())).unwrap();
+    for dampers in [1.0, 0.3, 0.1, 0.03, 0.0] {
+        let controls = Controls {
+            ashpan_dampers: dampers,
+            ..Controls::default()
+        };
+        for _ in 0..120 {
+            locomotive.step(0.5, 0.0, &controls, &Environment { relative_speed: 0.0 });
+        }
+        let last = &locomotive.boiler.state.last;
+        let (given, made) = (last.heat_to_water, last.fire.fire_heat);
+        assert!(
+            (0.0..=made).contains(&given),
+            "dampers {dampers}: {given} W of {made} W"
+        );
+    }
+    // with the dampers shut the boiler loses more through its lagging than it is given, so it cools
+    let last = &locomotive.boiler.state.last;
+    assert!(last.heat_to_water < last.heat_lost, "{last:?}");
 }

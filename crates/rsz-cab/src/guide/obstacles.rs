@@ -213,6 +213,7 @@ impl Work<'_> {
         note(&mut found, O::ParkingBrake, brakes.spring.active);
         note(&mut found, O::HandBrake, brakes.levers.hand_brake > 0);
         note(&mut found, O::BrakesOn, brakes.cylinder_pressure > RELEASED);
+        self.keep_to_steam(&mut found);
         let is_all = found.is_empty();
         note(&mut found, O::OtherVehicleBrakes, is_all && brakes_in_train > 0);
         found

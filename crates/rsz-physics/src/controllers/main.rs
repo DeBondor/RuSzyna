@@ -155,6 +155,8 @@ fn increase_by_engine(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
         EngineKind::WheelsDriven => push(turn, speed),
         EngineKind::ElectricSeriesMotor => increase_series(turn, speed),
         EngineKind::DieselEngine => increase_diesel(turn, speed),
+        // the regulator, where there is an engine behind it
+        EngineKind::SteamEngine if turn.definition().steam.is_some() => increase_notch(turn, speed),
         EngineKind::SteamEngine | EngineKind::Main => false,
     }
 }
@@ -167,6 +169,7 @@ fn decrease_by_engine(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
         | EngineKind::ElectricInductionMotor => decrease_notch(turn, speed),
         EngineKind::ElectricSeriesMotor => decrease_series(turn, speed),
         EngineKind::DieselEngine => decrease_diesel(turn, speed),
+        EngineKind::SteamEngine if turn.definition().steam.is_some() => decrease_notch(turn, speed),
         EngineKind::WheelsDriven | EngineKind::SteamEngine | EngineKind::Main => false,
     }
 }

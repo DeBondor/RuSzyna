@@ -85,6 +85,10 @@ program works through, with the conditions of his hints. `Advice::act` says what
 stays the same, or nothing. `Advice::control` is the control to be shown, none where the cab has no control for it and the key
 works all the same. `Cab::obstacles` says why one control does nothing.
 
+A steam locomotive with the figures of its engine has steps of its own: with the fireman at work the driver waits for steam, opens
+the cylinder cocks, puts the screw all the way out, opens the regulator, and on the way shuts the cocks and shortens the cut-off.
+Alone they are led through the water, the coal, the dampers and the blower first.
+
 All texts are in English and in Polish, by keys: `cab.control.*`, `cab.lamp.*`, `cab.step.*`, `cab.obstacle.*`, `cab.condition.*`.
 `guide::all_texts` gives all but the last, which have numbers in them.
 
@@ -93,6 +97,7 @@ All texts are in English and in Polish, by keys: `cab.control.*`, `cab.lamp.*`, 
 - A front cab is read with the controls of the rear one after its own. Where those have no submodels, the original loses the
   controls it had; here they stay.
 - The state is written by commands only, so the switches of the original which it wrote into the vehicle directly are orders too.
+- The releaser works in a steam locomotive with the figures of its engine too: an FV4a unlocks a brake pipe under 2.75 bar only by it.
 - A clicked needle is known, so that it can be explained. It gives no command.
 - `Cab::let_go` lets go of buttons, too, not only of what goes on by itself: a window which loses the keyboard doesn't leave the
   horn on.
@@ -103,12 +108,10 @@ All texts are in English and in Polish, by keys: `cab.control.*`, `cab.lamp.*`, 
 
 ## Missing
 
-- **The detailed steam locomotive** (L09): its own controls (regulator, cut-off, injectors) do what the simple steam engine of the
-  original does; the fireman's work isn't in the cab.
 - **The broadcast receiver** (L12) is on, tuned and loud, but no station is played from here.
 - **The assistant** leads to a moving train. It doesn't drive on, doesn't stop, doesn't couple, and can't release the brakes of the other
   vehicles: it says so. It leaves out the ETCS mission start and the generator set of a dual-mode vehicle.
-- The steps for steam locomotives and for road vehicles are none of their own.
+- The steps for road vehicles are none of their own.
 
 ## The real thing
 

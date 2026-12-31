@@ -49,6 +49,18 @@ pub struct MovedPart<'a> {
     pub moving: bool,
 }
 
+impl<'a> MovedPart<'a> {
+    pub(crate) fn of(model: InstanceId, submodel: &'a Name, motion: &Motion) -> Self {
+        Self {
+            model,
+            submodel,
+            angles: motion.angles,
+            shift: motion.shift,
+            moving: motion.turn_speed != 0.0 || motion.shift_speed != 0.0,
+        }
+    }
+}
+
 fn or_zero(value: f64) -> f64 {
     if value.is_finite() { value } else { 0.0 }
 }
@@ -61,6 +73,24 @@ impl Motion {
             && self.shift.is_finite()
             && self.wanted_shift.is_finite()
             && self.shift_speed.is_finite()
+    }
+
+    /// Begins a turn: three angles in degrees, and the speed.
+    pub fn turn_to(&mut self, [x, y, z, speed]: [f64; 4]) {
+        let wanted = Vec3::new(x as f32, y as f32, z as f32);
+        self.wanted_angles = if wanted.is_finite() { wanted } else { Vec3::ZERO };
+        self.turn_speed = or_zero(speed);
+    }
+
+    /// Begins a shift: three distances in metres, and the speed.
+    pub fn shift_to(&mut self, [x, y, z, speed]: [f64; 4]) {
+        self.wanted_shift = DVec3::new(or_zero(x), or_zero(y), or_zero(z));
+        self.shift_speed = or_zero(speed);
+    }
+
+    /// Moves it on: whether its shift ends, and whether its turn does.
+    pub fn go_on(&mut self, dt: f64) -> [bool; 2] {
+        [self.shift(dt), self.turn(dt)]
     }
 
     /// Returns true when the shift ends.
@@ -125,17 +155,12 @@ impl Events {
         &mut motions[index].1
     }
 
-    pub(crate) fn turn_part(&mut self, part: PartId, [x, y, z, speed]: [f64; 4]) {
-        let motion = self.part_motion(part);
-        let wanted = Vec3::new(x as f32, y as f32, z as f32);
-        motion.wanted_angles = if wanted.is_finite() { wanted } else { Vec3::ZERO };
-        motion.turn_speed = or_zero(speed);
+    pub(crate) fn turn_part(&mut self, part: PartId, values: [f64; 4]) {
+        self.part_motion(part).turn_to(values);
     }
 
-    pub(crate) fn shift_part(&mut self, part: PartId, [x, y, z, speed]: [f64; 4]) {
-        let motion = self.part_motion(part);
-        motion.wanted_shift = DVec3::new(or_zero(x), or_zero(y), or_zero(z));
-        motion.shift_speed = or_zero(speed);
+    pub(crate) fn shift_part(&mut self, part: PartId, values: [f64; 4]) {
+        self.part_motion(part).shift_to(values);
     }
 
     /// Moves the parts on, and sets off the events which wait for the end of a movement.
@@ -143,7 +168,7 @@ impl Events {
         let dt = self.state.moment.dt;
         let mut ended = Vec::new();
         for (part, motion) in &mut self.state.motions {
-            let ends = [motion.shift(dt), motion.turn(dt)];
+            let ends = motion.go_on(dt);
             if let Some(done) = self.program.parts[part.index()].done {
                 ended.extend(ends.into_iter().filter(|ends| *ends).map(|_| done));
             }
@@ -157,13 +182,7 @@ impl Events {
     pub fn moved_parts(&self) -> impl Iterator<Item = MovedPart<'_>> {
         self.state.motions.iter().map(|(id, motion)| {
             let part = &self.program.parts[id.index()];
-            MovedPart {
-                model: part.model,
-                submodel: &part.submodel,
-                angles: motion.angles,
-                shift: motion.shift,
-                moving: motion.turn_speed != 0.0 || motion.shift_speed != 0.0,
-            }
+            MovedPart::of(part.model, &part.submodel, motion)
         })
     }
 }

@@ -43,13 +43,16 @@
 //! # Ok::<(), rsz_scenery::Error>(())
 //! ```
 
+mod by_hand;
 mod cell;
 pub mod crew;
 mod environment;
 mod events;
+mod heard;
 mod ids;
 mod launcher;
 mod link;
+mod loose;
 mod motion;
 mod program;
 mod queue;
@@ -67,9 +70,12 @@ mod testing;
 pub use cell::{Contents, SignCommand};
 pub use environment::{Environment, EnvironmentChange};
 pub use events::{Events, Moment, Sign};
+pub use heard::Heard;
 pub use ids::{LauncherId, PartId, PowerSourceId, SectionId, SoundId};
+pub use launcher::loose::LooseLauncher;
 pub use launcher::{Observer, TrainPlace};
 pub use link::{HasSubmodel, Linker, Options};
+pub use loose::LooseParts;
 pub use motion::MovedPart;
 pub use program::{ChildEvent, Fault, Passage, Problem, Program, Subject, Wanted};
 pub use run::Question;

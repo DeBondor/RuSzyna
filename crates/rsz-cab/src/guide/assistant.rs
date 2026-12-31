@@ -8,6 +8,7 @@
 
 mod brakes;
 mod pantographs;
+mod steam;
 
 use rsz_core::{End, VehicleId};
 use rsz_input::Command;
@@ -119,6 +120,7 @@ impl Cab {
 const PREPARATION: &[fn(&mut Work) -> Option<Advice>] = &[
     |work| work.watch(),
     |work| work.low_voltage(),
+    |work| work.steam(),
     |work| work.seat(),
     |work| work.radio(),
     |work| work.diesel_pumps(),
@@ -145,7 +147,8 @@ impl Work<'_> {
             return Advice::wait(Step::Stuck).because(vec![Obstacle::Derailed]);
         }
         if self.occupied().body.speed > MOVING {
-            return self.watch().unwrap_or(Advice::wait(Step::Drive));
+            let advice = self.watch().or_else(|| self.run_with_steam());
+            return advice.unwrap_or(Advice::wait(Step::Drive));
         }
         for step in PREPARATION {
             if let Some(advice) = step(self) {
@@ -486,6 +489,10 @@ impl Work<'_> {
     }
 
     fn breaker(&mut self) -> Option<Advice> {
+        if self.steam_engine().is_some() {
+            // nobody's hand: it is open as long as there is steam
+            return None;
+        }
         let state = self.controlled();
         if state.traction.main.line_breaker.closed {
             return None;
@@ -703,6 +710,11 @@ impl Work<'_> {
         };
         let since = state.body.since_switching.min(since_contactors);
         let is_settling = was_given && since < PATIENCE;
+        if let Some(advice) = self.start_with_steam(pulls, is_settling) {
+            return advice;
+        }
+        let state = self.controlled();
+        let contactors = &state.traction.main.contactors;
         // open though they were given their time: more of the controller wouldn't close them
         let is_open = was_given
             && is_series

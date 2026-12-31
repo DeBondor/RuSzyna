@@ -16,7 +16,9 @@ use crate::properties::{
     BAR, Orifice, SteamTables, TECHNICAL_ATMOSPHERE, Upstream, isentropic_exponent, orifice_flow,
 };
 use crate::state::{ControlVolume, EngineState};
-use crate::valve_gear::{PortOpenings, ValveGear, ValvePosition, mid_gear, radians, weighshaft_angle};
+use crate::valve_gear::{
+    GearSolution, PortOpenings, ValveGear, ValvePosition, mid_gear, radians, weighshaft_angle,
+};
 
 const REGULATOR_DISCHARGE: f64 = 0.9;
 /// How much of the pressure difference a flow between two spaces may level in a substep.
@@ -336,6 +338,18 @@ impl Engine {
     /// The angle of the lifting arm in mid gear.
     pub fn mid_gear(&self) -> f64 {
         self.mid_gear
+    }
+
+    /// Where the rods of the right and of the left side are with the right crank at an angle and the nut of the reverser at a
+    /// place, whatever the engine does itself: for moving them in a model between its steps, or on a machine which only shows it.
+    /// `last` is kept by who asks, from one call to the next.
+    pub fn rods_at(&self, last: &mut [GearSolution; 2], crank: f64, reverser: f64) -> [ValvePosition; 2] {
+        let weighshaft = weighshaft_angle(&self.parameters.valve_gear, self.mid_gear, reverser);
+        let [right, left] = last;
+        [
+            self.gear.follow(right, crank, weighshaft),
+            self.gear.follow(left, crank - self.crank_offset, weighshaft),
+        ]
     }
 
     /// The volumes of the four ends of the cylinders with the crank where it is.

@@ -102,6 +102,10 @@ between the press and the release of a key.
 
 ## Keys MaSzyna has none for
 
+The 28 commands of a steam locomotive (`steamblowerincrease` and the others after `radiatorfantoggle`) are RuSzyna's own and have no
+key at first: the levers are worked with the mouse, and a player can give them keys. The regulator is the master controller and the
+cut-off the second one, on their usual keys.
+
 Ctrl+C turns the wipers on and faster, Ctrl+Shift+C slower and off, in both layouts. `KeyboardFile` writes them into a file for MaSzyna only when the
 player changed them.
 

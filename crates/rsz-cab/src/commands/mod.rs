@@ -16,6 +16,7 @@ mod pantographs;
 mod power;
 mod radio;
 mod seat;
+mod steam;
 
 use rsz_core::{End, VehicleId};
 use rsz_input::{Command, Phase, Target};
@@ -34,6 +35,9 @@ pub(crate) use power::{
     is_threshold_high, remote_engine, update_remote,
 };
 pub(crate) use radio::is_powered as is_radio_powered;
+pub(crate) use steam::lever_of as steam_lever;
+#[cfg(test)]
+pub(crate) use steam::tests::steam as steam_bench;
 
 /// More steps than any controller has.
 pub(crate) const MOST_STEPS: i32 = 1000;
@@ -373,7 +377,7 @@ fn dispatch(work: &mut Work, input: &CabInput, dt: f64) {
 
         // what is left is of the lights and of the equipment, or nothing for a cab
         _ => {
-            if !lights::handle(work, input) {
+            if !steam::handle(work, input) && !lights::handle(work, input) {
                 equipment::handle(work, input);
             }
         }

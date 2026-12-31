@@ -7,6 +7,8 @@ use rsz_physics::definition::VehicleDefinition;
 use rsz_physics::diesel::rows;
 use rsz_vehicle_def::fiz::EngineKind;
 
+use crate::steam;
+
 /// What a source spawns before the engine is taken into account.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SpawnRate {
@@ -22,6 +24,9 @@ pub struct SpawnRate {
 
 /// How hard the engine works, which scales the rate of the source.
 fn engine_load(definition: &VehicleDefinition, state: &VehicleState) -> f64 {
+    if let Some(plume) = steam::plume(definition, state) {
+        return plume.load;
+    }
     let traction = &state.traction;
     if let Some(genset) = &definition.fiz.power.genset {
         return state.electrics.genset.smoke_load(genset);
@@ -72,6 +77,9 @@ pub struct Exhaust {
 
 /// The look of the smoke by the state of the engine (`ExhaustScales`). What isn't set by it stays as the source has it.
 pub fn exhaust(definition: &VehicleDefinition, state: &VehicleState) -> Exhaust {
+    if let Some(plume) = steam::plume(definition, state) {
+        return plume.exhaust();
+    }
     let mut exhaust = Exhaust {
         opacity: state.diesel.engine.fill as f32,
         velocity: 1.0,

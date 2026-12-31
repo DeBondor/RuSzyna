@@ -4,19 +4,22 @@
 use std::collections::BTreeMap;
 
 use rsz_core::{End, EventId, MemCellId, TrackId, VehicleId};
-use rsz_events::{Contents, Events};
+use rsz_events::{Contents, Events, Observer};
 use rsz_script::circuits::next_circuit;
 use rsz_script::lua::MAX_LOG_LINE;
+use rsz_script::request::{Kind, Reply, Request};
 use rsz_script::{
-    CellValues, CircuitId, Folders, HandlerCall, Level, Limits, NewEvent, SceneryScripts, ScriptEvents,
-    SimulationTime, World,
+    CellValues, CircuitId, Folders, HandlerCall, LauncherId, Level, Limits, NewEvent, SceneryScripts,
+    ScriptEvents, SimulationTime, World,
 };
 use rsz_track::SectionId;
+use rsz_weather::Command;
 
 use super::railway::Railway;
 use super::sky::Sky;
 use crate::happening::Happening;
 use crate::load::Content;
+use crate::script::{Asked, Work};
 
 /// The scripts of a running scenery with the events they made.
 pub(crate) struct Scripts {
@@ -24,6 +27,10 @@ pub(crate) struct Scripts {
     events: ScriptEvents,
     /// Circuits a script asked for which the scenery hasn't got, by their numbers past those which are there.
     circuits: Vec<String>,
+    /// Their launchers and all else they have in the world.
+    work: Work,
+    /// The weather they asked for in this step.
+    weather: Vec<Command>,
     told: Told,
     /// Their events took too long in a step already, and that was told.
     overran: bool,
@@ -82,6 +89,9 @@ struct Seen<'a> {
     events: &'a mut Events,
     own: &'a mut ScriptEvents,
     circuits: &'a mut Vec<String>,
+    work: &'a mut Work,
+    weather: &'a mut Vec<Command>,
+    sky: &'a Sky,
     spawns: &'a mut Vec<String>,
     /// How many trainsets were too many.
     refused: &'a mut u32,
@@ -92,9 +102,59 @@ impl Seen<'_> {
     fn first(&self) -> usize {
         self.rail.network.sections().len()
     }
+
+    fn asked(&mut self) -> Asked<'_> {
+        Asked {
+            rail: self.rail,
+            events: self.events,
+            own: self.own,
+            work: self.work,
+            circuits: self.circuits,
+            sky: self.sky,
+            weather: self.weather,
+            now: self.time.seconds,
+        }
+    }
+
+    /// Of the events of the scripts about to run at once, those somebody waits for.
+    fn tell_ran(&mut self, now: &[HandlerCall]) {
+        for call in now {
+            self.work.ran(call);
+        }
+    }
 }
 
 impl World for Seen<'_> {
+    fn exists(&self, kind: Kind, id: u32) -> bool {
+        match kind {
+            Kind::Vehicle => self.rail.vehicles.vehicle(VehicleId(id)).is_some(),
+            Kind::Launcher => self.work.watches.has(LauncherId(id)),
+            _ => true,
+        }
+    }
+
+    fn find(&mut self, kind: Kind, name: &str) -> Option<u32> {
+        match kind {
+            Kind::Event => self.find_event(name).map(|event| event.0),
+            Kind::Track => self.find_track(name).map(|track| track.0),
+            Kind::Circuit => {
+                let section = self.rail.network.find_section(&name.to_lowercase());
+                section.map(|section| section.0)
+            }
+            Kind::Vehicle => {
+                let mut vehicles = self.rail.vehicles.vehicles();
+                let found = vehicles.find(|vehicle| vehicle.name().eq_ignore_ascii_case(name));
+                found.map(|vehicle| vehicle.id().0)
+            }
+            Kind::Cell => self.find_cell(name).map(|cell| cell.0),
+            kind => self.asked().find(kind, name),
+        }
+    }
+
+    fn ask(&mut self, request: &Request) -> Reply {
+        self.asked().answer(request)
+    }
+
     fn time(&self) -> SimulationTime {
         self.time
     }
@@ -115,7 +175,10 @@ impl World for Seen<'_> {
     }
 
     fn create_event(&mut self, event: NewEvent, now: &mut Vec<HandlerCall>) -> Option<EventId> {
-        self.own.create(event, self.time.seconds, now)
+        let before = now.len();
+        let made = self.own.create(event, self.time.seconds, now);
+        self.tell_ran(&now[before..]);
+        made
     }
 
     fn dispatch_event(
@@ -126,7 +189,9 @@ impl World for Seen<'_> {
         now: &mut Vec<HandlerCall>,
     ) {
         if self.own.has(event) {
+            let before = now.len();
             self.own.dispatch(event, activator, delay, self.time.seconds, now);
+            self.tell_ran(&now[before..]);
         } else {
             self.events
                 .launch_later(self.rail, event, activator, delay.max(0.0));
@@ -185,13 +250,8 @@ impl World for Seen<'_> {
     }
 
     fn send_command(&mut self, vehicle: VehicleId, command: &CellValues) {
-        let Some(known) = self.rail.vehicles.vehicle(vehicle) else {
-            return;
-        };
-        let position = known.state.frame.position;
         let contents = Contents::new(command.text.as_str(), [command.value1, command.value2]);
-        self.rail
-            .command_driver(self.events, vehicle, &contents, position);
+        self.rail.command_at_once(self.events, vehicle, contents);
     }
 
     fn next_circuit(&self, vehicle: VehicleId, end: End) -> Option<String> {
@@ -258,6 +318,16 @@ fn folders(content: &Content) -> Folders {
     }
 }
 
+/// The events the scenery names which neither it nor a script has: they are told as those of a scenery without scripts are.
+fn tell_missing(content: &Content, rail: &mut Railway, is_made: impl Fn(&str) -> bool) {
+    for (name, fault) in content.program.wanted_of_scripts() {
+        if !is_made(name) {
+            let text = format!("no script made the event: {fault}");
+            rail.out.push(Happening::Script { error: true, text });
+        }
+    }
+}
+
 /// What the scripts are told of the time.
 fn time_of(sky: &Sky, now: f64) -> SimulationTime {
     let clock = sky.world().clock();
@@ -294,14 +364,21 @@ impl Scripts {
         if content.scripts.is_empty() {
             return None;
         }
-        let lua = SceneryScripts::new(folders(content), Limits::default(), content.seed)
-            .inspect_err(|error| tracing::error!("{error}"))
-            .ok()?;
-        let first = u32::try_from(content.program.event_count()).ok()?;
+        let lua = match SceneryScripts::new(folders(content), Limits::default(), content.seed) {
+            Ok(lua) => lua,
+            Err(error) => {
+                tracing::error!("{error}");
+                tell_missing(content, rail, |_| false);
+                return None;
+            }
+        };
+        let first = content.program.first_free_event();
         let mut scripts = Self {
             lua,
             events: ScriptEvents::new(first, content.seed),
             circuits: Vec::new(),
+            work: Work::default(),
+            weather: Vec::new(),
             told: Told::default(),
             overran: false,
         };
@@ -312,6 +389,9 @@ impl Scripts {
                 events: &mut *events,
                 own: &mut scripts.events,
                 circuits: &mut scripts.circuits,
+                work: &mut scripts.work,
+                weather: &mut scripts.weather,
+                sky,
                 spawns: &mut *spawns,
                 refused: &mut refused,
                 time: time_of(sky, 0.0),
@@ -325,8 +405,9 @@ impl Scripts {
         let mut now = Vec::new();
         scripts.events.start(0.0, &mut now);
         for call in now {
-            scripts.call(call, rail, events, time_of(sky, 0.0), spawns);
+            scripts.call(call, rail, events, sky, 0.0, spawns);
         }
+        tell_missing(content, rail, |name| scripts.events.find(name).is_some());
         scripts.take_log(rail);
         Some(scripts)
     }
@@ -336,18 +417,23 @@ impl Scripts {
         call: HandlerCall,
         rail: &mut Railway,
         events: &mut Events,
-        time: SimulationTime,
+        sky: &Sky,
+        now: f64,
         spawns: &mut Vec<String>,
     ) {
+        self.work.ran(&call);
         let mut refused = 0;
         let mut seen = Seen {
             rail: &mut *rail,
             events,
             own: &mut self.events,
             circuits: &mut self.circuits,
+            work: &mut self.work,
+            weather: &mut self.weather,
+            sky,
             spawns,
             refused: &mut refused,
-            time,
+            time: time_of(sky, now),
         };
         if let Err(error) = self.lua.call_handler(call, &mut seen) {
             self.told.tell(rail, error.to_string());
@@ -355,7 +441,8 @@ impl Scripts {
         self.told.tell_refused(rail, refused);
     }
 
-    /// Runs the events of the scripts whose time has come. When they take too long for one step, those left come first in the next.
+    /// Runs the functions of the scripts whose time has come: first those of their launchers, then those of their events the scenery called,
+    /// then their events out of the queue. When they take too long for one step, those left come first in the next.
     ///
     /// How long that is goes by the clock too, so two computers may differ in it. Scripts run on one only: a guest has none, and is told
     /// what they did.
@@ -366,12 +453,20 @@ impl Scripts {
         sky: &Sky,
         now: f64,
         spawns: &mut Vec<String>,
+        observers: &[Observer],
     ) {
         self.lua.begin_step();
-        while let Some(call) = self.events.due(now) {
-            self.call(call, rail, events, time_of(sky, now), spawns);
+        self.work.begin_step(rail, events, observers, now);
+        loop {
+            let next = self.work.next(&mut self.events, events, now);
+            let Some(call) = next.or_else(|| self.events.due(now)) else {
+                break;
+            };
+            self.call(call, rail, events, sky, now, spawns);
+            // an event of the scenery it set off may have called one of a script
+            self.work.hear(events);
             if self.lua.is_step_over() {
-                let left = self.events.put_off(now);
+                let left = self.events.put_off(now) + self.work.waiting();
                 if left > 0 && !std::mem::replace(&mut self.overran, true) {
                     tracing::warn!(
                         "the events of the scripts take too long for one step, so {left} wait for the next one; this is told once"
@@ -392,6 +487,22 @@ impl Scripts {
         }
     }
 
+    /// The weather they asked for since this was called last.
+    pub fn take_weather(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.weather)
+    }
+
+    /// Their launchers and all else they have in the world, to be saved.
+    pub fn save_work(&self, events: &Events) -> Work {
+        self.work.to_be_saved(events)
+    }
+
+    /// Brings that back.
+    pub fn restore_work(&mut self, work: &Work, rail: &mut Railway, events: &mut Events) {
+        self.work = work.clone();
+        self.work.put_back(rail, events);
+    }
+
     /// The scripts, their events and the circuits they asked for. An error says why a script can't be saved.
     pub fn save(&self) -> Result<(Vec<u8>, ScriptEvents, Vec<String>), rsz_script::SaveError> {
         Ok((self.lua.save()?, self.events.clone(), self.circuits.clone()))
@@ -406,6 +517,8 @@ impl Scripts {
             lua: SceneryScripts::restore(folders(content), Limits::default(), &saved.0)?,
             events: saved.1.clone(),
             circuits: saved.2.clone(),
+            work: Work::default(),
+            weather: Vec::new(),
             told: Told::default(),
             overran: false,
         })

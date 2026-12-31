@@ -1,0 +1,9 @@
+skin test
+node 1500 0 p0 suspension scheme 1124 1 at 0.2 6.1 200 pole 1201 -2.75 0 200 endsuspension
+node 1500 0 p1 suspension scheme 1113 1 at -0.2 5.6 260 pole 1201 -2.75 0 260 endsuspension
+node 1500 0 p2 suspension scheme 1124 1 at 0.2 6.1 320 pole 1201 -2.75 0 320 endsuspension
+node 1500 0 a anchor device 0461 network YC120-2C pole 1201 -2.75 0 140 toward 0 5.6 200 color zolty guy 270 6.5 0 35 0 0 endanchor
+node 1500 0 b anchor device 0461 network YC120-2C pole 1201 -2.75 0 380 toward 0 5.6 320 color zolty guy 90 6.5 0 35 0 0 endanchor
+node -1 0 t chain power sub1 voltage 3300 current 2500 state 0 type YC120-2C anchor_start a anchor_end b middle p1 suspensions p0 p1 p2 endchain
+node -1 0 sub1 substation at 12 0 260 outlet o1 disconnector switch1 trip 4000 endsubstation
+node -1 0 switch1 disconnector state closed from t p1 to cable - card 0655 enddisconnector

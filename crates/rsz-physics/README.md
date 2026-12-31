@@ -276,7 +276,11 @@ another; `differential.cpp` beside it does the same with the original, and both 
 - **the heat** (`heat`): the engine, the oil and the two water circuits with their fans and shutters, by the model of the original
   or by the heat balance of `rsz_dynamics::diesel_cooling` (`CoolingModel=HeatBalance`), and the protections which go by them
   (`guard`);
-- **a steam locomotive** (`steam`): `rsz-steam` as the engine of a vehicle, once its definition is given the figures of one.
+- **a steam locomotive** (`steam`): `rsz-steam` as the engine of a vehicle with `SteamLocomotive:` in its file. One without that
+  section gives no force, as in the original. The regulator and the reverser are the two controllers and the direction, or levers
+  of their own (`VehicleCommand::SteamLever`); the water and the coal come out of the vehicle or of the tender coupled to it
+  (`SteamTender:`) and lighten it; the pump, the generator and the heating of the train take their steam. It never sleeps, for its
+  fire burns on. `state.diesel.steam.readings` is for the gauges, the sounds and the smoke, `SteamRods` for the rods of a model.
 
 ```rust
 use std::sync::Arc;
@@ -308,14 +312,14 @@ let state = rig.state(engine);
 assert!(state.traction.main.line_breaker.closed);
 assert!((60.0 * state.traction.revolutions - 600.0).abs() < 1.0); // it idles
 
-// no file of the game has the figures of a steam engine, so a definition is given them
+// `SteamLocomotive:` in a file does this too
 let mut fiz = rig::wagon();
 fiz.engine.kind = EngineKind::SteamEngine;
 fiz.body.power = 1500.0; // without a power the step asks a vehicle for no force
 let figures = SteamEngine::new(Parameters::default(), Arc::new(SteamTables::new())).unwrap();
 let locomotive = with_engine(VehicleDefinition::new("a steam locomotive", fiz).unwrap(), figures);
 let locomotive = rig.add("steam", locomotive, &Default::default(), 0.0, false);
-// its levers are `VehicleCommand::SteamControls`, what its boiler and its cylinders keep is in the state
+// its levers are `VehicleCommand::SteamLever`, what its boiler and its cylinders keep is in the state
 assert!(rig.state(locomotive).diesel.steam.is_some());
 ```
 
@@ -572,8 +576,8 @@ The keys of the messages and of the state of a vehicle, for the translations:
 ## Missing
 
 - Of the diesel and the steam engines:
-  - the figures of a steam engine in the files of the game: there is no format for them, `diesel::steam::with_engine` takes them
-    from code. The coal and the water it burns don't lighten its vehicle, and the air around it always has the same pressure;
+  - the pressure of the air for a steam engine: `VehicleInput::air_pressure` takes it, but the weather has none to give yet, so it
+    is that of the standard atmosphere;
   - the switch which starts the engine of another locomotive of the train (`vehicle/enginestart.h`) and the smoke
     (`vehicle/smoke.h`): they belong to the vehicle around the physics.
 - Of the air and the brakes: the log of the blending the original writes to `MEDLOGS/`, if there is such a folder (its figures

@@ -10,6 +10,7 @@ use rsz_scenery::Name;
 use serde::{Deserialize, Serialize};
 
 use crate::cell::{Cell, Contents};
+use crate::heard::Ear;
 use crate::launcher::Observer;
 use crate::program::{Act, Passage, Program};
 use crate::state::{Mismatch, State};
@@ -53,13 +54,16 @@ pub struct Sign<'a> {
 pub struct Events {
     pub(crate) program: Arc<Program>,
     pub(crate) state: State,
+    /// What the scripts are to be told. No part of the state: they save it with theirs.
+    pub(crate) ear: Ear,
 }
 
 impl Events {
     /// At the start of the scenery: the events which run by themselves are in the queue. The draws go by the seed.
     pub fn new(program: Arc<Program>, seed: u64) -> Self {
         let state = State::new(&program, seed);
-        let mut events = Self { program, state };
+        let ear = Ear::default();
+        let mut events = Self { program, state, ear };
         events.queue_first();
         events
     }
@@ -67,7 +71,8 @@ impl Events {
     /// Goes on from a state, one which came over the network or from a file.
     pub fn from_state(program: Arc<Program>, state: State) -> Result<Self, Mismatch> {
         state.check(&program)?;
-        Ok(Self { program, state })
+        let ear = Ear::default();
+        Ok(Self { program, state, ear })
     }
 
     /// All that changes as the events run.
@@ -175,7 +180,10 @@ impl Events {
     pub fn launch_named(&mut self, world: &mut dyn World, name: &str, by: Option<VehicleId>) -> bool {
         match self.program.event(name) {
             Some(event) => self.launch(world, event, by),
-            None => false,
+            None => {
+                self.tell_called(name, by, 0.0, None);
+                false
+            }
         }
     }
 
@@ -209,7 +217,12 @@ impl Events {
     ) {
         let program = Arc::clone(&self.program);
         for event in program.track_events(track, passage, driven) {
-            let delay = program.events[event.index()].delay;
+            let Some(delay) = program.event_delay(*event) else {
+                if let Some(name) = program.name_of_absent(*event) {
+                    self.tell_called(name, Some(vehicle), 0.0, most_delay);
+                }
+                continue;
+            };
             if most_delay.is_none_or(|most| delay <= most) {
                 self.launch(world, *event, Some(vehicle));
             }

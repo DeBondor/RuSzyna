@@ -273,6 +273,9 @@ impl Simulation {
                 if self.content.program.event_name(*event).is_none() {
                     return Err(Refusal::NoSuchThing);
                 }
+                if self.is_against_routes(*event) {
+                    return Err(Refusal::Locked);
+                }
                 self.events.launch(&mut self.rail, *event, None);
                 self.settle_events();
                 Ok(())
@@ -335,6 +338,12 @@ impl Simulation {
                 self.command(vehicle, VehicleCommand::SetEimicAnalog { position })
             }
             Action::Tend { vehicle, what } => self.tend(*vehicle, *what),
+            Action::Route(order) => self.route(order),
+            Action::Instruct(what) => self.instruct(what),
+            Action::RepairCoupler { vehicle, end } => {
+                let vehicle = self.own(*vehicle)?;
+                self.command(vehicle, VehicleCommand::RepairCoupler { end: *end })
+            }
             Action::Conduct { vehicle, what } => self.conduct(player, *vehicle, *what),
             Action::Faults { vehicle, faults } => {
                 let vehicle = self.own(*vehicle)?;
@@ -531,6 +540,9 @@ impl Simulation {
         }
         if state.set == path {
             return Err(Refusal::NothingToDo);
+        }
+        if self.dispatch.holds(track).is_some() {
+            return Err(Refusal::Locked);
         }
         self.rail.throw(track, path.into(), None, None);
         self.settle_events();

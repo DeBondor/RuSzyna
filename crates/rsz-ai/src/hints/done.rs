@@ -165,7 +165,9 @@ impl Driver {
             ControllerToSeries => branches_on(&motors) < 2,
             ControllerToZero => {
                 positions::is_no_power(motors.definition, motors.state)
-                    && positions::is_second_no_power(motors.definition, motors.state)
+                    // the cut-off of a steam engine gives nothing with the regulator shut
+                    && (motors.definition.steam.is_some()
+                        || positions::is_second_no_power(motors.definition, motors.state))
             }
             ControllerUnlockReverser => may_turn_reverser(&motors),
             PowerLess => motors.state.traction.force.abs() <= limit,

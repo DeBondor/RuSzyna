@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+// The tender of the steam locomotive made up for the tests: 32 t of water, 10 t of coal.
+Param. Category=train M=26500 Mred=1500 Vmax=110 PWR=0
+Dimensions: L=8.2 H=3.8 W=3.0 Cx=0.4
+Wheels: D=1.0 Tw=1.435 Axle=2'2' Ad=0 Bd=1.9 Rmin=140 BearingType=Normal
+Brake: BrakeValve=LSt Size=14 NBpA=2 MBF=60 MaxBP=3.9 BCN=2 BCR=0.17 BCD=0.1 BCM=6 BCS=1.1 BRE=0.9 BM=P10-Bg Vv=0.1 HiPP=5.0 LoPP=3.4
+BuffCoupl. CType=Screw kB=9000 DmaxB=0.11 FmaxB=700 kC=5000 DmaxC=0.12 FmaxC=850 beta=0.55 AllowedFlag=115
+Cntrl. BrakeSystem=Pneumatic BDelay1=20 BDelay2=8 BDelay3=42 BDelay4=20 BrakeDelays=GP LocalBrake=ManualBrake ManualBrake=Yes
+SteamTender: Water=32000 Coal=10000

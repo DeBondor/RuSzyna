@@ -317,10 +317,13 @@ pub struct Ambient {
     pub temperature: f64,
 }
 
+/// The pressure of the air where the weather tells none, Pa.
+pub const STANDARD_ATMOSPHERE: f64 = 1.01325e5;
+
 impl Default for Ambient {
     fn default() -> Self {
         Self {
-            pressure: 1.01325e5,
+            pressure: STANDARD_ATMOSPHERE,
             temperature: 15.0 + 273.15,
         }
     }

@@ -20,7 +20,8 @@
 //! - [`consist`], [`turning`], [`inspection`], [`condition`]: the train, its cabs, its brakes, how it stands;
 //! - [`speed`], [`approach`], [`brake_test`]: how fast to go and how hard to brake;
 //! - [`force`], [`braking`], [`brake_pipe`], [`controls`], [`throttle`], [`timed_levers`]: the levers for it;
-//! - [`engine`], [`doors`], [`physics_log`]: starting and stopping the engine, the passengers, the log.
+//! - [`engine`], [`doors`], [`physics_log`]: starting and stopping the engine, the passengers, the log;
+//! - [`shunting`]: the words and the rules of shunting, for who sets the routes.
 
 pub mod approach;
 pub mod brake_charge;
@@ -40,6 +41,7 @@ pub mod doors;
 pub mod driver;
 pub mod engine;
 pub mod force;
+mod given;
 pub mod handover;
 pub mod hints;
 pub mod inspection;
@@ -53,10 +55,12 @@ pub mod power_stall;
 pub mod reactions;
 pub mod scene;
 pub mod service;
+pub mod shunting;
 pub mod signal_passing;
 pub mod situation;
 pub mod speed;
 pub mod state;
+pub mod steam;
 pub mod table;
 #[cfg(test)]
 mod testing;

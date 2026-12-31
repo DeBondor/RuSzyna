@@ -138,6 +138,11 @@ impl Fiz {
         self
     }
 
+    /// A line more at the end.
+    pub fn push(&mut self, line: &str) {
+        self.0.push(line.to_owned());
+    }
+
     pub fn build(&self) -> Arc<VehicleDefinition> {
         self.build_with(|_| {})
     }

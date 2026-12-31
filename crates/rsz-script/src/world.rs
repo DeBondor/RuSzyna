@@ -5,6 +5,8 @@
 use rsz_core::{End, EventId, MemCellId, TrackId, VehicleId};
 use serde::{Deserialize, Serialize};
 
+use crate::request::{Kind, Reply, Request};
+
 /// An isolated track circuit of the scenery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct CircuitId(pub u32);
@@ -12,6 +14,18 @@ pub struct CircuitId(pub u32);
 /// The function a script gave to `event_create`. Valid for the [`crate::SceneryScripts`] which made it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct HandlerId(pub u32);
+
+/// A sound of the scenery, by its place among them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct SoundId(pub u32);
+
+/// A power source of the overhead line, by its place among them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct SourceId(pub u32);
+
+/// A launcher a script made. It has the number of its function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct LauncherId(pub u32);
 
 /// What a memory cell holds, or what a command to a vehicle consists of. The numbers come from a script and may be
 /// anything an `f64` can be, NaN included.
@@ -43,24 +57,41 @@ pub struct NewEvent {
     pub handler: HandlerId,
 }
 
-/// A run of an event made by a script: the function to call, and what it is called with.
+/// What calls a function of a script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cause {
+    /// An event the script made.
+    Event(EventId),
+    /// A launcher it made.
+    Launcher(LauncherId),
+}
+
+/// A run of an event or a launcher made by a script: the function to call, and what it is called with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandlerCall {
     pub handler: HandlerId,
-    pub event: EventId,
-    /// The vehicle which called the event, if any.
+    pub by: Cause,
+    /// The vehicle which set it off, if any.
     pub activator: Option<VehicleId>,
 }
 
 /// The simulation, as scripts see it.
 ///
 /// Names are compared as they are: the scenery's are in lower case, as its parser gives them. An id a script holds may be
-/// of an object which is gone by then; the methods answer with `None` (or do nothing), and never panic.
+/// of an object which is gone by then: a script gets an error for it, by [`World::exists`]. The methods themselves answer with `None` (or do
+/// nothing), and never panic.
 ///
 /// An event without any delay runs at once, inside [`World::create_event`] or [`World::dispatch_event`]. The world can't
 /// call a script at that point, so it adds the call to `now`, and the functions are called, in order, before the script
 /// goes on. Events which come out of the queue later are given to [`crate::SceneryScripts::call_handler`] by the owner.
 pub trait World {
+    /// Whether an object is there. Only a vehicle or a launcher can be gone.
+    fn exists(&self, kind: Kind, id: u32) -> bool;
+    /// The object of the name. No circuit is made for it, unlike by [`World::find_circuit`].
+    fn find(&mut self, kind: Kind, name: &str) -> Option<u32>;
+    /// Does or answers what a function asks for: the results, or why it can't be, which is an error of the script.
+    fn ask(&mut self, request: &Request) -> Reply;
+
     /// The time now.
     fn time(&self) -> SimulationTime;
 

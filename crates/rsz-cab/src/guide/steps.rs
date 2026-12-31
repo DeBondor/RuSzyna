@@ -95,6 +95,26 @@ told! {
         ResetMotorRelays "reset_motor_relays" "Reset the relays of the motors" "Odblokuj przekaźniki silników" "One tripped and keeps the motors cut off." "Któryś zadziałał i odcina silniki.";
         /// The lever of the hold coil back.
         FeedHoldCoil "feed_hold_coil" "Put the lever of the line breaker back on" "Przestaw dźwignię wyłącznika szybkiego z powrotem" "While it is off the breaker can't be closed." "Dopóki jest wyłączona, wyłącznika nie da się załączyć.";
+        /// The boiler gets water.
+        FeedBoiler "feed_boiler" "Open the injector" "Otwórz inżektor" "There is too little water over the firebox." "Nad skrzynią ogniową jest za mało wody.";
+        /// The fire gets coal.
+        PutCoalOn "put_coal_on" "Put coal on the fire" "Dorzuć węgla" "The bed on the grate is too thin to raise steam." "Warstwa na ruszcie jest za cienka, by dać parę.";
+        /// The dampers.
+        OpenDampers "open_dampers" "Open the dampers" "Otwórz klapy popielnika" "The fire needs its air." "Ogień potrzebuje powietrza.";
+        /// The blower.
+        OpenBlower "open_blower" "Open the blower" "Otwórz dmuchawkę" "Standing still only the blower draws the fire." "Na postoju ogień ciągnie tylko dmuchawka.";
+        /// Until there is steam.
+        RaiseSteam "raise_steam" "Wait for steam" "Poczekaj na parę" "The boiler has to get near its working pressure." "Ciśnienie w kotle musi się zbliżyć do roboczego.";
+        /// The cylinder cocks for a start.
+        OpenCocks "open_cocks" "Open the cylinder cocks" "Otwórz kurki cylindrowe" "Water left in the cylinders has to get out before they work." "Zanim cylindry zaczną pracować, musi z nich zejść woda.";
+        /// The screw all the way out.
+        SetFullGear "set_full_gear" "Wind the reverser all the way out" "Wykręć nawrotnicę do końca" "A start needs steam over most of the stroke." "Przy ruszaniu para musi działać przez większość skoku.";
+        /// The regulator.
+        OpenRegulator "open_regulator" "Open the regulator a little" "Otwórz lekko przepustnicę" "Too much at once and the wheels slip." "Zbyt dużo naraz i koła wpadną w poślizg.";
+        /// The cocks once the train rolls.
+        ShutCocks "shut_cocks" "Shut the cylinder cocks" "Zamknij kurki cylindrowe" "The cylinders are dry now, and the cocks only waste steam." "Cylindry są już suche, a kurki tylko marnują parę.";
+        /// The cut-off on the way.
+        ShortenCutOff "shorten_cut_off" "Wind the reverser towards the middle" "Skręć nawrotnicę ku środkowi" "At speed the steam does more work shut in early." "W biegu para odcięta wcześniej wykona więcej pracy.";
         /// Until the main circuit is ready.
         WaitForMainCircuit "wait_for_main_circuit" "Wait until the main circuit is ready" "Poczekaj na gotowość obwodu głównego" "It gets ready by itself in some seconds." "Sam będzie gotowy za kilka sekund.";
         /// The line breaker, or the engine.
@@ -205,6 +225,10 @@ told! {
         MotorRelay "motor_relay" "The relay of the motors tripped" "Zadziałał przekaźnik nadmiarowy silników" "They took too much current. Controllers to 0, then reset it." "Wzięły za duży prąd. Nastawniki na 0, potem go odblokuj.";
         /// The voltage is out of its limits.
         WrongVoltage "wrong_voltage" "The voltage is too high or too low" "Napięcie jest za wysokie lub za niskie" "Its relay holds the line breaker open." "Przekaźnik napięciowy nie pozwala załączyć wyłącznika.";
+        /// Too little steam.
+        NoSteam "no_steam" "There is too little steam" "Za mało pary" "The fire has to raise the pressure of the boiler." "Ogień musi podnieść ciśnienie w kotle.";
+        /// Too little water in the boiler.
+        NoWater "no_water" "There is too little water in the boiler" "Za mało wody w kotle" "The injector feeds it from the tender." "Zasila go inżektor z tendra.";
         /// The main circuit isn't ready.
         MainCircuitNotReady "main_circuit_not_ready" "The main circuit isn't ready yet" "Obwód główny nie jest jeszcze gotowy" "Wait some seconds." "Poczekaj kilka sekund.";
         /// The camshaft is on its way.

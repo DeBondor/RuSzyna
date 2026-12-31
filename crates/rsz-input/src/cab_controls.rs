@@ -273,6 +273,19 @@ static CONTROLS: &[Entry] = &[
     ("wiper4_sw", Some(C::Wiper4SwitchIncrease), Some(C::Wiper4SwitchDecrease)),
     ("wiper4cutoff_sw", Some(C::Wiper4CutoffToggle), None),
     ("wiper4drive", Some(C::Wiper4Handle), None),
+    // a steam locomotive, which the C++ has no controls for
+    ("steamblower", Some(C::SteamBlowerIncrease), Some(C::SteamBlowerDecrease)),
+    ("steamdampers", Some(C::SteamDampersIncrease), Some(C::SteamDampersDecrease)),
+    ("steamfiredoor", Some(C::SteamFireDoorIncrease), Some(C::SteamFireDoorDecrease)),
+    ("steamfiring", Some(C::SteamFiringIncrease), Some(C::SteamFiringDecrease)),
+    ("steaminjector1", Some(C::SteamLiveInjectorIncrease), Some(C::SteamLiveInjectorDecrease)),
+    ("steaminjector2", Some(C::SteamExhaustInjectorIncrease), Some(C::SteamExhaustInjectorDecrease)),
+    ("steamblowdown", Some(C::SteamBlowdownIncrease), Some(C::SteamBlowdownDecrease)),
+    ("steamregulator", Some(C::MasterControllerSet), None),
+    ("steamreverser", Some(C::SecondControllerSet), None),
+    ("steamcocks_sw", Some(C::SteamCocksToggle), None),
+    ("steamrake_bt", Some(C::SteamRakeActivate), None),
+    ("steamfireman_sw", Some(C::SteamFiremanToggle), None),
 ];
 
 /// The commands the left and the right mouse button give on a control. `label` is the name the control has in the `.mmd`,
@@ -295,8 +308,8 @@ mod tests {
 
     #[test]
     fn controls_give_the_commands_of_the_cpp() {
-        // two of them are our own
-        assert_eq!(CONTROLS.len(), 263);
+        // two of them are our own, and the twelve of the steam locomotive
+        assert_eq!(CONTROLS.len(), 275);
         assert_eq!(
             cab_control("mainctrl:"),
             Some([Some(C::MasterControllerSet), None])

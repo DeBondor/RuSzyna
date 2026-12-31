@@ -14,7 +14,7 @@ pub mod watch;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::ControlFlow;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use rayon::prelude::*;
@@ -38,7 +38,11 @@ use ground::{GroundDetail, GroundStore};
 use kind::{Depot, KindKey};
 use places::Places;
 use start::{Asked, Settings, Start};
+
+use crate::signals::Signals;
 pub use watch::{Stage, Watch};
+
+use crate::planet::{Planet, PlanetSettings};
 
 /// The files with the names of the cells, the models and the tracks of a scenery are at most so large.
 const MOST_HEADER: u64 = 256 << 20;
@@ -67,6 +71,8 @@ pub struct Wish {
     pub now: Option<(Date, f64)>,
     /// A folder of the player: the scripts of each scenery may keep files in one of their own in it. None: they keep nothing.
     pub script_data: Option<PathBuf>,
+    /// The scenery lies on a globe. No, unless the player says so.
+    pub planet: PlanetSettings,
 }
 
 impl Default for Wish {
@@ -82,6 +88,7 @@ impl Default for Wish {
             vehicle_models: true,
             now: None,
             script_data: None,
+            planet: PlanetSettings::default(),
         }
     }
 }
@@ -156,6 +163,8 @@ pub struct Content {
     pub weather: Setup,
     /// Hours to be added to all timetables.
     pub hours_later: f32,
+    /// Where it lies on a globe, if the player wants one. The simulation goes by the plane all the same.
+    pub planet: Option<Planet>,
     /// What the friction of the tracks is multiplied by.
     pub friction: f32,
     /// The scenario waits for the player.
@@ -164,6 +173,8 @@ pub struct Content {
     pub without: Vec<Runtime>,
     /// Where the scripts of the scenery may write.
     pub script_data: Option<PathBuf>,
+    /// The signals, looked for as somebody asks for them first.
+    pub(crate) signals: OnceLock<Signals>,
     /// The number all chance follows from.
     pub seed: u64,
     /// The faults of files read later on.
@@ -190,7 +201,8 @@ pub(crate) struct Linked<'a> {
 
 impl Names for Linked<'_> {
     fn event(&self, name: &str) -> Option<EventId> {
-        self.program.event(name)
+        // one a script makes has a number to be called by too
+        self.program.event_to_call(name)
     }
 
     fn for_standing(&self, event: EventId) -> bool {
@@ -404,7 +416,14 @@ impl Content {
             temperature: wish.temperature,
             now: wish.now,
         };
-        let Start { weather, hours_later } = settings.start(&asked, &header, &entries);
+        let Start {
+            mut weather,
+            hours_later,
+        } = settings.start(&asked, &header, &entries);
+        let planet = Planet::new(&wish.planet, &header);
+        if let Some(planet) = &planet {
+            planet.set_sky(&mut weather, &entries);
+        }
         let places = Places::find(&files, &entries);
         let mut model_names = HashMap::new();
         for (number, model) in places.models.iter().enumerate() {
@@ -486,6 +505,7 @@ impl Content {
             cameras: BTreeMap::new(),
             weather,
             hours_later,
+            planet,
             friction: settings.friction.unwrap_or(1.0),
             begins_paused: settings.paused,
             without: settings.without,
@@ -493,6 +513,7 @@ impl Content {
                 .script_data
                 .as_deref()
                 .and_then(|root| rsz_script::files::data_folder(root, &wish.scenery)),
+            signals: OnceLock::new(),
             seed: wish.seed,
             diagnostics,
             report: Report::default(),
@@ -532,6 +553,11 @@ impl Content {
             "the scenery is read"
         );
         Ok(Arc::new(content))
+    }
+
+    /// The signals of the scenery. They are looked for once, as somebody asks for them first.
+    pub fn signals(&self) -> &Signals {
+        self.signals.get_or_init(|| Signals::of(self))
     }
 
     /// Reads the definitions of all vehicles, side by side.

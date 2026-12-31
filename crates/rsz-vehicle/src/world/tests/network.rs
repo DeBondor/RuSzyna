@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+use std::sync::Arc;
+
 use rsz_core::Pose;
 use rsz_core::glam::DQuat;
 use rsz_physics::event::VehicleSound;
@@ -617,4 +619,106 @@ fn wipers_of_a_car_without_a_battery_have_the_voltage_of_the_train() {
         assert!(moved(true, is_replica) > 0.9);
         assert_eq!(moved(false, is_replica), 0.0);
     }
+}
+
+#[test]
+fn a_steam_locomotive_is_shown_with_its_smoke_and_its_beats() {
+    use rsz_physics::diesel::steam::SteamLever;
+    use rsz_vehicle_def::fiz::{EngineKind, Steam};
+
+    let mut layout = Layout::default();
+    layout.plain("line", at(0.0, 0.0), at(0.0, 2000.0));
+    let stock = stock_with(|fiz| {
+        fiz.engine.kind = EngineKind::SteamEngine;
+        fiz.body.power = 1600.0;
+        fiz.steam = Some(Box::new(Steam::default()));
+        (fiz.control.main_positions, fiz.control.second_positions) = (20, 20);
+    });
+    let mut scenes = [Scene::new(&layout), Scene::new(&layout)];
+    let ids = scenes.each_mut().map(|scene| {
+        scene.put_with("steam", "line", 300.0, |placing| {
+            placing.stock = Arc::clone(&stock)
+        })
+    });
+    assert_eq!(ids[0], ids[1]);
+    let id = ids[0];
+    let [mut host, mut guest] = scenes;
+    guest.world.set_replica(id, true);
+    for command in [
+        VehicleCommand::SteamLever {
+            lever: SteamLever::Reverser,
+            value: 0.8,
+        },
+        VehicleCommand::SteamLever {
+            lever: SteamLever::Regulator,
+            value: 0.6,
+        },
+        VehicleCommand::SteamLever {
+            lever: SteamLever::Blower,
+            value: 0.5,
+        },
+        VehicleCommand::SteamLever {
+            lever: SteamLever::CylinderCocks,
+            value: 1.0,
+        },
+        VehicleCommand::SteamFireman { on: false },
+    ] {
+        host.world.command(id, command).expect("it can be done");
+    }
+    // what only it has is told of it alone: another vehicle costs no more on the line than before
+    let plain = host.put("plain", "line", 600.0);
+    let told = |id| (host.world.levels(id).len(), host.world.switched(id).len());
+    assert_eq!(told(id), (told(plain).0 + 13, told(plain).1 + 13));
+    let steam = |scene: &Scene| scene.state(id).diesel.steam.as_ref().expect("it has").clone();
+    let mut began = None;
+    for _ in 0..500 {
+        host.push(&[id], 8.0);
+        host.frame();
+        let anchor = host.world.train_place(id, &host.network).expect("on the tracks");
+        let shown = ShownPlace {
+            anchor,
+            travelled: anchor.travelled,
+            speed: anchor.speed,
+            acceleration: anchor.acceleration,
+        };
+        assert!(guest.world.show_train(id, &shown, &mut guest.network));
+        assert!(guest.world.show_levels(id, &host.world.levels(id)));
+        assert!(guest.world.show_switched(id, &host.world.switched(id)));
+        guest.frame();
+        began.get_or_insert_with(|| [&host, &guest].map(|scene| steam(scene).readings.beats));
+    }
+    let (there, here) = (steam(&host), steam(&guest));
+    assert!(!here.fireman);
+    let near = |one: f64, other: f64, by: f64| assert!((one - other).abs() <= by, "{one} and {other}");
+    let (told, seen) = (there.readings, here.readings);
+    assert!(
+        told.chimney_steam > 0.5 && told.cocks > 0.0 && told.blower > 0.0,
+        "{told:?}"
+    );
+    near(told.boiler_pressure, seen.boiler_pressure, 0.01);
+    near(told.chest_pressure, seen.chest_pressure, 0.01);
+    near(told.water_glass, seen.water_glass, 0.01);
+    near(told.chimney_steam, seen.chimney_steam, 0.02);
+    near(told.chimney_gas, seen.chimney_gas, 0.02);
+    near(told.cocks, seen.cocks, 0.02);
+    near(told.blower, seen.blower, 0.02);
+    near(told.smoke, seen.smoke, 0.01);
+    near(told.tender_water, seen.tender_water, 50.0);
+    near(told.tender_coal, seen.tender_coal, 10.0);
+    near(told.injectors, seen.injectors, 0.1);
+    near(told.fire_temperature, seen.fire_temperature, 10.0);
+    // its smoke looks the same, and it is heard as often
+    let plume = |scene: &Scene| {
+        let body = scene.world.fleet().vehicle(id).expect("there");
+        crate::steam::plume(body.definition(), &body.state).expect("it has a chimney")
+    };
+    near(plume(&host).density, plume(&guest).density, 0.02);
+    let began = began.expect("it went");
+    let beats = [told.beats - began[0], seen.beats - began[1]];
+    assert!(beats[0] > 40 && beats[0].abs_diff(beats[1]) <= 3, "{beats:?}");
+    // its levers stand as they do there
+    let levers = [&host, &guest].map(|scene| scene.state(id).diesel.steam_controls);
+    near(levers[0].regulator, levers[1].regulator, 1e-9);
+    near(levers[0].blower, levers[1].blower, 1e-9);
+    assert!(levers[1].cylinder_cocks);
 }

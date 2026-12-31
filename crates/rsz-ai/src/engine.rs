@@ -316,9 +316,10 @@ impl Driver {
         }
         let motors = self.controlling;
         let runs = |scene: &Scene<'_, '_>| {
-            scene
-                .body(motors)
-                .is_some_and(|motors| motors.state.traction.main.line_breaker.closed)
+            scene.body(motors).is_some_and(|motors| {
+                // a boiler stays in steam: there is no breaker to open, and no engine to stop
+                motors.state.traction.main.line_breaker.closed && motors.definition.steam.is_none()
+            })
         };
         if !runs(scene) {
             self.switch_rest_off(scene);

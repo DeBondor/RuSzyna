@@ -231,6 +231,18 @@ pub enum SignalKind {
     Hump,
 }
 
+impl SignalKind {
+    /// Whether it tells of itself, and not of a signal or a level crossing farther on.
+    pub fn stands_for_itself(self) -> bool {
+        !matches!(self, Self::Distant | Self::Repeater | Self::Crossing)
+    }
+
+    /// Whether trains go by it from one to the next.
+    pub fn is_for_trains(self) -> bool {
+        matches!(self, Self::Main | Self::Block)
+    }
+}
+
 /// What a signal can show.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Head {

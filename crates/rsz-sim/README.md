@@ -16,8 +16,11 @@ roads, weather, animals and people. It joins the crates which know one thing eac
   lights, cab shake, people, models moved by events, blades of switches, and the ground by squares.
 - **`movement::Movement`** has the clips and the channels of a model the events set: names and times of the simulation, saved and told to
   the others by whoever leads the scenery. `Movement::animator` makes of it what moves the bones, for whoever has the model loaded.
+- **`planet`** says where a scenery lies on a globe (`Wish::planet`, off by default; `WorldView::planet`), for who draws it. The simulation goes by
+  the plane either way, to the bit; only its sun and its moon are those of the place where the scenery begins. `Planet::sky` has them for a camera.
 - **`Saved`** is the whole state, every lever, needle and timer of a desk and the chances still to be drawn among it. A simulation restored
   from it goes on to the bit as the one which was saved. Taking it changes nothing, so it can be done at any time.
+- **`signals`** has the signals of the scenery by their meaning, the routes of a dispatcher and the tools of an instructor, see below.
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
 - **`record`** fills the black box and the driving log with its score.
   `Begin::odometers` takes those of earlier drives, `Ended::odometers` gives them back.
@@ -68,7 +71,7 @@ A frame is two steps of the physics of 0.01 s, as in the C++ (`docs/vehicle-arch
 4. wires, road traffic, programs of vehicles,
 5. the vehicles: `VehicleWorld::begin`, for each `prepare` and its driver's turn, `finish` with the physics on several threads,
 6. switches, buckled tracks and the events they and the vehicles set off,
-7. cabs with players in them, launchers of events, scripts,
+7. cabs with players in them, launchers of events, scripts, then the routes and the obstacles,
 8. people, on what the vehicles and the ground are now (and the cab shake of every vehicle somebody rides in); the ground near them comes and goes,
 9. animals, what the drivers told, the black box.
 
@@ -124,6 +127,34 @@ The models which events hide or move are in no square. Each is a piece by itself
 stops people where it is now. While a part moves it lets everybody through, and a model which is hidden isn't there. The game which draws
 the world walks its player by the same pieces (`Streaming::things`), so the host and a guest run into the same.
 
+## Signals and routes
+
+- `Simulation::signals` has the signals `rsz_events::signalling::FoundSignals` finds, with the place and the way each stands for: where the
+  event of a track reads it, else beside the nearest track. `signal_shown`, `signal_ahead` and `signals_ahead_of` say what they mean now.
+  It is worked out when it is first asked for (`Content::signals`), so who shows a map asks for it while loading.
+- `Action::Route` sets a route from signal to signal, over several of them too, or to the end of a track; `way_between` and `may_set` tell
+  before whether it can be. The way is the one which leaves the straight path of the fewest switches, and of those the shortest.
+- A route is refused if a vehicle or another route is on it, if the scenery has cleared a signal over it, or if the scenery has the same
+  route and its conditions don't hold (`Refusal::HeldByScenery`). Shunting may go to vehicles which stand, but not over switches under them.
+- Its switches are thrown by the scenery's own events, so that its cells know of it, and are locked: players can't throw them, nor set off
+  an event which does. Then the signal is cleared by its own event, with the aspect of the next one, and follows that. It goes to stop
+  behind the first axles of a train, or behind the last ones in shunting. What the train has left is free at once; the rest until it
+  stands on the last track.
+- The events of the scenery win: one which throws a locked switch breaks the route, and the signal goes to stop. Where nobody sets a
+  route nothing of this does anything, and old sceneries run to the bit as before.
+- A scenery asks for a route by the memory cell `__dispatch.route` (`signals/asked.rs`).
+- `Action::Instruct` is for whoever leads the session, and for no role of it: obstacles (a train which touches one sets off the event
+  `obstacle_collision`), Pc6 and A1, commands to a driver, single lamps. `Action::RepairCoupler` mends one coupler with `Right::Spawn`.
+- Routes and obstacles are in a `Saved`. In a session the host has them and tells the others what changes (`OfVehicles::Dispatch`).
+
+## Scripts of a scenery
+
+`sim/scripts.rs` runs the Lua scripts, `script/` answers what they ask: `docs/SCENERY-LUA.md` has every function with an example, all of which
+`tests/scenery_lua.rs` runs. What a script changes goes out as an `Effect`, like what an event changes: a saved drive and the other machines
+have it the same way. In a step the launchers of scripts come first, then their events the scenery called, then those of their own whose time
+has come; what is over the budget of a step waits for the next one. In a session only the leading machine runs them, and the machine
+which moves a train is told of the orders and timetables for it. A saved drive keeps the launchers and the submodels on their way with the scripts.
+
 ## In a session
 
 - A driver's machine moves their train, the host all others, the scenery and the clock. All see the trains of the others as `rsz-net`
@@ -156,6 +187,19 @@ nothing else. In `tests/session.rs`, over a line which loses, delays and mixes u
 speed, wagons coupled on, a player who is lost. `tests/handing.rs` has the trains which change hands with a state that is old, comes late,
 or speaks of trains it has nothing to do with.
 
+`tests/scenery_lua.rs` and `tests/scenery_lua_world.rs` have the scripts of sceneries, on a small station of their own (`tests/script/`).
+
+`tests/etcs_line.rs` drives `testowo_etcs.scn` of `content/testowo`: a mission begun in level 2 and driven to a stop at the end of its
+authority, past works the balises tell of; a train tripped past the end; the radio block centre silent, and with an emergency stop; a magnet
+read to the frame; the mission and the magnet of a guest in a session. The drive is saved on the way and goes on to the bit.
+
+`tests/signals.rs` sets routes for the trains of `content/testowo`, alone and in a session, and tells of installed sceneries how many of
+their signals are understood (ignored).
+
+`tests/steam.rs` drives a made-up steam locomotive with ten coaches (`tests/steam/`): started and stopped by the computer, fired up again,
+saved and gone on from, written into the black box, handed over in a session. `cargo test -p rsz-sim --test steam -- --ignored` drives the
+20 km, 17 minutes of the line in two of the clock: on 31 December 2026 with 2.5 t of water and 281 kg of coal.
+
 `tests/installation.rs` needs a MaSzyna installation, and `--release`. Ten minutes of each scenery, 23 December 2026, i.e. 30 000 frames, with
 other work on the computer, the first four side by side:
 
@@ -177,9 +221,11 @@ and 16 times (1.25 ms, 34.5 ms), and all that happened in `l053_poranek.scn` was
 
 ## Missing
 
-- **The sounds of the ETCS** of a train the program drives on another machine, and that of a hose taken off alone there: only whole couplings
-  are heard to part.
-- **Signalling by meaning** (PARITY L03) and **loading the logic by regions** (L15).
+- The sound of a hose taken off alone on another machine: only whole couplings are heard to part.
+- **Loading the logic by regions** (L15).
+- Of the routes: no overlap behind the last signal, no flank protection by switches beside the way, no substitute signal, and no block from
+  station to station but the conditions of the scenery.
+- The original sets off the launcher of an obstacle for somebody on foot as well; here only a train with a person at its desk does.
 - **Live weather**: `Action::Weather` takes it, nobody fetches it yet. That is for `rsz-app`.
 - `CabRequest::MoveAlong`, a debug key which moves a train along, isn't done. `Action::Move` puts it on another track.
 - The forms people walk on are worked out anew at each start; a cache on the disk would spare about a second in a large scenery.

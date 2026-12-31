@@ -3,8 +3,9 @@
 #![allow(dead_code, reason = "each test file uses its part")]
 
 use rsz_core::{End, EventId, MemCellId, TrackId, VehicleId};
+use rsz_script::request::{Kind, Reply, Request, Told, Watch};
 use rsz_script::{
-    CellValues, CircuitId, Folders, HandlerCall, Level, Limits, LogLine, NewEvent, SceneryScripts,
+    Cause, CellValues, CircuitId, Folders, HandlerCall, Level, Limits, LogLine, NewEvent, SceneryScripts,
     ScriptError, SimulationTime, World,
 };
 
@@ -21,6 +22,14 @@ pub struct Yard {
     pub commands: Vec<(VehicleId, CellValues)>,
     pub trainsets: Vec<String>,
     pub time: SimulationTime,
+    /// Vehicles which are gone.
+    pub gone: Vec<VehicleId>,
+    /// What was asked for by a request.
+    pub asked: Vec<Request>,
+    /// What the requests are answered with, the next one first; nothing when there is none left.
+    pub replies: Vec<Reply>,
+    /// The launchers with their functions.
+    pub launchers: Vec<(Watch, u32)>,
 }
 
 fn place<T>(list: &[(String, T)], name: &str) -> Option<u32> {
@@ -30,6 +39,39 @@ fn place<T>(list: &[(String, T)], name: &str) -> Option<u32> {
 }
 
 impl World for Yard {
+    fn exists(&self, kind: Kind, id: u32) -> bool {
+        match kind {
+            Kind::Vehicle => !self.gone.contains(&VehicleId(id)),
+            Kind::Launcher => self.launchers.iter().any(|(_, own)| *own == id),
+            _ => true,
+        }
+    }
+    fn find(&mut self, kind: Kind, name: &str) -> Option<u32> {
+        match kind {
+            Kind::Event => place(&self.events, name),
+            Kind::Track => place(&self.tracks, name),
+            Kind::Circuit => place(&self.circuits, name),
+            Kind::Cell => place(&self.cells, name),
+            // the others have their numbers for their names
+            _ => name.strip_prefix("no ")?.parse().ok(),
+        }
+    }
+    fn ask(&mut self, request: &Request) -> Reply {
+        self.asked.push(request.clone());
+        match request {
+            Request::Watch(watch, handler) => {
+                self.launchers.push((watch.clone(), handler.0));
+                return Ok(vec![Told::Object(Kind::Launcher, handler.0)]);
+            }
+            Request::StopWatch(launcher) => self.launchers.retain(|(_, own)| *own != launcher.0),
+            _ => {}
+        }
+        if self.replies.is_empty() {
+            Ok(vec![])
+        } else {
+            self.replies.remove(0)
+        }
+    }
     fn time(&self) -> SimulationTime {
         self.time
     }
@@ -62,7 +104,7 @@ impl World for Yard {
             Some((_, Some(made))) => {
                 let call = HandlerCall {
                     handler: made.handler,
-                    event,
+                    by: Cause::Event(event),
                     activator,
                 };
                 if made.delay == 0.0 && made.random_delay == 0.0 {

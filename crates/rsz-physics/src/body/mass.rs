@@ -3,6 +3,7 @@
 //! The masses and the coefficients of the resistance.
 
 use crate::definition::VehicleDefinition;
+use crate::diesel::steam::mass_without_load;
 use crate::settings::Settings;
 use crate::state::VehicleState;
 use crate::types::{Damage, GRAVITY};
@@ -17,6 +18,9 @@ pub fn compute_mass(definition: &VehicleDefinition, state: &mut VehicleState, se
     let body = &definition.fiz.body;
     // the rotating masses are counted in here, though the original doubts whether they should be everywhere
     let mut total = body.empty_mass + body.rotating_mass;
+    if let Some(changing) = mass_without_load(definition, state) {
+        total = changing + body.rotating_mass;
+    }
     if state.load.amount != 0.0 {
         let unit = if definition.fiz.load.quantity.eq_ignore_ascii_case("tonns") {
             1000.0

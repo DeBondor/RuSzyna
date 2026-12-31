@@ -235,3 +235,55 @@ fn a_cab_which_is_only_listened_to_changes_nothing() {
     heard.update(&mut bench.rig.fleet, &calls(false), 0.02);
     assert!(!heard.noise().loops().contains_key(&CabSound::Buzzer));
 }
+
+#[test]
+fn the_etcs_of_a_vehicle_moved_elsewhere_is_heard_by_what_is_told() {
+    use rsz_protection::etcs::EtcsCalls;
+
+    let sounds = [CabSound::EtcsInfo, CabSound::EtcsOverspeed, CabSound::EtcsWarning];
+    let mut bench = Bench::changed(|fiz, mmd| {
+        fiz.control.security.etcs_level2 = true;
+        for sound in sounds {
+            mmd.cab_sounds.insert(sound, SoundDef::single("etcs.wav"));
+        }
+    })
+    .powered();
+    let kit = Arc::clone(bench.cab.kit());
+    let mut listener = Cab::enter(
+        &mut bench.rig.fleet,
+        bench.vehicles[0],
+        kit,
+        Crew::Listener,
+        CabSettings::default(),
+    )
+    .expect("the vehicle is there");
+    let mut hear = |information, overspeed, warning| {
+        let around = Surroundings {
+            heard: Some(Heard {
+                etcs: EtcsCalls {
+                    information,
+                    overspeed,
+                    warning,
+                },
+                ..Heard::default()
+            }),
+            ..Surroundings::default()
+        };
+        let before = listener.noise().cues().count();
+        listener.update(&mut bench.rig.fleet, &around, 0.02);
+        let cues: Vec<_> = listener
+            .noise()
+            .cues()
+            .since(before)
+            .map(|cue| cue.source)
+            .collect();
+        let goes_on = listener.noise().loops().contains_key(&CabSound::EtcsWarning);
+        (cues, goes_on)
+    };
+    use SoundSource::Cab as Of;
+    assert_eq!(hear(7, false, false), (vec![], false), "what was before");
+    assert_eq!(hear(8, false, false), (vec![Of(CabSound::EtcsInfo)], false));
+    assert_eq!(hear(8, true, false), (vec![Of(CabSound::EtcsOverspeed)], false));
+    assert_eq!(hear(8, true, true), (vec![], true));
+    assert_eq!(hear(8, false, false), (vec![], false));
+}

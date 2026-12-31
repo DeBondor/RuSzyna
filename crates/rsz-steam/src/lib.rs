@@ -37,8 +37,8 @@ pub use engine::{Beats, Engine, EngineInput, EngineOutput};
 pub use locomotive::{Controls, Environment, Locomotive, LocomotiveOutput};
 pub use parameters::{
     Ambient, AuxiliaryParameters, BoilerParameters, CylinderParameters, DraughtParameters, FuelParameters,
-    LONGEST_STEP, ParameterError, Parameters, RegulatorParameters, SuperheaterParameters,
-    ValveGearParameters,
+    LONGEST_STEP, ParameterError, Parameters, RegulatorParameters, STANDARD_ATMOSPHERE,
+    SuperheaterParameters, ValveGearParameters,
 };
 pub use properties::{
     BAR, Fluid, KELVIN, Orifice, Saturated, SteamTables, Superheated, TECHNICAL_ATMOSPHERE, Upstream,

@@ -26,7 +26,7 @@ use std::sync::Arc;
 use rsz_ai::{Clock, Driver, Drivers, PhysicsLog, Told};
 use rsz_cab::guide::{Advice, Goal};
 use rsz_core::glam::DVec3;
-use rsz_core::{Frame, PHYSICS_DT, PlayerId, Pose, VehicleId, WalkerId};
+use rsz_core::{Frame, MemCellId, PHYSICS_DT, PlayerId, Pose, VehicleId, WalkerId};
 use rsz_events::{Events, Observer, Passage, TrainPlace};
 use rsz_physics::FrameTime;
 use rsz_script::ladder::vehicle::Ladders;
@@ -54,6 +54,7 @@ use crate::objects::Objects;
 use crate::people::{Folk, Player, walker_of};
 use crate::record::Records;
 use crate::rules::Rules;
+use crate::signals::{ASKING_CELL, Dispatch};
 
 /// Steps of the physics in a frame.
 pub const STEPS: u32 = 2;
@@ -102,6 +103,10 @@ pub struct Simulation {
     pub(crate) looks: crate::inspect::Looks,
     /// Doors a conductor shuts, which give their signal first.
     pub(crate) closing: Vec<conducting::Closing>,
+    /// The routes which are set, and the obstacles.
+    pub(crate) dispatch: Dispatch,
+    /// The memory cell the scenery asks for routes by, if it has one.
+    pub(crate) asking_cell: Option<MemCellId>,
 }
 
 impl std::fmt::Debug for Simulation {
@@ -184,6 +189,8 @@ impl Simulation {
             logs: Default::default(),
             looks: Default::default(),
             closing: Vec::new(),
+            dispatch: Dispatch::default(),
+            asking_cell: content.program.cell(ASKING_CELL),
             content: Arc::clone(content),
             rules,
         }
@@ -234,6 +241,7 @@ impl Simulation {
             &self.sky,
             &mut self.spawns,
         );
+        self.weather_of_scripts();
         self.settle_events();
     }
 
@@ -296,8 +304,17 @@ impl Simulation {
             let observers = self.observers();
             self.events.finish_step(&mut self.rail, &observers);
             if let Some(scripts) = &mut self.scripts {
-                scripts.step(&mut self.rail, &mut self.events, &self.sky, now, &mut self.spawns);
+                scripts.step(
+                    &mut self.rail,
+                    &mut self.events,
+                    &self.sky,
+                    now,
+                    &mut self.spawns,
+                    &observers,
+                );
             }
+            self.weather_of_scripts();
+            self.step_dispatch();
         }
         self.settle_events();
 

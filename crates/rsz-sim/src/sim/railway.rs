@@ -64,6 +64,12 @@ pub(crate) enum Later {
         request: rsz_events::crew::Request,
         activator: Option<VehicleId>,
     },
+    Timetable {
+        vehicle: VehicleId,
+        text: String,
+        speed: f64,
+        minutes: i32,
+    },
 }
 
 /// All of the railway but its events.
@@ -248,6 +254,17 @@ impl Railway {
                 self.vehicles.set_settings(settings);
             }
             Effect::Message(text) => self.out.push(Happening::Message(text)),
+            Effect::Timetable {
+                vehicle,
+                text,
+                speed,
+                minutes,
+            } => self.later.push(Later::Timetable {
+                vehicle,
+                text,
+                speed,
+                minutes,
+            }),
         }
     }
 
@@ -327,6 +344,16 @@ impl Railway {
                 command,
                 position,
             } => self.command_driver(events, vehicle, &command, position),
+            Later::Timetable {
+                vehicle,
+                text,
+                speed,
+                minutes,
+            } => {
+                if let Err(why) = self.give_timetable(events, vehicle, &text, speed, minutes) {
+                    tracing::warn!("a timetable of a script: {why}");
+                }
+            }
             Later::Crew { request, activator } => {
                 let manned = std::mem::take(&mut self.manned);
                 let decision = self.with_drivers(events, |drivers, around| {
@@ -365,7 +392,7 @@ impl Railway {
         }
     }
 
-    fn moves_elsewhere(&self, vehicle: VehicleId) -> bool {
+    pub fn moves_elsewhere(&self, vehicle: VehicleId) -> bool {
         let known = self.vehicles.vehicle(vehicle);
         known.is_some_and(|vehicle| vehicle.is_replica())
     }

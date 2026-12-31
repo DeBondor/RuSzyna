@@ -57,6 +57,7 @@ impl World for Traffic {
             Effect::DriverCommand { .. } => "driver",
             Effect::VehicleCommand { .. } => "vehicle",
             Effect::Crew { .. } => "crew",
+            Effect::Timetable { .. } => "timetable",
             Effect::Switch { .. } => "switch",
             Effect::TrackVelocity { .. } => "velocity",
             Effect::TrackBuckle { .. } => "buckle",

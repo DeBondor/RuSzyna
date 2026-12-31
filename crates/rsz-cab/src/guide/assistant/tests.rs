@@ -6,12 +6,12 @@ use super::*;
 use crate::bench::{Bench, add};
 use crate::guide::Condition;
 
-fn advise(bench: &mut Bench) -> Advice {
+pub(super) fn advise(bench: &mut Bench) -> Advice {
     bench.cab.advise(Goal::Moving, &mut bench.rig.fleet).unwrap()
 }
 
 /// Does what is advised until it is another step, a few seconds at most.
-fn do_step(bench: &mut Bench, step: Step) -> Step {
+pub(super) fn do_step(bench: &mut Bench, step: Step) -> Step {
     for _ in 0..80 {
         let advice = advise(bench);
         if advice.step != step {

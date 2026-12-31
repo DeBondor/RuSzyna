@@ -17,6 +17,8 @@ the caller carries it out. The only file it reads and writes is that of the odom
   names of the submodels, and which couplers, hoses, lamps and boards are shown. A renderer and the people who get in use the same.
 - `load`, `destination`, `lights`, `odometer`, `smoke`, `snow_wake`, `joints`, `shake`, `driver_figure` and `universal_drag` are
   the small models beside it.
+- `steam` tells what comes out of the chimney of a steam locomotive with the figures of its engine (`plume`: how much, how thick, how
+  black), which `smoke` takes for it, and turns its cranks and counts its beats on a machine which only shows it.
 - `own_wipers` gives a vehicle with a cab what its files lack of the wipers: two drives, one for each end, with a switch of four positions (off,
   at intervals, slow, fast), and the knob in the model of its cab nobody uses, which goes to what its plate says. `rsz-sim` and `rsz-app` both call it where they read a definition,
   so a server and all its guests come to the same; the physics doesn't know of it. In a car whose
@@ -178,8 +180,7 @@ The cars go farther than their speed in sharp curves of the roads, whose length 
 
 - **The sounds of vehicles** (`vehicle/dynamic/sounds.cpp`, P14). What sets them off is there: `Report::events` and `Report::signs`,
   the clatter of each wheel over each joint among them.
-- **Track points, ETCS and roads with lanes in a real scenery** (L07): no scenery of the installation has any, so they were tried on
-  small layouts only.
+- **Roads with lanes in a real scenery**: no scenery of the installation has any, so they were tried on small layouts only.
 - **The haze of the snow** a train throws up (L10): `snow_wake` gives how much and where, drawing it is for `rsz-render`.
 - Of the parsing of `.mmd` files nothing is here, it is in `rsz-vehicle-def`; the cab (`Train.h`) is for `rsz-cab`, the driver
   for `rsz-ai`, with the speed limits and the obstacles he sees.

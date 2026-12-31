@@ -178,8 +178,12 @@ impl FireboxBalance {
     }
 
     fn excess(&self, exit: f64) -> f64 {
+        self.carried(exit) - self.given(exit)
+    }
+
+    /// The heat the gases give up cooling down to an exit temperature.
+    fn carried(&self, exit: f64) -> f64 {
         self.flow * gas_heat_capacity(0.5 * (self.adiabatic + exit)) * (self.adiabatic - exit)
-            - self.given(exit)
     }
 }
 
@@ -213,7 +217,14 @@ fn burn_firebox(parameters: &Parameters, bed: &mut Combustion, water_temperature
     let exit = 0.5 * (low + high);
     bed.adiabatic_temperature = adiabatic;
     bed.firebox_exit_temperature = exit;
-    bed.firebox_heat = balance.given(exit).max(0.0);
+    // gases so few that they are down to the walls before the end give what they have. The C++ gives the radiation of their flame
+    // all the same: over half a megawatt with the dampers shut and next to nothing burning
+    let given = if balance.excess(wall) < 0.0 {
+        balance.carried(wall)
+    } else {
+        balance.given(exit)
+    };
+    bed.firebox_heat = given.max(0.0);
 }
 
 /// The gases at the end of the tubes, and the heat given to the water.

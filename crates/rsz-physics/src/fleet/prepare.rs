@@ -182,6 +182,8 @@ pub(super) fn switch_off_mains_without_battery(turn: &mut Turn<'_, '_>) {
     if !turn.state().traction.main.line_breaker.closed
         || supplied
         || matches!(engine, EngineKind::DieselEngine | EngineKind::WheelsDriven)
+        // that of a steam locomotive stands for a valve, which its boiler holds open
+        || turn.definition().steam.is_some()
     {
         return;
     }

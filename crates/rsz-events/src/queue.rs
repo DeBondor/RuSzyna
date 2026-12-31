@@ -47,6 +47,9 @@ impl Events {
     ) -> bool {
         let program = Arc::clone(&self.program);
         let Some(event) = program.events.get(id.index()) else {
+            if let Some(name) = program.name_of_absent(id) {
+                self.tell_called(name, by, more_delay, None);
+            }
             return false;
         };
         if event.passive {

@@ -7,6 +7,7 @@
 
 use rsz_brakes::{BrakeDelays, OperatingModes};
 use rsz_core::VehicleId;
+use rsz_physics::diesel::steam::{SteamReadings, follow_controllers};
 use rsz_physics::types::{BySide, Damage, Faults, Horns, LampSet, LoadExchange, TractionMode};
 use rsz_physics::{VehicleDefinition, VehicleState};
 use rsz_protection::etcs::EtcsCalls;
@@ -162,6 +163,9 @@ struct Parts<'a> {
     broken: i32,
     heard: Heard,
     tally: Tally,
+    /// What is shown and heard of a steam locomotive; nothing for another vehicle.
+    steam: SteamReadings,
+    fireman: bool,
 }
 
 /// The same, to write to.
@@ -174,6 +178,8 @@ struct PartsMut<'a> {
     broken: i32,
     heard: Heard,
     tally: Tally,
+    steam: SteamReadings,
+    fireman: bool,
 }
 
 /// A table of numbers: the name, the id, how many to the unit, the least and the most of it, and where it is in [`Parts`].
@@ -400,6 +406,32 @@ numbers! {
         FrontCouplerCounts = 81, 1.0, (0.0, 1_048_575.0), [tally.ends.0[0]];
         /// Of its rear end.
         RearCouplerCounts = 82, 1.0, (0.0, 1_048_575.0), [tally.ends.0[1]];
+        /// The boiler of a steam locomotive \[bar\].
+        BoilerPressure = 83, 100.0, (-1.0, 100.0), [steam.boiler_pressure];
+        /// Its steam chests \[bar\].
+        ChestPressure = 84, 100.0, (-1.0, 100.0), [steam.chest_pressure];
+        /// Its water glass, 0 to 1.
+        WaterGlass = 85, 200.0, (0.0, 1.0), [steam.water_glass];
+        /// The steam in the chests \[degrees C\].
+        SteamTemperature = 86, 1.0, (-300.0, 2000.0), [steam.steam_temperature];
+        /// How much hotter it is than that of the boiler \[K\].
+        Superheat = 87, 1.0, (0.0, 2000.0), [steam.superheat];
+        /// How sharp the beats of the exhaust are \[bar\].
+        BeatPressure = 88, 50.0, (0.0, 100.0), [steam.beat_pressure];
+        /// The steam out of the blast pipe \[m/s\].
+        Blast = 89, 1.0, (0.0, 2000.0), [steam.blast];
+        /// The steam out of the safety valves \[kg/s\].
+        SafetyValves = 90, 50.0, (0.0, 100.0), [steam.safety_valves];
+        /// The steam out of the chimney \[kg/s\].
+        ChimneySteam = 91, 50.0, (0.0, 100.0), [steam.chimney_steam];
+        /// How black the smoke is, 0 to 1.
+        Smoke = 92, 100.0, (0.0, 1.0), [steam.smoke];
+        /// The gases of the fire out of the chimney \[kg/s\].
+        ChimneyGas = 93, 50.0, (0.0, 100.0), [steam.chimney_gas];
+        /// The steam out of the blower \[kg/s\].
+        BlowerSteam = 94, 50.0, (0.0, 100.0), [steam.blower];
+        /// The steam out of the cylinder cocks and the relief valves \[kg/s\].
+        CocksSteam = 95, 50.0, (0.0, 100.0), [steam.cocks];
     }
 }
 
@@ -600,6 +632,32 @@ numbers! {
         RadioFuse = 95, 1.0, (0.0, 1.0), [body.cab.radio_fuse];
         /// What the ETCS sounds for: a count of its information sounds, and bits.
         EtcsCalls = 96, 1.0, (0.0, f64::from(EtcsCalls::MOST)), [heard.etcs];
+        /// The cylinder cocks of a steam locomotive are open.
+        CylinderCocks = 97, 1.0, (0.0, 1.0), [body.diesel.steam_controls.cylinder_cocks];
+        /// Its blower, 0 to 1.
+        SteamBlower = 98, 50.0, (0.0, 1.0), [body.diesel.steam_controls.blower];
+        /// The dampers of its ashpan, 0 to 1.
+        SteamDampers = 99, 50.0, (0.0, 1.0), [body.diesel.steam_controls.ashpan_dampers];
+        /// Its firehole door, 0 to 1.
+        SteamFireDoor = 100, 50.0, (0.0, 1.0), [body.diesel.steam_controls.firehole_door];
+        /// The coal shovelled \[kg/s\].
+        SteamFiring = 101, 50.0, (0.0, 100.0), [body.diesel.steam_controls.firing];
+        /// Its live steam injector, 0 to 1.
+        LiveInjector = 102, 50.0, (0.0, 1.0), [body.diesel.steam_controls.live_steam_injector];
+        /// Its exhaust steam injector, 0 to 1.
+        ExhaustInjector = 103, 50.0, (0.0, 1.0), [body.diesel.steam_controls.exhaust_steam_injector];
+        /// Its blow-down valve \[kg/s\].
+        SteamBlowdown = 104, 50.0, (0.0, 100.0), [body.diesel.steam_controls.blowdown];
+        /// Its fireman is at work.
+        Fireman = 105, 1.0, (0.0, 1.0), [fireman];
+        /// The water in its tender, in tenths of a tonne \[kg\]: these four change slowly, and the levels have no room for more.
+        TenderWater = 106, 0.01, (0.0, 1e6), [steam.tender_water];
+        /// The coal in its tender, in steps of 20 kg \[kg\].
+        TenderCoal = 107, 0.05, (0.0, 1e6), [steam.tender_coal];
+        /// The water through its injectors, in steps of 0.2 kg/s \[kg/s\].
+        Injectors = 108, 5.0, (0.0, 100.0), [steam.injectors];
+        /// The gases in its firebox, in steps of 20 degrees \[degrees C\].
+        FireTemperature = 109, 0.05, (-300.0, 3000.0), [steam.fire_temperature];
     }
 }
 
@@ -622,6 +680,17 @@ fn load_number(definition: &VehicleDefinition, state: &VehicleState) -> i32 {
             .position(|accepted| accepted.name == kind.name)
     });
     known.map_or(0, |index| index as i32 + 1)
+}
+
+/// The ids of what only a steam locomotive with the figures of its engine and its tender have. Of any other vehicle they aren't told,
+/// for they never change there.
+const STEAM_LEVELS: std::ops::RangeInclusive<u8> = 83..=95;
+const STEAM_SWITCHED: std::ops::RangeInclusive<u16> = 97..=109;
+
+/// What is shown and heard of a steam locomotive or its tender, and whether its fireman is at work.
+fn steam_of(state: &VehicleState) -> (SteamReadings, bool) {
+    let steam = state.diesel.steam.as_ref();
+    steam.map_or_else(Default::default, |steam| (steam.readings, steam.fireman))
 }
 
 /// The bit of a pantograph among the broken ones. No vehicle has as many as eight.
@@ -655,14 +724,18 @@ impl VehicleWorld {
                 None => Heard::of(&body.state),
             },
             tally: vehicle.tally,
+            steam: steam_of(&body.state).0,
+            fireman: steam_of(&body.state).1,
         })
     }
 
     /// What changes all the time in a vehicle, by the ids of [`Level`]. Nothing for one which isn't there.
     pub fn levels(&self, id: VehicleId) -> Vec<(u8, i32)> {
         self.read_numbers(id, |parts| {
+            let has_steam = parts.body.diesel.steam.is_some();
             Level::ALL
                 .iter()
+                .filter(|level| has_steam || !STEAM_LEVELS.contains(&level.id()))
                 .map(|level| (level.id(), level.get(parts)))
                 .collect()
         })
@@ -671,8 +744,10 @@ impl VehicleWorld {
     /// What is switched in a vehicle, by the ids of [`Switched`].
     pub fn switched(&self, id: VehicleId) -> Vec<(u16, i32)> {
         self.read_numbers(id, |parts| {
+            let has_steam = parts.body.diesel.steam.is_some();
             Switched::ALL
                 .iter()
+                .filter(|value| has_steam || !STEAM_SWITCHED.contains(&value.id()))
                 .map(|value| (value.id(), value.get(parts)))
                 .collect()
         })
@@ -719,6 +794,7 @@ impl VehicleWorld {
             let own = turn.own();
             let load = load_number(own.definition, own.state);
             let broken = broken_pantographs(&vehicle.state);
+            let (steam, fireman) = steam_of(own.state);
             let mut parts = PartsMut {
                 body: own.state,
                 world: &mut vehicle.state,
@@ -728,8 +804,11 @@ impl VehicleWorld {
                 broken,
                 heard: replica.heard,
                 tally,
+                steam,
+                fireman,
             };
             write(&mut parts);
+            let (steam, fireman) = (parts.steam, parts.fireman);
             let (heard, tally) = (parts.heard, parts.tally);
             let (shown, now, now_broken) = ((parts.doors, parts.driven), parts.load, parts.broken);
             let measures = &vehicle.stock.parts.pantographs;
@@ -754,6 +833,11 @@ impl VehicleWorld {
                     .and_then(|index| own.definition.fiz.load.accepted.get(index));
                 own.state.load.kind = kind.cloned();
             }
+            if let Some(own) = &mut own.state.diesel.steam {
+                (own.readings, own.fireman) = (steam, fireman);
+            }
+            // the regulator and the reverser of a steam locomotive go with its controllers
+            follow_controllers(own.definition, own.state);
             if let Some(motor) = &mut own.state.traction.induction {
                 [motor.force_share, motor.switching_frequency] = heard.induction;
             }
@@ -811,6 +895,12 @@ mod tests {
         assert_eq!((Level::MotorMoment.id(), Level::RearCouplerCounts.id()), (60, 82));
         assert_eq!((Switched::LeftDoorMoves.id(), Switched::RadioFuse.id()), (83, 95));
         assert_eq!(Switched::EtcsCalls.id(), 96);
+        assert_eq!((Level::BoilerPressure.id(), Level::CocksSteam.id()), (83, 95));
+        assert_eq!((Switched::CylinderCocks.id(), Switched::Fireman.id()), (97, 105));
+        assert_eq!(
+            (Switched::TenderWater.id(), Switched::FireTemperature.id()),
+            (106, 109)
+        );
     }
 
     #[test]

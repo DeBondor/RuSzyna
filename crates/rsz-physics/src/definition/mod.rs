@@ -20,6 +20,7 @@ use rsz_dynamics::adhesion::AdhesionConfig;
 use rsz_dynamics::diesel_cooling::CoolingConfig;
 use rsz_dynamics::induction_motor::InductionMotorConfig;
 use rsz_protection::ProtectionConfig;
+use rsz_steam::SteamTables;
 use rsz_vehicle_def::fiz::{
     self, BrakeSubsystem, BrakeSystem, CurrentCollector, EngineKind, FizDef, SourceKind, TrainKind,
 };
@@ -51,6 +52,14 @@ pub enum DefinitionError {
         type_name: String,
         /// What it is, by the section and the key.
         what: &'static str,
+    },
+    /// The figures of a steam engine nobody could build.
+    #[error("vehicle type {type_name}: SteamLocomotive: {why}")]
+    Steam {
+        /// The name of the definition.
+        type_name: String,
+        /// The figure, and what it may be.
+        why: String,
     },
 }
 
@@ -90,8 +99,8 @@ pub struct VehicleDefinition {
     pub induction: Option<InductionMotorConfig>,
     /// The cooling by the heat balance, for `CoolingModel=HeatBalance`.
     pub cooling: Option<CoolingConfig>,
-    /// The steam engine, for `EngineType=SteamEngine`. The game files have no figures for one: see
-    /// [`crate::diesel::steam::with_engine`].
+    /// The steam engine, for `EngineType=SteamEngine` with `SteamLocomotive:`. The files of the game have no such section, and their
+    /// steam engines give no force.
     pub steam: Option<SteamEngine>,
     /// The vigilance device, the cab signal and the train protection.
     pub protection: ProtectionConfig,
@@ -104,6 +113,7 @@ impl VehicleDefinition {
     pub fn new(type_name: impl Into<String>, fiz: FizDef) -> Result<Arc<Self>, DefinitionError> {
         let type_name = type_name.into();
         check(&type_name, &fiz)?;
+        let steam = steam_engine(&type_name, &fiz)?;
         let couplers = ByEnd::new(
             CouplerDefinition::new(&fiz.couplers[End::Front]),
             CouplerDefinition::new(&fiz.couplers[End::Rear]),
@@ -119,7 +129,7 @@ impl VehicleDefinition {
                 .cooling
                 .enabled
                 .then(|| convert::cooling(&fiz.diesel_electric.cooling)),
-            steam: None,
+            steam,
             protection: convert::protection(&fiz),
             warnings: warnings(&fiz),
             type_name,
@@ -211,6 +221,30 @@ impl VehicleDefinition {
         );
         self.has_cab() || !self.is_rail() || (goes_by_itself && has_no_train_brake)
     }
+}
+
+/// The steam engine of the figures of the file.
+fn steam_engine(type_name: &str, fiz: &FizDef) -> Result<Option<SteamEngine>, DefinitionError> {
+    let Some(steam) = fiz
+        .steam
+        .as_ref()
+        .filter(|_| fiz.engine.kind == EngineKind::SteamEngine)
+    else {
+        return Ok(None);
+    };
+    if fiz.body.power <= 0.0 {
+        // one without a power is never asked for a force
+        return Err(DefinitionError::NotPositive {
+            type_name: type_name.into(),
+            what: "Param: PWR",
+            value: fiz.body.power,
+        });
+    }
+    let engine = SteamEngine::new(steam.parameters.clone(), Arc::new(SteamTables::new()));
+    engine.map(Some).map_err(|error| DefinitionError::Steam {
+        type_name: type_name.into(),
+        why: error.to_string(),
+    })
 }
 
 fn check(type_name: &str, fiz: &FizDef) -> Result<(), DefinitionError> {

@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+// A coal wagon made up for the tests of the scripts: 20 t, and 40 t of its load.
+Param. Category=train M=20000 Mred=1600 Vmax=120 PWR=0
+Dimensions: L=12.0 H=4.0 W=2.9 Cx=0.3
+Wheels: D=0.94 Tw=1.435 Axle=1'1' Ad=0 Bd=2.6 Rmin=120 BearingType=Roll
+Brake: BrakeValve=ESt3 Size=14 NBpA=4 MBF=50 MaxBP=3.8 BCN=1 BCR=0.2 BCD=0.12 BCM=8 BCS=1.4 BSA=0.4 BRE=0.85 BM=P10-Bg Vv=0.1 HiPP=5.0 LoPP=3.4
+BuffCoupl. CType=Screw kB=6000 DmaxB=0.105 FmaxB=590 kC=4200 DmaxC=0.10 FmaxC=850 beta=0.5 AllowedFlag=115
+Cntrl. BrakeSystem=Pneumatic BDelay1=20 BDelay2=7 BDelay3=50 BDelay4=22 BrakeDelays=GP LocalBrake=ManualBrake ManualBrake=Yes
+Load: MaxLoad=40 LoadQ=tonns LoadAccepted=coal,sand OverLoadFactor=0

@@ -16,6 +16,8 @@ use rsz_vfs::{Layer, LayerSource, Vfs};
 pub const DRIVE: &str = "testowo_jazda.scn";
 /// The scenario with a walk.
 pub const WALK: &str = "testowo_spacer.scn";
+/// The scenario with the ETCS.
+pub const ETCS: &str = "testowo_etcs.scn";
 
 /// The files of our own world, and a car for its roads.
 pub fn files() -> Vfs {

@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::heard::{DoorMoves, Heard};
 use crate::animation::doors::openness;
 use crate::num::keep;
+use crate::steam;
 use crate::world::frame::Frame;
 use crate::world::vehicle::{DoorPlaces, WorldVehicle};
 use crate::world::{Surroundings, VehicleWorld};
@@ -526,6 +527,7 @@ impl VehicleWorld {
             .map(|vehicle| vehicle.track_shape(around.network));
         self.fleet.with_own_turn(id, |turn| {
             let gauge = turn.definition().gauge();
+            let has_cylinders = turn.definition().steam.is_some();
             let state = turn.state_mut();
             let velocity = state.body.velocity;
             if let Some(shape) = shape {
@@ -547,7 +549,9 @@ impl VehicleWorld {
                 };
             }
             let revolutions = state.traction.revolutions;
-            if revolutions != 0.0 {
+            if has_cylinders {
+                steam::turn_cranks(state, total);
+            } else if revolutions != 0.0 {
                 state.traction.crank_angle =
                     (state.traction.crank_angle + revolutions * total).rem_euclid(std::f64::consts::TAU);
             }

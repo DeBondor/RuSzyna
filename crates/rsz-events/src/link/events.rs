@@ -314,14 +314,14 @@ impl Linker {
         };
         draft.ignored = false;
         let test = self.link_condition(draft, condition, cells, &comparison);
-        let children = children.iter().filter_map(|child| {
-            let event = self.program.event_names.get(&child.event).copied();
-            if event.is_none() {
-                draft.fault(&mut self.program, missing(Wanted::Event, &child.event));
+        let mut linked = Vec::with_capacity(children.len());
+        for child in children {
+            let subject = Subject::Event(draft.event.name.clone());
+            if let Some(event) = self.event_wanted(draft.at, subject, &child.event) {
+                linked.push((event, child.otherwise));
             }
-            Some((event?, child.otherwise))
-        });
-        (children.collect(), test)
+        }
+        (linked, test)
     }
 
     /// The submodels which a turn or a shift moves.
@@ -350,8 +350,8 @@ impl Linker {
             let known = *self.part_ids.entry((*model, submodel.clone())).or_insert(id);
             parts.push(known);
             if known == id {
-                let name = self.program.models[model.index()].0.as_deref();
-                let done = name.and_then(|name| self.program.event(&format!("{name}.{submodel}:done")));
+                let name = self.program.models[model.index()].0.clone();
+                let done = name.and_then(|name| self.event_named(&format!("{name}.{submodel}:done")));
                 self.program.parts.push(Part {
                     model: *model,
                     submodel: submodel.clone(),

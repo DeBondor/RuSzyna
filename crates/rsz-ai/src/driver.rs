@@ -326,6 +326,7 @@ impl Driver {
         self.timers.reaction -= reaction;
         self.update_hints(scene);
         self.determine_consist_state(scene);
+        self.tend_fire(scene);
         self.reckon_braking_distance(scene);
         self.reckon_margins(scene);
         let moves = scene

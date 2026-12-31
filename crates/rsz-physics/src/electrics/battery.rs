@@ -86,7 +86,10 @@ pub fn update_battery_voltage(turn: &mut Turn<'_, '_>, dt: f64) {
     let charged = state.electrics.low_voltage.power_110v
         || (engine == EngineKind::DieselElectric && state.traction.main.line_breaker.closed);
     let volts = battery_drain(state, nominal, dt, charged);
+    // what stands for the breaker of a steam locomotive is a valve, which no battery holds
+    let holds_breaker = definition.steam.is_none();
     if state.electrics.low_voltage.drain(nominal, volts)
+        && holds_breaker
         && main_switch(turn, false, Scope::Consist) == Ok(true)
     {
         turn.emit(Event::OutOfTheOrdinary);

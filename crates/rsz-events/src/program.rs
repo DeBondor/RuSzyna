@@ -330,6 +330,13 @@ pub struct Program {
     pub(crate) changing_velocity: Vec<TrackId>,
     pub(crate) faults: Vec<Fault>,
     pub(crate) fingerprint: u64,
+    /// The scenery has scripts, whose events it may call by their names.
+    pub(crate) scripted: bool,
+    /// The names of events which aren't there and which it calls; their numbers follow those of the events.
+    pub(crate) absent: Vec<Name>,
+    pub(crate) absent_names: HashMap<Name, EventId>,
+    /// Those which it names outright.
+    pub(crate) wanted: Vec<(Name, Fault)>,
 }
 
 impl Program {
@@ -357,7 +364,8 @@ impl Program {
 
     /// The name of an event.
     pub fn event_name(&self, event: EventId) -> Option<&Name> {
-        self.events.get(event.index()).map(|event| &event.name)
+        let known = self.events.get(event.index()).map(|event| &event.name);
+        known.or_else(|| self.name_of_absent(event))
     }
 
     /// How many events there are.

@@ -2,12 +2,15 @@
 //! A session of simulations on a virtual line, for the tests which play one. Beside `common`, for only they need the network.
 #![allow(dead_code)] // each test takes its part
 
+use std::sync::Arc;
+
 use rsz_core::glam::DVec3;
 use rsz_core::{PlayerId, VehicleId};
 use rsz_net::content::Manifest;
 use rsz_net::roles::Role;
 use rsz_net::virtual_net::{LineQuality, VirtualNet};
 use rsz_net::{ClientConfig, ClientStage, HostConfig, HostSession};
+use rsz_sim::load::{Content, Wish};
 use rsz_sim::net::{ClientBridge, HostBridge, Terms, channels};
 use rsz_sim::{Action, Rules, Simulation, walker_of};
 
@@ -19,6 +22,8 @@ pub struct Play {
     pub simulation: Simulation,
     pub host: HostBridge,
     pub clients: Vec<ClientBridge>,
+    content: Arc<Content>,
+    scenery: String,
 }
 
 pub const START: (DVec3, f64) = (DVec3::new(-4.1, 1.2, 53.0), 0.0);
@@ -29,11 +34,20 @@ fn identity(number: u8) -> [u8; 32] {
 
 impl Play {
     pub fn new(extra: &[&str]) -> Self {
+        Self::on(WALK, extra)
+    }
+
+    /// The same in another scenario.
+    pub fn on(scenery: &str, extra: &[&str]) -> Self {
+        Self::with(content(scenery), &wish(scenery), extra)
+    }
+
+    /// The same in a scenery read already, by its wish.
+    pub fn with(content: Arc<Content>, wish: &Wish, extra: &[&str]) -> Self {
         let rules = Rules {
             threads: Some(1),
             ..Rules::default().for_session()
         };
-        let content = content(WALK);
         let mut simulation = Simulation::new(&content, rules.clone());
         // it has run for a while before others come
         run(&mut simulation, 2.0);
@@ -44,14 +58,14 @@ impl Play {
         }
         simulation.enter_alone("Host", START.0, START.1);
         simulation.step();
-        let terms = Terms::of(&wish(WALK), &rules, simulation.frames());
+        let terms = Terms::of(wish, &rules, simulation.frames());
         let config = HostConfig {
             identity: identity(200),
             session: 77,
             player: Some("Host".into()),
             players: 16,
             role: Role::Moderator,
-            scenario: WALK.into(),
+            scenario: wish.scenery.clone(),
             settings: terms.to_bytes(),
             channels: channels(),
             ..HostConfig::default()
@@ -64,6 +78,8 @@ impl Play {
             simulation,
             host,
             clients: Vec::new(),
+            content,
+            scenery: wish.scenery.clone(),
         }
     }
 
@@ -88,8 +104,9 @@ impl Play {
         let session = &mut self.net.clients[index].session;
         let welcome = session.welcome().expect("let in");
         let terms = Terms::from_bytes(&welcome.settings).expect("the terms are told");
-        assert_eq!(terms.scenery, WALK);
-        self.clients.push(ClientBridge::new(content(WALK), terms));
+        assert_eq!(terms.scenery, self.scenery);
+        self.clients
+            .push(ClientBridge::new(Arc::clone(&self.content), terms));
         session.ready(Manifest::default());
         index
     }

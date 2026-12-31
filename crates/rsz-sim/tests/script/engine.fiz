@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: MPL-2.0
+// A tank locomotive of 60 t made up for the tests of the scripts, with the usual figures for its boiler and its engine.
+Param. Category=train M=60000 Mred=3000 Vmax=100 PWR=800
+Dimensions: L=14.0 H=4.0 W=2.9 Cx=0.6
+Wheels: D=1.5 Tw=1.435 Axle=C Ad=2.0 Bd=4 Rmin=140 BearingType=Normal
+Brake: BrakeValve=LSt Size=16 NBpA=2 MBF=70 MaxBP=3.9 MaxLBP=3.8 BCN=2 BCR=0.19 BCD=0.1 BCM=6 BCS=1.1 BRE=0.9 BM=P10-Bg Vv=0.6 MinCP=7 MaxCP=8 CompressorPower=Main CompressorSpeed=0.04 HiPP=5.0 LoPP=3.4
+BuffCoupl. CType=Screw kB=6000 DmaxB=0.105 FmaxB=590 kC=4200 DmaxC=0.10 FmaxC=850 beta=0.5 AllowedFlag=115
+Cntrl. BrakeSystem=Pneumatic BCPN=6 BDelay1=20 BDelay2=7 BDelay3=50 BDelay4=22 BrakeDelays=GP BrakeHandle=FV4a LocBrakeHandle=FD1 LocalBrake=PneumaticBrake ManualBrake=Yes
+-1 0.55 -1 13 Pneumatic
+0 0.5 -1 8 Pneumatic
+1 0.45 -1 8 Pneumatic
+2 0.42 -1 8 Pneumatic
+3 0.39 -1 8 Pneumatic
+4 0.36 -1 8 Pneumatic
+5 0.33 -1 9 Pneumatic
+6 0 -1 17 Pneumatic
+
+Engine: EngineType=SteamEngine
+SteamLocomotive: Tender=Own

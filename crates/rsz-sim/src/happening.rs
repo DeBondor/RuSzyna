@@ -12,6 +12,7 @@ use rsz_vehicle::world::{Notice, Sign};
 use rsz_walk::WalkEvent;
 
 use crate::action::Refusal;
+use crate::signals::RouteNews;
 
 /// Something which happened in a frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -130,5 +131,19 @@ pub enum Happening {
         event: EventId,
         /// The vehicle which set it off.
         by: Option<VehicleId>,
+    },
+    /// Something became of a route of a dispatcher.
+    Route {
+        /// Its number.
+        number: u32,
+        /// What.
+        news: RouteNews,
+    },
+    /// A train ran into an obstacle an instructor has put down.
+    ObstacleHit {
+        /// The number of the obstacle.
+        obstacle: u32,
+        /// The vehicle its driver sits in.
+        vehicle: VehicleId,
     },
 }

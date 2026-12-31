@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# The cab of the steam locomotive made up for the tests: its model is a slab without a seat.
+version = 1
+
+[guess]
+doors = false
+passages = false
+seats = false
+ladders = false
+
+[[seat]]
+name = "maszynista"
+position = [0.8, 1.6, -5.6]
+facing = 0
+eye = 1.27
+cushion = 0.5
+driver = 1

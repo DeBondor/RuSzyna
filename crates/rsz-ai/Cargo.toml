@@ -16,6 +16,7 @@ rsz-dynamics.workspace = true
 rsz-events.workspace = true
 rsz-physics.workspace = true
 rsz-scenery.workspace = true
+rsz-steam.workspace = true
 rsz-track.workspace = true
 rsz-vehicle.workspace = true
 rsz-vehicle-def.workspace = true

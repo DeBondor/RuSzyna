@@ -151,6 +151,7 @@ impl Events {
     pub(crate) fn run(&mut self, world: &mut dyn World, id: EventId, by: Option<VehicleId>) {
         let program = Arc::clone(&self.program);
         world.note(Note::Launched { event: id, by });
+        self.tell_ran(id, by);
         match &program.events[id.index()].act {
             Act::Nothing => {}
             Act::Write {
@@ -273,7 +274,7 @@ impl Events {
     }
 
     /// Writes into the cells one by one, and gives what each has then to the drivers of the vehicles on its track.
-    fn write_and_tell(
+    pub(crate) fn write_and_tell(
         &mut self,
         world: &mut dyn World,
         program: &Program,
@@ -312,7 +313,7 @@ fn pick(contents: &Contents, parts: Parts) -> (Option<&Name>, [Option<f64>; 2]) 
 }
 
 /// `putvalues`: the command goes to the driver in the vehicle, or to the one in charge of its train, or to the vehicle.
-fn put(
+pub(crate) fn put(
     world: &mut dyn World,
     command: Contents,
     position: rsz_core::glam::DVec3,

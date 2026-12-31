@@ -96,7 +96,9 @@ pub fn decide(turn: &mut Turn<'_, '_>) -> bool {
         || moves
         || accelerates
         || state.body.since_switching < AWAKE_AFTER_SWITCHING
-        || turn.definition().is_multiple_unit();
+        || turn.definition().is_multiple_unit()
+        // a boiler goes on standing still too: its fire burns, its pump takes steam
+        || turn.definition().steam.is_some();
     let awake = active || neighbour_moves(turn, End::Front) || neighbour_moves(turn, End::Rear);
     let cause = match (moves, accelerates, active) {
         (true, _, _) => WakeCause::Speed,

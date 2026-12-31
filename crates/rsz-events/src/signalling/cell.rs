@@ -73,6 +73,91 @@ fn ahead_value(ahead: Expectation) -> f64 {
     }
 }
 
+impl Indication {
+    /// What a memory cell alone tells a train, where nothing is known of the signal. Nothing for a cell of something else.
+    pub fn of_cell(command: &str, [first, second]: [f64; 2]) -> Option<Self> {
+        /// A speed no train reaches, km/h: some templates write it for no limit.
+        const UNLIMITED: f64 = 500.0;
+        let speed = |speed: f64| {
+            if (0.0..UNLIMITED).contains(&speed) {
+                SpeedLimit::Kmh(speed as i32)
+            } else {
+                SpeedLimit::Line
+            }
+        };
+        let ahead = |value: f64| match speed(value) {
+            SpeedLimit::Line => Expectation::LineSpeed,
+            SpeedLimit::Kmh(0) => Expectation::Stop,
+            SpeedLimit::Kmh(speed) => Expectation::Speed(speed),
+        };
+        let proceeds = Self {
+            train: Authority::Proceed,
+            ..Self::default()
+        };
+        // the templates and those who write by hand don't agree about capitals
+        let is = |name: &str| command.eq_ignore_ascii_case(name);
+        Some(if is("SetVelocity") {
+            match (first == 0.0, second == 0.0) {
+                (true, true) => Self {
+                    shunting: Shunting::Forbidden,
+                    ..Self::default()
+                },
+                (true, false) => Self {
+                    train: Authority::StopThenOnSight,
+                    speed: Some(speed(second)),
+                    shunting: Shunting::Forbidden,
+                    ..Self::default()
+                },
+                _ => Self {
+                    speed: Some(speed(first)),
+                    ahead: ahead(second),
+                    shunting: Shunting::Forbidden,
+                    ..proceeds
+                },
+            }
+        } else if is("ShuntVelocity") {
+            Self {
+                train: Authority::None,
+                shunting: if first == 0.0 {
+                    Shunting::Forbidden
+                } else {
+                    Shunting::Permitted
+                },
+                shunting_speed: match speed(first) {
+                    SpeedLimit::Kmh(speed) if speed > 0 => Some(speed),
+                    _ => None,
+                },
+                ..Self::default()
+            }
+        } else if is("SetProximityVelocity") {
+            Self {
+                ahead: ahead(second),
+                ..proceeds
+            }
+        } else if is("PointVelocity") {
+            Self {
+                crossing_speed: match speed(first) {
+                    SpeedLimit::Kmh(speed) => Some(speed),
+                    SpeedLimit::Line => None,
+                },
+                ..proceeds
+            }
+        } else {
+            return None;
+        })
+    }
+
+    /// Whether a train may pass the signal without stopping at it.
+    pub fn lets_trains_on(&self) -> bool {
+        matches!(self.train, Authority::Proceed | Authority::OnSight)
+    }
+
+    /// Whether it lets anything past it, a train or a shunting movement.
+    pub fn lets_on(&self) -> bool {
+        self.lets_trains_on() || self.shunting == Shunting::Permitted
+    }
+}
+
 /// The cell which tells what a signal of the kind shows. A repeater has none, nor a cancelled signal.
 pub fn cell_of(told: &Indication, kind: SignalKind, context: CellContext) -> Option<SignalCell> {
     let crossing = told.crossing_speed.map_or(NO_LIMIT, f64::from);

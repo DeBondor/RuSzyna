@@ -132,6 +132,9 @@ impl Driver {
                 false
             }
             EngineKind::DieselEngine => self.inc_diesel(scene),
+            EngineKind::SteamEngine if motors.definition.steam.is_some() => {
+                !overloaded && presses && self.inc_steam(scene)
+            }
             EngineKind::SteamEngine | EngineKind::Main => false,
         }
     }
@@ -486,6 +489,7 @@ impl Driver {
                 false
             }
             EngineKind::DieselEngine => self.dec_diesel(scene, force),
+            EngineKind::SteamEngine if motors.definition.steam.is_some() => self.dec_steam(scene, force),
             EngineKind::SteamEngine | EngineKind::Main => false,
         }
     }
@@ -588,6 +592,7 @@ impl Driver {
         match engine {
             Some(EngineKind::None) => self.set_unit_controller(scene),
             Some(EngineKind::DieselEngine) => self.change_gear(scene),
+            Some(EngineKind::SteamEngine) => self.mind_steam(scene),
             _ => {}
         }
     }

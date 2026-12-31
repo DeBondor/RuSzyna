@@ -185,6 +185,17 @@ pub enum Effect {
     Friction(f32),
     /// A text for the player. The original reads these events and never shows the text.
     Message(String),
+    /// A timetable for the driver in the vehicle, as a text. No event of a scenery gives one, but a script does.
+    Timetable {
+        /// The vehicle the driver is in.
+        vehicle: VehicleId,
+        /// The timetable, as a `.txt` file has it.
+        text: String,
+        /// The speed to begin with, km/h.
+        speed: f64,
+        /// Its times are later by so many minutes.
+        minutes: i32,
+    },
 }
 
 /// The world the events run in. Its answers have to be the same for the same state of the world, and lists in the same

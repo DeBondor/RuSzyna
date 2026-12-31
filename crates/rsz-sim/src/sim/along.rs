@@ -399,11 +399,11 @@ mod tests {
         let bytes = simulation.save().expect("saved").to_bytes().expect("written");
         assert_eq!(
             bytes[8..12],
-            5_u32.to_le_bytes(),
+            6_u32.to_le_bytes(),
             "another version: are the ones before still read?"
         );
-        for (version, lists) in [(4_u32, 2), (3, 3)] {
-            let mut older = bytes[..bytes.len() - lists].to_vec();
+        for (version, zeros) in [(5_u32, 3), (4, 5), (3, 6)] {
+            let mut older = bytes[..bytes.len() - zeros].to_vec();
             older[8..12].copy_from_slice(&version.to_le_bytes());
             let saved = crate::save::Saved::from_bytes(&older).expect("read");
             let content = simulation.content().clone();

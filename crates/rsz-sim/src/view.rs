@@ -21,6 +21,7 @@ use crate::load::ground::{GroundPiece, Square, square_of};
 use crate::load::kind::Kind;
 use crate::objects::States;
 use crate::people::walker_of;
+use crate::planet::Planet;
 use crate::sim::Simulation;
 use crate::sim::sky::Sky;
 
@@ -144,6 +145,12 @@ impl<'s> WorldView<'s> {
     /// The weather, the light and the clock.
     pub fn sky(&self) -> &'s Sky {
         self.simulation.sky()
+    }
+
+    /// The globe the scenery lies on. `None` when it stays on its plane, as it does unless the player wants a globe: then the places of this
+    /// view are those of the picture.
+    pub fn planet(&self) -> Option<&'s Planet> {
+        self.simulation.content().planet.as_ref()
     }
 
     /// The animals beside the line.

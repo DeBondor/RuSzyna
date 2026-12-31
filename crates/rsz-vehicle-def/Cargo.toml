@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 rsz-core.workspace = true
+rsz-steam.workspace = true
 rsz-text.workspace = true
 serde.workspace = true
 

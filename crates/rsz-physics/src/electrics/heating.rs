@@ -64,6 +64,11 @@ pub fn heating_check(turn: &mut Turn<'_, '_>, _dt: f64) {
         state.electrics.heating.on = false;
         return;
     }
+    if definition.steam.is_some() {
+        // heated by its own steam, as long as the boiler gives any
+        state.electrics.heating.on = state.traction.main.line_breaker.closed;
+        return;
+    }
     let turn = &mut *turn;
     let source = &turn.definition().fiz.power.heating;
     let electrics = &turn.state().electrics;

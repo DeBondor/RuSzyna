@@ -12,6 +12,7 @@ use crate::body::{damage, sand};
 use crate::collisions::repair;
 use crate::couplers::coupling::{self, Joining};
 use crate::couplers::damage::repair_coupler;
+use crate::diesel::steam;
 use crate::event::Event;
 use crate::fleet::Turn;
 use crate::types::LoadExchange;
@@ -216,7 +217,24 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::CoolingSwitch { which, on } => diesel::cooling_switch(turn, which, on),
         C::EmergencyExcitationSwitch { on } => diesel::emergency_excitation_switch(turn, on),
         C::DieselHeatSet { value } => diesel::heat_set(turn, finite32(value, "warmth of the engine")?),
-        C::SteamControls(controls) => set(&mut turn.state_mut().diesel.steam_controls, *controls),
+        C::SteamControls(controls) => {
+            let own = turn.own();
+            Ok(steam::levers::set_levers(own.definition, own.state, &controls))
+        }
+        C::SteamLever { lever, value } => {
+            let value = finite(value, "lever of the steam locomotive")?;
+            let own = turn.own();
+            Ok(steam::levers::move_lever(own.definition, own.state, lever, value))
+        }
+        C::SteamFireman { on } => match &mut turn.state_mut().diesel.steam {
+            Some(steam) => set(&mut steam.fireman, on),
+            None => Ok(false),
+        },
+        C::SteamStores { water, coal, sand } => {
+            let water = finite(water, "water of the tender")?;
+            let (coal, sand) = (finite(coal, "coal of the tender")?, finite(sand, "sand")?);
+            Ok(steam::set_stores(turn, water, coal, sand))
+        }
 
         // the air and the brakes
         C::BrakeLevelSet { position } => {

@@ -46,6 +46,25 @@ variables are missing:
 - `--lib fiz::reference` compares every field with the dumps of `tools/cpp-reference` in `RSZ_CPP_PARAMS_DIR` (as read) and
   `RSZ_CPP_SETUP_DIR` (completed).
 
+## Steam locomotives
+
+Sections of ours: the original has a model of a steam locomotive, but nothing in a file for it. With `EngineType=SteamEngine` and a
+power above 0 in `Param.`, `SteamLocomotive:` alone gives a vehicle the engine of a Pt31; the others change single figures of it.
+Without any of them the vehicle stays what it is in the original. Units are SI, pressures in Pa over the air, temperatures in K.
+
+| Section | What |
+| --- | --- |
+| `SteamLocomotive:` | `Tender=Own`: water and coal on the vehicle itself, `Tender=Coupled`: in the vehicle coupled to it |
+| `SteamTender: Water= Coal=` | in the file of a tender: what it holds when full \[kg\], beside its empty mass `M` |
+| `SteamBoiler:`, `SteamSuperheater:`, `SteamRegulator:`, `SteamDraught:`, `SteamFuel:`, `SteamCylinders:`, `SteamValveGear:`, `SteamAuxiliaries:` | the parts of `rsz_steam::Parameters`; a key is the name of its field in capitals: `working_pressure` is `WorkingPressure=` |
+
+The empty mass, the diameter of the coupled wheels and the sand come from `M`, `D` and `SandCap`. The regulator and the reverser have
+`MCPN` and `SCPN` notches, 20 without them. Figures nobody could build are an error with the name of the figure.
+
+A cab has `steamregulator:`, `steamreverser:`, `steamcocks_sw:`, `steamblower:`, `steamdampers:`, `steamfiredoor:`, `steamfiring:`,
+`steaminjector1:` (live steam), `steaminjector2:` (exhaust steam), `steamblowdown:`, `steamrake_bt:` and `steamfireman_sw:`, and the
+gauges `boilerpress:`, `steamchestpress:`, `waterglass:`, `superheat:`, `steamtemp:`, `tenderwater:` and `tendercoal:`.
+
 ## Differences from the original
 
 Where the original divides by zero or uses what it never set, there is an error in the diagnostics and a harmless value: a

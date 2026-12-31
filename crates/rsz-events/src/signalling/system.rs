@@ -56,17 +56,24 @@ pub fn edition_on<'a>(
     id: &str,
     day: Day,
 ) -> Option<&'a dyn SignallingSystem> {
+    let ours = editions.iter().copied().filter(|edition| edition.id() == id);
+    in_force_on(ours, day, |edition| (edition.valid_from(), edition.valid_to()))
+}
+
+/// The same choice for any other instruction: of its editions, with the first and the last day each is in force.
+pub fn in_force_on<T: Copy>(
+    editions: impl Iterator<Item = T> + Clone,
+    day: Day,
+    days: impl Fn(&T) -> (Day, Option<Day>),
+) -> Option<T> {
     // of those of one day the first counts
-    let newest = |a: &'a dyn SignallingSystem, b: &'a dyn SignallingSystem| {
-        if b.valid_from() > a.valid_from() { b } else { a }
-    };
-    let ours = || editions.iter().copied().filter(|edition| edition.id() == id);
-    let begun = || ours().filter(|edition| edition.valid_from() <= day);
+    let newest = |a: T, b: T| if days(&b).0 > days(&a).0 { b } else { a };
+    let begun = || editions.clone().filter(|edition| days(edition).0 <= day);
     begun()
-        .filter(|edition| edition.valid_to().is_none_or(|to| day <= to))
+        .filter(|edition| days(edition).1.is_none_or(|to| day <= to))
         .reduce(newest)
         .or_else(|| begun().reduce(newest))
-        .or_else(|| ours().min_by_key(|edition| edition.valid_from()))
+        .or_else(|| editions.clone().min_by_key(|edition| days(edition).0))
 }
 
 /// The system of the name, in the edition of the day of the scenery.

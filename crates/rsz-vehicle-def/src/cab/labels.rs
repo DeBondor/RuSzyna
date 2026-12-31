@@ -8,12 +8,15 @@ macro_rules! labels {
         $(#[$meta:meta])*
         $enum:ident { $($name:ident $key:literal,)* }
         $( $(#[$family_meta:meta])* $family:ident $before:literal $after:literal $first:literal..$end:literal, )*
+        $( ; later { $($late:ident $late_key:literal,)* } )?
     ) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
         pub enum $enum {
             $( #[doc = concat!("`", $key, "`")] $name, )*
             $( $(#[$family_meta])* $family(u8), )*
+            // behind the families, for the numbers of those before to stay in what was saved
+            $( $( #[doc = concat!("`", $late_key, "`")] $late, )* )?
         }
 
         impl $enum {
@@ -21,6 +24,7 @@ macro_rules! labels {
             pub fn all() -> Vec<Self> {
                 let mut all = vec![$(Self::$name,)*];
                 $( all.extend(($first..$end).map(|number: u8| Self::$family(number - $first))); )*
+                $( all.extend([$(Self::$late,)*]); )?
                 all
             }
 
@@ -28,6 +32,7 @@ macro_rules! labels {
             pub fn from_key(key: &str) -> Option<Self> {
                 match key {
                     $( $key => return Some(Self::$name), )*
+                    $( $( $late_key => return Some(Self::$late), )* )?
                     _ => {}
                 }
                 $(
@@ -45,6 +50,7 @@ macro_rules! labels {
                 match self {
                     $( Self::$name => $key.to_owned(), )*
                     $( Self::$family(number) => format!("{}{}{}", $before, u16::from(number) + $first, $after), )*
+                    $( $( Self::$late => $late_key.to_owned(), )* )?
                 }
             }
         }
@@ -292,6 +298,28 @@ labels! {
     WiperCutOffSwitch "wiper" "cutoff_sw:" 1..5,
     /// `wiper1drive:` to `wiper4drive:`
     WiperDrive "wiper" "drive:" 1..5,
+    // those of a steam locomotive are RuSzyna's own: the original has none
+    ; later {
+        SteamRegulator "steamregulator:",
+        SteamReverser "steamreverser:",
+        SteamCocks "steamcocks_sw:",
+        SteamBlower "steamblower:",
+        SteamDampers "steamdampers:",
+        SteamFireDoor "steamfiredoor:",
+        SteamFiring "steamfiring:",
+        SteamLiveInjector "steaminjector1:",
+        SteamExhaustInjector "steaminjector2:",
+        SteamBlowdown "steamblowdown:",
+        SteamRake "steamrake_bt:",
+        SteamFiremanSwitch "steamfireman_sw:",
+        BoilerPressure "boilerpress:",
+        SteamChestPressure "steamchestpress:",
+        WaterGlass "waterglass:",
+        Superheat "superheat:",
+        SteamTemperature "steamtemp:",
+        TenderWater "tenderwater:",
+        TenderCoal "tendercoal:",
+    }
 }
 
 labels! {
@@ -438,7 +466,8 @@ impl Control {
                 | C::Current2 | C::Current2B | C::Current3 | C::Current3B | C::TotalCurrent | C::TotalCurrentB
                 | C::OilPressure | C::GensetFuelLevel | C::OilTemperature | C::Water1Temperature | C::Water2Temperature
                 | C::HighVoltage | C::EngineRevolutions1 | C::EngineRevolutions2 | C::EngineRevolutions3 | C::ClutchPressure
-                | C::Odometer | C::ShuntModePower | C::HeatingVoltage | C::HeatingCurrent
+                | C::Odometer | C::ShuntModePower | C::HeatingVoltage | C::HeatingCurrent | C::WaterGlass | C::Superheat
+                | C::SteamTemperature | C::TenderWater | C::TenderCoal
         );
         !(many || self.is_pressure())
     }
@@ -459,6 +488,8 @@ impl Control {
                 | Self::MainReservoirPressure
                 | Self::MainReservoirPressureB
                 | Self::PantographPressure
+                | Self::BoilerPressure
+                | Self::SteamChestPressure
         )
     }
 }

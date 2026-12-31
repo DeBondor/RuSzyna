@@ -529,6 +529,15 @@ fn events_and_depth_are_limited() {
     // the yard looks through all its events for each: only the count matters here
     struct Counts(u32);
     impl rsz_script::World for Counts {
+        fn exists(&self, _: rsz_script::request::Kind, _: u32) -> bool {
+            true
+        }
+        fn find(&mut self, _: rsz_script::request::Kind, _: &str) -> Option<u32> {
+            None
+        }
+        fn ask(&mut self, _: &rsz_script::request::Request) -> rsz_script::request::Reply {
+            Ok(Vec::new())
+        }
         fn time(&self) -> rsz_script::SimulationTime {
             rsz_script::SimulationTime::default()
         }

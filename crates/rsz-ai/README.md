@@ -66,6 +66,7 @@ What the caller has to do with it:
 | `obstacles` | the vehicle ahead, a closed crossing, signals behind | `ai/obstacles.cpp` |
 | `situation` | clocks, wheelslip, pantographs, horn, vigilance, radio, lights, braking distance, margins | `ai/situation.cpp` |
 | `service` | the timetable, by its stops and flags; a person as the conductor (`Conductor`), whose signal the train waits for | `mtable.cpp`, `timetableservice.cpp`; the person is ours |
+| `given` | a timetable put into the hands of a driver as a text, by a script | `ai/orders.cpp` |
 | `hints` | the 109 steps of the original and the one for the conductor: what each does, takes back, and when it is done | `application/driverhints.cpp` |
 | `handover` | what changes as a person takes over | `handover.cpp` |
 | `signal_passing`, `track_end` | passing a signal, the end of the line | `signalpassing.cpp`, `trackend.h` |
@@ -73,8 +74,10 @@ What the caller has to do with it:
 | `speed`, `approach`, `brake_test` | how fast to go and how hard to pull or to brake | `ai/speed.cpp` |
 | `force`, `braking`, `brake_pipe` | power, brakes, relays, the start uphill, the brake pipe and the releaser | `ai/force.cpp` |
 | `controls`, `throttle`, `timed_levers` | the levers of every kind of vehicle | `ai/controls.cpp` |
+| `steam` | the fireman of a steam locomotive with the figures of its engine, who keeps the pressure and the water whoever drives, and the regulator, the cut-off and the cylinder cocks of the computer | ours |
 | `engine`, `doors` | starting and stopping every engine, pantographs; doors, passengers, departure | `ai/engine.cpp`, `ai/doors.cpp` |
 | `brake_setting`, `brake_charge`, `brake_releaser`, `braking_curve`, `light_engine_brake`, `uphill_start`, `notching`, `power_stall` | the rules those go by, without a vehicle | the headers of the same names in `vehicle/`, `ainotching.h`, `aipower.h` |
+| `shunting` | the rules of shunting of Ir-9: speeds, cuts and what may roll off a hump, hand brakes, the way onto the line, the permission and the order, and the old command `Shunt` as steps. As in the original no driver goes by them yet | `signalling/shunting.cpp`, `signalling/systems/plir9.cpp` |
 | `physics_log` | a line of the state of a train every 0.05 s (`Settings::physics_log`), as `rsz-record` reads it; `physics_line` is that of a vehicle without a driver | `ai/physicslog.cpp` |
 
 The turn (`Driver::update`) is that of the original: the clocks and the log; then, once in the time of his reaction, the hints, the

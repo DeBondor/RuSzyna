@@ -4,10 +4,11 @@
 -- What a script of a scenery has besides the libraries: the table eu07, and of os the clock. Runs once after sandbox.lua.
 
 -- kit: of sandbox.lua. slot.world: the function which reaches the simulation (api.rs), there while a script runs.
--- operations: the names of what it does, in the order of their numbers
-local kit, slot, operations = ...
+-- operations: the names of what it does, in the order of their numbers. functions: those of which the simulation is asked by a request, by
+-- their names below eu07; their numbers follow. places: which argument is a function of the script, 0 for none
+local kit, slot, operations, functions, places = ...
 
-local error, type = error, type
+local error, type, select, match = error, type, select, string.match
 local charged, protected, describe, stopped, run = kit.charged, kit.protected, kit.describe, kit.stopped, kit.run
 
 -- the functions given to event_create, by the number of the handler
@@ -121,12 +122,67 @@ for _, name in ipairs({ "memcell_update", "memcell_update_n", "dynobj_putvalues"
 	end
 end
 
-eu07 = {
+local eu07 = {
 	events = events,
+	random = events.random,
 	read_file = operation("read_file"),
 	read_data_file = operation("read_data_file"),
 	write_file = operation("write_file"),
 }
+
+-- a launcher calls the function of the script with itself and the vehicle, if there is one. it has the number of its function
+local function launched(handler, goes_once, problem, id, launcher)
+	if problem then
+		error(problem, 3)
+	end
+	handlers[id] = goes_once and function(...)
+		-- its function isn't needed any more, and there may be one every second
+		handlers[id] = nil
+		return handler(...)
+	end or handler
+	return launcher
+end
+
+-- the arguments with nil instead of the function at a place
+local function without(place, first, ...)
+	if place == 1 then
+		return nil, ...
+	end
+	return first, without(place - 1, ...)
+end
+
+local function make(name, number, place)
+	if name == "launch.stop" then
+		return function(...)
+			charged(50)
+			handlers[answer(slot.world(number, ...))] = nil
+		end
+	elseif place == 0 then
+		return function(...)
+			charged(50)
+			return answer(slot.world(number, ...))
+		end
+	end
+	return function(...)
+		charged(50)
+		local handler = select(place, ...)
+		if type(handler) ~= "function" then
+			error("bad argument #" .. place .. " to '" .. name .. "' (function expected, got " .. type(handler) .. ")", 2)
+		end
+		return launched(handler, name == "launch.after", slot.world(number, without(place, ...)))
+	end
+end
+
+for index, path in ipairs(functions) do
+	local group, name = match(path, "^(%w+)%.(.+)$")
+	local owner = eu07
+	if group then
+		owner = eu07[group] or {}
+		eu07[group] = owner
+	end
+	owner[name or path] = make(path, #operations + index, places[index])
+end
+_G.eu07 = eu07
 
 -- the clock is that of the simulation
 os = {
@@ -134,6 +190,19 @@ os = {
 	clock = operation("clock"),
 	date = operation("date"),
 	difftime = operation("difftime"),
+}
+-- the same clock, in plain numbers
+local date = os.date
+eu07.clock = {
+	now = os.clock,
+	time = function()
+		local now = date("*t")
+		return now.hour, now.min, now.sec
+	end,
+	date = function()
+		local now = date("*t")
+		return now.year, now.month, now.day
+	end,
 }
 
 local function call_handler(id, event, activator)

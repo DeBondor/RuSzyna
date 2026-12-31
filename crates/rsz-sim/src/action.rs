@@ -10,6 +10,8 @@ use rsz_physics::types::{Faults, LampSet, Side};
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
+use crate::signals::{Instruction, RouteOrder};
+
 /// Something a player may have to be allowed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
@@ -30,6 +32,10 @@ pub enum Right {
     Weather,
     /// To put vehicles on the tracks, to move and mend them and to take them away.
     Spawn,
+    /// To set routes and to take them back.
+    Signals,
+    /// The tools of an instructor. Only who leads the session has it: no role of a session gives it.
+    Instruct,
 }
 
 /// What a player is allowed.
@@ -279,6 +285,17 @@ pub enum Action {
         /// What.
         what: Conducting,
     },
+    /// Sets a route or takes one back.
+    Route(RouteOrder),
+    /// What an instructor does from the map.
+    Instruct(Instruction),
+    /// Mends the broken coupler of an end, and the one it was joined with, wherever the train is and whether it moves or not.
+    RepairCoupler {
+        /// The vehicle.
+        vehicle: VehicleId,
+        /// Its end.
+        end: End,
+    },
 }
 
 impl Action {
@@ -315,7 +332,10 @@ impl Action {
             | Self::Move { .. }
             | Self::Repair(_)
             | Self::Faults { .. }
-            | Self::Tend { .. } => Some(Right::Spawn),
+            | Self::Tend { .. }
+            | Self::RepairCoupler { .. } => Some(Right::Spawn),
+            Self::Route(_) => Some(Right::Signals),
+            Self::Instruct(_) => Some(Right::Instruct),
             Self::Conduct { .. } => Some(Right::Doors),
             // everybody who is there may do these
             Self::LeaveCab(_)
@@ -376,11 +396,19 @@ pub enum Refusal {
     DrivesIt,
     /// Its time to leave hasn't come.
     TooEarly,
+    /// No way leads there over the tracks.
+    NoWay,
+    /// The signal can't show it.
+    NoAspect,
+    /// Another route needs a track of it.
+    RouteTaken,
+    /// The conditions of the scenery are against it now.
+    HeldByScenery,
 }
 
 impl Refusal {
     /// All of them.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 26] = [
         Self::NoPlayer,
         Self::NotAllowed,
         Self::NoSuchThing,
@@ -403,6 +431,10 @@ impl Refusal {
         Self::NotConductor,
         Self::DrivesIt,
         Self::TooEarly,
+        Self::NoWay,
+        Self::NoAspect,
+        Self::RouteTaken,
+        Self::HeldByScenery,
     ];
 
     /// The key of its text.
@@ -507,6 +539,26 @@ impl Refusal {
                 "sim.refused.too_early",
                 "It isn't time to leave yet.",
                 "Jeszcze nie pora odjazdu.",
+            ),
+            Self::NoWay => (
+                "sim.refused.no_way",
+                "No route leads there.",
+                "Nie ma tam drogi przebiegu.",
+            ),
+            Self::NoAspect => (
+                "sim.refused.no_aspect",
+                "The signal can't be cleared for this.",
+                "Sygnalizator nie może podać takiego sygnału.",
+            ),
+            Self::RouteTaken => (
+                "sim.refused.route_taken",
+                "Another route is set over these tracks.",
+                "Przez te tory jest już ułożony inny przebieg.",
+            ),
+            Self::HeldByScenery => (
+                "sim.refused.held_by_scenery",
+                "The interlocking of the station doesn't allow this route now.",
+                "Urządzenia stacji nie pozwalają teraz na ten przebieg.",
             ),
         }
     }

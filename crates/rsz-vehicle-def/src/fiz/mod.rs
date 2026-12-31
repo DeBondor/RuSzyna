@@ -23,6 +23,7 @@ pub(crate) mod line;
 mod power;
 #[cfg(test)]
 mod reference;
+mod steam;
 pub(crate) mod tables;
 #[cfg(test)]
 mod tests;
@@ -47,6 +48,7 @@ pub use electric::*;
 pub use engine::*;
 pub use lights::*;
 pub use power::*;
+pub use steam::*;
 pub use types::*;
 pub use valves::*;
 
@@ -96,6 +98,11 @@ data! {
         pub diesel: Diesel,
         /// The diesel engine with a generator: `Engine:`, `WWList:` and what goes with it.
         pub diesel_electric: DieselElectric,
+        /// `SteamLocomotive:` and what goes with it: the detailed steam locomotive. Without it a steam engine has no model, as in
+        /// the original.
+        pub steam: Option<Box<Steam>>,
+        /// `SteamTender:`
+        pub steam_tender: Option<SteamTender>,
     }
 }
 
@@ -179,7 +186,7 @@ const ENDS: [(&str, &[Table]); 21] = [
 type Section = fn(&mut FizDef, &Line);
 
 /// The sections of values.
-const SECTIONS: [(&str, Section); 26] = [
+const SECTIONS: [(&str, Section); 36] = [
     ("Param.", body::param),
     ("Load:", body::load),
     ("Dimensions:", body::dimensions),
@@ -210,6 +217,16 @@ const SECTIONS: [(&str, Section); 26] = [
     ("Switches:", control::switches),
     ("Circuit:", electric::circuit),
     ("AI:", control::ai),
+    ("SteamLocomotive:", steam::locomotive),
+    ("SteamTender:", steam::tender),
+    ("SteamBoiler:", steam::boiler),
+    ("SteamSuperheater:", steam::superheater),
+    ("SteamRegulator:", steam::regulator),
+    ("SteamDraught:", steam::draught),
+    ("SteamFuel:", steam::fuel),
+    ("SteamCylinders:", steam::cylinders),
+    ("SteamValveGear:", steam::valve_gear),
+    ("SteamAuxiliaries:", steam::auxiliaries),
 ];
 
 /// The sections which open a table.

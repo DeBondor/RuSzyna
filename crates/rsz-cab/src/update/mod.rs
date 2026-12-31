@@ -6,6 +6,7 @@
 mod gauges;
 mod lamps;
 mod sounds;
+mod steam;
 
 use rsz_physics::electrics;
 use rsz_physics::traction::gauges::{show_current, show_engine_rotation};

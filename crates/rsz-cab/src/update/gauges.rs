@@ -243,6 +243,9 @@ impl Work<'_> {
         if let Some(reading) = self.read_meter(control, around, second) {
             return reading;
         }
+        if let Some(value) = self.read_steam(control) {
+            return Shows(value);
+        }
         let (occupied, controlled) = (self.occupied(), self.controlled());
         let shown = |state: bool| Shows(on(state));
         match control {

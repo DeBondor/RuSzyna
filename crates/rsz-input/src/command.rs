@@ -611,6 +611,35 @@ commands! {
     WaterShuttersToggle "watershutterstoggle" Vehicle OneOff Press Engine;
     OilShuttersToggle "oilshutterstoggle" Vehicle OneOff Press Engine;
     RadiatorFanToggle "radiatorfantoggle" Vehicle OneOff Press Engine;
+    // from here on RuSzyna's own: the steam locomotive, which the original has no controls for
+    SteamBlowerIncrease "steamblowerincrease" Vehicle OneOff Repeat Engine;
+    SteamBlowerDecrease "steamblowerdecrease" Vehicle OneOff Repeat Engine;
+    SteamBlowerSet "steamblowerset" Vehicle OneOff Value Engine;
+    SteamDampersIncrease "steamdampersincrease" Vehicle OneOff Repeat Engine;
+    SteamDampersDecrease "steamdampersdecrease" Vehicle OneOff Repeat Engine;
+    SteamDampersSet "steamdampersset" Vehicle OneOff Value Engine;
+    SteamFireDoorIncrease "steamfiredoorincrease" Vehicle OneOff Repeat Engine;
+    SteamFireDoorDecrease "steamfiredoordecrease" Vehicle OneOff Repeat Engine;
+    SteamFireDoorSet "steamfiredoorset" Vehicle OneOff Value Engine;
+    SteamFiringIncrease "steamfiringincrease" Vehicle OneOff Repeat Engine;
+    SteamFiringDecrease "steamfiringdecrease" Vehicle OneOff Repeat Engine;
+    SteamFiringSet "steamfiringset" Vehicle OneOff Value Engine;
+    SteamLiveInjectorIncrease "steamliveinjectorincrease" Vehicle OneOff Repeat Engine;
+    SteamLiveInjectorDecrease "steamliveinjectordecrease" Vehicle OneOff Repeat Engine;
+    SteamLiveInjectorSet "steamliveinjectorset" Vehicle OneOff Value Engine;
+    SteamExhaustInjectorIncrease "steamexhaustinjectorincrease" Vehicle OneOff Repeat Engine;
+    SteamExhaustInjectorDecrease "steamexhaustinjectordecrease" Vehicle OneOff Repeat Engine;
+    SteamExhaustInjectorSet "steamexhaustinjectorset" Vehicle OneOff Value Engine;
+    SteamBlowdownIncrease "steamblowdownincrease" Vehicle OneOff Repeat Engine;
+    SteamBlowdownDecrease "steamblowdowndecrease" Vehicle OneOff Repeat Engine;
+    SteamBlowdownSet "steamblowdownset" Vehicle OneOff Value Engine;
+    SteamCocksToggle "steamcockstoggle" Vehicle OneOff Press Engine;
+    SteamCocksEnable "steamcocksenable" Vehicle OneOff Press Engine;
+    SteamCocksDisable "steamcocksdisable" Vehicle OneOff Press Engine;
+    SteamRakeActivate "steamrakeactivate" Vehicle OneOff Hold Engine;
+    SteamFiremanToggle "steamfiremantoggle" Vehicle OneOff Press Engine;
+    SteamFiremanEnable "steamfiremanenable" Vehicle OneOff Press Engine;
+    SteamFiremanDisable "steamfiremandisable" Vehicle OneOff Press Engine;
 }
 
 impl Command {
@@ -722,9 +751,12 @@ mod tests {
     /// The numbers MaSzyna sends over the network, at the start, in the middle and at the end of the list.
     #[test]
     fn numbers_are_those_of_the_cpp() {
-        assert_eq!(Command::ALL.len(), 461);
         assert_eq!(Command::AiDriverEnable.id(), 0);
         assert_eq!(Command::RadiatorFanToggle.id(), 460);
+        // and those of our own after them, all of the steam locomotive
+        let own = &Command::ALL[461..];
+        assert_eq!(own.len(), 28);
+        assert!(own.iter().all(|command| command.name().starts_with("steam")));
     }
 
     #[test]

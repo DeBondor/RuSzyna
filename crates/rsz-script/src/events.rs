@@ -4,7 +4,7 @@
 //! whoever implements it over the events of the scenery.
 //!
 //! ```
-//! use rsz_script::{HandlerId, NewEvent, ScriptEvents};
+//! use rsz_script::{Cause, HandlerId, NewEvent, ScriptEvents};
 //!
 //! // the scenery has 100 events of its own, numbered from 0
 //! let mut events = ScriptEvents::new(100, 7);
@@ -14,7 +14,7 @@
 //! events.dispatch(id, None, 0.5, 10.0, &mut now);
 //! assert!(now.is_empty() && events.due(12.5).is_none());
 //! // in every step, and each goes to `SceneryScripts::call_handler`; where the step ends before there is none, `put_off`
-//! assert_eq!(events.due(12.6).unwrap().event, id);
+//! assert_eq!(events.due(12.6).unwrap().by, Cause::Event(id));
 //! ```
 
 use std::collections::{HashMap, VecDeque};
@@ -22,7 +22,7 @@ use std::collections::{HashMap, VecDeque};
 use rsz_core::{EventId, Rng, VehicleId};
 use serde::{Deserialize, Serialize};
 
-use crate::world::{HandlerCall, NewEvent};
+use crate::world::{Cause, HandlerCall, NewEvent};
 
 /// How many events run in one step at most: one can set itself off for a time which is past. The simulation stops them earlier when
 /// they take long, see [`Limits::step`](crate::Limits).
@@ -172,6 +172,12 @@ impl ScriptEvents {
         Some(made.event.name.as_str())
     }
 
+    /// Seconds an event says itself, from its call to its run.
+    pub fn delay(&self, event: EventId) -> Option<f64> {
+        let made = self.made.get(self.index(event)? as usize)?;
+        Some(made.event.delay)
+    }
+
     /// Adds an event, for [`World::create_event`](crate::World::create_event). One whose name has `onstart` in it is called right
     /// away. Of a repeated name the first event is the one the name calls, and it doesn't run: the next one does. Of some names
     /// only the first is kept.
@@ -267,7 +273,7 @@ impl ScriptEvents {
     fn call(&self, index: u32, activator: Option<VehicleId>) -> HandlerCall {
         HandlerCall {
             handler: self.made[index as usize].event.handler,
-            event: self.id(index),
+            by: Cause::Event(self.id(index)),
             activator,
         }
     }
@@ -459,7 +465,7 @@ mod tests {
                 while let Some(call) = events.due(time) {
                     in_step += 1;
                     ran.push(call.handler.0);
-                    if call.event == greedy {
+                    if call.by == Cause::Event(greedy) {
                         events.dispatch(greedy, None, -9.0, time, &mut now);
                     }
                     if in_step == most {

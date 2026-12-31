@@ -48,5 +48,6 @@ pub mod sections;
 pub mod shake;
 pub mod smoke;
 pub mod snow_wake;
+pub mod steam;
 pub mod universal_drag;
 pub mod world;

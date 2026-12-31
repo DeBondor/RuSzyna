@@ -16,8 +16,10 @@ and what it has to know of them is asked of a `World`.
 - `Program::children` lists the events a `multiple` sets off. `Program::is_made` tells the memory cells the scenery doesn't have: those of
   the weather, of insulated sections, and `<crossing>:block` of each level crossing (`node ... crossing`) which names no cell that is there.
 - `signalling` has signals as objects: what an aspect tells a train, the aspects of the Polish instruction Ie-1, and a
-  network of signals which work out their aspects from the next one. Sceneries don't use it yet; it understands the events of
-  their templates and gives the same memory cells and lamps.
+  network of signals which work out their aspects from the next one. `FoundSignals` finds the signals of a real scenery among its
+  events, by what they do and not by the names of files, and says of each what about it isn't understood (`Doubt`).
+  `scenery_routes`, `switch_events` and `switches_thrown` tell how the scenery itself sets routes and throws switches. The events
+  stay as they are: `rsz-sim` sets routes by them.
 
 ```rust
 use rsz_events::{Events, Linker, Moment, Options};
@@ -40,6 +42,13 @@ Who makes them has to number them the same way.
 
 The crate which has the tracks sets off by name the events the original sets off there: `<track>:forced+`,
 `<track>:forced-`, `<table>:done`, `<table>:joined`, `<vehicle>:derailed`, `<track>:bufferstop` and `__simulation.runthrough`.
+
+## For the scripts
+
+`heard` tells who asks what the scenery called and nobody here has: the events a script may have made, by their names
+(`Program::wanted_of_scripts`, `event_to_call`), the events which ran, models clicked and radio messages. `by_hand` does what an event does without
+one: cells written, commands sent. `LooseLauncher` and `LooseParts` are a launcher and moved submodels which belong to no node of the
+scenery. The functions a script has for all this are in `docs/SCENERY-LUA.md`.
 
 ## Speed
 
@@ -106,8 +115,6 @@ The order of the events was checked against the C++ by reading, not by running b
 - Sceneries loaded by regions (`world.regions`): all events have to be there from the start.
 - The messages to an external dispatcher program (`WyslijEvent`, `WyslijString`), and writing events back as text.
 - What only the test runs of the original use: draws of their own for every event (`own_draws`), and the cell `__test.result`.
-- The rules of shunting (`signalling/shunting.cpp`, `shuntingrules.h`, `systems/plir9`): they are for the driver, not for the
-  line. The orders (`ShuntOrder`) and their hand signals are here.
-- Of `signalling` the network isn't joined to the events: nobody makes a `SignalNetwork` from the templates of a scenery. The
-  original doesn't do it yet either.
+- `SignalNetwork` itself is for scripts and tests: the routes of `rsz-sim` go by the signals found in the scenery and by its own
+  events, which know more of it than a network could. The rules of shunting (Ir-9) are in `rsz-ai`, in `shunting`.
 - `dynvel`, an event of older versions, which the C++ this is ported from doesn't have.

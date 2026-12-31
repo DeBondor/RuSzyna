@@ -88,7 +88,7 @@ impl State {
         let event = |id: &EventId| id.index() < program.events.len();
         let known = self.queue.iter().all(|queued| event(&queued.event))
             && self.waiting.keys().all(event)
-            && self.posted.iter().all(event)
+            && self.posted.iter().all(|id| id.0 < program.first_free_event())
             && self.cells.keys().all(|id| id.index() < program.cells.len())
             && self.timers.keys().all(|id| id.index() < program.launchers.len())
             && self.axles.keys().all(|id| id.index() < program.sections.len())

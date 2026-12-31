@@ -33,6 +33,10 @@ pub enum Unit {
     Megahertz,
     /// Megapascals.
     Megapascals,
+    /// Kelvins.
+    Kelvins,
+    /// Tonnes, of a number of kilograms.
+    Tonnes,
     /// None.
     Plain,
 }
@@ -51,6 +55,8 @@ impl Unit {
             Self::Kilometres => ("km", 1),
             Self::Megahertz => ("MHz", 1),
             Self::Megapascals => ("MPa", 2),
+            Self::Kelvins => ("K", 0),
+            Self::Tonnes => ("t", 1),
             Self::Plain => ("", 1),
         }
     }
@@ -201,12 +207,19 @@ impl Cab {
                 C::FmRadioTuneSwitch | C::FmRadioScale => {
                     Condition::Reading(self.receiver.frequency().into(), unit)
                 }
+                C::TenderWater | C::TenderCoal => Condition::Reading(value / 1000.0, unit),
                 _ => Condition::Reading(value, unit),
             };
         }
         let (kind, of_controlled) = (&occupied.definition().fiz, &controlled.definition().fiz.control);
         let position = |last: i32| Condition::Position(gauge.target().round() as i32, last);
         match control {
+            // the levers of a steam locomotive stand anywhere on their way
+            C::SteamReverser if gauge.target() == 0.0 => Condition::Neutral,
+            C::SteamCocks | C::SteamRake | C::SteamFiremanSwitch => switch_condition(gauge),
+            _ if crate::commands::steam_lever(control).is_some() => {
+                Condition::Percent(percent(gauge.target().into()))
+            }
             C::DirKey => match gauge.target().round() as i32 {
                 ..=-1 => Condition::Backward,
                 0 => Condition::Neutral,
@@ -338,6 +351,9 @@ fn unit_of(control: Control) -> Option<Unit> {
         C::OilTemperature | C::Water1Temperature | C::Water2Temperature | C::Water1TempB => Unit::Celsius,
         C::EngineRevolutions1 | C::EngineRevolutions2 | C::EngineRevolutions3 => Unit::Revolutions,
         C::GensetFuelLevel => Unit::Litres,
+        C::SteamTemperature => Unit::Celsius,
+        C::Superheat => Unit::Kelvins,
+        C::TenderWater | C::TenderCoal => Unit::Tonnes,
         C::Odometer => Unit::Kilometres,
         C::FmRadioTuneSwitch | C::FmRadioScale => Unit::Megahertz,
         control if control.is_pressure() => Unit::Bars,

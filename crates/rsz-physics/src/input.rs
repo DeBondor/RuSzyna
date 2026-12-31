@@ -154,6 +154,10 @@ pub struct VehicleInput {
     pub pantograph_voltage: ByEnd<f64>,
     /// The wind, the rain, the cold.
     pub weather: Weather,
+    /// The pressure of the air \[hPa\], where the weather tells one: a steam locomotive works against it. It isn't written down, for
+    /// it is given again before the next frame.
+    #[serde(skip)]
+    pub air_pressure: Option<f64>,
 }
 
 /// The vehicle nearest to an end, with nothing in between, whether coupled or not (`neighbour_data`).

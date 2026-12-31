@@ -329,11 +329,15 @@ fn bail_off(work: &mut Work, input: &CabInput) {
         return;
     }
     let kind = work.controlled_kind();
+    // without it a steam locomotive with an FV4a couldn't fill a brake pipe which was let down
     let has_releaser = kind.train_kind() != TrainKind::Emu
-        && matches!(
-            kind.engine(),
-            EngineKind::ElectricSeriesMotor | EngineKind::DieselElectric | EngineKind::ElectricInductionMotor
-        )
+        && (kind.steam.is_some()
+            || matches!(
+                kind.engine(),
+                EngineKind::ElectricSeriesMotor
+                    | EngineKind::DieselElectric
+                    | EngineKind::ElectricInductionMotor
+            ))
         && work.occupied_kind().fiz.brakes.handle_positions > 0;
     if has_releaser {
         work.switch(Control::ReleaserButton, on(pressed));

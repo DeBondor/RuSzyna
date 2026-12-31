@@ -15,6 +15,7 @@ use rsz_scenery::timetable::Timetable;
 use super::host::HostBridge;
 use super::parcel::{MOVEMENTS, OfVehicles, PARTS, write};
 use crate::happening::Happening;
+use crate::signals::DispatchNews;
 use crate::sim::Simulation;
 
 /// The memory cells are compared with what was told of them once in so many frames.
@@ -96,6 +97,7 @@ impl HostBridge {
             simulation.relieve_drivers(&seats.collect::<Vec<_>>());
         }
         self.tell_conductors(simulation, session);
+        self.tell_dispatch(simulation, session);
         self.tell_happenings(simulation, session);
     }
 
@@ -145,6 +147,28 @@ impl HostBridge {
             self.conductors = now.to_vec();
             let all = OfVehicles::Conductors(List::first(now.to_vec()));
             session.tell(ChannelId::VEHICLES, write(&all));
+        }
+    }
+
+    /// The routes and the obstacles, as they change, and what became of a route.
+    fn tell_dispatch(&mut self, simulation: &Simulation, session: &mut HostSession) {
+        let mut tell = |news: DispatchNews| {
+            session.tell(ChannelId::VEHICLES, write(&OfVehicles::Dispatch(Box::new(news))));
+        };
+        let now = simulation.dispatch();
+        if self.dispatch.as_ref() != Some(now) {
+            // nobody has anything to forget where there never was anything
+            let known = self.dispatch.take();
+            if known.is_none() && !now.is_empty() {
+                tell(DispatchNews::Anew);
+            }
+            now.changes_since(&known.unwrap_or_default()).into_iter().for_each(&mut tell);
+            self.dispatch = Some(now.clone());
+        }
+        for happening in &simulation.rail.out {
+            if let Happening::Route { number, news } = happening {
+                tell(DispatchNews::Told(*number, *news));
+            }
         }
     }
 

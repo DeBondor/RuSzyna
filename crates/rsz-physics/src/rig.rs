@@ -66,6 +66,8 @@ pub struct Rig {
     pub track: TrackSurface,
     /// The weather, with the wind along the line.
     pub weather: Weather,
+    /// The pressure of the air \[hPa\], where the weather tells one.
+    pub air_pressure: Option<f64>,
     /// The voltage of the wire \[V\].
     pub voltage: f64,
     /// The first of them is the one furthest ahead.
@@ -91,6 +93,7 @@ impl Rig {
             shape: TrackShape::default(),
             track: TrackSurface::default(),
             weather: Weather::default(),
+            air_pressure: None,
             voltage: 0.0,
             places: Vec::new(),
         }
@@ -327,6 +330,7 @@ impl Rig {
                 wind_across: self.weather.wind_across.abs(),
                 ..self.weather
             },
+            air_pressure: self.air_pressure,
         }
     }
 

@@ -33,6 +33,13 @@ let saved = pt31.state();              // serde; restore() goes on from it to th
 - A step longer than a second is cut to a second: split longer times.
 - `Engine`, `Boiler`, `ValveGear`, `valve_timing` can be used by themselves.
 
+## In a vehicle
+
+- `SteamLocomotive:` and the sections after it in a `.fiz` (`rsz-vehicle-def`, see its README.md) give a vehicle these figures.
+- `rsz_physics::diesel::steam` makes it the engine of the vehicle, with its levers, its tender and its weight.
+- `rsz_ai::steam` has the fireman and the computer driver, `rsz-cab` the levers and gauges of the cab.
+- `Engine::rods_at` tells where the rods are at an angle of the crank, for a machine which only shows the locomotive.
+
 ## Checked against the C++
 
 `tests/cpp/figures.cpp` is a program against the C++ library; `tests/data/cpp_figures.txt` is what it printed (g++ 14.1,
@@ -50,6 +57,8 @@ Different on purpose, all outside ordinary running and said in the code:
   C++ hundreds of bar of it for a moment, and then no numbers;
 - the search for the state of steam stops at the edge of the tables where the C++ divides by nothing;
 - a drained boiler keeps 1 kg, and `Boiler::set_state` holds to 0.6 to 24.5 bar;
+- gases which are down to the walls of the firebox before they leave it give the heat they have. The C++ gives the water the
+  radiation of their flame all the same: 580 kW of a fire of 9 kW with the dampers shut, so its boiler blows off for ever;
 - controls, figures, air and restored states are checked; a valve event which doesn't come is `None`, not NaN.
 
 Kept as it is there: a boiler overfilled is not stopped, only primes; the pressure never falls under 0.6 bar absolute.
@@ -61,12 +70,8 @@ other work), so 4 to 12% of a core for a locomotive. The tables take 6 to 70 ms 
 
 ## Missing
 
-- A format for the figures in the game files: the C++ has none either, `SteamEngine` in a `.fiz` is an engine type without a
-  model. `Parameters` can be read with serde, and `rsz_physics::diesel::steam::with_engine` makes a vehicle of them, whose
-  definition needs a power (`PWR`) above 0.
 - Lighting up a cold boiler: under 0.6 bar absolute there is no model, as in the C++.
 - Three and four cylinders, compounds, saturated-steam locomotives, oil firing, other valve gears than Heusinger's.
-- A fireman who works by himself.
-- Content: the model was compared with the C++ and its reference states only, no steam locomotive of the game exists to
-  try it on.
+- Content: the model was compared with the C++ and its reference states only, and driven with vehicles made up for the tests.
+  No steam locomotive of the game has the figures of its engine.
 - The limit of the black smoke in `Effects::smoke_darkness` is a judgement, not a measurement.

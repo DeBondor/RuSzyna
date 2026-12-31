@@ -29,6 +29,8 @@ use crate::objects::Objects;
 use crate::people::PersonState;
 use crate::people::doors::Doors;
 use crate::rules::Rules;
+use crate::script::Work;
+use crate::signals::Dispatch;
 use crate::sim::Simulation;
 use crate::sim::conducting::Closing;
 use crate::sim::desks::DeskState;
@@ -37,11 +39,14 @@ use crate::sim::wildlife::WildlifeState;
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has.
-const VERSION: u32 = 5;
-/// The one before, which ended before the conductors and the doors about to shut: the last two lists of a state, and an empty list
+const VERSION: u32 = 6;
+/// The one before, which ended before the routes and the obstacles and what the scripts wait for: a number and two lists, which are three
+/// zeros where there is nothing, and one more for no scripts.
+const WITHOUT_ROUTES: u32 = 5;
+/// The one before that, which ended before the conductors and the doors about to shut: the last two lists of a state, and an empty list
 /// is a zero.
 const WITHOUT_CONDUCTORS: u32 = 4;
-/// The one before that, which ended before the duties, the list ahead of those two.
+/// And the one before that, which ended before the duties, the list ahead of those two.
 const WITHOUT_DUTIES: u32 = 3;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
@@ -88,6 +93,10 @@ pub struct Saved {
     pub(crate) conductors: Vec<Conductor>,
     /// The doors about to shut. Empty for who joins: they shut on the machine the train is on.
     pub(crate) closing: Vec<Closing>,
+    /// The routes which are set and what an instructor has put down. Empty for who joins: they are told of them beside the state.
+    pub(crate) dispatch: Dispatch,
+    /// What the scripts wait for and what they moved. None for who joins: the scripts run on the machine which leads.
+    pub(crate) script_work: Option<Work>,
 }
 
 /// Why a state can't be gone on from.
@@ -132,12 +141,13 @@ pub enum SaveError {
     Write(String),
 }
 
-/// How many lists at the end of a state a version doesn't have, none for a version which can't be read.
-fn missing_lists(version: u32) -> Option<usize> {
+/// How many zeros stand for what a version doesn't have at the end of a state, none for a version which can't be read.
+fn missing_zeros(version: u32) -> Option<usize> {
     match version {
         VERSION => Some(0),
-        WITHOUT_CONDUCTORS => Some(2),
-        WITHOUT_DUTIES => Some(3),
+        WITHOUT_ROUTES => Some(4),
+        WITHOUT_CONDUCTORS => Some(6),
+        WITHOUT_DUTIES => Some(7),
         _ => None,
     }
 }
@@ -162,8 +172,10 @@ impl Saved {
         look("duties", self.duties == other.duties);
         look("conductors", self.conductors == other.conductors);
         look("doors about to shut", self.closing == other.closing);
+        look("routes and obstacles", self.dispatch == other.dispatch);
         look("traffic", self.traffic == other.traffic);
         look("scripts", self.scripts == other.scripts);
+        look("what the scripts wait for", self.script_work == other.script_work);
         for (one, other) in self.people.iter().zip(&other.people) {
             look(&format!("a person: {one:?} and {other:?}"), one == other);
         }
@@ -187,14 +199,18 @@ impl Saved {
     /// As bytes, for a file or for who joins. They aren't packed: whoever stores or sends them does that.
     pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
         // who joins may have the version of the game before this one, and nothing for them is in the lists it doesn't know
-        let is_as_before = self.for_joining && self.conductors.is_empty() && self.closing.is_empty();
+        let is_as_before = self.for_joining
+            && self.conductors.is_empty()
+            && self.closing.is_empty()
+            && self.dispatch == Dispatch::default()
+            && self.script_work.is_none();
         let version = if is_as_before { WITHOUT_CONDUCTORS } else { VERSION };
         let mut bytes = MAGIC.to_vec();
         bytes.extend(version.to_le_bytes());
         let mut bytes =
             postcard::to_extend(self, bytes).map_err(|error| SaveError::Write(error.to_string()))?;
         if is_as_before {
-            bytes.truncate(bytes.len() - missing_lists(version).unwrap_or(0));
+            bytes.truncate(bytes.len() - missing_zeros(version).unwrap_or(0));
         }
         Ok(bytes)
     }
@@ -204,7 +220,7 @@ impl Saved {
         let rest = bytes.strip_prefix(&MAGIC).ok_or(RestoreError::NotASave)?;
         let (version, rest) = rest.split_first_chunk().ok_or(RestoreError::NotASave)?;
         let found = u32::from_le_bytes(*version);
-        let missing = missing_lists(found).ok_or(RestoreError::Version { found })?;
+        let missing = missing_zeros(found).ok_or(RestoreError::Version { found })?;
         if rest.len() > MOST_BYTES {
             return Err(RestoreError::Damaged("it is too large".into()));
         }
@@ -221,6 +237,7 @@ impl Saved {
         check(&saved.duties, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.conductors, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.closing, &Limits::STATE).map_err(|error| damaged(&error))?;
+        check(&saved.dispatch, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.vehicles, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.drivers, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.desks, &Limits::STATE).map_err(|error| damaged(&error))?;
@@ -274,6 +291,16 @@ impl Simulation {
             } else {
                 Vec::new()
             },
+            dispatch: if with_desks {
+                self.dispatch.clone()
+            } else {
+                Dispatch::default()
+            },
+            script_work: self
+                .scripts
+                .as_ref()
+                .filter(|_| with_desks)
+                .map(|scripts| scripts.save_work(&self.events)),
         })
     }
 
@@ -349,9 +376,20 @@ impl Simulation {
         rail.drivers.set_duties(saved.duties.clone());
         rail.drivers.set_conductors(saved.conductors.clone());
         simulation.closing.clone_from(&saved.closing);
+        simulation.dispatch = saved
+            .dispatch
+            .sound(&rail.network, &content.program)
+            .ok_or_else(|| damaged(&"a route makes no sense"))?;
         rail.traffic = saved.traffic.clone();
         if let Some(scripts) = &saved.scripts {
-            simulation.scripts = Some(crate::sim::Scripts::restore(content, scripts)?);
+            let mut scripts = crate::sim::Scripts::restore(content, scripts)?;
+            if let Some(work) = &saved.script_work {
+                if !work.is_sound() {
+                    return Err(damaged(&"what the scripts wait for makes no sense"));
+                }
+                scripts.restore_work(work, &mut simulation.rail, &mut simulation.events);
+            }
+            simulation.scripts = Some(scripts);
         }
         let own = simulation.rail.vehicles.ids();
         crate::sim::ladders::put(

@@ -63,10 +63,7 @@ pub use steam::steam_traction_force;
 pub(crate) fn initial(definition: &VehicleDefinition, _settings: &Settings) -> DieselState {
     let mut state = DieselState {
         cooling: definition.cooling.is_some().then(heat::warm),
-        steam: definition
-            .steam
-            .as_ref()
-            .map(|engine| Box::new(engine.ready().state())),
+        steam: steam::initial(definition),
         ..DieselState::default()
     };
     let config = &definition.fiz.diesel;

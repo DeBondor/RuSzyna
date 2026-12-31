@@ -116,6 +116,8 @@ pub struct HostBridge {
     pub(super) duties: BTreeMap<VehicleId, super::telling::ToldDuty>,
     /// The conductors as they were told last.
     pub(super) conductors: Vec<rsz_ai::service::Conductor>,
+    /// The routes and the obstacles as they were told last. Nothing: somebody has to be told all of them.
+    pub(super) dispatch: Option<crate::signals::Dispatch>,
     /// Couplings with a train which is only on its way to its new machine.
     couplings: Vec<CouplingChange>,
     /// Trains which wait here for their state, since when \[s\].
@@ -157,6 +159,7 @@ pub fn rights_of(permissions: Permissions) -> Rights {
         (Permission::Time, Right::Time),
         (Permission::Weather, Right::Weather),
         (Permission::Spawn, Right::Spawn),
+        (Permission::Signals, Right::Signals),
     ]
     .into_iter()
     .filter(|(permission, _)| permissions.has(*permission))
@@ -214,6 +217,7 @@ impl HostBridge {
             movements: BTreeMap::new(),
             duties: BTreeMap::new(),
             conductors: Vec::new(),
+            dispatch: None,
             couplings: Vec::new(),
             waiting: Vec::new(),
             packing: Default::default(),
@@ -493,7 +497,11 @@ impl HostBridge {
                 self.told_back.remove(&player);
                 self.began.remove(&player);
             }
-            HostEvent::WorldWanted => self.packing.begin(simulation, session),
+            HostEvent::WorldWanted => {
+                // the routes aren't in the state of the world, for a game of before couldn't read it then
+                self.dispatch = None;
+                self.packing.begin(simulation, session);
+            }
             HostEvent::TrainWanted { player, vehicle } => self.grant(simulation, session, player, vehicle),
             HostEvent::TrainMoved { vehicles, from, to } => {
                 // what waited here for its state and has gone on to somebody else waits there
@@ -1088,7 +1096,9 @@ pub(super) fn vehicle_of(action: &Action) -> Option<VehicleId> {
         | Action::Move { vehicle, .. }
         | Action::Repair(vehicle)
         | Action::Faults { vehicle, .. }
+        | Action::RepairCoupler { vehicle, .. }
         | Action::Tend { vehicle, .. } => Some(*vehicle),
+        Action::Instruct(what) => what.vehicle(),
         // who serves a train is known to the machine which leads, wherever the train moves
         Action::Conduct { vehicle, what } => {
             matches!(what, Conducting::OpenDoors(_) | Conducting::CloseDoors).then_some(*vehicle)

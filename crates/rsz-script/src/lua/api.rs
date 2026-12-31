@@ -5,15 +5,17 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use mlua::{IntoLua, LightUserData, Lua, MultiValue, Value};
-use rsz_core::{End, EventId, MemCellId, Rng, TrackId, VehicleId};
+use mlua::{IntoLua, Lua, MultiValue, Value};
+use rsz_core::{EventId, MemCellId, Rng, TrackId, VehicleId};
 
 use super::arguments::{Answer, Arguments, Failure, results};
+use super::full::{Asked, FUNCTIONS, Form, to_lua};
 use super::guard::Guard;
 use super::host::decode;
 use super::journal::Outside;
 use super::{Level, Log, clock};
-use crate::world::{CellValues, CircuitId, HandlerCall, HandlerId, NewEvent};
+use crate::request::{Kind, Told};
+use crate::world::{Cause, CellValues, CircuitId, HandlerCall, HandlerId, NewEvent};
 
 /// How many events all the scripts of a scenery make; the memory limit doesn't see them.
 pub const MAX_EVENTS: u32 = 65_536;
@@ -72,60 +74,19 @@ pub fn operation_names() -> impl Iterator<Item = &'static str> {
     Operation::ALL.iter().map(|(_, name)| *name)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum HandleKind {
-    Event = 1,
-    Track,
-    Circuit,
-    Vehicle,
-    Cell,
-}
-
-impl HandleKind {
-    fn name(self) -> &'static str {
-        match self {
-            HandleKind::Event => "eu07.event",
-            HandleKind::Track => "eu07.track",
-            HandleKind::Circuit => "eu07.isolated",
-            HandleKind::Vehicle => "eu07.vehicle",
-            HandleKind::Cell => "eu07.memcell",
-        }
-    }
-
-    /// An object of the simulation, as a script holds it: a number which looks like an address to Lua. A script can't make one,
-    /// nor see what is in it. Two of the same object are equal, and as keys of a table they have the same order everywhere, as
-    /// no real address has.
-    fn give(self, id: u32) -> Value {
-        const { assert!(usize::BITS >= 64) };
-        let bits = (self as usize) << 32 | id as usize;
-        Value::LightUserData(LightUserData(std::ptr::without_provenance_mut(bits)))
-    }
-
-    /// The id of the object, if the value is one of this kind.
-    fn take(self, value: &Value) -> Option<u32> {
-        let Value::LightUserData(LightUserData(address)) = value else {
-            return None;
-        };
-        let bits = address.addr();
-        (bits >> 32 == self as usize).then_some(bits as u32)
-    }
+/// The names of the functions which ask by a request, in the order of their numbers, which follow those of the operations; and the place of
+/// the function of the script among the arguments of those which make a launcher, else 0.
+pub fn function_names() -> impl Iterator<Item = (&'static str, u8)> {
+    FUNCTIONS.iter().map(|(name, form, _)| match form {
+        Form::Plain => (*name, 0),
+        Form::Launcher(place) => (*name, *place),
+    })
 }
 
 /// The arguments which are objects of the simulation.
 impl Arguments<'_> {
-    /// The id of the object: `None` for nil or nothing, what the find functions give for a missing object.
-    fn handle(&self, index: usize, kind: HandleKind) -> Result<Option<u32>, Failure> {
-        match self.value(index) {
-            Value::Nil => Ok(None),
-            value => kind
-                .take(&value)
-                .map(Some)
-                .ok_or_else(|| self.expected(index, kind.name())),
-        }
-    }
-
     fn vehicle(&self, index: usize) -> Result<Option<VehicleId>, Failure> {
-        Ok(self.handle(index, HandleKind::Vehicle)?.map(VehicleId))
+        Ok(self.handle(index, Kind::Vehicle)?.map(VehicleId))
     }
 
     /// The fields of the table of values, from the index on; what is missing is empty or 0.
@@ -147,7 +108,9 @@ pub struct Api {
     guard: Guard,
     log: Arc<Mutex<Log>>,
     pub rng: Rng,
-    pub events_made: u32,
+    events_made: u32,
+    /// The functions given to events and launchers so far.
+    pub handlers: u32,
     /// Bytes of the names of the events made.
     names: usize,
 }
@@ -159,6 +122,7 @@ impl Api {
             log,
             rng: Rng::named(seed, "lua"),
             events_made: 0,
+            handlers: 0,
             names: 0,
         }
     }
@@ -175,13 +139,53 @@ impl Api {
         Ok(vec![Value::Nil])
     }
 
-    /// The handles an event's function is called with.
+    /// The handles the function of an event or a launcher is called with.
     pub fn handler_arguments(call: &HandlerCall) -> (Value, Value) {
-        let activator = call.activator.map(|vehicle| HandleKind::Vehicle.give(vehicle.0));
-        (
-            HandleKind::Event.give(call.event.0),
-            activator.unwrap_or(Value::Nil),
-        )
+        let activator = call.activator.map(|vehicle| Kind::Vehicle.give(vehicle.0));
+        let by = match call.by {
+            Cause::Event(event) => Kind::Event.give(event.0),
+            Cause::Launcher(launcher) => Kind::Launcher.give(launcher.0),
+        };
+        (by, activator.unwrap_or(Value::Nil))
+    }
+
+    fn next_handler(&self) -> Result<HandlerId, Failure> {
+        let next = self.handlers.checked_add(1);
+        let full = || Failure::Script("the scripts gave more functions than can be counted".into());
+        next.map(HandlerId).ok_or_else(full)
+    }
+
+    /// Does what one of [`FUNCTIONS`] is for.
+    fn call_function(
+        &mut self,
+        lua: &Lua,
+        world: &mut dyn Outside,
+        index: usize,
+        arguments: &Arguments,
+    ) -> Answer {
+        let Some((_, form, function)) = FUNCTIONS.get(index) else {
+            return Err(Failure::Script("no such operation".into()));
+        };
+        let handler = self.next_handler()?;
+        let mut asked = Asked {
+            arguments,
+            world,
+            handler,
+        };
+        let told = match function(&mut asked) {
+            Err(Failure::Missing(what)) => {
+                self.report(Level::Error, &what);
+                return Ok(vec![Value::Nil]);
+            }
+            told => told?,
+        };
+        if *form != Form::Plain {
+            self.handlers = handler.0;
+        }
+        let size: usize = told.iter().map(Told::size).sum();
+        self.guard.charge(size as u64);
+        let results = told.into_iter().map(|told| to_lua(lua, told));
+        Ok(results.collect::<mlua::Result<_>>()?)
     }
 
     /// Does the operation: nil and its results, or what is wrong.
@@ -192,12 +196,32 @@ impl Api {
         number: usize,
         arguments: MultiValue,
     ) -> mlua::Result<MultiValue> {
-        let Some(&(operation, name)) = number.checked_sub(1).and_then(|index| Operation::ALL.get(index))
-        else {
+        let Some(index) = number.checked_sub(1) else {
             return Err(mlua::Error::runtime("no such operation"));
         };
+        let operation = Operation::ALL.get(index).copied();
+        let function = index.wrapping_sub(Operation::ALL.len());
+        let name = match operation {
+            Some((_, name)) => name,
+            None => FUNCTIONS.get(function).map_or("?", |(name, ..)| {
+                // the functions of the original are called as there
+                name.strip_prefix("events.").unwrap_or(name)
+            }),
+        };
         let arguments = Arguments::new(lua, name, arguments);
-        results(lua, self.perform(lua, world, operation, &arguments))
+        // every other function would do something with it
+        if name != "exists"
+            && let Some((index, kind, _)) =
+                (arguments.handles()).find(|(_, kind, id)| kind.may_be_gone() && !world.exists(*kind, *id))
+        {
+            let gone = arguments.bad(index, &format!("the {} is gone", kind.word()));
+            return results(lua, Err(gone));
+        }
+        let answer = match operation {
+            Some((operation, _)) => self.perform(lua, world, operation, &arguments),
+            None => self.call_function(lua, world, function, &arguments),
+        };
+        results(lua, answer)
     }
 
     fn perform(
@@ -207,7 +231,7 @@ impl Api {
         operation: Operation,
         arguments: &Arguments,
     ) -> Answer {
-        let given = |kind: HandleKind, id: u32| Ok(vec![kind.give(id)]);
+        let given = |kind: Kind, id: u32| Ok(vec![kind.give(id)]);
         let truth = |value: Option<bool>| Ok(vec![value.map_or(Value::Nil, Value::Boolean)]);
         let text = |value: Option<String>| match value {
             Some(value) => Ok(vec![value.into_lua(lua)?]),
@@ -218,13 +242,13 @@ impl Api {
             Operation::EventFind => {
                 let name = arguments.text(1)?;
                 match world.find_event(&name) {
-                    Some(event) => given(HandleKind::Event, event.0),
+                    Some(event) => given(Kind::Event, event.0),
                     None => self.missing("event", &name),
                 }
             }
             Operation::EventExists => truth(Some(world.find_event(&arguments.text(1)?).is_some())),
             Operation::EventName => {
-                let event = arguments.handle(1, HandleKind::Event)?.map(EventId);
+                let event = arguments.handle(1, Kind::Event)?.map(EventId);
                 text(event.and_then(|event| world.event_name(event)))
             }
             Operation::EventDispatch | Operation::EventDispatchNamed => {
@@ -233,12 +257,12 @@ impl Api {
             Operation::TrackFind => {
                 let name = arguments.text(1)?;
                 match world.find_track(&name) {
-                    Some(track) => given(HandleKind::Track, track.0),
+                    Some(track) => given(Kind::Track, track.0),
                     None => self.missing("track", &name),
                 }
             }
             Operation::TrackOccupied => {
-                let track = arguments.handle(1, HandleKind::Track)?.map(TrackId);
+                let track = arguments.handle(1, Kind::Track)?.map(TrackId);
                 truth(track.and_then(|track| world.track_occupied(track)))
             }
             Operation::TrackOccupiedNamed => {
@@ -251,12 +275,12 @@ impl Api {
             Operation::CircuitFind => {
                 let name = arguments.text(1)?;
                 match world.find_circuit(&name) {
-                    Some(circuit) => given(HandleKind::Circuit, circuit.0),
+                    Some(circuit) => given(Kind::Circuit, circuit.0),
                     None => self.missing("isolated", &name),
                 }
             }
             Operation::CircuitOccupied => {
-                let circuit = arguments.handle(1, HandleKind::Circuit)?.map(CircuitId);
+                let circuit = arguments.handle(1, Kind::Circuit)?.map(CircuitId);
                 truth(circuit.and_then(|circuit| world.circuit_occupied(circuit)))
             }
             Operation::CircuitOccupiedNamed => {
@@ -292,13 +316,7 @@ impl Api {
             }
             Operation::VehicleNextCircuit => {
                 let vehicle = arguments.vehicle(1)?;
-                let end = match arguments.maybe_number(2) {
-                    None => return Err(arguments.expected(2, "number")),
-                    // luaL_checkinteger cuts the fraction off
-                    Some(end) if end.trunc() == 0.0 => End::Front,
-                    Some(end) if end.trunc() == 1.0 => End::Rear,
-                    Some(_) => return Err(arguments.bad(2, "0 (front) or 1 (rear) expected")),
-                };
+                let end = arguments.end(2)?;
                 text(vehicle.and_then(|vehicle| world.next_circuit(vehicle, end)))
             }
             Operation::SpawnTrainset => {
@@ -308,13 +326,13 @@ impl Api {
             Operation::CellFind => {
                 let name = arguments.text(1)?;
                 match world.find_cell(&name) {
-                    Some(cell) => given(HandleKind::Cell, cell.0),
+                    Some(cell) => given(Kind::Cell, cell.0),
                     None => self.missing("memcell", &name),
                 }
             }
             Operation::CellRead | Operation::CellReadNamed => {
                 let cell = if operation == Operation::CellRead {
-                    arguments.handle(1, HandleKind::Cell)?.map(MemCellId)
+                    arguments.handle(1, Kind::Cell)?.map(MemCellId)
                 } else {
                     let name = arguments.text(1)?;
                     let cell = world.find_cell(&name);
@@ -334,7 +352,7 @@ impl Api {
                 })
             }
             Operation::CellUpdate => {
-                let cell = arguments.handle(1, HandleKind::Cell)?.map(MemCellId);
+                let cell = arguments.handle(1, Kind::Cell)?.map(MemCellId);
                 let values = arguments.cell_values(2)?;
                 if let Some(cell) = cell {
                     world.write_cell(cell, &values);
@@ -364,7 +382,7 @@ impl Api {
                 Ok(vec![])
             }
             Operation::HandlerFailed => {
-                let event = arguments.handle(1, HandleKind::Event)?.map(EventId);
+                let event = arguments.handle(1, Kind::Event)?.map(EventId);
                 let name = event.and_then(|event| world.event_name(event));
                 let name = name.as_deref().unwrap_or("?");
                 self.report(Level::Error, &format!("event {name}: {}", arguments.text(2)?));
@@ -458,9 +476,10 @@ impl Api {
                 "event_create: the names of the events would take over {MAX_EVENT_NAMES} bytes"
             )));
         }
+        let handler = self.next_handler()?;
         self.names += name.len();
         self.events_made += 1;
-        let handler = HandlerId(self.events_made);
+        self.handlers = handler.0;
         let mut now = Vec::new();
         let event = world.create_event(
             NewEvent {
@@ -471,7 +490,7 @@ impl Api {
             },
             &mut now,
         );
-        let event = event.map_or(Value::Nil, |event| HandleKind::Event.give(event.0));
+        let event = event.map_or(Value::Nil, |event| Kind::Event.give(event.0));
         Ok(vec![
             Value::Number(f64::from(handler.0)),
             event,
@@ -491,7 +510,7 @@ impl Api {
         let event = if named {
             world.find_event(&name)
         } else {
-            arguments.handle(1, HandleKind::Event)?.map(EventId)
+            arguments.handle(1, Kind::Event)?.map(EventId)
         };
         let activator = arguments.vehicle(2)?;
         let delay = arguments.seconds(3)?;

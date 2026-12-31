@@ -8,6 +8,7 @@
 mod api;
 pub(crate) mod arguments;
 mod clock;
+mod full;
 pub(crate) mod guard;
 pub(crate) mod host;
 mod journal;
@@ -27,7 +28,7 @@ pub use guard::{Budget, HOOK_INTERVAL, StopReason};
 pub use journal::{RestoreError, SaveError};
 
 use crate::files::{self, Folders, MAX_SCRIPT_FILE};
-use crate::world::{HandlerCall, World};
+use crate::world::{Cause, HandlerCall, World};
 use api::Api;
 use guard::{Guard, collector_off};
 use journal::{Journal, Outside, Print, Recorder, Replay, Saved, Work};
@@ -234,8 +235,12 @@ impl SceneryScripts {
         let (lua, kit) = sandbox(&guard, &log, &rng, limits.memory)?;
         let slot = lua.create_table()?;
         let names = lua.create_sequence_from(api::operation_names())?;
+        // in Lua the functions which ask by a request have two lists: their names, and where the function of the script stands
+        let (functions, places): (Vec<_>, Vec<_>) = api::function_names().unzip();
+        let functions = lua.create_sequence_from(functions)?;
+        let places = lua.create_sequence_from(places)?;
         let prelude = lua.load(include_str!("scenery.lua")).set_name("=eu07");
-        let (call_handler, switch_off) = prelude.call((&kit, slot.clone(), names))?;
+        let (call_handler, switch_off) = prelude.call((&kit, slot.clone(), names, functions, places))?;
         guard.install(&lua)?;
         Ok(Self {
             run: kit.raw_get("run")?,
@@ -308,7 +313,10 @@ impl SceneryScripts {
     /// Calls the function of an event which came out of the queue. A function which is stopped at a limit isn't called
     /// again: the event does nothing from then on.
     pub fn call_handler(&mut self, call: HandlerCall, world: &mut dyn World) -> Result<(), ScriptError> {
-        let name = format!("event {}", world.event_name(call.event).as_deref().unwrap_or("?"));
+        let name = match call.by {
+            Cause::Event(event) => format!("event {}", world.event_name(event).as_deref().unwrap_or("?")),
+            Cause::Launcher(launcher) => format!("launcher {}", launcher.0),
+        };
         self.guard.start(self.limits.event);
         self.record(&name, Work::Handler(call), None, world)
             .map_err(|error| match error {
@@ -440,7 +448,7 @@ impl SceneryScripts {
         Print {
             asked: self.guard.asked(),
             random: [next(&self.api.rng), next(&rng)],
-            events: self.api.events_made,
+            handlers: self.api.handlers,
         }
     }
 

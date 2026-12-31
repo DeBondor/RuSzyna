@@ -48,7 +48,12 @@ for a time long past neither holds the step nor keeps the others waiting for eve
 `now`; the scripts then run its function before the calling script goes on, as in the original. `ScriptEvents` implements
 that half of `World`: names, delays, repeated names, `onstart`.
 
-A script has: `eu07.events.` `event_create`, `event_find`, `event_exists`, `event_getname`, `event_dispatch[_n]`,
+A script has everything of `docs/SCENERY-LUA.md`, which describes each function with an example: launchers, memory cells, models, sounds, tracks,
+circuits, the overhead line, vehicles, drivers, weather and texts on the screen. They are listed in `lua::full`, and each asks the simulation by a
+`Request` (`World::ask`). An error the simulation answers with is one of the script, which it may catch. A launcher is a `Request::Watch` with the
+number of a function; `World` calls it by a `HandlerCall` when what it waits for has happened.
+
+The functions of the original are there under their names: `eu07.events.` `event_create`, `event_find`, `event_exists`, `event_getname`, `event_dispatch[_n]`,
 `track_find`, `track_isoccupied[_n]`, `isolated_find`, `isolated_isoccupied[_n]`, `isolated_getlength`, `train_getname`,
 `dynobj_getname`, `dynobj_putvalues`, `dynobj_getnextisolated`, `spawn_trainset`, `memcell_find`, `memcell_read[_n]`,
 `memcell_update[_n]`, `random`, `writelog`, `writeerrorlog`; and `eu07.read_file`, `eu07.read_data_file`,
@@ -189,7 +194,6 @@ cargo test --release -p rsz-script --test installation --test lua_same_everywher
 ## Missing
 
 - `goto` and the numbers `1LL`, `1i` of LuaJIT.
-- A scenery's own events can't dispatch those of scripts by name.
 - Which commands a screen may give isn't decided here, nor are their names checked: `displays::commands` of `rsz-app` does.
 - The state of a screen isn't saved: after loading a game its script starts anew, as in the original whenever the cab is left.
 - The steps left to the renderer: `rsz-render` doesn't do them yet, so leave `leaves_post` off.
