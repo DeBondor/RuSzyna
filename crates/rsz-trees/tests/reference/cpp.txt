@@ -1,0 +1,1922 @@
+skeleton sosna_zwyczajna 1 1137 402 48 986c2e3373ce6634
+mesh sosna_zwyczajna 1 0 full 0 1833 7869 517e4e365f8511ee
+mesh sosna_zwyczajna 1 0 full 1 69570 69570 3ba3f7d5de693eed
+mesh sosna_zwyczajna 1 0 pool 0 1833 7869 28a4d76bd193aaf6
+mesh sosna_zwyczajna 1 0 pool 1 27555 27555 33d50aba278bcfdc
+mesh sosna_zwyczajna 1 0 bare 0 6174 22908 906222ed1667eeb4
+mesh sosna_zwyczajna 1 1 full 0 721 3168 a7c39fadc1b9b812
+mesh sosna_zwyczajna 1 1 full 1 6128 9192 6f272b5b4ab5cccf
+mesh sosna_zwyczajna 1 1 pool 0 721 3168 c677b5ee91bb37ef
+mesh sosna_zwyczajna 1 1 pool 1 2352 3528 ad20765d50c5c261
+mesh sosna_zwyczajna 1 1 bare 0 1076 4536 1f880c717bdfaf82
+mesh sosna_zwyczajna 1 1 bare 4 6128 9192 9bcb7da92f227fd8
+mesh sosna_zwyczajna 1 2 full 0 168 756 14035cac37bc7bfc
+mesh sosna_zwyczajna 1 2 full 1 1380 2070 0f2a0adc20b59eff
+mesh sosna_zwyczajna 1 2 pool 0 168 756 d9cbd8897339c3fe
+mesh sosna_zwyczajna 1 2 pool 1 476 714 60c0caf34d347575
+mesh sosna_zwyczajna 1 2 bare 0 168 756 14035cac37bc7bfc
+mesh sosna_zwyczajna 1 2 bare 4 1380 2070 d040d012d7001cde
+mesh sosna_zwyczajna 1 3 full 0 53 225 3bafe73493ae5596
+mesh sosna_zwyczajna 1 3 full 1 316 474 1fb53aadd4a43249
+mesh sosna_zwyczajna 1 3 pool 0 53 225 3bafe73493ae5596
+mesh sosna_zwyczajna 1 3 pool 1 120 180 2d70c5da64455c97
+mesh sosna_zwyczajna 1 3 bare 0 53 225 3bafe73493ae5596
+mesh sosna_zwyczajna 1 3 bare 4 316 474 44ef48baca1e0d50
+skeleton sosna_zwyczajna 2026 713 244 48 c5cf451277d4c118
+mesh sosna_zwyczajna 2026 0 full 0 1545 6888 04249292a392670b
+mesh sosna_zwyczajna 2026 0 full 1 36390 36390 41820e34bd7c4392
+mesh sosna_zwyczajna 2026 0 pool 0 1545 6888 f1ee1d181134a8bd
+mesh sosna_zwyczajna 2026 0 pool 1 27255 27255 f40ac202511ea097
+mesh sosna_zwyczajna 2026 0 bare 0 4093 15708 85495644a7f29c5a
+mesh sosna_zwyczajna 2026 1 full 0 883 3747 471f99db5786092e
+mesh sosna_zwyczajna 2026 1 full 1 6120 9180 ccefb42887a383b6
+mesh sosna_zwyczajna 2026 1 pool 0 883 3747 577202c112be3e47
+mesh sosna_zwyczajna 2026 1 pool 1 2396 3594 d93fda04f1ce4284
+mesh sosna_zwyczajna 2026 1 bare 0 883 3747 471f99db5786092e
+mesh sosna_zwyczajna 2026 1 bare 4 6120 9180 415a286e8749a1bd
+mesh sosna_zwyczajna 2026 2 full 0 184 816 a46b932f1314e2a6
+mesh sosna_zwyczajna 2026 2 full 1 1344 2016 b3ed8aeea26f4be9
+mesh sosna_zwyczajna 2026 2 pool 0 184 816 95c2dbe56817399a
+mesh sosna_zwyczajna 2026 2 pool 1 532 798 65f313823498a057
+mesh sosna_zwyczajna 2026 2 bare 0 184 816 a46b932f1314e2a6
+mesh sosna_zwyczajna 2026 2 bare 4 1344 2016 59338b435fb76754
+mesh sosna_zwyczajna 2026 3 full 0 49 207 e80db2c8d46954ce
+mesh sosna_zwyczajna 2026 3 full 1 352 528 edf093265844e29a
+mesh sosna_zwyczajna 2026 3 pool 0 49 207 e80db2c8d46954ce
+mesh sosna_zwyczajna 2026 3 pool 1 96 144 30c7f2be4bc39f1f
+mesh sosna_zwyczajna 2026 3 bare 0 49 207 e80db2c8d46954ce
+mesh sosna_zwyczajna 2026 3 bare 4 352 528 f177bc56174edc6a
+skeleton sosna_zwyczajna 4294967291 491 169 34 8b46231e78b006e8
+mesh sosna_zwyczajna 4294967291 0 full 0 1214 5577 68ccbe06e8309e81
+mesh sosna_zwyczajna 4294967291 0 full 1 22560 22560 e8558a88f6880f89
+mesh sosna_zwyczajna 4294967291 0 pool 0 1214 5577 966aaa0ce895a2fc
+mesh sosna_zwyczajna 4294967291 0 pool 1 22560 22560 dce64b44546b5df9
+mesh sosna_zwyczajna 4294967291 0 bare 0 2959 11580 323e7e66e5a30fdd
+mesh sosna_zwyczajna 4294967291 1 full 0 767 3294 089a72610ee62fbf
+mesh sosna_zwyczajna 4294967291 1 full 1 6016 9024 7dcdc7f525db92e0
+mesh sosna_zwyczajna 4294967291 1 pool 0 767 3294 68e7e0c9eaee4cac
+mesh sosna_zwyczajna 4294967291 1 pool 1 2308 3462 adafb7f831cc1f5f
+mesh sosna_zwyczajna 4294967291 1 bare 0 767 3294 089a72610ee62fbf
+mesh sosna_zwyczajna 4294967291 1 bare 4 6016 9024 c20865d3f729d78a
+mesh sosna_zwyczajna 4294967291 2 full 0 169 744 614ae6d989fb2624
+mesh sosna_zwyczajna 4294967291 2 full 1 1308 1962 7cb2dc14f96aa7c1
+mesh sosna_zwyczajna 4294967291 2 pool 0 169 744 ef94e8a017c57287
+mesh sosna_zwyczajna 4294967291 2 pool 1 536 804 8422ca48164a453f
+mesh sosna_zwyczajna 4294967291 2 bare 0 169 744 614ae6d989fb2624
+mesh sosna_zwyczajna 4294967291 2 bare 4 1308 1962 80f734a4f45bd05b
+mesh sosna_zwyczajna 4294967291 3 full 0 49 207 283b38d9a085e8b6
+mesh sosna_zwyczajna 4294967291 3 full 1 360 540 dbc1323ba181d9ba
+mesh sosna_zwyczajna 4294967291 3 pool 0 49 207 283b38d9a085e8b6
+mesh sosna_zwyczajna 4294967291 3 pool 1 160 240 f851b3b9e064235f
+mesh sosna_zwyczajna 4294967291 3 bare 0 49 207 283b38d9a085e8b6
+mesh sosna_zwyczajna 4294967291 3 bare 4 360 540 766d184632268b51
+look sosna_zwyczajna 0 0 3f800000 80 106 76 85 112 78 0 0
+t3d sosna_zwyczajna 0 0 2777404 f5f26c3a0ff5349f
+look sosna_zwyczajna 0 1 3f800000 90 112 97 98 123 100 0 0
+t3d sosna_zwyczajna 0 1 2917467 0372d7d5556c6b18
+look sosna_zwyczajna 1 0 3f800000 80 106 76 81 108 77 0 0
+t3d sosna_zwyczajna 1 0 2777404 e1177acbf233d577
+look sosna_zwyczajna 1 1 3f800000 90 112 97 92 116 99 0 0
+t3d sosna_zwyczajna 1 1 2917467 5386cb2d652885b8
+look sosna_zwyczajna 2 0 3f800000 80 106 76 81 108 77 0 0
+t3d sosna_zwyczajna 2 0 2777404 e1177acbf233d577
+look sosna_zwyczajna 2 1 3f800000 90 112 97 92 116 99 0 0
+t3d sosna_zwyczajna 2 1 2917467 5386cb2d652885b8
+look sosna_zwyczajna 3 0 3f800000 80 106 76 81 108 77 0 0
+t3d sosna_zwyczajna 3 0 2777404 e1177acbf233d577
+look sosna_zwyczajna 3 1 3f800000 90 112 97 92 116 99 0 0
+t3d sosna_zwyczajna 3 1 2917467 5386cb2d652885b8
+bark sosna_zwyczajna 256 7762d6c139c01187
+twig sosna_zwyczajna 256 c3f8681283c337d9
+normals sosna_zwyczajna 256 71bb3991305a5ef6
+leaves sosna_zwyczajna 128 f4ad22cb0b438f43
+bark sosna_zwyczajna 60 f449ac7d08bfc2ab
+twig sosna_zwyczajna 60 c17778ea5461d224
+normals sosna_zwyczajna 60 39beee73599c7f5e
+leaves sosna_zwyczajna 30 05dde56ba198deaf
+skeleton swierk_pospolity 1 6501 2050 48 4adbb54d3a584aaa
+mesh swierk_pospolity 1 0 full 0 3859 16470 adf5dfe8c322309c
+mesh swierk_pospolity 1 0 full 1 39388 59082 ca6793fee4e33b7e
+mesh swierk_pospolity 1 0 pool 0 3859 16470 b96972d4eae71c3f
+mesh swierk_pospolity 1 0 pool 1 15740 23610 dbd84b0b2774d591
+mesh swierk_pospolity 1 0 bare 0 29387 105372 8790958b3ce420ed
+mesh swierk_pospolity 1 1 full 0 1495 6465 173bca9684905dc1
+mesh swierk_pospolity 1 1 full 1 7844 11766 cc1be61b50d68fde
+mesh swierk_pospolity 1 1 pool 0 1495 6465 626cee74c0409f7c
+mesh swierk_pospolity 1 1 pool 1 3136 4704 d2d1a602dbdcce0a
+mesh swierk_pospolity 1 1 bare 0 1495 6465 173bca9684905dc1
+mesh swierk_pospolity 1 1 bare 4 7844 11766 0c7b41981f97aeb0
+mesh swierk_pospolity 1 2 full 0 101 468 81e41df6eff9a238
+mesh swierk_pospolity 1 2 full 1 1632 2448 499dcfe10d41d774
+mesh swierk_pospolity 1 2 pool 0 101 468 81e41df6eff9a238
+mesh swierk_pospolity 1 2 pool 1 672 1008 19a114707f611adf
+mesh swierk_pospolity 1 2 bare 0 101 468 81e41df6eff9a238
+mesh swierk_pospolity 1 2 bare 4 1632 2448 c0781e0c0ff6982b
+mesh swierk_pospolity 1 3 full 0 57 243 843cdc3cf75a6d3f
+mesh swierk_pospolity 1 3 full 1 472 708 a15b28534a428a47
+mesh swierk_pospolity 1 3 pool 0 57 243 843cdc3cf75a6d3f
+mesh swierk_pospolity 1 3 pool 1 168 252 9c916878c2f90889
+mesh swierk_pospolity 1 3 bare 0 57 243 843cdc3cf75a6d3f
+mesh swierk_pospolity 1 3 bare 4 472 708 2341aa8a08d8ca8e
+skeleton swierk_pospolity 2026 6083 1982 48 b33c3587d8aa9288
+mesh swierk_pospolity 2026 0 full 0 4140 17739 7e0f1841336a1106
+mesh swierk_pospolity 2026 0 full 1 39404 59106 0ebc630bdb98efb2
+mesh swierk_pospolity 2026 0 pool 0 4140 17739 b5c20bb0c765e4aa
+mesh swierk_pospolity 2026 0 pool 1 16024 24036 921978d927e8e2ae
+mesh swierk_pospolity 2026 0 bare 0 28371 101844 92160ff285544e9c
+mesh swierk_pospolity 2026 1 full 0 530 2355 bb3dceb09b54f9b2
+mesh swierk_pospolity 2026 1 full 1 7728 11592 03042076adb9ae65
+mesh swierk_pospolity 2026 1 pool 0 530 2355 231444081de6d5d9
+mesh swierk_pospolity 2026 1 pool 1 3316 4974 7e8af3af13e806c0
+mesh swierk_pospolity 2026 1 bare 0 530 2355 bb3dceb09b54f9b2
+mesh swierk_pospolity 2026 1 bare 4 7728 11592 2b4584625043118c
+mesh swierk_pospolity 2026 2 full 0 106 492 ccefb30f2df93487
+mesh swierk_pospolity 2026 2 full 1 1644 2466 2f22a238286d45b6
+mesh swierk_pospolity 2026 2 pool 0 106 492 ccefb30f2df93487
+mesh swierk_pospolity 2026 2 pool 1 632 948 52cd88f1fa13283a
+mesh swierk_pospolity 2026 2 bare 0 106 492 ccefb30f2df93487
+mesh swierk_pospolity 2026 2 bare 4 1644 2466 f5d8bc22268ac69c
+mesh swierk_pospolity 2026 3 full 0 61 261 51386e4d72cbfd80
+mesh swierk_pospolity 2026 3 full 1 396 594 82280c7b4a006034
+mesh swierk_pospolity 2026 3 pool 0 61 261 51386e4d72cbfd80
+mesh swierk_pospolity 2026 3 pool 1 164 246 df25d5db9a8b75a5
+mesh swierk_pospolity 2026 3 bare 0 61 261 51386e4d72cbfd80
+mesh swierk_pospolity 2026 3 bare 4 396 594 d93b849baf57a906
+skeleton swierk_pospolity 4294967291 4473 1433 48 2694aded34e8cf31
+mesh swierk_pospolity 4294967291 0 full 0 3779 16584 d5bcdf6f6423cc7f
+mesh swierk_pospolity 4294967291 0 full 1 39272 58908 8f896830fc7153da
+mesh swierk_pospolity 4294967291 0 pool 0 3779 16584 b6b5d50dfac37835
+mesh swierk_pospolity 4294967291 0 pool 1 15656 23484 046d29f1fd046150
+mesh swierk_pospolity 4294967291 0 bare 0 21128 76767 ea7797c1f7c2e72e
+mesh swierk_pospolity 4294967291 1 full 0 905 4026 8a090fc3135cf280
+mesh swierk_pospolity 4294967291 1 full 1 7872 11808 35265ee947d8bdb7
+mesh swierk_pospolity 4294967291 1 pool 0 905 4026 0b00660959b7fa30
+mesh swierk_pospolity 4294967291 1 pool 1 3192 4788 b6695cf7005f47b7
+mesh swierk_pospolity 4294967291 1 bare 0 905 4026 8a090fc3135cf280
+mesh swierk_pospolity 4294967291 1 bare 4 7872 11808 2cf720ca41a522c8
+mesh swierk_pospolity 4294967291 2 full 0 106 492 5902b9af4f06413a
+mesh swierk_pospolity 4294967291 2 full 1 1652 2478 970c7756517ebff6
+mesh swierk_pospolity 4294967291 2 pool 0 106 492 5902b9af4f06413a
+mesh swierk_pospolity 4294967291 2 pool 1 676 1014 469471b83a1dcb61
+mesh swierk_pospolity 4294967291 2 bare 0 106 492 5902b9af4f06413a
+mesh swierk_pospolity 4294967291 2 bare 4 1652 2478 3e13923f476e10c2
+mesh swierk_pospolity 4294967291 3 full 0 61 261 e24636cc2a9a8c2b
+mesh swierk_pospolity 4294967291 3 full 1 476 714 e30df14b9e61edcc
+mesh swierk_pospolity 4294967291 3 pool 0 61 261 e24636cc2a9a8c2b
+mesh swierk_pospolity 4294967291 3 pool 1 152 228 cf5312de5e972dee
+mesh swierk_pospolity 4294967291 3 bare 0 61 261 e24636cc2a9a8c2b
+mesh swierk_pospolity 4294967291 3 bare 4 476 714 0d3590f93df01ef4
+look swierk_pospolity 0 0 3f800000 40 62 42 58 88 50 0 0
+t3d swierk_pospolity 0 0 1846721 590fdd892b97990c
+look swierk_pospolity 0 1 3f800000 63 98 72 63 100 65 0 0
+t3d swierk_pospolity 0 1 1937628 0efe1a2c20ea23a1
+look swierk_pospolity 1 0 3f800000 40 62 42 45 68 44 0 0
+t3d swierk_pospolity 1 0 1846721 bec6e772dcc7c414
+look swierk_pospolity 1 1 3f800000 63 98 72 64 98 73 0 0
+t3d swierk_pospolity 1 1 1937628 49a0b6bca4126479
+look swierk_pospolity 2 0 3f800000 40 62 42 45 68 44 0 0
+t3d swierk_pospolity 2 0 1846721 bec6e772dcc7c414
+look swierk_pospolity 2 1 3f800000 63 98 72 64 98 73 0 0
+t3d swierk_pospolity 2 1 1937628 49a0b6bca4126479
+look swierk_pospolity 3 0 3f800000 40 62 42 45 68 44 0 0
+t3d swierk_pospolity 3 0 1846721 bec6e772dcc7c414
+look swierk_pospolity 3 1 3f800000 63 98 72 64 98 73 0 0
+t3d swierk_pospolity 3 1 1937628 49a0b6bca4126479
+bark swierk_pospolity 256 0c7221b9b0979417
+twig swierk_pospolity 256 f7d0bfbfc98f67f6
+normals swierk_pospolity 256 8bfd031ffe12ba8b
+leaves swierk_pospolity 128 9189fe81d07f03de
+bark swierk_pospolity 60 b9d3cff96f7ac8af
+twig swierk_pospolity 60 1a9a2571a9babd65
+normals swierk_pospolity 60 ee3251f2a30a18fe
+leaves swierk_pospolity 30 9c7bfca1f3c18dfc
+skeleton dab_szypulkowy 1 7851 2164 48 85b73c2feafa7800
+mesh dab_szypulkowy 1 0 full 0 11102 50562 1739dbcd2120514e
+mesh dab_szypulkowy 1 0 full 1 19736 29604 12d7ea9c987de2df
+mesh dab_szypulkowy 1 0 full 3 4074 16296 19e1193c5c1a4761
+mesh dab_szypulkowy 1 0 pool 0 11102 50562 3ab9a81b992d0816
+mesh dab_szypulkowy 1 0 pool 5 16392 36882 8749d315a35a6c58
+mesh dab_szypulkowy 1 0 pool 1 8196 12294 c7dcda67fdb38307
+mesh dab_szypulkowy 1 0 pool 3 2358 9432 ceee90b36083b364
+mesh dab_szypulkowy 1 0 bare 0 36370 138834 d5001e2b8e03fe4d
+mesh dab_szypulkowy 1 0 bare 3 4218 16872 1ac14e50b6e62e71
+mesh dab_szypulkowy 1 1 full 0 2952 14040 accd61e0cc375324
+mesh dab_szypulkowy 1 1 full 1 4152 6228 b4a3eb97f1c474d7
+mesh dab_szypulkowy 1 1 full 3 1056 4224 ae1903c08cc83b7c
+mesh dab_szypulkowy 1 1 pool 0 2952 14040 293ed3125c43a184
+mesh dab_szypulkowy 1 1 pool 1 1692 2538 66fa1fc40cb9ed6c
+mesh dab_szypulkowy 1 1 pool 3 414 1656 f48a8ea27b601a35
+mesh dab_szypulkowy 1 1 bare 0 2952 14040 accd61e0cc375324
+mesh dab_szypulkowy 1 1 bare 4 4152 6228 702712925c951cb3
+mesh dab_szypulkowy 1 1 bare 3 1056 4224 ae1903c08cc83b7c
+mesh dab_szypulkowy 1 2 full 0 360 1644 da3112987a37c3be
+mesh dab_szypulkowy 1 2 full 1 920 1380 a387f46509c95373
+mesh dab_szypulkowy 1 2 full 3 294 1176 88a0abb50c508682
+mesh dab_szypulkowy 1 2 pool 0 360 1644 0e9f1a107e157dbb
+mesh dab_szypulkowy 1 2 pool 1 376 564 1dfbf03e37d2a300
+mesh dab_szypulkowy 1 2 pool 3 120 480 346dd96eeee3ef89
+mesh dab_szypulkowy 1 2 bare 0 360 1644 da3112987a37c3be
+mesh dab_szypulkowy 1 2 bare 4 920 1380 41a11287d17f2ef0
+mesh dab_szypulkowy 1 2 bare 3 294 1176 88a0abb50c508682
+mesh dab_szypulkowy 1 3 full 0 94 396 c33158480f58cddf
+mesh dab_szypulkowy 1 3 full 1 228 342 4c0d31c9670cb392
+mesh dab_szypulkowy 1 3 full 3 96 384 ab6a744d075dda16
+mesh dab_szypulkowy 1 3 pool 0 94 396 097d41367b9e5e5f
+mesh dab_szypulkowy 1 3 pool 1 80 120 dcbb1ac35af31ebf
+mesh dab_szypulkowy 1 3 pool 3 36 144 6ac240591a50e67a
+mesh dab_szypulkowy 1 3 bare 0 94 396 c33158480f58cddf
+mesh dab_szypulkowy 1 3 bare 4 228 342 0878c59e5671b982
+mesh dab_szypulkowy 1 3 bare 3 96 384 ab6a744d075dda16
+skeleton dab_szypulkowy 2026 6111 1736 48 2a1d5247b4ecae77
+mesh dab_szypulkowy 2026 0 full 0 12166 53487 2c33f6d5d43fd74a
+mesh dab_szypulkowy 2026 0 full 1 19584 29376 4b5b22fd57f2ee53
+mesh dab_szypulkowy 2026 0 full 3 4278 17112 58f2c0e5d3385a02
+mesh dab_szypulkowy 2026 0 pool 0 12166 53487 6e2e6dfb5026a454
+mesh dab_szypulkowy 2026 0 pool 5 15864 35694 c55f85d9cc77a627
+mesh dab_szypulkowy 2026 0 pool 1 7932 11898 b3cbece217515d7d
+mesh dab_szypulkowy 2026 0 pool 3 2238 8952 929afa5a4eff66a4
+mesh dab_szypulkowy 2026 0 bare 0 29802 114921 203e17931a6214fc
+mesh dab_szypulkowy 2026 0 bare 3 4020 16080 8ab6d1b77a157da1
+mesh dab_szypulkowy 2026 1 full 0 2526 11910 d45e0e4bec8da3d7
+mesh dab_szypulkowy 2026 1 full 1 3940 5910 e46a8ba1f8e576ae
+mesh dab_szypulkowy 2026 1 full 3 1164 4656 eb61b4835d7493d8
+mesh dab_szypulkowy 2026 1 pool 0 2526 11910 d2f71f64bde87d9d
+mesh dab_szypulkowy 2026 1 pool 1 1692 2538 93d5b95a8dfdf364
+mesh dab_szypulkowy 2026 1 pool 3 480 1920 daba11f24b4b8da1
+mesh dab_szypulkowy 2026 1 bare 0 2526 11910 d45e0e4bec8da3d7
+mesh dab_szypulkowy 2026 1 bare 4 3940 5910 16b5fcb66dd3520d
+mesh dab_szypulkowy 2026 1 bare 3 1164 4656 eb61b4835d7493d8
+mesh dab_szypulkowy 2026 2 full 0 391 1776 47a920ba9ec05f4c
+mesh dab_szypulkowy 2026 2 full 1 852 1278 4adcef7ed19240b7
+mesh dab_szypulkowy 2026 2 full 3 270 1080 165c82766d6a8a57
+mesh dab_szypulkowy 2026 2 pool 0 391 1776 07b1a0c6dcef1ed6
+mesh dab_szypulkowy 2026 2 pool 1 312 468 4a8e14b2df659658
+mesh dab_szypulkowy 2026 2 pool 3 96 384 d2802585e82f3a30
+mesh dab_szypulkowy 2026 2 bare 0 391 1776 47a920ba9ec05f4c
+mesh dab_szypulkowy 2026 2 bare 4 852 1278 52cec7b7aa75aff0
+mesh dab_szypulkowy 2026 2 bare 3 270 1080 165c82766d6a8a57
+mesh dab_szypulkowy 2026 3 full 0 90 378 c0bd4ec49a2d8ef2
+mesh dab_szypulkowy 2026 3 full 1 228 342 4f6e6187dcbd89af
+mesh dab_szypulkowy 2026 3 full 3 78 312 f713eb8441ef15d4
+mesh dab_szypulkowy 2026 3 pool 0 90 378 f381df9affd11cf7
+mesh dab_szypulkowy 2026 3 pool 1 72 108 a5e4e03a88cbbc15
+mesh dab_szypulkowy 2026 3 pool 3 36 144 5368992de875f123
+mesh dab_szypulkowy 2026 3 bare 0 90 378 c0bd4ec49a2d8ef2
+mesh dab_szypulkowy 2026 3 bare 4 228 342 4efc6f64be62c441
+mesh dab_szypulkowy 2026 3 bare 3 78 312 f713eb8441ef15d4
+skeleton dab_szypulkowy 4294967291 5375 1551 48 45825d3af232a477
+mesh dab_szypulkowy 4294967291 0 full 0 12269 54753 f7ec0a29cd5600b7
+mesh dab_szypulkowy 4294967291 0 full 1 19324 28986 47aa35adf5c59aab
+mesh dab_szypulkowy 4294967291 0 full 3 4062 16248 077204a3d012fd1b
+mesh dab_szypulkowy 4294967291 0 pool 0 12269 54753 1b7cc890fef3eb1e
+mesh dab_szypulkowy 4294967291 0 pool 5 15200 34200 f18d68abf5579cac
+mesh dab_szypulkowy 4294967291 0 pool 1 7600 11400 d716a9056136dbe9
+mesh dab_szypulkowy 4294967291 0 pool 3 2274 9096 8c32935f2a2ee803
+mesh dab_szypulkowy 4294967291 0 bare 0 27711 108393 bf05c6e730da36c0
+mesh dab_szypulkowy 4294967291 0 bare 3 4380 17520 a34762cb5b96610c
+mesh dab_szypulkowy 4294967291 1 full 0 2163 10155 1b3b29a213a11453
+mesh dab_szypulkowy 4294967291 1 full 1 4148 6222 1337f81eb8d1156d
+mesh dab_szypulkowy 4294967291 1 full 3 1134 4536 721b8d869234ae99
+mesh dab_szypulkowy 4294967291 1 pool 0 2163 10155 9ab07d1376ef10ad
+mesh dab_szypulkowy 4294967291 1 pool 1 1752 2628 f1a7907b70bff8cc
+mesh dab_szypulkowy 4294967291 1 pool 3 432 1728 7d4df60a3e34b397
+mesh dab_szypulkowy 4294967291 1 bare 0 2163 10155 1b3b29a213a11453
+mesh dab_szypulkowy 4294967291 1 bare 4 4148 6222 6333e1df8785ef3e
+mesh dab_szypulkowy 4294967291 1 bare 3 1134 4536 721b8d869234ae99
+mesh dab_szypulkowy 4294967291 2 full 0 249 1128 2fa824405bc57446
+mesh dab_szypulkowy 4294967291 2 full 1 924 1386 00ea4bc4b6ff5563
+mesh dab_szypulkowy 4294967291 2 full 3 228 912 fa6b3e6bf1d3463b
+mesh dab_szypulkowy 4294967291 2 pool 0 249 1128 aec0ce777b718014
+mesh dab_szypulkowy 4294967291 2 pool 1 340 510 94c38473fe43db6f
+mesh dab_szypulkowy 4294967291 2 pool 3 96 384 73f2e5b77590891a
+mesh dab_szypulkowy 4294967291 2 bare 0 249 1128 2fa824405bc57446
+mesh dab_szypulkowy 4294967291 2 bare 4 924 1386 80fecc11950ebe0d
+mesh dab_szypulkowy 4294967291 2 bare 3 228 912 fa6b3e6bf1d3463b
+mesh dab_szypulkowy 4294967291 3 full 0 53 225 32e5872673813449
+mesh dab_szypulkowy 4294967291 3 full 1 244 366 4711369ff1c1ced6
+mesh dab_szypulkowy 4294967291 3 full 3 48 192 2ffaf34ba4b2b144
+mesh dab_szypulkowy 4294967291 3 pool 0 53 225 32e5872673813449
+mesh dab_szypulkowy 4294967291 3 pool 1 92 138 982ff0a602e69a90
+mesh dab_szypulkowy 4294967291 3 pool 3 18 72 10e803ab28283efc
+mesh dab_szypulkowy 4294967291 3 bare 0 53 225 32e5872673813449
+mesh dab_szypulkowy 4294967291 3 bare 4 244 366 c564af54d430e741
+mesh dab_szypulkowy 4294967291 3 bare 3 48 192 2ffaf34ba4b2b144
+look dab_szypulkowy 0 0 3f4ccccd 120 150 60 95 124 51 0 0
+t3d dab_szypulkowy 0 0 1422833 cefe969aafb12c9c
+look dab_szypulkowy 0 1 3e23d70b 120 150 60 115 145 58 0 0
+t3d dab_szypulkowy 0 1 1168874 7156806dc6668a26
+look dab_szypulkowy 1 0 3f800000 58 86 38 70 99 42 0 0
+t3d dab_szypulkowy 1 0 1587830 6e89c05ee12c4ad7
+look dab_szypulkowy 1 1 3f800000 52 78 32 73 100 39 0 0
+t3d dab_szypulkowy 1 1 3112840 048b529903a8399c
+look dab_szypulkowy 2 0 3f333333 87 89 40 140 95 45 0 1
+t3d dab_szypulkowy 2 0 1598052 7b33069d8838d107
+look dab_szypulkowy 2 1 3f666666 77 88 40 106 91 42 0 1
+t3d dab_szypulkowy 2 1 3153502 3b050571488a9d66
+look dab_szypulkowy 3 0 3f0ccccd 150 112 72 128 95 62 0 0
+t3d dab_szypulkowy 3 0 1219536 f62ce6d5015a2071
+look dab_szypulkowy 3 1 3f0ccccd 150 112 72 128 95 62 0 0
+t3d dab_szypulkowy 3 1 2097313 bcf8dd53267f7560
+bark dab_szypulkowy 256 c379f71f38a671cd
+twig dab_szypulkowy 256 ecbf3abbb0df3826
+normals dab_szypulkowy 256 e06873f4f626a827
+leaves dab_szypulkowy 128 8d82b1b0bf52c40b
+bark dab_szypulkowy 60 ade9fa245318ab80
+twig dab_szypulkowy 60 fcadd2779e520e49
+normals dab_szypulkowy 60 850708ac296eb37f
+leaves dab_szypulkowy 30 b50e849bd2e0819f
+skeleton brzoza_brodawkowata 1 5575 1321 48 c931c943fc2f0b28
+mesh brzoza_brodawkowata 1 0 full 0 3136 14994 e891aff3148ea9f7
+mesh brzoza_brodawkowata 1 0 full 1 33516 50274 75915130ab5740c3
+mesh brzoza_brodawkowata 1 0 pool 0 3136 14994 4a4e1e299b727998
+mesh brzoza_brodawkowata 1 0 pool 5 27280 61380 055b7013e236728b
+mesh brzoza_brodawkowata 1 0 pool 1 13640 20460 73d8af0f220b4b90
+mesh brzoza_brodawkowata 1 0 bare 0 22202 83484 39eb3238638cbed8
+mesh brzoza_brodawkowata 1 1 full 0 1839 8601 dcf6023e9b9290fb
+mesh brzoza_brodawkowata 1 1 full 1 6608 9912 6f35095115d82b51
+mesh brzoza_brodawkowata 1 1 pool 0 1839 8601 10574b0eec8a23b5
+mesh brzoza_brodawkowata 1 1 pool 1 2648 3972 7d7c2601a8baa939
+mesh brzoza_brodawkowata 1 1 bare 0 1839 8601 dcf6023e9b9290fb
+mesh brzoza_brodawkowata 1 1 bare 4 6608 9912 d42ccae82f831074
+mesh brzoza_brodawkowata 1 2 full 0 274 1248 5ca9409c4f515c1e
+mesh brzoza_brodawkowata 1 2 full 1 1348 2022 f6dea58560716025
+mesh brzoza_brodawkowata 1 2 pool 0 274 1248 9c72b2a270dc889d
+mesh brzoza_brodawkowata 1 2 pool 1 488 732 84acb84ccd690f0a
+mesh brzoza_brodawkowata 1 2 bare 0 274 1248 5ca9409c4f515c1e
+mesh brzoza_brodawkowata 1 2 bare 4 1348 2022 2ac427b35b6684e8
+mesh brzoza_brodawkowata 1 3 full 0 53 225 b493f6061ba91d4a
+mesh brzoza_brodawkowata 1 3 full 1 352 528 fe88b965e882777e
+mesh brzoza_brodawkowata 1 3 pool 0 53 225 b493f6061ba91d4a
+mesh brzoza_brodawkowata 1 3 pool 1 116 174 5860f921d62b5797
+mesh brzoza_brodawkowata 1 3 bare 0 53 225 b493f6061ba91d4a
+mesh brzoza_brodawkowata 1 3 bare 4 352 528 9b127550d41e2a61
+skeleton brzoza_brodawkowata 2026 4104 983 48 52754c8417c1f5d9
+mesh brzoza_brodawkowata 2026 0 full 0 5676 24636 c29e9822d1acbc81
+mesh brzoza_brodawkowata 2026 0 full 1 28852 43278 16c9bed28a419815
+mesh brzoza_brodawkowata 2026 0 pool 0 5676 24636 1bb4453466fd5766
+mesh brzoza_brodawkowata 2026 0 pool 5 26752 60192 28448bf0cb2b07c4
+mesh brzoza_brodawkowata 2026 0 pool 1 13376 20064 ae4b1a93998296ef
+mesh brzoza_brodawkowata 2026 0 bare 0 16831 63885 fef4614bc0c00744
+mesh brzoza_brodawkowata 2026 1 full 0 1512 7026 0b920fade9ffb752
+mesh brzoza_brodawkowata 2026 1 full 1 6652 9978 3c98ac60d997da76
+mesh brzoza_brodawkowata 2026 1 pool 0 1512 7026 2e3f046b0d6be331
+mesh brzoza_brodawkowata 2026 1 pool 1 2776 4164 676c2d9d52d32a98
+mesh brzoza_brodawkowata 2026 1 bare 0 1512 7026 0b920fade9ffb752
+mesh brzoza_brodawkowata 2026 1 bare 4 6652 9978 ca93053a5a066602
+mesh brzoza_brodawkowata 2026 2 full 0 315 1428 857c3bc4827e2fd1
+mesh brzoza_brodawkowata 2026 2 full 1 1508 2262 814332907f9fe132
+mesh brzoza_brodawkowata 2026 2 pool 0 315 1428 a29ca0db31552e7b
+mesh brzoza_brodawkowata 2026 2 pool 1 576 864 34586aa8213dffe7
+mesh brzoza_brodawkowata 2026 2 bare 0 315 1428 857c3bc4827e2fd1
+mesh brzoza_brodawkowata 2026 2 bare 4 1508 2262 7211a4d1b4fe3f44
+mesh brzoza_brodawkowata 2026 3 full 0 53 225 15598dfc3773e21f
+mesh brzoza_brodawkowata 2026 3 full 1 368 552 4a9975c6610affe2
+mesh brzoza_brodawkowata 2026 3 pool 0 53 225 15598dfc3773e21f
+mesh brzoza_brodawkowata 2026 3 pool 1 124 186 22059b2e33a965f6
+mesh brzoza_brodawkowata 2026 3 bare 0 53 225 15598dfc3773e21f
+mesh brzoza_brodawkowata 2026 3 bare 4 368 552 76f28a6a1f0b959e
+skeleton brzoza_brodawkowata 4294967291 2233 524 48 87200628ce8f2c92
+mesh brzoza_brodawkowata 4294967291 0 full 0 4793 21270 1b26469a37f07491
+mesh brzoza_brodawkowata 4294967291 0 full 1 20636 30954 8d24d62000e7c754
+mesh brzoza_brodawkowata 4294967291 0 pool 0 4793 21270 4b942eaa160ce4fa
+mesh brzoza_brodawkowata 4294967291 0 pool 5 26464 59544 4bd2bcde1921dbc3
+mesh brzoza_brodawkowata 4294967291 0 pool 1 13232 19848 32717d2137172006
+mesh brzoza_brodawkowata 4294967291 0 bare 0 9873 38838 3112dc879e6f9ef2
+mesh brzoza_brodawkowata 4294967291 1 full 0 1140 5247 0815ded12d525cf9
+mesh brzoza_brodawkowata 4294967291 1 full 1 6588 9882 08a5b6720824ea18
+mesh brzoza_brodawkowata 4294967291 1 pool 0 1140 5247 6383f0efdcb1ac6b
+mesh brzoza_brodawkowata 4294967291 1 pool 1 2748 4122 f47766835a588441
+mesh brzoza_brodawkowata 4294967291 1 bare 0 1140 5247 0815ded12d525cf9
+mesh brzoza_brodawkowata 4294967291 1 bare 4 6588 9882 87851e57ad42c456
+mesh brzoza_brodawkowata 4294967291 2 full 0 209 936 b831deb8a337745a
+mesh brzoza_brodawkowata 4294967291 2 full 1 1492 2238 d9d5684fde57f0dc
+mesh brzoza_brodawkowata 4294967291 2 pool 0 209 936 8030a48aab160eea
+mesh brzoza_brodawkowata 4294967291 2 pool 1 572 858 80030a677318134e
+mesh brzoza_brodawkowata 4294967291 2 bare 0 209 936 b831deb8a337745a
+mesh brzoza_brodawkowata 4294967291 2 bare 4 1492 2238 02ec0357f12569eb
+mesh brzoza_brodawkowata 4294967291 3 full 0 49 207 c0483f5434662855
+mesh brzoza_brodawkowata 4294967291 3 full 1 376 564 2778f4c940d51616
+mesh brzoza_brodawkowata 4294967291 3 pool 0 49 207 c0483f5434662855
+mesh brzoza_brodawkowata 4294967291 3 pool 1 176 264 bb77775a3e05a777
+mesh brzoza_brodawkowata 4294967291 3 bare 0 49 207 c0483f5434662855
+mesh brzoza_brodawkowata 4294967291 3 bare 4 376 564 7adb2baf5e48f414
+look brzoza_brodawkowata 0 0 3f4ccccd 130 170 70 112 150 62 0 0
+t3d brzoza_brodawkowata 0 0 1422839 a046171278fd962c
+look brzoza_brodawkowata 0 1 3f23d70b 130 170 70 116 154 64 0 0
+t3d brzoza_brodawkowata 0 1 2887066 b9a50305309f9e0b
+look brzoza_brodawkowata 1 0 3f800000 85 120 50 94 130 54 0 0
+t3d brzoza_brodawkowata 1 0 1732356 123c4eab8bffce91
+look brzoza_brodawkowata 1 1 3f800000 98 136 53 114 153 60 0 0
+t3d brzoza_brodawkowata 1 1 4396508 93e4774fcd7412bc
+look brzoza_brodawkowata 2 0 3f333333 131 139 50 215 175 50 0 0
+t3d brzoza_brodawkowata 2 0 1283677 7ee104031c745ec2
+look brzoza_brodawkowata 2 1 3f000000 159 151 50 204 170 50 0 0
+t3d brzoza_brodawkowata 2 1 2314955 53577be3a405121d
+look brzoza_brodawkowata 3 0 00000000 150 112 72 128 95 62 0 0
+t3d brzoza_brodawkowata 3 0 2341664 6528056a82f093d9
+look brzoza_brodawkowata 3 1 00000000 150 112 72 128 95 62 0 0
+t3d brzoza_brodawkowata 3 1 2452527 79995c7dd6a7607c
+bark brzoza_brodawkowata 256 97ecfbc7f78585bd
+twig brzoza_brodawkowata 256 839e5bb0eacdec6c
+normals brzoza_brodawkowata 256 b98a0b3a2f0686d4
+leaves brzoza_brodawkowata 128 6a547b7eb377bc62
+bark brzoza_brodawkowata 60 3966ae93150af926
+twig brzoza_brodawkowata 60 aa214777764b4ca1
+normals brzoza_brodawkowata 60 1eab9fcce67c3543
+leaves brzoza_brodawkowata 30 b091cb7a09af99d9
+skeleton mirabelka 1 5413 1349 48 188984f25efde185
+mesh mirabelka 1 0 full 0 1292 5877 7e18a997d120d59a
+mesh mirabelka 1 0 full 1 30972 46458 fbbe472ada59f58f
+mesh mirabelka 1 0 full 2 26510 72300 f8a626fe0e811d9e
+mesh mirabelka 1 0 full 3 4194 16776 4a58a9552e968a1d
+mesh mirabelka 1 0 pool 0 1292 5877 f460c4145238120b
+mesh mirabelka 1 0 pool 5 24504 55134 8af55e5dd7abf0da
+mesh mirabelka 1 0 pool 1 12252 18378 5722fd66b05244ca
+mesh mirabelka 1 0 pool 2 14575 39750 b3ec474cf3079e8a
+mesh mirabelka 1 0 pool 3 2424 9696 f0bc2a75c3bac561
+mesh mirabelka 1 0 bare 0 20853 75852 37548ef4a9117bd9
+mesh mirabelka 1 0 bare 2 26950 73500 57b670a78a3c6eb5
+mesh mirabelka 1 0 bare 3 4200 16800 d59c092b6ecc1e24
+mesh mirabelka 1 1 full 0 560 2604 afc94a676d5b9772
+mesh mirabelka 1 1 full 1 6192 9288 ffc9b87f860a609a
+mesh mirabelka 1 1 full 2 7557 20610 e0cad039a625c4ec
+mesh mirabelka 1 1 full 3 1146 4584 31ccafb72c4e8639
+mesh mirabelka 1 1 pool 0 560 2604 afc94a676d5b9772
+mesh mirabelka 1 1 pool 1 2540 3810 ec58fc668dae2ff1
+mesh mirabelka 1 1 pool 2 2948 8040 d514de635df856a2
+mesh mirabelka 1 1 pool 3 474 1896 27f2048bffc1465f
+mesh mirabelka 1 1 bare 0 1584 6996 d9c421c246a823e2
+mesh mirabelka 1 1 bare 4 6192 9288 3cc01c9ee34ad7b0
+mesh mirabelka 1 1 bare 2 7557 20610 e0cad039a625c4ec
+mesh mirabelka 1 1 bare 3 1146 4584 31ccafb72c4e8639
+mesh mirabelka 1 2 full 0 435 2004 632ed273d02f9dd5
+mesh mirabelka 1 2 full 1 1300 1950 55ff02d9981f8f4a
+mesh mirabelka 1 2 full 2 1595 4350 a629c2a44ce15d57
+mesh mirabelka 1 2 full 3 258 1032 a7d940d39e3c1b04
+mesh mirabelka 1 2 pool 0 435 2004 632ed273d02f9dd5
+mesh mirabelka 1 2 pool 1 488 732 be05f7537338ea9f
+mesh mirabelka 1 2 pool 2 671 1830 9652487961c0ad75
+mesh mirabelka 1 2 pool 3 90 360 f6a619e3bf72b48a
+mesh mirabelka 1 2 bare 0 435 2004 632ed273d02f9dd5
+mesh mirabelka 1 2 bare 4 1300 1950 ed341058734773e2
+mesh mirabelka 1 2 bare 2 1595 4350 a629c2a44ce15d57
+mesh mirabelka 1 2 bare 3 258 1032 a7d940d39e3c1b04
+mesh mirabelka 1 3 full 0 249 1053 2edf79d34bdbe964
+mesh mirabelka 1 3 full 1 336 504 cc8c32cd5a5e2dc6
+mesh mirabelka 1 3 full 2 385 1050 0c71a0061a1559a5
+mesh mirabelka 1 3 full 3 54 216 2b299b391135df5e
+mesh mirabelka 1 3 pool 0 249 1053 2edf79d34bdbe964
+mesh mirabelka 1 3 pool 1 140 210 1e1006086c1c2323
+mesh mirabelka 1 3 pool 2 198 540 0cd8c35941f429ff
+mesh mirabelka 1 3 pool 3 30 120 e536fe17a214fcbb
+mesh mirabelka 1 3 bare 0 249 1053 2edf79d34bdbe964
+mesh mirabelka 1 3 bare 4 336 504 4e3329d1c4d1ef76
+mesh mirabelka 1 3 bare 2 385 1050 0c71a0061a1559a5
+mesh mirabelka 1 3 bare 3 54 216 2b299b391135df5e
+skeleton mirabelka 2026 4770 1271 48 dbda9d96e7070463
+mesh mirabelka 2026 0 full 0 1898 8727 81adf5a793ce8789
+mesh mirabelka 2026 0 full 1 30732 46098 31b38a9ca48a2b06
+mesh mirabelka 2026 0 full 2 26378 71940 da47694b6110c559
+mesh mirabelka 2026 0 full 3 4224 16896 fd575d79eec32f83
+mesh mirabelka 2026 0 pool 0 1898 8727 8fe49e30a2edc1ad
+mesh mirabelka 2026 0 pool 5 24944 56124 ed9b38c600b08fd4
+mesh mirabelka 2026 0 pool 1 12472 18708 4bb93556296278c9
+mesh mirabelka 2026 0 pool 2 14773 40290 8d349cfcad68aa18
+mesh mirabelka 2026 0 pool 3 2418 9672 a25e82f02febce34
+mesh mirabelka 2026 0 bare 0 19409 70638 9ac1e1c42b38e278
+mesh mirabelka 2026 0 bare 2 26433 72090 9d9321333f327ce4
+mesh mirabelka 2026 0 bare 3 4242 16968 9c406427f78f17c5
+mesh mirabelka 2026 1 full 0 685 3234 2f55c14f63a125ff
+mesh mirabelka 2026 1 full 1 6248 9372 4cf508aa381386b8
+mesh mirabelka 2026 1 full 2 6864 18720 92e0e0b17cfe6523
+mesh mirabelka 2026 1 full 3 1212 4848 ad5279fb5514e54a
+mesh mirabelka 2026 1 pool 0 685 3234 fdd62ab46d7812a8
+mesh mirabelka 2026 1 pool 1 2592 3888 63eaad5cfce941aa
+mesh mirabelka 2026 1 pool 2 2772 7560 7716e09850ddaa60
+mesh mirabelka 2026 1 pool 3 444 1776 ffe0af16105a9d3e
+mesh mirabelka 2026 1 bare 0 1883 8469 851cec604ee6c54c
+mesh mirabelka 2026 1 bare 4 6248 9372 1027dbdbc82ddf18
+mesh mirabelka 2026 1 bare 2 6864 18720 92e0e0b17cfe6523
+mesh mirabelka 2026 1 bare 3 1212 4848 ad5279fb5514e54a
+mesh mirabelka 2026 2 full 0 430 1980 2c878790aa58dea6
+mesh mirabelka 2026 2 full 1 1424 2136 3439467423969438
+mesh mirabelka 2026 2 full 2 1562 4260 b3b57bcafd722759
+mesh mirabelka 2026 2 full 3 240 960 9b502392b2a57acc
+mesh mirabelka 2026 2 pool 0 430 1980 2c878790aa58dea6
+mesh mirabelka 2026 2 pool 1 560 840 32b823fc2b62b7b8
+mesh mirabelka 2026 2 pool 2 638 1740 1db1a2a83c90c078
+mesh mirabelka 2026 2 pool 3 54 216 e1661c4637ade093
+mesh mirabelka 2026 2 bare 0 430 1980 2c878790aa58dea6
+mesh mirabelka 2026 2 bare 4 1424 2136 ad0de135ce3101a4
+mesh mirabelka 2026 2 bare 2 1562 4260 b3b57bcafd722759
+mesh mirabelka 2026 2 bare 3 240 960 9b502392b2a57acc
+mesh mirabelka 2026 3 full 0 249 1053 c19599b8f599f7c7
+mesh mirabelka 2026 3 full 1 388 582 23d65005df54fb27
+mesh mirabelka 2026 3 full 2 396 1080 f59f2e65871c61c0
+mesh mirabelka 2026 3 full 3 66 264 a4a87a5bfc4277dc
+mesh mirabelka 2026 3 pool 0 249 1053 c19599b8f599f7c7
+mesh mirabelka 2026 3 pool 1 168 252 00a791f7e469aa45
+mesh mirabelka 2026 3 pool 2 198 540 c1e941a61bc69d53
+mesh mirabelka 2026 3 pool 3 30 120 129f8cf6696633dc
+mesh mirabelka 2026 3 bare 0 249 1053 c19599b8f599f7c7
+mesh mirabelka 2026 3 bare 4 388 582 d0075cb94f371dc1
+mesh mirabelka 2026 3 bare 2 396 1080 f59f2e65871c61c0
+mesh mirabelka 2026 3 bare 3 66 264 a4a87a5bfc4277dc
+skeleton mirabelka 4294967291 3747 1041 48 b121b911651e4479
+mesh mirabelka 4294967291 0 full 0 1913 8868 311092b331950120
+mesh mirabelka 4294967291 0 full 1 31140 46710 c0f90bbab2478cc5
+mesh mirabelka 4294967291 0 full 2 26301 71730 e38d1accd7dc94cb
+mesh mirabelka 4294967291 0 full 3 4104 16416 1b1e70616a858088
+mesh mirabelka 4294967291 0 pool 0 1913 8868 174f13f88ac7e046
+mesh mirabelka 4294967291 0 pool 5 24504 55134 ee0e0f025c832475
+mesh mirabelka 4294967291 0 pool 1 12252 18378 6baf33c29576032d
+mesh mirabelka 4294967291 0 pool 2 14894 40620 a781fdffe1b35366
+mesh mirabelka 4294967291 0 pool 3 2280 9120 458f523c146a877c
+mesh mirabelka 4294967291 0 bare 0 15921 58242 a608e9a3c30b39de
+mesh mirabelka 4294967291 0 bare 2 26411 72030 a88e761eb85679a0
+mesh mirabelka 4294967291 0 bare 3 4356 17424 9deeee7910c154fb
+mesh mirabelka 4294967291 1 full 0 825 3816 90695adae5a6784b
+mesh mirabelka 4294967291 1 full 1 6056 9084 4ec74d84d70ce54a
+mesh mirabelka 4294967291 1 full 2 7205 19650 6a33744aa8536c12
+mesh mirabelka 4294967291 1 full 3 1128 4512 cb8927d8ea0f5344
+mesh mirabelka 4294967291 1 pool 0 825 3816 72aa3724a5830556
+mesh mirabelka 4294967291 1 pool 1 2420 3630 c1cc828e3713e0a3
+mesh mirabelka 4294967291 1 pool 2 2860 7800 8574fcec72778439
+mesh mirabelka 4294967291 1 pool 3 408 1632 03e7289b24cd6c65
+mesh mirabelka 4294967291 1 bare 0 1829 8004 2af98be26cb8beb8
+mesh mirabelka 4294967291 1 bare 4 6056 9084 14d258f250f201dd
+mesh mirabelka 4294967291 1 bare 2 7205 19650 6a33744aa8536c12
+mesh mirabelka 4294967291 1 bare 3 1128 4512 cb8927d8ea0f5344
+mesh mirabelka 4294967291 2 full 0 272 1233 8bb7e7efc689a3de
+mesh mirabelka 4294967291 2 full 1 1284 1926 ab7e990c1c2517ba
+mesh mirabelka 4294967291 2 full 2 1694 4620 db6bea2837b9c45e
+mesh mirabelka 4294967291 2 full 3 264 1056 9834324d8c917db2
+mesh mirabelka 4294967291 2 pool 0 272 1233 8bb7e7efc689a3de
+mesh mirabelka 4294967291 2 pool 1 516 774 cb5f9866abb38188
+mesh mirabelka 4294967291 2 pool 2 759 2070 565bfa33391e4cfb
+mesh mirabelka 4294967291 2 pool 3 96 384 7b581cc10981b2c6
+mesh mirabelka 4294967291 2 bare 0 533 2385 d3ffa12bfbc64a00
+mesh mirabelka 4294967291 2 bare 4 1284 1926 0e37cefdbbf5b2ff
+mesh mirabelka 4294967291 2 bare 2 1694 4620 db6bea2837b9c45e
+mesh mirabelka 4294967291 2 bare 3 264 1056 9834324d8c917db2
+mesh mirabelka 4294967291 3 full 0 168 702 0f74579f13102ef2
+mesh mirabelka 4294967291 3 full 1 324 486 1581284ebe01e70f
+mesh mirabelka 4294967291 3 full 2 462 1260 aae725de0ae1f4d4
+mesh mirabelka 4294967291 3 full 3 84 336 1e0c00b3ff43e1a3
+mesh mirabelka 4294967291 3 pool 0 168 702 0f74579f13102ef2
+mesh mirabelka 4294967291 3 pool 1 128 192 659d737b9611b295
+mesh mirabelka 4294967291 3 pool 2 176 480 4e86de678af93141
+mesh mirabelka 4294967291 3 pool 3 48 192 e4c18de3c967f38d
+mesh mirabelka 4294967291 3 bare 0 168 702 0f74579f13102ef2
+mesh mirabelka 4294967291 3 bare 4 324 486 68814d19b4ae9bd5
+mesh mirabelka 4294967291 3 bare 2 462 1260 aae725de0ae1f4d4
+mesh mirabelka 4294967291 3 bare 3 84 336 1e0c00b3ff43e1a3
+look mirabelka 0 0 3ee66666 120 160 70 102 138 60 1 0
+t3d mirabelka 0 0 4522720 2a0072124ab6e8b5
+look mirabelka 0 1 3ee66666 120 160 70 102 138 60 1 0
+t3d mirabelka 0 1 5778183 dcf9fd6976205e16
+look mirabelka 1 0 3f800000 75 105 45 84 116 50 0 1
+t3d mirabelka 1 0 2115536 1da84fb8e3a0109c
+look mirabelka 1 1 3f800000 81 111 44 97 129 53 0 1
+t3d mirabelka 1 1 4554052 1f52705c18ab25c8
+look mirabelka 2 0 3f333333 110 117 49 175 140 55 0 1
+t3d mirabelka 2 0 1712890 892597beb9c55fe0
+look mirabelka 2 1 3f428f5c 110 117 49 145 130 52 0 1
+t3d mirabelka 2 1 3672347 63510bbc0f4be21e
+look mirabelka 3 0 00000000 150 112 72 128 95 62 0 0
+t3d mirabelka 3 0 3727798 fb4d0bcc7ca0e25c
+look mirabelka 3 1 00000000 150 112 72 128 95 62 0 0
+t3d mirabelka 3 1 3875254 86ae50c6366ff8d7
+bark mirabelka 256 122c2bf346d89116
+twig mirabelka 256 5d64e43167404794
+normals mirabelka 256 bd187ee2c442239d
+leaves mirabelka 128 9234f65b3e124e63
+bark mirabelka 60 007f0e89f65b6299
+twig mirabelka 60 3d9f0b2cf27cb50e
+normals mirabelka 60 fb3659ab2fff0089
+leaves mirabelka 30 3d8f3fe1985a6dd2
+skeleton wierzba_placzaca 1 9629 1242 48 26bc7e32a20d81ea
+mesh wierzba_placzaca 1 0 full 0 9248 43983 dfa744072fc5dda4
+mesh wierzba_placzaca 1 0 full 1 41820 62730 daeb30421058f530
+mesh wierzba_placzaca 1 0 pool 0 9248 43983 d3099a2e04411510
+mesh wierzba_placzaca 1 0 pool 5 25572 51144 cb0f71705fec4302
+mesh wierzba_placzaca 1 0 pool 1 17048 25572 4edf291cde591736
+mesh wierzba_placzaca 1 0 bare 0 28998 117549 759d12975b663a41
+mesh wierzba_placzaca 1 1 full 0 3754 17850 5933d66ea0909108
+mesh wierzba_placzaca 1 1 full 1 8412 12618 fa58e6ef95cf22d4
+mesh wierzba_placzaca 1 1 pool 0 3754 17850 52eccfa1bce7d73b
+mesh wierzba_placzaca 1 1 pool 1 3396 5094 c0d0119d89b0b9d7
+mesh wierzba_placzaca 1 1 bare 0 3754 17850 5933d66ea0909108
+mesh wierzba_placzaca 1 1 bare 4 8412 12618 153f29788d87468e
+mesh wierzba_placzaca 1 2 full 0 395 1812 08de03c89efa4c2f
+mesh wierzba_placzaca 1 2 full 1 1772 2658 f050cc9d8cfb468b
+mesh wierzba_placzaca 1 2 pool 0 395 1812 5e4e5d10f67e0db1
+mesh wierzba_placzaca 1 2 pool 1 724 1086 4102eb5f99e00dde
+mesh wierzba_placzaca 1 2 bare 0 395 1812 08de03c89efa4c2f
+mesh wierzba_placzaca 1 2 bare 4 1772 2658 138f8d01a2ffdfcb
+mesh wierzba_placzaca 1 3 full 0 61 261 d6ae583475813487
+mesh wierzba_placzaca 1 3 full 1 516 774 25f2266c0031eea0
+mesh wierzba_placzaca 1 3 pool 0 61 261 d6ae583475813487
+mesh wierzba_placzaca 1 3 pool 1 192 288 594b566f0fbe6969
+mesh wierzba_placzaca 1 3 bare 0 61 261 d6ae583475813487
+mesh wierzba_placzaca 1 3 bare 4 516 774 89edd4d1b3518634
+skeleton wierzba_placzaca 2026 8005 1048 48 fa97ce037d6e981f
+mesh wierzba_placzaca 2026 0 full 0 8894 42831 a885c14729bda7c8
+mesh wierzba_placzaca 2026 0 full 1 42016 63024 adff704da8341a17
+mesh wierzba_placzaca 2026 0 pool 0 8894 42831 82c3f698859e8e0e
+mesh wierzba_placzaca 2026 0 pool 5 25224 50448 1301cbb48754e84e
+mesh wierzba_placzaca 2026 0 pool 1 16816 25224 04f25c4fade3de80
+mesh wierzba_placzaca 2026 0 bare 0 25228 103617 a062dafeeadf8c62
+mesh wierzba_placzaca 2026 1 full 0 3054 14550 bd48f705bbe40896
+mesh wierzba_placzaca 2026 1 full 1 8316 12474 0d0d57148078bf95
+mesh wierzba_placzaca 2026 1 pool 0 3054 14550 4dae4f0c285ab5fc
+mesh wierzba_placzaca 2026 1 pool 1 3280 4920 a780adb9cf3a48fe
+mesh wierzba_placzaca 2026 1 bare 0 3054 14550 bd48f705bbe40896
+mesh wierzba_placzaca 2026 1 bare 4 8316 12474 f69ef192ab3d02fa
+mesh wierzba_placzaca 2026 2 full 0 304 1392 83d1c82f7f29d315
+mesh wierzba_placzaca 2026 2 full 1 1848 2772 28aa0f1832ab36a3
+mesh wierzba_placzaca 2026 2 pool 0 304 1392 69822fbe95dff3cb
+mesh wierzba_placzaca 2026 2 pool 1 848 1272 d13129bbe309f841
+mesh wierzba_placzaca 2026 2 bare 0 304 1392 83d1c82f7f29d315
+mesh wierzba_placzaca 2026 2 bare 4 1848 2772 21d2b16c04ea98f7
+mesh wierzba_placzaca 2026 3 full 0 57 243 a7fca7f1467f02b4
+mesh wierzba_placzaca 2026 3 full 1 532 798 4658a9dd03109404
+mesh wierzba_placzaca 2026 3 pool 0 57 243 a7fca7f1467f02b4
+mesh wierzba_placzaca 2026 3 pool 1 212 318 2cfd88f6d05a2295
+mesh wierzba_placzaca 2026 3 bare 0 57 243 a7fca7f1467f02b4
+mesh wierzba_placzaca 2026 3 bare 4 532 798 d0f67bb19f531671
+skeleton wierzba_placzaca 4294967291 8066 1091 48 e002add7eab7f321
+mesh wierzba_placzaca 4294967291 0 full 0 9255 44580 d32fbe9b736b1b98
+mesh wierzba_placzaca 4294967291 0 full 1 41924 62886 04ecb26ff2b04c93
+mesh wierzba_placzaca 4294967291 0 pool 0 9255 44580 074fc2f54d987a2b
+mesh wierzba_placzaca 4294967291 0 pool 5 25086 50172 7a4b549427689653
+mesh wierzba_placzaca 4294967291 0 pool 1 16724 25086 ad249abba491ef50
+mesh wierzba_placzaca 4294967291 0 bare 0 26132 107337 feaa3650cec8c15d
+mesh wierzba_placzaca 4294967291 1 full 0 2890 13650 eeb26c59e96c9895
+mesh wierzba_placzaca 4294967291 1 full 1 8460 12690 029db42faae8665f
+mesh wierzba_placzaca 4294967291 1 pool 0 2890 13650 10a423639e05b360
+mesh wierzba_placzaca 4294967291 1 pool 1 3568 5352 fff32dba8acea0e1
+mesh wierzba_placzaca 4294967291 1 bare 0 2890 13650 eeb26c59e96c9895
+mesh wierzba_placzaca 4294967291 1 bare 4 8460 12690 0a2c8e6f25a3de36
+mesh wierzba_placzaca 4294967291 2 full 0 198 900 033078e3e57c0462
+mesh wierzba_placzaca 4294967291 2 full 1 1884 2826 962357ef9bbe8464
+mesh wierzba_placzaca 4294967291 2 pool 0 198 900 b6fe5590632086f1
+mesh wierzba_placzaca 4294967291 2 pool 1 708 1062 7499255dce61f738
+mesh wierzba_placzaca 4294967291 2 bare 0 198 900 033078e3e57c0462
+mesh wierzba_placzaca 4294967291 2 bare 4 1884 2826 759ac760b264d229
+mesh wierzba_placzaca 4294967291 3 full 0 53 225 78f8bc6511757e05
+mesh wierzba_placzaca 4294967291 3 full 1 452 678 b7bdb21a74c87e94
+mesh wierzba_placzaca 4294967291 3 pool 0 53 225 78f8bc6511757e05
+mesh wierzba_placzaca 4294967291 3 pool 1 188 282 95d21b06bb6f20ef
+mesh wierzba_placzaca 4294967291 3 bare 0 53 225 78f8bc6511757e05
+mesh wierzba_placzaca 4294967291 3 bare 4 452 678 db56a1f4647f7ef0
+look wierzba_placzaca 0 0 3f4ccccd 150 180 80 132 162 72 0 0
+t3d wierzba_placzaca 0 0 2561168 a97ec1b29525cdc5
+look wierzba_placzaca 0 1 3f4ccccd 150 180 80 132 162 72 0 0
+t3d wierzba_placzaca 0 1 4716516 07406b2732fc56d2
+look wierzba_placzaca 1 0 3f800000 105 135 60 114 144 64 0 0
+t3d wierzba_placzaca 1 0 2941601 a4401a9cf4c9df52
+look wierzba_placzaca 1 1 3f800000 132 162 70 148 177 77 0 0
+t3d wierzba_placzaca 1 1 5619854 c0800ad4403829dd
+look wierzba_placzaca 2 0 3f333333 137 151 64 195 180 70 0 0
+t3d wierzba_placzaca 2 0 2360388 98646c2f5afdd643
+look wierzba_placzaca 2 1 3f800000 119 142 62 150 158 65 0 0
+t3d wierzba_placzaca 2 1 5619854 894787953e1bcfd9
+look wierzba_placzaca 3 0 00000000 150 112 72 128 95 62 0 0
+t3d wierzba_placzaca 3 0 3637482 bf1ac9dfaa7b5c88
+look wierzba_placzaca 3 1 00000000 150 112 72 128 95 62 0 0
+t3d wierzba_placzaca 3 1 3808330 d98324cc4e238e4c
+bark wierzba_placzaca 256 a9c7a9304f7737a0
+twig wierzba_placzaca 256 bd8289237bdf5baa
+normals wierzba_placzaca 256 9812319276072b1c
+leaves wierzba_placzaca 128 1216d9db7fec7252
+bark wierzba_placzaca 60 fb5717385bbc340d
+twig wierzba_placzaca 60 60850e39c0099bb9
+normals wierzba_placzaca 60 e4eb42068797c237
+leaves wierzba_placzaca 30 790166b8488721e1
+skeleton olsza_czarna 1 2107 622 48 7aeafc33dc0d0a5e
+mesh olsza_czarna 1 0 full 0 2714 11874 81fa53acdbbdc506
+mesh olsza_czarna 1 0 full 1 21104 31656 87eb28e26b12a47c
+mesh olsza_czarna 1 0 full 3 3726 14904 ce776b91893ba16d
+mesh olsza_czarna 1 0 pool 0 2714 11874 24835049e61bc272
+mesh olsza_czarna 1 0 pool 5 27432 61722 7c0b0c629511c001
+mesh olsza_czarna 1 0 pool 1 13716 20574 75a50bf66953b334
+mesh olsza_czarna 1 0 pool 3 2346 9384 0d86174fc4db33d5
+mesh olsza_czarna 1 0 bare 0 9894 36948 1d402109df164854
+mesh olsza_czarna 1 0 bare 3 3726 14904 c0eef1fa03e9af4e
+mesh olsza_czarna 1 1 full 0 1221 5442 28bcccfded5a5342
+mesh olsza_czarna 1 1 full 1 6884 10326 03271c75cebbc94c
+mesh olsza_czarna 1 1 full 3 1260 5040 3ec23e96d9274c79
+mesh olsza_czarna 1 1 pool 0 1221 5442 0e41cfd6db119091
+mesh olsza_czarna 1 1 pool 1 2608 3912 5ff4d5ad386dcf26
+mesh olsza_czarna 1 1 pool 3 516 2064 e15686f4c2adcb67
+mesh olsza_czarna 1 1 bare 0 1221 5442 28bcccfded5a5342
+mesh olsza_czarna 1 1 bare 4 6884 10326 4e219d9c9c387eb8
+mesh olsza_czarna 1 1 bare 3 1260 5040 3ec23e96d9274c79
+mesh olsza_czarna 1 2 full 0 174 768 8683756d61799ffe
+mesh olsza_czarna 1 2 full 1 1460 2190 7db6926dba37c773
+mesh olsza_czarna 1 2 full 3 288 1152 acf3baa1447578c6
+mesh olsza_czarna 1 2 pool 0 174 768 9106fbe78869d708
+mesh olsza_czarna 1 2 pool 1 564 846 24cb2c42108902b8
+mesh olsza_czarna 1 2 pool 3 120 480 f92fb4655a3e6f20
+mesh olsza_czarna 1 2 bare 0 174 768 8683756d61799ffe
+mesh olsza_czarna 1 2 bare 4 1460 2190 7560cd4b62f59b59
+mesh olsza_czarna 1 2 bare 3 288 1152 acf3baa1447578c6
+mesh olsza_czarna 1 3 full 0 45 189 4c5714921ab25a69
+mesh olsza_czarna 1 3 full 1 376 564 84396aa555c6e456
+mesh olsza_czarna 1 3 full 3 84 336 0cd8ff58d79b84a3
+mesh olsza_czarna 1 3 pool 0 45 189 4c5714921ab25a69
+mesh olsza_czarna 1 3 pool 1 188 282 209481826bcde7ad
+mesh olsza_czarna 1 3 pool 3 36 144 abf3e392788ca8a2
+mesh olsza_czarna 1 3 bare 0 45 189 4c5714921ab25a69
+mesh olsza_czarna 1 3 bare 4 376 564 449c3d9380f7c295
+mesh olsza_czarna 1 3 bare 3 84 336 0cd8ff58d79b84a3
+skeleton olsza_czarna 2026 1536 440 48 542537549e77b4d0
+mesh olsza_czarna 2026 0 full 0 2949 12750 6c1a6835262ded69
+mesh olsza_czarna 2026 0 full 1 12972 19458 a5e5fe7e3872c605
+mesh olsza_czarna 2026 0 full 3 2508 10032 2f6c0a8b0079f70d
+mesh olsza_czarna 2026 0 pool 0 2949 12750 b44fa7b076348e8f
+mesh olsza_czarna 2026 0 pool 5 25944 58374 a3a6387c680e4843
+mesh olsza_czarna 2026 0 pool 1 12972 19458 a30d846373163155
+mesh olsza_czarna 2026 0 pool 3 2412 9648 57f1f7694b0c713a
+mesh olsza_czarna 2026 0 bare 0 7388 28203 b5e2cfdfef12457d
+mesh olsza_czarna 2026 0 bare 3 2508 10032 1a1b80ec5933d7b7
+mesh olsza_czarna 2026 1 full 0 959 4308 a8bdafd6eb16b977
+mesh olsza_czarna 2026 1 full 1 6864 10296 d586324511764561
+mesh olsza_czarna 2026 1 full 3 1194 4776 cc5c58eb8f06151a
+mesh olsza_czarna 2026 1 pool 0 959 4308 31e67f69f313fbed
+mesh olsza_czarna 2026 1 pool 1 2472 3708 ecb8ea649aacb0ef
+mesh olsza_czarna 2026 1 pool 3 552 2208 5dc29dafdcd29902
+mesh olsza_czarna 2026 1 bare 0 959 4308 a8bdafd6eb16b977
+mesh olsza_czarna 2026 1 bare 4 6864 10296 de19d5cd0f506c0e
+mesh olsza_czarna 2026 1 bare 3 1194 4776 cc5c58eb8f06151a
+mesh olsza_czarna 2026 2 full 0 148 660 4c669dfc7b185735
+mesh olsza_czarna 2026 2 full 1 1500 2250 0e5dd9615da812d7
+mesh olsza_czarna 2026 2 full 3 282 1128 1b449bd5a613877c
+mesh olsza_czarna 2026 2 pool 0 148 660 f4d831fa6a93d2c1
+mesh olsza_czarna 2026 2 pool 1 612 918 f1e2f231b1334625
+mesh olsza_czarna 2026 2 pool 3 96 384 ffa865cf4c71e57c
+mesh olsza_czarna 2026 2 bare 0 148 660 4c669dfc7b185735
+mesh olsza_czarna 2026 2 bare 4 1500 2250 38d7c0b3d58ea6c0
+mesh olsza_czarna 2026 2 bare 3 282 1128 1b449bd5a613877c
+mesh olsza_czarna 2026 3 full 0 70 288 86ce672501b12d6e
+mesh olsza_czarna 2026 3 full 1 392 588 b5bf0b18bbe0eea5
+mesh olsza_czarna 2026 3 full 3 66 264 d08c5d7220c2eab9
+mesh olsza_czarna 2026 3 pool 0 70 288 7ab052c1a02a9839
+mesh olsza_czarna 2026 3 pool 1 156 234 57a2ec0ed7658ba3
+mesh olsza_czarna 2026 3 pool 3 12 48 209cfcd054b56534
+mesh olsza_czarna 2026 3 bare 0 70 288 86ce672501b12d6e
+mesh olsza_czarna 2026 3 bare 4 392 588 86a9002985208237
+mesh olsza_czarna 2026 3 bare 3 66 264 d08c5d7220c2eab9
+skeleton olsza_czarna 4294967291 1211 358 48 0c069b7c1a3dc0c6
+mesh olsza_czarna 4294967291 0 full 0 3241 13920 95d94da3fdb9fd97
+mesh olsza_czarna 4294967291 0 full 1 7620 11430 13eecdf394a8548a
+mesh olsza_czarna 4294967291 0 full 3 2142 8568 4f4accac7398c78a
+mesh olsza_czarna 4294967291 0 pool 0 3241 13920 dbb1ec3931363df5
+mesh olsza_czarna 4294967291 0 pool 5 15240 34290 7bd4a84a397af3b0
+mesh olsza_czarna 4294967291 0 pool 1 7620 11430 2143a218b382569d
+mesh olsza_czarna 4294967291 0 pool 3 2142 8568 caa46df34f177e9d
+mesh olsza_czarna 4294967291 0 bare 0 6309 24540 4be31af6f0c7de05
+mesh olsza_czarna 4294967291 0 bare 3 2142 8568 b03f29b17444fcfa
+mesh olsza_czarna 4294967291 1 full 0 918 4110 449839a22ad96e8a
+mesh olsza_czarna 4294967291 1 full 1 6812 10218 ad38811247b2889f
+mesh olsza_czarna 4294967291 1 full 3 1194 4776 abcdb578c2c25dee
+mesh olsza_czarna 4294967291 1 pool 0 918 4110 1f4c33c8241d3237
+mesh olsza_czarna 4294967291 1 pool 1 2876 4314 d383f6ff464469c0
+mesh olsza_czarna 4294967291 1 pool 3 426 1704 119fe043307dae36
+mesh olsza_czarna 4294967291 1 bare 0 918 4110 449839a22ad96e8a
+mesh olsza_czarna 4294967291 1 bare 4 6812 10218 b05a9f5203308341
+mesh olsza_czarna 4294967291 1 bare 3 1194 4776 abcdb578c2c25dee
+mesh olsza_czarna 4294967291 2 full 0 174 768 99e9558a33e0372f
+mesh olsza_czarna 4294967291 2 full 1 1420 2130 3d0d2ea5fe76a93f
+mesh olsza_czarna 4294967291 2 full 3 252 1008 b0c16b439b42bd22
+mesh olsza_czarna 4294967291 2 pool 0 174 768 38556de205dfc04a
+mesh olsza_czarna 4294967291 2 pool 1 588 882 d25113d1dfa4cd94
+mesh olsza_czarna 4294967291 2 pool 3 108 432 30a544efd46d474e
+mesh olsza_czarna 4294967291 2 bare 0 174 768 99e9558a33e0372f
+mesh olsza_czarna 4294967291 2 bare 4 1420 2130 72746e4dfc4134ac
+mesh olsza_czarna 4294967291 2 bare 3 252 1008 b0c16b439b42bd22
+mesh olsza_czarna 4294967291 3 full 0 45 189 b2defecaa0740a2b
+mesh olsza_czarna 4294967291 3 full 1 376 564 529264c67cd3f638
+mesh olsza_czarna 4294967291 3 full 3 96 384 24bf64a50d058286
+mesh olsza_czarna 4294967291 3 pool 0 45 189 b2defecaa0740a2b
+mesh olsza_czarna 4294967291 3 pool 1 124 186 111eb9faef6d6c30
+mesh olsza_czarna 4294967291 3 pool 3 42 168 6780ec0e59ba3e04
+mesh olsza_czarna 4294967291 3 bare 0 45 189 b2defecaa0740a2b
+mesh olsza_czarna 4294967291 3 bare 4 376 564 d8fcb99ad9534511
+mesh olsza_czarna 4294967291 3 bare 3 96 384 24bf64a50d058286
+look olsza_czarna 0 0 3f4ccccd 90 130 55 72 107 47 0 0
+t3d olsza_czarna 0 0 1374137 50189027620f1627
+look olsza_czarna 0 1 3ecccccd 90 130 55 81 118 51 0 0
+t3d olsza_czarna 0 1 1852496 5ec23803f3e61961
+look olsza_czarna 1 0 3f800000 46 72 36 55 84 40 0 0
+t3d olsza_czarna 1 0 1683111 930dfc91088a14a4
+look olsza_czarna 1 1 3f800000 39 61 31 47 75 36 0 0
+t3d olsza_czarna 1 1 4334606 c486952adf3b0439
+look olsza_czarna 2 0 3f333333 60 80 39 85 95 45 0 1
+t3d olsza_czarna 2 0 1456793 f42ce17ad271cf07
+look olsza_czarna 2 1 3f800000 52 75 37 66 84 41 0 1
+t3d olsza_czarna 2 1 4587830 93206d14a3036def
+look olsza_czarna 3 0 00000000 150 112 72 128 95 62 0 0
+t3d olsza_czarna 3 0 1442552 0ec0d7da4e3a43b6
+look olsza_czarna 3 1 00000000 150 112 72 128 95 62 0 0
+t3d olsza_czarna 3 1 1510854 43a2ee2110cf97e6
+bark olsza_czarna 256 891b21f9e93b57a3
+twig olsza_czarna 256 9dbe0db444285ff7
+normals olsza_czarna 256 fdee867c1633bed7
+leaves olsza_czarna 128 3f35ca90c614d99c
+bark olsza_czarna 60 721f8bb51cb7f093
+twig olsza_czarna 60 a65143af92f7358d
+normals olsza_czarna 60 bbb547774037842b
+leaves olsza_czarna 30 15b299b00383da9b
+skeleton topola_czarna 1 5156 1455 48 151686a1dd095cd0
+mesh topola_czarna 1 0 full 0 9744 42186 1202796c3f0b986f
+mesh topola_czarna 1 0 full 1 33948 50922 17607a6dc094a794
+mesh topola_czarna 1 0 pool 0 9744 42186 e348ef4e053683b7
+mesh topola_czarna 1 0 pool 5 26760 60210 bd2c1c5e8e884966
+mesh topola_czarna 1 0 pool 1 13380 20070 f1dc5625a1ead18e
+mesh topola_czarna 1 0 bare 0 24369 93081 fdd956a05d7489f3
+mesh topola_czarna 1 1 full 0 2375 11175 0b19e25029ee3c30
+mesh topola_czarna 1 1 full 1 6848 10272 d8ad8aa932986d81
+mesh topola_czarna 1 1 pool 0 2375 11175 efa11db83dd8d189
+mesh topola_czarna 1 1 pool 1 2772 4158 cec1f08bc924b0cd
+mesh topola_czarna 1 1 bare 0 2375 11175 0b19e25029ee3c30
+mesh topola_czarna 1 1 bare 4 6848 10272 f532ad30020c1fb8
+mesh topola_czarna 1 2 full 0 254 1152 36015d738a7ba13a
+mesh topola_czarna 1 2 full 1 1584 2376 b197b7c42e6c1b98
+mesh topola_czarna 1 2 pool 0 254 1152 676c211a2cbb189f
+mesh topola_czarna 1 2 pool 1 636 954 ac5a38f2c48cc897
+mesh topola_czarna 1 2 bare 0 254 1152 36015d738a7ba13a
+mesh topola_czarna 1 2 bare 4 1584 2376 8f731ab2c26a15ae
+mesh topola_czarna 1 3 full 0 49 207 758b0b351d56f8dc
+mesh topola_czarna 1 3 full 1 416 624 d68b26be60a87cfe
+mesh topola_czarna 1 3 pool 0 49 207 758b0b351d56f8dc
+mesh topola_czarna 1 3 pool 1 184 276 b6b694ec401fd3fb
+mesh topola_czarna 1 3 bare 0 49 207 758b0b351d56f8dc
+mesh topola_czarna 1 3 bare 4 416 624 85fcb9ad9c9246b3
+skeleton topola_czarna 2026 4247 1243 48 a47dd59ce267d9c1
+mesh topola_czarna 2026 0 full 0 8910 38970 0541528e23a7f131
+mesh topola_czarna 2026 0 full 1 27912 41868 3c364959b10efae9
+mesh topola_czarna 2026 0 pool 0 8910 38970 f25dfea1a203ad22
+mesh topola_czarna 2026 0 pool 5 26560 59760 b89ca2be5b7ffdee
+mesh topola_czarna 2026 0 pool 1 13280 19920 8cde8b07b533e395
+mesh topola_czarna 2026 0 bare 0 21196 81648 b4e1b28db540bb7e
+mesh topola_czarna 2026 1 full 0 1926 9030 046fbf72c6ebfc5f
+mesh topola_czarna 2026 1 full 1 6408 9612 bba91c00ece609a8
+mesh topola_czarna 2026 1 pool 0 1926 9030 92195530f0b24108
+mesh topola_czarna 2026 1 pool 1 2860 4290 5fe7b8d29219f050
+mesh topola_czarna 2026 1 bare 0 1926 9030 046fbf72c6ebfc5f
+mesh topola_czarna 2026 1 bare 4 6408 9612 b69ae29dd9554847
+mesh topola_czarna 2026 2 full 0 315 1428 9b3f9b3e7f527d46
+mesh topola_czarna 2026 2 full 1 1436 2154 20941d1b2bf3cfc1
+mesh topola_czarna 2026 2 pool 0 315 1428 e44745fd58963c7a
+mesh topola_czarna 2026 2 pool 1 576 864 73b089ebd0cdb0a1
+mesh topola_czarna 2026 2 bare 0 315 1428 9b3f9b3e7f527d46
+mesh topola_czarna 2026 2 bare 4 1436 2154 347db9e44fb5346d
+mesh topola_czarna 2026 3 full 0 53 225 b0b25b0a7d191afd
+mesh topola_czarna 2026 3 full 1 332 498 b6c64874cfc54b59
+mesh topola_czarna 2026 3 pool 0 53 225 b0b25b0a7d191afd
+mesh topola_czarna 2026 3 pool 1 100 150 f20ae0d056949ed8
+mesh topola_czarna 2026 3 bare 0 53 225 b0b25b0a7d191afd
+mesh topola_czarna 2026 3 bare 4 332 498 f34867d6d2ea1688
+skeleton topola_czarna 4294967291 3316 941 48 86b46dc4d10e29f3
+mesh topola_czarna 4294967291 0 full 0 8774 38313 e7b24122d28f76f1
+mesh topola_czarna 4294967291 0 full 1 28828 43242 908ec2a35a27d9f3
+mesh topola_czarna 4294967291 0 pool 0 8774 38313 bbf747af3877f2c8
+mesh topola_czarna 4294967291 0 pool 5 26736 60156 6b5b6a9d022fcfda
+mesh topola_czarna 4294967291 0 pool 1 13368 20052 fd80d38e6f71d310
+mesh topola_czarna 4294967291 0 bare 0 17011 66780 ebd51b7bb69ba036
+mesh topola_czarna 4294967291 1 full 0 1613 7485 62a3a0a2d66f5dec
+mesh topola_czarna 4294967291 1 full 1 6736 10104 4db6a5b7a80a8aad
+mesh topola_czarna 4294967291 1 pool 0 1613 7485 1902be383fc0fbee
+mesh topola_czarna 4294967291 1 pool 1 2568 3852 85cb9ac1c3b3bc37
+mesh topola_czarna 4294967291 1 bare 0 1613 7485 62a3a0a2d66f5dec
+mesh topola_czarna 4294967291 1 bare 4 6736 10104 d5c79ae42edce974
+mesh topola_czarna 4294967291 2 full 0 229 1032 a7811031028649c5
+mesh topola_czarna 4294967291 2 full 1 1388 2082 abec617207ab884f
+mesh topola_czarna 4294967291 2 pool 0 229 1032 60af3e9d0c59f9f0
+mesh topola_czarna 4294967291 2 pool 1 516 774 cee4bf01b8c1c768
+mesh topola_czarna 4294967291 2 bare 0 229 1032 a7811031028649c5
+mesh topola_czarna 4294967291 2 bare 4 1388 2082 0be6d6983c750a7f
+mesh topola_czarna 4294967291 3 full 0 53 225 3b2ba5111a3aa228
+mesh topola_czarna 4294967291 3 full 1 352 528 c4101a9d6d81da1e
+mesh topola_czarna 4294967291 3 pool 0 53 225 3b2ba5111a3aa228
+mesh topola_czarna 4294967291 3 pool 1 192 288 797d6de3632f355c
+mesh topola_czarna 4294967291 3 bare 0 53 225 3b2ba5111a3aa228
+mesh topola_czarna 4294967291 3 bare 4 352 528 a59acdddfc2ee739
+look topola_czarna 0 0 3f4ccccd 120 160 70 97 133 60 0 0
+t3d topola_czarna 0 0 1710907 37b9ef8d4b083190
+look topola_czarna 0 1 3f088889 120 160 70 105 142 63 0 0
+t3d topola_czarna 0 1 2777948 12853f14c8680c7f
+look topola_czarna 1 0 3f800000 62 92 44 74 106 49 0 0
+t3d topola_czarna 1 0 2009490 0fc30d3ce478e0b9
+look topola_czarna 1 1 3f800000 59 89 43 80 112 51 0 0
+t3d topola_czarna 1 1 4727160 f83151202e6d3a9a
+look topola_czarna 2 0 3f333333 110 121 50 200 175 60 0 0
+t3d topola_czarna 2 0 1568125 09587fe49c1a0f39
+look topola_czarna 2 1 3f428f5c 110 121 50 159 150 55 0 0
+t3d topola_czarna 2 1 3744028 d1d86c0254dba21b
+look topola_czarna 3 0 00000000 150 112 72 128 95 62 0 0
+t3d topola_czarna 3 0 2619853 5df56f02bb15ccdc
+look topola_czarna 3 1 00000000 150 112 72 128 95 62 0 0
+t3d topola_czarna 3 1 2743155 b766fc21d822bc44
+bark topola_czarna 256 1f1c094b610a3152
+twig topola_czarna 256 37cc3d5d0c217ab8
+normals topola_czarna 256 ece19fb8f0c05806
+leaves topola_czarna 128 6c205ee5945a14a0
+bark topola_czarna 60 c5d55674ff1a4a4d
+twig topola_czarna 60 e9d4582d72b1c224
+normals topola_czarna 60 3b099262af38bcea
+leaves topola_czarna 30 597d8bde39ba0e43
+skeleton topola_wloska 1 5317 1749 48 917d109da57373f0
+mesh topola_wloska 1 0 full 0 6799 30303 1f65d6ba3936d53c
+mesh topola_wloska 1 0 full 1 30624 45936 72437230846e1525
+mesh topola_wloska 1 0 pool 0 6799 30303 2eb27cb2082e3894
+mesh topola_wloska 1 0 pool 5 25168 56628 e6f6eb828c8af2fe
+mesh topola_wloska 1 0 pool 1 12584 18876 725fa7f3c90a801c
+mesh topola_wloska 1 0 bare 0 26974 100422 5f8eee9186ad36a9
+mesh topola_wloska 1 1 full 0 1886 8910 abdbd930c6685086
+mesh topola_wloska 1 1 full 1 6024 9036 a57422ca115ce9a1
+mesh topola_wloska 1 1 pool 0 1886 8910 e240c46a9739bd8d
+mesh topola_wloska 1 1 pool 1 2352 3528 8c8528366afa0fb5
+mesh topola_wloska 1 1 bare 0 1886 8910 abdbd930c6685086
+mesh topola_wloska 1 1 bare 4 6024 9036 3e42c87284b1b7c5
+mesh topola_wloska 1 2 full 0 284 1296 719c735e9e0ed617
+mesh topola_wloska 1 2 full 1 1288 1932 921f28cca30163e1
+mesh topola_wloska 1 2 pool 0 284 1296 c257a13af014fb7f
+mesh topola_wloska 1 2 pool 1 544 816 1d06e752927a10cd
+mesh topola_wloska 1 2 bare 0 284 1296 719c735e9e0ed617
+mesh topola_wloska 1 2 bare 4 1288 1932 fd36c8d0b15a3687
+mesh topola_wloska 1 3 full 0 49 207 871645b8318635df
+mesh topola_wloska 1 3 full 1 396 594 db577b247c4de2eb
+mesh topola_wloska 1 3 pool 0 49 207 871645b8318635df
+mesh topola_wloska 1 3 pool 1 200 300 cf73235581b19c45
+mesh topola_wloska 1 3 bare 0 49 207 871645b8318635df
+mesh topola_wloska 1 3 bare 4 396 594 50a58eb42b1b5386
+skeleton topola_wloska 2026 3554 1105 48 32d4e76823efe859
+mesh topola_wloska 2026 0 full 0 7225 31446 bef8ea0be87f4c77
+mesh topola_wloska 2026 0 full 1 30456 45684 a62957188bbc5b81
+mesh topola_wloska 2026 0 pool 0 7225 31446 b69e59617121ce8a
+mesh topola_wloska 2026 0 pool 5 24408 54918 3afd3dfbe247e336
+mesh topola_wloska 2026 0 pool 1 12204 18306 0deb22001a2d2230
+mesh topola_wloska 2026 0 bare 0 18265 69786 d040eed3fc875a47
+mesh topola_wloska 2026 1 full 0 1823 8535 248a2df4449752dc
+mesh topola_wloska 2026 1 full 1 6364 9546 26a892bdd97f7f37
+mesh topola_wloska 2026 1 pool 0 1823 8535 a0371887f5bf9663
+mesh topola_wloska 2026 1 pool 1 2524 3786 323fad79346678e2
+mesh topola_wloska 2026 1 bare 0 1823 8535 248a2df4449752dc
+mesh topola_wloska 2026 1 bare 4 6364 9546 6f9f9a0d970909dc
+mesh topola_wloska 2026 2 full 0 198 900 d368d6b259ef2483
+mesh topola_wloska 2026 2 full 1 1308 1962 d744e104311dd85d
+mesh topola_wloska 2026 2 pool 0 198 900 acbfec57c07f2798
+mesh topola_wloska 2026 2 pool 1 516 774 587d24f9380fcea3
+mesh topola_wloska 2026 2 bare 0 198 900 d368d6b259ef2483
+mesh topola_wloska 2026 2 bare 4 1308 1962 4ff89f4b88ab0129
+mesh topola_wloska 2026 3 full 0 49 207 8fdb438dcea629ba
+mesh topola_wloska 2026 3 full 1 392 588 29f117236b98f34c
+mesh topola_wloska 2026 3 pool 0 49 207 8fdb438dcea629ba
+mesh topola_wloska 2026 3 pool 1 148 222 b938faf166420022
+mesh topola_wloska 2026 3 bare 0 49 207 8fdb438dcea629ba
+mesh topola_wloska 2026 3 bare 4 392 588 1de030ad688c443e
+skeleton topola_wloska 4294967291 2293 737 48 c226b79782e5c75a
+mesh topola_wloska 4294967291 0 full 0 5971 25443 08fc6e260c4938e8
+mesh topola_wloska 4294967291 0 full 1 25200 37800 0249eab182f036de
+mesh topola_wloska 4294967291 0 pool 0 5971 25443 c8d67c7dcefd60aa
+mesh topola_wloska 4294967291 0 pool 5 25176 56646 58915b8055ce483a
+mesh topola_wloska 4294967291 0 pool 1 12588 18882 6bf46253b1a5f502
+mesh topola_wloska 4294967291 0 bare 0 12451 47853 5e2e4cd31669c7a2
+mesh topola_wloska 4294967291 1 full 0 1111 5055 52b2e12484e276e6
+mesh topola_wloska 4294967291 1 full 1 6152 9228 69cd13dba9fd1c50
+mesh topola_wloska 4294967291 1 pool 0 1111 5055 df2d8021653c3e96
+mesh topola_wloska 4294967291 1 pool 1 2540 3810 260921191facbabb
+mesh topola_wloska 4294967291 1 bare 0 1111 5055 52b2e12484e276e6
+mesh topola_wloska 4294967291 1 bare 4 6152 9228 377a109201cc69dd
+mesh topola_wloska 4294967291 2 full 0 127 576 30eb999280f6e426
+mesh topola_wloska 4294967291 2 full 1 1320 1980 f64c9f896ea19645
+mesh topola_wloska 4294967291 2 pool 0 127 576 50b4f0e4ad517e13
+mesh topola_wloska 4294967291 2 pool 1 536 804 a9159948cf4ab969
+mesh topola_wloska 4294967291 2 bare 0 127 576 30eb999280f6e426
+mesh topola_wloska 4294967291 2 bare 4 1320 1980 63129f4da92c0136
+mesh topola_wloska 4294967291 3 full 0 49 207 b8eb107d0bd7afd3
+mesh topola_wloska 4294967291 3 full 1 368 552 481c28a1e93a5b5e
+mesh topola_wloska 4294967291 3 pool 0 49 207 b8eb107d0bd7afd3
+mesh topola_wloska 4294967291 3 pool 1 160 240 6f1f18f472604b93
+mesh topola_wloska 4294967291 3 bare 0 49 207 b8eb107d0bd7afd3
+mesh topola_wloska 4294967291 3 bare 4 368 552 338112777fc6a0c6
+look topola_wloska 0 0 3f4ccccd 120 160 70 98 134 60 0 0
+t3d topola_wloska 0 0 1501722 170b606d88f80093
+look topola_wloska 0 1 3f088889 120 160 70 105 143 64 0 0
+t3d topola_wloska 0 1 2420455 8ec5700ac7f74d58
+look topola_wloska 1 0 3f800000 64 96 46 75 109 51 0 0
+t3d topola_wloska 1 0 1777349 895b2ce1f81f0282
+look topola_wloska 1 1 3f800000 63 95 46 81 117 55 0 0
+t3d topola_wloska 1 1 4306833 b3c08aac109552cf
+look topola_wloska 2 0 3f333333 115 125 51 210 180 60 0 0
+t3d topola_wloska 2 0 1355555 7df87957731df5a1
+look topola_wloska 2 1 3f333333 122 130 52 174 159 57 0 0
+t3d topola_wloska 2 1 3104459 c754406b1daa9fd9
+look topola_wloska 3 0 00000000 150 112 72 128 95 62 0 0
+t3d topola_wloska 3 0 2368952 317e79a80659f655
+look topola_wloska 3 1 00000000 150 112 72 128 95 62 0 0
+t3d topola_wloska 3 1 2475960 acac2aeb8b0bf0cf
+bark topola_wloska 256 62ec62f7708a2f47
+twig topola_wloska 256 9c29bc520660cbef
+normals topola_wloska 256 f1ab62c43ad8b178
+leaves topola_wloska 128 9957f8fff337a6ac
+bark topola_wloska 60 7d1d3e6f70bedb29
+twig topola_wloska 60 e1929d4f3e24a4d3
+normals topola_wloska 60 ff10132b29f0b25b
+leaves topola_wloska 30 d77983d6e6e9b2b5
+skeleton lipa_drobnolistna 1 6094 1746 48 e2bc61a39a0a3b94
+mesh lipa_drobnolistna 1 0 full 0 7765 35082 a9f9d136d57d24fc
+mesh lipa_drobnolistna 1 0 full 1 33692 50538 4469f9ee69287b8d
+mesh lipa_drobnolistna 1 0 full 2 27060 73800 e065362a63ad7d8b
+mesh lipa_drobnolistna 1 0 pool 0 7765 35082 a5b56107936dc3f2
+mesh lipa_drobnolistna 1 0 pool 5 26888 60498 b2f75f5d17458d3a
+mesh lipa_drobnolistna 1 0 pool 1 13444 20166 21f6ef79ba8c23cd
+mesh lipa_drobnolistna 1 0 pool 2 15213 41490 74c8d4f9a9b9919d
+mesh lipa_drobnolistna 1 0 bare 0 28404 107181 083d9f847fa4bdef
+mesh lipa_drobnolistna 1 0 bare 2 25817 70410 c28f363434ed186b
+mesh lipa_drobnolistna 1 1 full 0 2446 11550 758f051f9084e8e6
+mesh lipa_drobnolistna 1 1 full 1 6612 9918 4a9d729350618d19
+mesh lipa_drobnolistna 1 1 full 2 7205 19650 84776070b39d5d61
+mesh lipa_drobnolistna 1 1 pool 0 2446 11550 e5b87c5eced4bea6
+mesh lipa_drobnolistna 1 1 pool 1 2656 3984 58e32e6a374fc1d2
+mesh lipa_drobnolistna 1 1 pool 2 3113 8490 d23dfca4930e1ccd
+mesh lipa_drobnolistna 1 1 bare 0 2446 11550 758f051f9084e8e6
+mesh lipa_drobnolistna 1 1 bare 4 6612 9918 220e462f69bd90d8
+mesh lipa_drobnolistna 1 1 bare 2 7205 19650 84776070b39d5d61
+mesh lipa_drobnolistna 1 2 full 0 396 1800 fa80f374a3be3b14
+mesh lipa_drobnolistna 1 2 full 1 1416 2124 9fa48a759f255c60
+mesh lipa_drobnolistna 1 2 full 2 1727 4710 512d0d12ec104b83
+mesh lipa_drobnolistna 1 2 pool 0 396 1800 4e0de0a03b2f5182
+mesh lipa_drobnolistna 1 2 pool 1 580 870 9fd5dcb0cf827968
+mesh lipa_drobnolistna 1 2 pool 2 693 1890 2997dd438621bdef
+mesh lipa_drobnolistna 1 2 bare 0 396 1800 fa80f374a3be3b14
+mesh lipa_drobnolistna 1 2 bare 4 1416 2124 e09a631affc8690b
+mesh lipa_drobnolistna 1 2 bare 2 1727 4710 512d0d12ec104b83
+mesh lipa_drobnolistna 1 3 full 0 49 207 7e7ffa879c1ee75f
+mesh lipa_drobnolistna 1 3 full 1 384 576 e496a64f3e1668d7
+mesh lipa_drobnolistna 1 3 full 2 451 1230 bee665e2fd0fc117
+mesh lipa_drobnolistna 1 3 pool 0 49 207 7e7ffa879c1ee75f
+mesh lipa_drobnolistna 1 3 pool 1 164 246 c55a3532e5cc3748
+mesh lipa_drobnolistna 1 3 pool 2 165 450 45a5bd7880f54171
+mesh lipa_drobnolistna 1 3 bare 0 49 207 7e7ffa879c1ee75f
+mesh lipa_drobnolistna 1 3 bare 4 384 576 5a5fabb59e100ba2
+mesh lipa_drobnolistna 1 3 bare 2 451 1230 bee665e2fd0fc117
+skeleton lipa_drobnolistna 2026 4550 1311 48 824eaa14ab8467b7
+mesh lipa_drobnolistna 2026 0 full 0 9194 40014 a4d49647385f4837
+mesh lipa_drobnolistna 2026 0 full 1 33632 50448 36f8c187fed1484b
+mesh lipa_drobnolistna 2026 0 full 2 26466 72180 64ae1709c332c9b4
+mesh lipa_drobnolistna 2026 0 pool 0 9194 40014 a0991de2a51fb2ab
+mesh lipa_drobnolistna 2026 0 pool 5 26808 60318 bdc4c3ae14a4856b
+mesh lipa_drobnolistna 2026 0 pool 1 13404 20106 b554cf9d086bbf4a
+mesh lipa_drobnolistna 2026 0 pool 2 14410 39300 aee7415c3cd11d6c
+mesh lipa_drobnolistna 2026 0 bare 0 22216 85248 dc9c1bad0ce4b515
+mesh lipa_drobnolistna 2026 0 bare 2 26565 72450 41bcbd87367267ac
+mesh lipa_drobnolistna 2026 1 full 0 1950 9150 b9797841f3c222ce
+mesh lipa_drobnolistna 2026 1 full 1 6776 10164 e8e2d3507233595d
+mesh lipa_drobnolistna 2026 1 full 2 7425 20250 d6e8a9a6ec84c6ff
+mesh lipa_drobnolistna 2026 1 pool 0 1950 9150 8661af559b64cf98
+mesh lipa_drobnolistna 2026 1 pool 1 2680 4020 a6355f9a07a6c8e5
+mesh lipa_drobnolistna 2026 1 pool 2 2992 8160 29ea067f561d5d0f
+mesh lipa_drobnolistna 2026 1 bare 0 1950 9150 b9797841f3c222ce
+mesh lipa_drobnolistna 2026 1 bare 4 6776 10164 769d5d7a07dd44ed
+mesh lipa_drobnolistna 2026 1 bare 2 7425 20250 d6e8a9a6ec84c6ff
+mesh lipa_drobnolistna 2026 2 full 0 315 1428 283c432f823f5f54
+mesh lipa_drobnolistna 2026 2 full 1 1492 2238 a4b403ab8e68c844
+mesh lipa_drobnolistna 2026 2 full 2 1650 4500 54d6b5af4029794b
+mesh lipa_drobnolistna 2026 2 pool 0 315 1428 59fe78dd4cd9ea13
+mesh lipa_drobnolistna 2026 2 pool 1 532 798 5305476bf67de8b1
+mesh lipa_drobnolistna 2026 2 pool 2 627 1710 d48c4a14246bafc1
+mesh lipa_drobnolistna 2026 2 bare 0 315 1428 283c432f823f5f54
+mesh lipa_drobnolistna 2026 2 bare 4 1492 2238 1a940dfec7c9e5ec
+mesh lipa_drobnolistna 2026 2 bare 2 1650 4500 54d6b5af4029794b
+mesh lipa_drobnolistna 2026 3 full 0 49 207 7303067e294c73e7
+mesh lipa_drobnolistna 2026 3 full 1 332 498 d1396667b9a53e97
+mesh lipa_drobnolistna 2026 3 full 2 451 1230 c83ceb4468922c3a
+mesh lipa_drobnolistna 2026 3 pool 0 49 207 7303067e294c73e7
+mesh lipa_drobnolistna 2026 3 pool 1 160 240 5e2c3e8eb7491479
+mesh lipa_drobnolistna 2026 3 pool 2 132 360 27a61fc05c7d09a6
+mesh lipa_drobnolistna 2026 3 bare 0 49 207 7303067e294c73e7
+mesh lipa_drobnolistna 2026 3 bare 4 332 498 515e7ffee5ff0309
+mesh lipa_drobnolistna 2026 3 bare 2 451 1230 c83ceb4468922c3a
+skeleton lipa_drobnolistna 4294967291 3466 1017 48 88787f5a692375e1
+mesh lipa_drobnolistna 4294967291 0 full 0 7741 34242 2387c77cfd6f6ab6
+mesh lipa_drobnolistna 4294967291 0 full 1 22924 34386 813cb6b516fdf4f1
+mesh lipa_drobnolistna 4294967291 0 full 2 26587 72510 27c4aa841baf440d
+mesh lipa_drobnolistna 4294967291 0 pool 0 7741 34242 b32e918822eb17fa
+mesh lipa_drobnolistna 4294967291 0 pool 5 26976 60696 f55829f16ff083b2
+mesh lipa_drobnolistna 4294967291 0 pool 1 13488 20232 7399d8faf8c87405
+mesh lipa_drobnolistna 4294967291 0 pool 2 15158 41340 67d97ef1042d764a
+mesh lipa_drobnolistna 4294967291 0 bare 0 17838 69297 ef28476055d31d83
+mesh lipa_drobnolistna 4294967291 0 bare 2 26147 71310 7709daf6b4e7776c
+mesh lipa_drobnolistna 4294967291 1 full 0 1386 6450 869c81984ed2dec7
+mesh lipa_drobnolistna 4294967291 1 full 1 6680 10020 ef22bebeac56dc04
+mesh lipa_drobnolistna 4294967291 1 full 2 7282 19860 39cae111d0bcc17e
+mesh lipa_drobnolistna 4294967291 1 pool 0 1386 6450 7372d7f7b71555e5
+mesh lipa_drobnolistna 4294967291 1 pool 1 2688 4032 419a814635e147b2
+mesh lipa_drobnolistna 4294967291 1 pool 2 3113 8490 e6d0f2eab39982ef
+mesh lipa_drobnolistna 4294967291 1 bare 0 1386 6450 869c81984ed2dec7
+mesh lipa_drobnolistna 4294967291 1 bare 4 6680 10020 c1f04dc0d99cc752
+mesh lipa_drobnolistna 4294967291 1 bare 2 7282 19860 39cae111d0bcc17e
+mesh lipa_drobnolistna 4294967291 2 full 0 178 804 c9fdefb584772484
+mesh lipa_drobnolistna 4294967291 2 full 1 1388 2082 2e5974068ec34f68
+mesh lipa_drobnolistna 4294967291 2 full 2 1716 4680 cd0422c11cb7460d
+mesh lipa_drobnolistna 4294967291 2 pool 0 178 804 d71028d7df846469
+mesh lipa_drobnolistna 4294967291 2 pool 1 572 858 822a6ab7c2d75aea
+mesh lipa_drobnolistna 4294967291 2 pool 2 649 1770 d994001f247810f4
+mesh lipa_drobnolistna 4294967291 2 bare 0 178 804 c9fdefb584772484
+mesh lipa_drobnolistna 4294967291 2 bare 4 1388 2082 1c5945b1b792f533
+mesh lipa_drobnolistna 4294967291 2 bare 2 1716 4680 cd0422c11cb7460d
+mesh lipa_drobnolistna 4294967291 3 full 0 49 207 2c45ec40071fee08
+mesh lipa_drobnolistna 4294967291 3 full 1 372 558 8bd905c557a75998
+mesh lipa_drobnolistna 4294967291 3 full 2 396 1080 3297c731ed0e5155
+mesh lipa_drobnolistna 4294967291 3 pool 0 49 207 2c45ec40071fee08
+mesh lipa_drobnolistna 4294967291 3 pool 1 128 192 c5bceab5391388a7
+mesh lipa_drobnolistna 4294967291 3 pool 2 209 570 49746a1ad5eac3e7
+mesh lipa_drobnolistna 4294967291 3 bare 0 49 207 2c45ec40071fee08
+mesh lipa_drobnolistna 4294967291 3 bare 4 372 558 f1f5105eb314e322
+mesh lipa_drobnolistna 4294967291 3 bare 2 396 1080 3297c731ed0e5155
+look lipa_drobnolistna 0 0 3ee66666 125 165 70 99 136 58 1 0
+t3d lipa_drobnolistna 0 0 4446428 355cbf36f9ced739
+look lipa_drobnolistna 0 1 3e3851eb 125 165 70 115 153 65 1 0
+t3d lipa_drobnolistna 0 1 4717534 4b4237686cfe057b
+look lipa_drobnolistna 1 0 3f800000 60 92 40 73 107 46 0 0
+t3d lipa_drobnolistna 1 0 1981183 ac9ab94c4fd9e798
+look lipa_drobnolistna 1 1 3f800000 56 89 36 78 114 46 0 0
+t3d lipa_drobnolistna 1 1 4630926 a02b379c1cdf5fd0
+look lipa_drobnolistna 2 0 3f333333 109 119 45 200 170 55 0 0
+t3d lipa_drobnolistna 2 0 1540940 80658597fa8408df
+look lipa_drobnolistna 2 1 3f428f5c 109 119 45 158 147 51 0 0
+t3d lipa_drobnolistna 2 1 3632983 24858bd2600a6097
+look lipa_drobnolistna 3 0 00000000 150 112 72 128 95 62 0 0
+t3d lipa_drobnolistna 3 0 2850602 0958820bacd5a6fa
+look lipa_drobnolistna 3 1 00000000 150 112 72 128 95 62 0 0
+t3d lipa_drobnolistna 3 1 2984410 29561c85582ea97f
+bark lipa_drobnolistna 256 f57da7a271b3b8e1
+twig lipa_drobnolistna 256 dfbd4115b5b514ed
+normals lipa_drobnolistna 256 7043d78a24dc7fb8
+leaves lipa_drobnolistna 128 3d9ff152e069d1fe
+bark lipa_drobnolistna 60 1173a3ee793d7236
+twig lipa_drobnolistna 60 83c8208b9a975c6c
+normals lipa_drobnolistna 60 0e8555e8f29c4e37
+leaves lipa_drobnolistna 30 59b2ffa19deadbee
+skeleton klon_zwyczajny 1 7346 2084 48 e4a56280f731b80a
+mesh klon_zwyczajny 1 0 full 0 6958 32715 fd7e60554c0cee81
+mesh klon_zwyczajny 1 0 full 1 28176 42264 42b5904cf119c5b5
+mesh klon_zwyczajny 1 0 pool 0 6958 32715 6f8d477033981f3b
+mesh klon_zwyczajny 1 0 pool 5 22344 50274 968777b6109fa530
+mesh klon_zwyczajny 1 0 pool 1 11172 16758 01272bcd07a999f7
+mesh klon_zwyczajny 1 0 bare 0 33534 125685 957635c1dbd13664
+mesh klon_zwyczajny 1 1 full 0 2982 14043 805050788a8401cb
+mesh klon_zwyczajny 1 1 full 1 5776 8664 07c80273578cdcd5
+mesh klon_zwyczajny 1 1 pool 0 2982 14043 a5d5e3d0e9d777eb
+mesh klon_zwyczajny 1 1 pool 1 2328 3492 fdca4072d8d58096
+mesh klon_zwyczajny 1 1 bare 0 2982 14043 805050788a8401cb
+mesh klon_zwyczajny 1 1 bare 4 5776 8664 3e261d7ce9c7db61
+mesh klon_zwyczajny 1 2 full 0 482 2196 cd11f06300dcb56c
+mesh klon_zwyczajny 1 2 full 1 1328 1992 a9d43d97bb559423
+mesh klon_zwyczajny 1 2 pool 0 482 2196 8559862941ddffb9
+mesh klon_zwyczajny 1 2 pool 1 524 786 84ca14595264bec6
+mesh klon_zwyczajny 1 2 bare 0 482 2196 cd11f06300dcb56c
+mesh klon_zwyczajny 1 2 bare 4 1328 1992 842ee695bf9a495b
+mesh klon_zwyczajny 1 3 full 0 49 207 2db7f479d78d8355
+mesh klon_zwyczajny 1 3 full 1 380 570 9cfa5e775a9584d1
+mesh klon_zwyczajny 1 3 pool 0 49 207 2db7f479d78d8355
+mesh klon_zwyczajny 1 3 pool 1 140 210 5257face341f14bc
+mesh klon_zwyczajny 1 3 bare 0 49 207 2db7f479d78d8355
+mesh klon_zwyczajny 1 3 bare 4 380 570 f3e3fd63779c6f89
+skeleton klon_zwyczajny 2026 5374 1508 48 db0c52cafacb25ee
+mesh klon_zwyczajny 2026 0 full 0 7510 33939 9da701b15e14f6b6
+mesh klon_zwyczajny 2026 0 full 1 27964 41946 b912d0af1eca63b5
+mesh klon_zwyczajny 2026 0 pool 0 7510 33939 2479feefb08ce21a
+mesh klon_zwyczajny 2026 0 pool 5 22456 50526 72b1378b9ce0d420
+mesh klon_zwyczajny 2026 0 pool 1 11228 16842 87994388d1e3d243
+mesh klon_zwyczajny 2026 0 bare 0 25049 95166 ff3896591c57cef4
+mesh klon_zwyczajny 2026 1 full 0 2228 10500 bcbc082065f5936e
+mesh klon_zwyczajny 2026 1 full 1 5600 8400 feb689ba4af92e75
+mesh klon_zwyczajny 2026 1 pool 0 2228 10500 89a87c971c75737e
+mesh klon_zwyczajny 2026 1 pool 1 2292 3438 cd05d7a4d61db901
+mesh klon_zwyczajny 2026 1 bare 0 2228 10500 bcbc082065f5936e
+mesh klon_zwyczajny 2026 1 bare 4 5600 8400 729bb37d488d5805
+mesh klon_zwyczajny 2026 2 full 0 330 1500 4636bd62f41c2cf5
+mesh klon_zwyczajny 2026 2 full 1 1360 2040 8b9067615ee35162
+mesh klon_zwyczajny 2026 2 pool 0 330 1500 e77590e17cb6efd0
+mesh klon_zwyczajny 2026 2 pool 1 520 780 5e82bd26904daf68
+mesh klon_zwyczajny 2026 2 bare 0 330 1500 4636bd62f41c2cf5
+mesh klon_zwyczajny 2026 2 bare 4 1360 2040 aa6da2567f1ccc89
+mesh klon_zwyczajny 2026 3 full 0 53 225 1dd7c6bdca6f5358
+mesh klon_zwyczajny 2026 3 full 1 352 528 878f41f9371b6421
+mesh klon_zwyczajny 2026 3 pool 0 53 225 1dd7c6bdca6f5358
+mesh klon_zwyczajny 2026 3 pool 1 144 216 c4a7a76eeafb9cb2
+mesh klon_zwyczajny 2026 3 bare 0 53 225 1dd7c6bdca6f5358
+mesh klon_zwyczajny 2026 3 bare 4 352 528 397bcfccf7ab0d09
+skeleton klon_zwyczajny 4294967291 3678 1095 48 c5c3b6c35907948a
+mesh klon_zwyczajny 4294967291 0 full 0 7472 32415 2ea844ec3653bbe4
+mesh klon_zwyczajny 4294967291 0 full 1 27084 40626 3ca2a8b929c1b661
+mesh klon_zwyczajny 4294967291 0 pool 0 7472 32415 8ef22aa73f880242
+mesh klon_zwyczajny 4294967291 0 pool 5 22232 50022 e318e5549442e297
+mesh klon_zwyczajny 4294967291 0 pool 1 11116 16674 a12a7049df4d1625
+mesh klon_zwyczajny 4294967291 0 bare 0 18375 70314 f20f7784238778ed
+mesh klon_zwyczajny 4294967291 1 full 0 1775 8175 aec6fc262c8b92a8
+mesh klon_zwyczajny 4294967291 1 full 1 5372 8058 3535cdb78dd6f9db
+mesh klon_zwyczajny 4294967291 1 pool 0 1775 8175 9169a42ea622fc0a
+mesh klon_zwyczajny 4294967291 1 pool 1 2296 3444 d1efcaa393d41598
+mesh klon_zwyczajny 4294967291 1 bare 0 1775 8175 aec6fc262c8b92a8
+mesh klon_zwyczajny 4294967291 1 bare 4 5372 8058 31086d8702b6ab7c
+mesh klon_zwyczajny 4294967291 2 full 0 204 912 523f77e45cddaa80
+mesh klon_zwyczajny 4294967291 2 full 1 1292 1938 e89304de6ec3ce29
+mesh klon_zwyczajny 4294967291 2 pool 0 204 912 4a1e73b364415b1d
+mesh klon_zwyczajny 4294967291 2 pool 1 524 786 b62845fe89894c50
+mesh klon_zwyczajny 4294967291 2 bare 0 204 912 523f77e45cddaa80
+mesh klon_zwyczajny 4294967291 2 bare 4 1292 1938 87d611182ce6a5c7
+mesh klon_zwyczajny 4294967291 3 full 0 74 306 fed1b59365f4565a
+mesh klon_zwyczajny 4294967291 3 full 1 340 510 d0fb6c3ff8dd4e47
+mesh klon_zwyczajny 4294967291 3 pool 0 74 306 b90e4a5c34571e8d
+mesh klon_zwyczajny 4294967291 3 pool 1 132 198 d7fd08772ba389a4
+mesh klon_zwyczajny 4294967291 3 bare 0 74 306 fed1b59365f4565a
+mesh klon_zwyczajny 4294967291 3 bare 4 340 510 f26de150d224342b
+look klon_zwyczajny 0 0 3f4ccccd 140 175 75 109 143 62 0 0
+t3d klon_zwyczajny 0 0 1579026 9635c685826f88fb
+look klon_zwyczajny 0 1 3f088889 140 175 75 119 154 66 0 0
+t3d klon_zwyczajny 0 1 2436725 d4dbc59d5a73ef1f
+look klon_zwyczajny 1 0 3f800000 62 96 42 78 112 49 0 0
+t3d klon_zwyczajny 1 0 1809750 6add2fca5c48b07e
+look klon_zwyczajny 1 1 3f800000 59 95 39 86 123 51 0 0
+t3d klon_zwyczajny 1 1 3984374 81d691a56c8fea92
+look klon_zwyczajny 2 0 3f333333 117 104 41 220 120 40 0 0
+t3d klon_zwyczajny 2 0 1461071 8a97a59be1371db3
+look klon_zwyczajny 2 1 3f23d70a 133 107 41 188 115 40 0 0
+t3d klon_zwyczajny 2 1 2827211 4421f55d1f39621b
+look klon_zwyczajny 3 0 00000000 150 112 72 128 95 62 0 0
+t3d klon_zwyczajny 3 0 3325050 9489b3c16f1e2032
+look klon_zwyczajny 3 1 00000000 150 112 72 128 95 62 0 0
+t3d klon_zwyczajny 3 1 3484278 a61bebbc72dc3bda
+bark klon_zwyczajny 256 2454c7ef87da80e3
+twig klon_zwyczajny 256 c4b5dfa6cb4efdca
+normals klon_zwyczajny 256 802d72f859a4ac8d
+leaves klon_zwyczajny 128 1ab80381301b6334
+bark klon_zwyczajny 60 9d43a98d699dcb8f
+twig klon_zwyczajny 60 6f1428083bc8674c
+normals klon_zwyczajny 60 5f51e6a29d1a4c7e
+leaves klon_zwyczajny 30 de9e9990a51d5b4e
+skeleton robinia_akacjowa 1 3401 767 48 13b3f6a62da5391e
+mesh robinia_akacjowa 1 0 full 0 3466 16326 502a619fa9da3e4b
+mesh robinia_akacjowa 1 0 full 1 22580 33870 efa403ec9fb881bc
+mesh robinia_akacjowa 1 0 full 2 25278 68940 60a3dff710308a1a
+mesh robinia_akacjowa 1 0 pool 0 3466 16326 7a9997fad2e3c546
+mesh robinia_akacjowa 1 0 pool 5 17512 39402 5567713b96fcdb37
+mesh robinia_akacjowa 1 0 pool 1 8756 13134 44bbab81e142acf5
+mesh robinia_akacjowa 1 0 pool 2 14619 39870 b4ee18a699dd70a4
+mesh robinia_akacjowa 1 0 bare 0 13468 51696 09db9fabbc0e5b41
+mesh robinia_akacjowa 1 0 bare 2 25278 68940 2f3a1cf648455cdf
+mesh robinia_akacjowa 1 1 full 0 1793 8334 fa39357aab113e40
+mesh robinia_akacjowa 1 1 full 1 4432 6648 de676ba51b5d1d37
+mesh robinia_akacjowa 1 1 full 2 7733 21090 b55d9f8281006dec
+mesh robinia_akacjowa 1 1 pool 0 1793 8334 db726020ffc02b6e
+mesh robinia_akacjowa 1 1 pool 1 1852 2778 00cad3d9248e07d8
+mesh robinia_akacjowa 1 1 pool 2 2948 8040 529b77abd6ca88a1
+mesh robinia_akacjowa 1 1 bare 0 1819 8442 0aa1889866214bb2
+mesh robinia_akacjowa 1 1 bare 4 4432 6648 5f8ba7632701a359
+mesh robinia_akacjowa 1 1 bare 2 7733 21090 b55d9f8281006dec
+mesh robinia_akacjowa 1 2 full 0 361 1632 5824b5a7dd6f4a47
+mesh robinia_akacjowa 1 2 full 1 964 1446 7cadafebc9d3103d
+mesh robinia_akacjowa 1 2 full 2 1727 4710 b1e00c82033ca27d
+mesh robinia_akacjowa 1 2 pool 0 361 1632 3754885e5502b2e5
+mesh robinia_akacjowa 1 2 pool 1 396 594 2b590c46e2aefbfc
+mesh robinia_akacjowa 1 2 pool 2 737 2010 e8f225867187c244
+mesh robinia_akacjowa 1 2 bare 0 361 1632 5824b5a7dd6f4a47
+mesh robinia_akacjowa 1 2 bare 4 964 1446 245acb66ec533a28
+mesh robinia_akacjowa 1 2 bare 2 1727 4710 b1e00c82033ca27d
+mesh robinia_akacjowa 1 3 full 0 49 207 47d66ffa17b15ec8
+mesh robinia_akacjowa 1 3 full 1 224 336 b141cfb5d7f4157d
+mesh robinia_akacjowa 1 3 full 2 473 1290 73990f49464f8141
+mesh robinia_akacjowa 1 3 pool 0 49 207 47d66ffa17b15ec8
+mesh robinia_akacjowa 1 3 pool 1 108 162 d1ad029847f9525e
+mesh robinia_akacjowa 1 3 pool 2 143 390 ecd939b361356606
+mesh robinia_akacjowa 1 3 bare 0 49 207 47d66ffa17b15ec8
+mesh robinia_akacjowa 1 3 bare 4 224 336 ad5048be0e5db199
+mesh robinia_akacjowa 1 3 bare 2 473 1290 73990f49464f8141
+skeleton robinia_akacjowa 2026 2595 607 48 fca8887ec334c01a
+mesh robinia_akacjowa 2026 0 full 0 3869 17664 9cefd51c5199f082
+mesh robinia_akacjowa 2026 0 full 1 16020 24030 c6066d3cb17e108d
+mesh robinia_akacjowa 2026 0 full 2 17292 47160 3432e4c0d18b1acc
+mesh robinia_akacjowa 2026 0 pool 0 3869 17664 20f03b31a3c1e045
+mesh robinia_akacjowa 2026 0 pool 5 17688 39798 8c9dfab8a4b78f19
+mesh robinia_akacjowa 2026 0 pool 1 8844 13266 de97adee901199f3
+mesh robinia_akacjowa 2026 0 pool 2 14718 40140 f792890b1ff529ea
+mesh robinia_akacjowa 2026 0 bare 0 10880 42261 acbd5643963124b7
+mesh robinia_akacjowa 2026 0 bare 2 17292 47160 5bbb0bb39c8ca9f1
+mesh robinia_akacjowa 2026 1 full 0 1496 6963 560184dc67561966
+mesh robinia_akacjowa 2026 1 full 1 4428 6642 100cfa238e1253db
+mesh robinia_akacjowa 2026 1 full 2 7381 20130 25fb410a34616f97
+mesh robinia_akacjowa 2026 1 pool 0 1496 6963 3c1f9b94c7e57028
+mesh robinia_akacjowa 2026 1 pool 1 1876 2814 883cbe129da8b43d
+mesh robinia_akacjowa 2026 1 pool 2 3036 8280 1032beff8a5eec41
+mesh robinia_akacjowa 2026 1 bare 0 1496 6963 560184dc67561966
+mesh robinia_akacjowa 2026 1 bare 4 4428 6642 57ca0778810a83c8
+mesh robinia_akacjowa 2026 1 bare 2 7381 20130 25fb410a34616f97
+mesh robinia_akacjowa 2026 2 full 0 290 1308 79912870fa9ef7ea
+mesh robinia_akacjowa 2026 2 full 1 1044 1566 752655ccce4f51a7
+mesh robinia_akacjowa 2026 2 full 2 1518 4140 c49cd40a77413aca
+mesh robinia_akacjowa 2026 2 pool 0 290 1308 3bd8513cab999f51
+mesh robinia_akacjowa 2026 2 pool 1 444 666 9ca2e979a69beee7
+mesh robinia_akacjowa 2026 2 pool 2 682 1860 662a2e3f36d6b4a5
+mesh robinia_akacjowa 2026 2 bare 0 290 1308 79912870fa9ef7ea
+mesh robinia_akacjowa 2026 2 bare 4 1044 1566 247ed438af65b863
+mesh robinia_akacjowa 2026 2 bare 2 1518 4140 c49cd40a77413aca
+mesh robinia_akacjowa 2026 3 full 0 49 207 387f846cc5079481
+mesh robinia_akacjowa 2026 3 full 1 304 456 55e3bf6f4571902f
+mesh robinia_akacjowa 2026 3 full 2 473 1290 9fd67c14226348f4
+mesh robinia_akacjowa 2026 3 pool 0 49 207 387f846cc5079481
+mesh robinia_akacjowa 2026 3 pool 1 108 162 f87dbe9f63f6acb7
+mesh robinia_akacjowa 2026 3 pool 2 176 480 a0eaac1406f1a2e2
+mesh robinia_akacjowa 2026 3 bare 0 49 207 387f846cc5079481
+mesh robinia_akacjowa 2026 3 bare 4 304 456 c9de64596d5b207f
+mesh robinia_akacjowa 2026 3 bare 2 473 1290 9fd67c14226348f4
+skeleton robinia_akacjowa 4294967291 1394 332 48 87a91c399a716dde
+mesh robinia_akacjowa 4294967291 0 full 0 3766 16155 91466542d9c86731
+mesh robinia_akacjowa 4294967291 0 full 1 5676 8514 aab3745c9a603b55
+mesh robinia_akacjowa 4294967291 0 full 2 10923 29790 21dbefc867f3ce95
+mesh robinia_akacjowa 4294967291 0 pool 0 3766 16155 db5452ed6fe781bc
+mesh robinia_akacjowa 4294967291 0 pool 5 11352 25542 70fa6629e2c98102
+mesh robinia_akacjowa 4294967291 0 pool 1 5676 8514 6aacff85a4381349
+mesh robinia_akacjowa 4294967291 0 pool 2 10923 29790 73375b8a595c1175
+mesh robinia_akacjowa 4294967291 0 bare 0 6228 24669 e9b1174e4cc58d8f
+mesh robinia_akacjowa 4294967291 0 bare 2 10923 29790 90d9493965c78dc4
+mesh robinia_akacjowa 4294967291 1 full 0 1135 5175 9fb1924e0b15321b
+mesh robinia_akacjowa 4294967291 1 full 1 4488 6732 9760c1d7e132c93b
+mesh robinia_akacjowa 4294967291 1 full 2 7249 19770 36ac0f8dfdd8da58
+mesh robinia_akacjowa 4294967291 1 pool 0 1135 5175 2459bc11bdbd4e5e
+mesh robinia_akacjowa 4294967291 1 pool 1 1792 2688 dcbd399e3ad0386f
+mesh robinia_akacjowa 4294967291 1 pool 2 3069 8370 a1257ef2f204e907
+mesh robinia_akacjowa 4294967291 1 bare 0 1135 5175 9fb1924e0b15321b
+mesh robinia_akacjowa 4294967291 1 bare 4 4488 6732 2323e6f05b824c35
+mesh robinia_akacjowa 4294967291 1 bare 2 7249 19770 36ac0f8dfdd8da58
+mesh robinia_akacjowa 4294967291 2 full 0 148 660 da3fb3b346e46c18
+mesh robinia_akacjowa 4294967291 2 full 1 840 1260 3600ee7ac586bb03
+mesh robinia_akacjowa 4294967291 2 full 2 1474 4020 a343149ebcf60ae3
+mesh robinia_akacjowa 4294967291 2 pool 0 148 660 094e4aea4b247b17
+mesh robinia_akacjowa 4294967291 2 pool 1 328 492 e6b105abc31d012a
+mesh robinia_akacjowa 4294967291 2 pool 2 671 1830 52a2d9e73474dd97
+mesh robinia_akacjowa 4294967291 2 bare 0 148 660 da3fb3b346e46c18
+mesh robinia_akacjowa 4294967291 2 bare 4 840 1260 bf6455d055cf2231
+mesh robinia_akacjowa 4294967291 2 bare 2 1474 4020 a343149ebcf60ae3
+mesh robinia_akacjowa 4294967291 3 full 0 70 288 98173f91b197479a
+mesh robinia_akacjowa 4294967291 3 full 1 240 360 28e35fb9605c7f25
+mesh robinia_akacjowa 4294967291 3 full 2 561 1530 53422d5507a5c0c1
+mesh robinia_akacjowa 4294967291 3 pool 0 70 288 f09aff6cb82de701
+mesh robinia_akacjowa 4294967291 3 pool 1 92 138 bc9dd83a5ffd5370
+mesh robinia_akacjowa 4294967291 3 pool 2 176 480 4a228cc87589c9de
+mesh robinia_akacjowa 4294967291 3 bare 0 70 288 98173f91b197479a
+mesh robinia_akacjowa 4294967291 3 bare 4 240 360 2c3ae674bb35f087
+mesh robinia_akacjowa 4294967291 3 bare 2 561 1530 53422d5507a5c0c1
+look robinia_akacjowa 0 0 3ee66666 130 165 75 110 143 65 1 0
+t3d robinia_akacjowa 0 0 4215137 d68169163e01c911
+look robinia_akacjowa 0 1 3db851eb 130 165 75 130 165 75 1 0
+t3d robinia_akacjowa 0 1 4216663 47d4b00798110e73
+look robinia_akacjowa 1 0 3f800000 80 110 50 90 121 55 0 0
+t3d robinia_akacjowa 1 0 1376263 2aa868c0016cccec
+look robinia_akacjowa 1 1 3f800000 90 119 53 107 138 61 0 0
+t3d robinia_akacjowa 1 1 3166538 dd5c0349483e7049
+look robinia_akacjowa 2 0 3f333333 117 133 57 185 175 70 0 0
+t3d robinia_akacjowa 2 0 1068814 555ef3cbd1a6e3e3
+look robinia_akacjowa 2 1 3f59999a 109 128 56 146 151 63 0 0
+t3d robinia_akacjowa 2 1 2739034 3228a4f780bbd4e6
+look robinia_akacjowa 3 0 00000000 150 112 72 128 95 62 0 0
+t3d robinia_akacjowa 3 0 1715317 8ff807edc4fa3d49
+look robinia_akacjowa 3 1 00000000 150 112 72 128 95 62 0 0
+t3d robinia_akacjowa 3 1 1797859 5fdb490e6b6253de
+bark robinia_akacjowa 256 c4385a9f5a30196f
+twig robinia_akacjowa 256 07ffb30e05f2282e
+normals robinia_akacjowa 256 0428b90129945a6b
+leaves robinia_akacjowa 128 068bb96e69b7dc2b
+bark robinia_akacjowa 60 a0bdb57888ecc211
+twig robinia_akacjowa 60 6f2d00bed714ea66
+normals robinia_akacjowa 60 52342ab8078f6fba
+leaves robinia_akacjowa 30 b80499028b76bb24
+skeleton buk_zwyczajny 1 5220 1462 48 35b79d1dcf3acae7
+mesh buk_zwyczajny 1 0 full 0 7231 32859 599cf8b236479a2e
+mesh buk_zwyczajny 1 0 full 1 36292 54438 7ea4dea2e794a690
+mesh buk_zwyczajny 1 0 pool 0 7231 32859 27dbda6c1f1c4eef
+mesh buk_zwyczajny 1 0 pool 5 29136 65556 de0b18dfae5204d0
+mesh buk_zwyczajny 1 0 pool 1 14568 21852 856342bb10d6dad9
+mesh buk_zwyczajny 1 0 bare 0 24325 92583 c1ba510007d46f10
+mesh buk_zwyczajny 1 1 full 0 2173 10245 c3ba1b3e464361a2
+mesh buk_zwyczajny 1 1 full 1 7196 10794 3c2908c529f1927b
+mesh buk_zwyczajny 1 1 pool 0 2173 10245 919c67af0ff9f806
+mesh buk_zwyczajny 1 1 pool 1 2804 4206 7b68a80b16f0c829
+mesh buk_zwyczajny 1 1 bare 0 2173 10245 c3ba1b3e464361a2
+mesh buk_zwyczajny 1 1 bare 4 7196 10794 052681e8a8387d5e
+mesh buk_zwyczajny 1 2 full 0 315 1428 fc5af17d6d4ae9c5
+mesh buk_zwyczajny 1 2 full 1 1428 2142 82f11f374fdcfcf9
+mesh buk_zwyczajny 1 2 pool 0 315 1428 aa2b1da790f4b924
+mesh buk_zwyczajny 1 2 pool 1 632 948 c4236e02341484f6
+mesh buk_zwyczajny 1 2 bare 0 315 1428 fc5af17d6d4ae9c5
+mesh buk_zwyczajny 1 2 bare 4 1428 2142 c13168a8578e88bc
+mesh buk_zwyczajny 1 3 full 0 49 207 386bd11c014c5a8b
+mesh buk_zwyczajny 1 3 full 1 440 660 d7e6a3d1cfce67cb
+mesh buk_zwyczajny 1 3 pool 0 49 207 386bd11c014c5a8b
+mesh buk_zwyczajny 1 3 pool 1 176 264 270f00301931484f
+mesh buk_zwyczajny 1 3 bare 0 49 207 386bd11c014c5a8b
+mesh buk_zwyczajny 1 3 bare 4 440 660 8f96135ec7c635a5
+skeleton buk_zwyczajny 2026 5230 1547 48 59bffcb6f43878d9
+mesh buk_zwyczajny 2026 0 full 0 9886 42681 8e2c61f066205f6c
+mesh buk_zwyczajny 2026 0 full 1 36264 54396 ac0e702e7544f79a
+mesh buk_zwyczajny 2026 0 pool 0 9886 42681 af31aacf8fb683a0
+mesh buk_zwyczajny 2026 0 pool 5 29056 65376 885e5ee887601868
+mesh buk_zwyczajny 2026 0 pool 1 14528 21792 1e579bedf3f12210
+mesh buk_zwyczajny 2026 0 bare 0 25390 96519 55dbfa03d2854e93
+mesh buk_zwyczajny 2026 1 full 0 2051 9675 6b411f9742098988
+mesh buk_zwyczajny 2026 1 full 1 7372 11058 1342fa618068b5ff
+mesh buk_zwyczajny 2026 1 pool 0 2051 9675 1ef0b24e1fea5220
+mesh buk_zwyczajny 2026 1 pool 1 2916 4374 9cf3e669199b5543
+mesh buk_zwyczajny 2026 1 bare 0 2051 9675 6b411f9742098988
+mesh buk_zwyczajny 2026 1 bare 4 7372 11058 90c319665631dca2
+mesh buk_zwyczajny 2026 2 full 0 223 1020 a6add7497e3d0677
+mesh buk_zwyczajny 2026 2 full 1 1628 2442 8b74d23a21588a1c
+mesh buk_zwyczajny 2026 2 pool 0 223 1020 4835c4f9987920bd
+mesh buk_zwyczajny 2026 2 pool 1 672 1008 e6aeadfbbebc72fd
+mesh buk_zwyczajny 2026 2 bare 0 223 1020 a6add7497e3d0677
+mesh buk_zwyczajny 2026 2 bare 4 1628 2442 d5ed53d302dc98ea
+mesh buk_zwyczajny 2026 3 full 0 57 243 321ab91147f0e64a
+mesh buk_zwyczajny 2026 3 full 1 424 636 57b64203fe5c78df
+mesh buk_zwyczajny 2026 3 pool 0 57 243 321ab91147f0e64a
+mesh buk_zwyczajny 2026 3 pool 1 192 288 9dd20b9a9cb51ce6
+mesh buk_zwyczajny 2026 3 bare 0 57 243 321ab91147f0e64a
+mesh buk_zwyczajny 2026 3 bare 4 424 636 475393be980124ec
+skeleton buk_zwyczajny 4294967291 4358 1278 48 abd12c21f879031b
+mesh buk_zwyczajny 4294967291 0 full 0 9238 40563 0d6e278e2ac030db
+mesh buk_zwyczajny 4294967291 0 full 1 36448 54672 9788ab9bbf317b56
+mesh buk_zwyczajny 4294967291 0 pool 0 9238 40563 63600ee420484b4b
+mesh buk_zwyczajny 4294967291 0 pool 5 29744 66924 92d96b822a755701
+mesh buk_zwyczajny 4294967291 0 pool 1 14872 22308 603723a90f939d1d
+mesh buk_zwyczajny 4294967291 0 bare 0 21957 84744 92b92f781c75ad4c
+mesh buk_zwyczajny 4294967291 1 full 0 1792 8400 6f65c0e7c6fffdc0
+mesh buk_zwyczajny 4294967291 1 full 1 7472 11208 57cbea24ae828473
+mesh buk_zwyczajny 4294967291 1 pool 0 1792 8400 af507bf20881e7e0
+mesh buk_zwyczajny 4294967291 1 pool 1 2892 4338 55dc2ded70866313
+mesh buk_zwyczajny 4294967291 1 bare 0 1792 8400 6f65c0e7c6fffdc0
+mesh buk_zwyczajny 4294967291 1 bare 4 7472 11208 4cbe49ead10b0196
+mesh buk_zwyczajny 4294967291 2 full 0 249 1128 a592b515528ae723
+mesh buk_zwyczajny 4294967291 2 full 1 1496 2244 57419f49aacda221
+mesh buk_zwyczajny 4294967291 2 pool 0 249 1128 e7827f899cf12190
+mesh buk_zwyczajny 4294967291 2 pool 1 592 888 df40aa69b14986f6
+mesh buk_zwyczajny 4294967291 2 bare 0 249 1128 a592b515528ae723
+mesh buk_zwyczajny 4294967291 2 bare 4 1496 2244 ee8d38b8cdb03e39
+mesh buk_zwyczajny 4294967291 3 full 0 57 243 1b9a6908336f992f
+mesh buk_zwyczajny 4294967291 3 full 1 424 636 4f21e864b3f1c5ef
+mesh buk_zwyczajny 4294967291 3 pool 0 57 243 1b9a6908336f992f
+mesh buk_zwyczajny 4294967291 3 pool 1 172 258 7a9fd286e16800af
+mesh buk_zwyczajny 4294967291 3 bare 0 57 243 1b9a6908336f992f
+mesh buk_zwyczajny 4294967291 3 bare 4 424 636 bb7e90ed65868154
+look buk_zwyczajny 0 0 3f4ccccd 140 180 70 108 147 59 0 0
+t3d buk_zwyczajny 0 0 1714420 d1fdd67dd5600f2e
+look buk_zwyczajny 0 1 3e4ccccd 140 180 70 132 172 67 0 0
+t3d buk_zwyczajny 0 1 1383528 524b794cb25920b2
+look buk_zwyczajny 1 0 3f800000 60 98 42 76 114 48 0 0
+t3d buk_zwyczajny 1 0 2039263 1bb98729fd592f3a
+look buk_zwyczajny 1 1 3f800000 56 99 39 83 126 49 0 0
+t3d buk_zwyczajny 1 1 5000369 3b8f0d2e04bb16cf
+look buk_zwyczajny 2 0 3f333333 100 102 43 175 110 45 0 0
+t3d buk_zwyczajny 2 0 1561597 1d31d7376da637f7
+look buk_zwyczajny 2 1 3f6147ae 89 101 43 129 105 44 0 0
+t3d buk_zwyczajny 2 1 4451703 daf053574be5256f
+look buk_zwyczajny 3 0 3f0ccccd 150 112 72 128 95 62 0 0
+t3d buk_zwyczajny 3 0 1317793 796b0844e44742b7
+look buk_zwyczajny 3 1 3f0ccccd 150 112 72 128 95 62 0 0
+t3d buk_zwyczajny 3 1 2950007 a7d114506c2aa1e5
+bark buk_zwyczajny 256 8afe6d63ba728945
+twig buk_zwyczajny 256 ac635ba1c5dd0843
+normals buk_zwyczajny 256 b157907b923bf57c
+leaves buk_zwyczajny 128 8e2fd4f72be25fea
+bark buk_zwyczajny 60 3c754610cf168733
+twig buk_zwyczajny 60 ef33094ef7e11863
+normals buk_zwyczajny 60 59dec9e8f1bc96bd
+leaves buk_zwyczajny 30 05d9566c3ba960b7
+skeleton grab_pospolity 1 6714 1863 48 0d8b1647f88f8dda
+mesh grab_pospolity 1 0 full 0 5226 24495 3776121c9f183fa4
+mesh grab_pospolity 1 0 full 1 33816 50724 91f36ca8851dce2b
+mesh grab_pospolity 1 0 pool 0 5226 24495 57738e1012dfb792
+mesh grab_pospolity 1 0 pool 5 26480 59580 a996308ff4489ae2
+mesh grab_pospolity 1 0 pool 1 13240 19860 ca3fab626bfbfb29
+mesh grab_pospolity 1 0 bare 0 29545 109806 d34c98c799da38cc
+mesh grab_pospolity 1 1 full 0 2788 12918 7395023d5ef6c09e
+mesh grab_pospolity 1 1 full 1 6708 10062 817d0b9ca6797568
+mesh grab_pospolity 1 1 pool 0 2788 12918 51c51f3e7e381942
+mesh grab_pospolity 1 1 pool 1 2616 3924 0f6233db1bbb01ec
+mesh grab_pospolity 1 1 bare 0 2788 12918 7395023d5ef6c09e
+mesh grab_pospolity 1 1 bare 4 6708 10062 1247d9b85b936bf9
+mesh grab_pospolity 1 2 full 0 360 1644 ef78b681cc1875f0
+mesh grab_pospolity 1 2 full 1 1368 2052 0c209744527be515
+mesh grab_pospolity 1 2 pool 0 360 1644 ac5444b288c7d9da
+mesh grab_pospolity 1 2 pool 1 508 762 add1a44144883d6d
+mesh grab_pospolity 1 2 bare 0 360 1644 ef78b681cc1875f0
+mesh grab_pospolity 1 2 bare 4 1368 2052 b462d99ca6159d8c
+mesh grab_pospolity 1 3 full 0 49 207 a0abd17f3b61c5e9
+mesh grab_pospolity 1 3 full 1 396 594 42c501cd1091d90b
+mesh grab_pospolity 1 3 pool 0 49 207 a0abd17f3b61c5e9
+mesh grab_pospolity 1 3 pool 1 144 216 56c4b85772684d0a
+mesh grab_pospolity 1 3 bare 0 49 207 a0abd17f3b61c5e9
+mesh grab_pospolity 1 3 bare 4 396 594 03a7704131c16a0a
+skeleton grab_pospolity 2026 5169 1458 48 a873c733aa9f10fd
+mesh grab_pospolity 2026 0 full 0 4354 20427 97c4b4cb8eb1580b
+mesh grab_pospolity 2026 0 full 1 33588 50382 d853c71a0c2f38ab
+mesh grab_pospolity 2026 0 pool 0 4354 20427 0b7d425ba524249e
+mesh grab_pospolity 2026 0 pool 5 26736 60156 419c1009d1cae21b
+mesh grab_pospolity 2026 0 pool 1 13368 20052 68a2de196f1dc7d7
+mesh grab_pospolity 2026 0 bare 0 23124 86181 6952ff6824e5aa47
+mesh grab_pospolity 2026 1 full 0 2209 10356 8f1ab8de076060b6
+mesh grab_pospolity 2026 1 full 1 6676 10014 eca42bad8cd9d7c2
+mesh grab_pospolity 2026 1 pool 0 2209 10356 0393db438cf0265c
+mesh grab_pospolity 2026 1 pool 1 2820 4230 6f33997ced76be33
+mesh grab_pospolity 2026 1 bare 0 2442 11340 ae90f1e4d9936f03
+mesh grab_pospolity 2026 1 bare 4 6676 10014 d009f701ad8c0c3f
+mesh grab_pospolity 2026 2 full 0 462 2100 b47b4d5ec3c7a809
+mesh grab_pospolity 2026 2 full 1 1428 2142 1e917f70d6d63ca0
+mesh grab_pospolity 2026 2 pool 0 462 2100 b64182438f7afd50
+mesh grab_pospolity 2026 2 pool 1 624 936 0de713e104286fbf
+mesh grab_pospolity 2026 2 bare 0 462 2100 b47b4d5ec3c7a809
+mesh grab_pospolity 2026 2 bare 4 1428 2142 eb266b35d1c50f19
+mesh grab_pospolity 2026 3 full 0 98 414 85091e873352e8ff
+mesh grab_pospolity 2026 3 full 1 396 594 e7435dd642aa58f7
+mesh grab_pospolity 2026 3 pool 0 98 414 85091e873352e8ff
+mesh grab_pospolity 2026 3 pool 1 204 306 7b985aff95e87ec8
+mesh grab_pospolity 2026 3 bare 0 98 414 85091e873352e8ff
+mesh grab_pospolity 2026 3 bare 4 396 594 3b09cdaeee24275f
+skeleton grab_pospolity 4294967291 3374 1006 48 fa08b4f5ad41c339
+mesh grab_pospolity 4294967291 0 full 0 4645 20721 a6bdd3ad0bf35a76
+mesh grab_pospolity 4294967291 0 full 1 33488 50232 5202e4905d0719fe
+mesh grab_pospolity 4294967291 0 pool 0 4645 20721 faa3686df4aa75ca
+mesh grab_pospolity 4294967291 0 pool 5 26904 60534 3b780b7cd787e92d
+mesh grab_pospolity 4294967291 0 pool 1 13452 20178 87e1c2df8aa05d2f
+mesh grab_pospolity 4294967291 0 bare 0 16199 60969 b221e8b9f5cc31a4
+mesh grab_pospolity 4294967291 1 full 0 1478 6822 3da77d654356ab2d
+mesh grab_pospolity 4294967291 1 full 1 6824 10236 7729f8418e1e7f41
+mesh grab_pospolity 4294967291 1 pool 0 1478 6822 b2fd31971073b8be
+mesh grab_pospolity 4294967291 1 pool 1 2888 4332 36e8679d1cf16939
+mesh grab_pospolity 4294967291 1 bare 0 1478 6822 3da77d654356ab2d
+mesh grab_pospolity 4294967291 1 bare 4 6824 10236 1f52e00f3c02f31e
+mesh grab_pospolity 4294967291 2 full 0 214 960 c4ce0ef11a3c9544
+mesh grab_pospolity 4294967291 2 full 1 1472 2208 424c64575d898fb1
+mesh grab_pospolity 4294967291 2 pool 0 214 960 b02ec5aac9c37ce6
+mesh grab_pospolity 4294967291 2 pool 1 584 876 39ac175ba86afa56
+mesh grab_pospolity 4294967291 2 bare 0 214 960 c4ce0ef11a3c9544
+mesh grab_pospolity 4294967291 2 bare 4 1472 2208 f321998ad5025fd2
+mesh grab_pospolity 4294967291 3 full 0 49 207 edfbb9d19f6edd21
+mesh grab_pospolity 4294967291 3 full 1 388 582 34b90b96d1218aa6
+mesh grab_pospolity 4294967291 3 pool 0 49 207 edfbb9d19f6edd21
+mesh grab_pospolity 4294967291 3 pool 1 188 282 81951f34e6cc12b8
+mesh grab_pospolity 4294967291 3 bare 0 49 207 edfbb9d19f6edd21
+mesh grab_pospolity 4294967291 3 bare 4 388 582 d37cde9b1b941db6
+look grab_pospolity 0 0 3f4ccccd 130 170 70 101 139 58 0 0
+t3d grab_pospolity 0 0 1723065 59c4f5d50fb7e9ca
+look grab_pospolity 0 1 3ecccccd 130 170 70 116 154 64 0 0
+t3d grab_pospolity 0 1 2253811 5ec7907f999a88ae
+look grab_pospolity 1 0 3f800000 58 92 40 72 108 46 0 0
+t3d grab_pospolity 1 0 2015208 5910deeba1d5abda
+look grab_pospolity 1 1 3f800000 52 89 36 76 116 46 0 0
+t3d grab_pospolity 1 1 4792830 30f413878c5a44e0
+look grab_pospolity 2 0 3f333333 108 118 47 200 165 60 0 0
+t3d grab_pospolity 2 0 1562978 0aa7f3faf0e31427
+look grab_pospolity 2 1 3f6147ae 94 110 45 143 136 52 0 0
+t3d grab_pospolity 2 1 4303266 fec267c94178eca7
+look grab_pospolity 3 0 3f0ccccd 150 112 72 128 95 62 0 0
+t3d grab_pospolity 3 0 1331843 8d6372146293cad6
+look grab_pospolity 3 1 3f0ccccd 150 112 72 128 95 62 0 0
+t3d grab_pospolity 3 1 2876661 d6b0607a591f460f
+bark grab_pospolity 256 3da956620603890f
+twig grab_pospolity 256 3f87fe60f458419e
+normals grab_pospolity 256 c0be315c62bb3b13
+leaves grab_pospolity 128 afb8706383b36652
+bark grab_pospolity 60 bffae4e3f66b3b6b
+twig grab_pospolity 60 65b80c71032b0563
+normals grab_pospolity 60 b10569b7794c7f52
+leaves grab_pospolity 30 5085ece67f764cb4
+skeleton tarnina 1 4755 1482 48 407ad13b2163532b
+mesh tarnina 1 0 full 0 497 2115 40928b053c8f0197
+mesh tarnina 1 0 full 1 24956 37434 79e014589e80be98
+mesh tarnina 1 0 full 2 26565 72450 638ff523e7a36875
+mesh tarnina 1 0 full 3 4290 17160 bb6646c0ecde1bad
+mesh tarnina 1 0 pool 0 497 2115 40928b053c8f0197
+mesh tarnina 1 0 pool 5 20256 45576 b4b2b270028f15fa
+mesh tarnina 1 0 pool 1 10128 15192 a06432c122a06c29
+mesh tarnina 1 0 pool 2 14729 40170 1172c01ecb3ee547
+mesh tarnina 1 0 pool 3 2448 9792 ad75a812c3550854
+mesh tarnina 1 0 bare 0 21086 74880 e002cf39507f5adf
+mesh tarnina 1 0 bare 2 26587 72510 068e69978b82c913
+mesh tarnina 1 0 bare 3 4086 16344 1f38e53b2f8aebd6
+mesh tarnina 1 1 full 0 497 2115 40928b053c8f0197
+mesh tarnina 1 1 full 1 5024 7536 87a0f907e5eb5320
+mesh tarnina 1 1 full 2 7326 19980 00f61536f203c804
+mesh tarnina 1 1 full 3 1170 4680 95ce79c44c6ce288
+mesh tarnina 1 1 pool 0 497 2115 40928b053c8f0197
+mesh tarnina 1 1 pool 1 1908 2862 d6c288f2914759fb
+mesh tarnina 1 1 pool 2 3014 8220 b8f7c942630a6a0e
+mesh tarnina 1 1 pool 3 462 1848 49326318f7e22dc6
+mesh tarnina 1 1 bare 0 497 2115 40928b053c8f0197
+mesh tarnina 1 1 bare 4 5024 7536 6f8fce188570d9fd
+mesh tarnina 1 1 bare 2 7326 19980 00f61536f203c804
+mesh tarnina 1 1 bare 3 1170 4680 95ce79c44c6ce288
+mesh tarnina 1 2 full 0 397 1665 2c10ac61443ca94d
+mesh tarnina 1 2 full 1 1104 1656 09694e887117d586
+mesh tarnina 1 2 full 2 1617 4410 2ff0405decbcddb7
+mesh tarnina 1 2 full 3 192 768 e053d99753d0672c
+mesh tarnina 1 2 pool 0 397 1665 2c10ac61443ca94d
+mesh tarnina 1 2 pool 1 416 624 9cca1c37cd742f83
+mesh tarnina 1 2 pool 2 726 1980 90e0277608a6913e
+mesh tarnina 1 2 pool 3 96 384 f3ebc6db436e2720
+mesh tarnina 1 2 bare 0 397 1665 2c10ac61443ca94d
+mesh tarnina 1 2 bare 4 1104 1656 8671d3ae95bb72e5
+mesh tarnina 1 2 bare 2 1617 4410 2ff0405decbcddb7
+mesh tarnina 1 2 bare 3 192 768 e053d99753d0672c
+mesh tarnina 1 3 full 0 297 1215 9afd92233303127a
+mesh tarnina 1 3 full 1 272 408 a396b0de6cbb7bf4
+mesh tarnina 1 3 full 2 506 1380 814a715c0c231bf6
+mesh tarnina 1 3 full 3 96 384 f7061277ec8ae8f3
+mesh tarnina 1 3 pool 0 297 1215 9afd92233303127a
+mesh tarnina 1 3 pool 1 84 126 cfb08d51245c9dde
+mesh tarnina 1 3 pool 2 242 660 d67d9378455dd808
+mesh tarnina 1 3 pool 3 36 144 51074f3421fa1e5f
+mesh tarnina 1 3 bare 0 297 1215 9afd92233303127a
+mesh tarnina 1 3 bare 4 272 408 d7dea8ff51c3e368
+mesh tarnina 1 3 bare 2 506 1380 814a715c0c231bf6
+mesh tarnina 1 3 bare 3 96 384 f7061277ec8ae8f3
+skeleton tarnina 2026 5503 1626 48 c896a74c603abdaf
+mesh tarnina 2026 0 full 0 362 1605 f428a3180cc21a2b
+mesh tarnina 2026 0 full 1 25076 37614 31104ea6f7e08ac4
+mesh tarnina 2026 0 full 2 26565 72450 a9d66e18acc4da93
+mesh tarnina 2026 0 full 3 4056 16224 60f7007b923b56f7
+mesh tarnina 2026 0 pool 0 362 1605 f428a3180cc21a2b
+mesh tarnina 2026 0 pool 5 19808 44568 f027e83d4d90a7cd
+mesh tarnina 2026 0 pool 1 9904 14856 835a5fea5ea7b077
+mesh tarnina 2026 0 pool 2 14630 39900 76e7634a8cb70814
+mesh tarnina 2026 0 pool 3 2448 9792 17d758629e362949
+mesh tarnina 2026 0 bare 0 23584 84207 99aa918c04db4c41
+mesh tarnina 2026 0 bare 2 27280 74400 fc2ba388aa563ccc
+mesh tarnina 2026 0 bare 3 4248 16992 68bbcf9fcf0a5f5a
+mesh tarnina 2026 1 full 0 362 1605 f428a3180cc21a2b
+mesh tarnina 2026 1 full 1 4900 7350 5526144177bd1e6c
+mesh tarnina 2026 1 full 2 7799 21270 cafcc4eae935ee72
+mesh tarnina 2026 1 full 3 1104 4416 d2238d5c976a90ef
+mesh tarnina 2026 1 pool 0 362 1605 f428a3180cc21a2b
+mesh tarnina 2026 1 pool 1 2128 3192 fbdb747753b57e4b
+mesh tarnina 2026 1 pool 2 3102 8460 7900d8057f688c52
+mesh tarnina 2026 1 pool 3 450 1800 b6585ec7f7d1f833
+mesh tarnina 2026 1 bare 0 362 1605 f428a3180cc21a2b
+mesh tarnina 2026 1 bare 4 4900 7350 c00184cdd87f4551
+mesh tarnina 2026 1 bare 2 7799 21270 cafcc4eae935ee72
+mesh tarnina 2026 1 bare 3 1104 4416 d2238d5c976a90ef
+mesh tarnina 2026 2 full 0 285 1251 577fbdd0bac176e2
+mesh tarnina 2026 2 full 1 1088 1632 7457a7a91db8f0cf
+mesh tarnina 2026 2 full 2 1771 4830 3d442917b676b2b0
+mesh tarnina 2026 2 full 3 192 768 fb94618434b799cd
+mesh tarnina 2026 2 pool 0 285 1251 577fbdd0bac176e2
+mesh tarnina 2026 2 pool 1 452 678 6ce6586878f1c35a
+mesh tarnina 2026 2 pool 2 627 1710 cc793dcf887a8837
+mesh tarnina 2026 2 pool 3 120 480 a2d24f9b363303ac
+mesh tarnina 2026 2 bare 0 285 1251 577fbdd0bac176e2
+mesh tarnina 2026 2 bare 4 1088 1632 1b0d59b0f8d3eb75
+mesh tarnina 2026 2 bare 2 1771 4830 3d442917b676b2b0
+mesh tarnina 2026 2 bare 3 192 768 fb94618434b799cd
+mesh tarnina 2026 3 full 0 188 792 c2dcf01e569ea183
+mesh tarnina 2026 3 full 1 340 510 94b7f1ecb430b8de
+mesh tarnina 2026 3 full 2 429 1170 053fbdce94881808
+mesh tarnina 2026 3 full 3 78 312 790f82b24087d59c
+mesh tarnina 2026 3 pool 0 188 792 c2dcf01e569ea183
+mesh tarnina 2026 3 pool 1 132 198 79b386f38569219e
+mesh tarnina 2026 3 pool 2 143 390 2562847c5bbbfc5e
+mesh tarnina 2026 3 pool 3 42 168 d229ce7953b9017d
+mesh tarnina 2026 3 bare 0 188 792 c2dcf01e569ea183
+mesh tarnina 2026 3 bare 4 340 510 092d65c15cf031cf
+mesh tarnina 2026 3 bare 2 429 1170 053fbdce94881808
+mesh tarnina 2026 3 bare 3 78 312 790f82b24087d59c
+skeleton tarnina 4294967291 5185 1587 48 42941fbef20e094e
+mesh tarnina 4294967291 0 full 0 609 2619 7d94eaa1fc523ee9
+mesh tarnina 4294967291 0 full 1 24840 37260 2632758164e79c77
+mesh tarnina 4294967291 0 full 2 26378 71940 dcf049542703d6e9
+mesh tarnina 4294967291 0 full 3 4320 17280 e57996b06496e33f
+mesh tarnina 4294967291 0 pool 0 609 2619 7d94eaa1fc523ee9
+mesh tarnina 4294967291 0 pool 5 20528 46188 ab5adf9e29d90700
+mesh tarnina 4294967291 0 pool 1 10264 15396 58cdbe7c921e6304
+mesh tarnina 4294967291 0 pool 2 14850 40500 f464372ce99e2890
+mesh tarnina 4294967291 0 pool 3 2220 8880 0d5839dfcfe3a390
+mesh tarnina 4294967291 0 bare 0 22599 80271 15408c12248431b7
+mesh tarnina 4294967291 0 bare 2 26004 70920 61ea728493f452d1
+mesh tarnina 4294967291 0 bare 3 4074 16296 7dc2adcf2b523cab
+mesh tarnina 4294967291 1 full 0 609 2619 7d94eaa1fc523ee9
+mesh tarnina 4294967291 1 full 1 5064 7596 7b7573fbf39c0de6
+mesh tarnina 4294967291 1 full 2 7183 19590 dca1ef997998394f
+mesh tarnina 4294967291 1 full 3 1158 4632 031b49a6faa43f69
+mesh tarnina 4294967291 1 pool 0 609 2619 7d94eaa1fc523ee9
+mesh tarnina 4294967291 1 pool 1 2028 3042 372a3017f7d025d9
+mesh tarnina 4294967291 1 pool 2 2717 7410 489d2e01e201ed97
+mesh tarnina 4294967291 1 pool 3 426 1704 66851c4f30f0dfd7
+mesh tarnina 4294967291 1 bare 0 609 2619 7d94eaa1fc523ee9
+mesh tarnina 4294967291 1 bare 4 5064 7596 2edb9b9c3b6c68e7
+mesh tarnina 4294967291 1 bare 2 7183 19590 dca1ef997998394f
+mesh tarnina 4294967291 1 bare 3 1158 4632 031b49a6faa43f69
+mesh tarnina 4294967291 2 full 0 481 2043 ce18cb6feb78d99d
+mesh tarnina 4294967291 2 full 1 1076 1614 9c045bfb4ecc9b84
+mesh tarnina 4294967291 2 full 2 1496 4080 eec9b7984e82e02a
+mesh tarnina 4294967291 2 full 3 228 912 aa0aadfa7c06bb33
+mesh tarnina 4294967291 2 pool 0 481 2043 ce18cb6feb78d99d
+mesh tarnina 4294967291 2 pool 1 408 612 a9369a5b115031ba
+mesh tarnina 4294967291 2 pool 2 649 1770 f1459be639766748
+mesh tarnina 4294967291 2 pool 3 84 336 4ae589e8434751c9
+mesh tarnina 4294967291 2 bare 0 481 2043 ce18cb6feb78d99d
+mesh tarnina 4294967291 2 bare 4 1076 1614 354134f039b81ef2
+mesh tarnina 4294967291 2 bare 2 1496 4080 eec9b7984e82e02a
+mesh tarnina 4294967291 2 bare 3 228 912 aa0aadfa7c06bb33
+mesh tarnina 4294967291 3 full 0 353 1467 ac981575555edc62
+mesh tarnina 4294967291 3 full 1 340 510 6d3f04ce02b09548
+mesh tarnina 4294967291 3 full 2 451 1230 5881c6a86bfdcc65
+mesh tarnina 4294967291 3 full 3 66 264 bada00f5ad4169c4
+mesh tarnina 4294967291 3 pool 0 353 1467 ac981575555edc62
+mesh tarnina 4294967291 3 pool 1 100 150 aec065e029b20f23
+mesh tarnina 4294967291 3 pool 2 198 540 ce1f696b116fcc28
+mesh tarnina 4294967291 3 pool 3 18 72 a5e9b833398a814a
+mesh tarnina 4294967291 3 bare 0 353 1467 ac981575555edc62
+mesh tarnina 4294967291 3 bare 4 340 510 b838e9a7f4dbc7d0
+mesh tarnina 4294967291 3 bare 2 451 1230 5881c6a86bfdcc65
+mesh tarnina 4294967291 3 bare 3 66 264 bada00f5ad4169c4
+look tarnina 0 0 3ee66666 110 150 65 88 122 54 1 0
+t3d tarnina 0 0 4184746 2d262a8be429138e
+look tarnina 0 1 3eaccccc 110 150 65 94 129 57 1 0
+t3d tarnina 0 1 4876535 664772e70af3f406
+look tarnina 1 0 3f800000 55 80 38 66 94 43 0 0
+t3d tarnina 1 0 1531529 48d6b1df6430473f
+look tarnina 1 1 3f800000 47 68 32 66 92 41 0 0
+t3d tarnina 1 1 3521428 d4125ffeaece2770
+look tarnina 2 0 3f333333 88 91 42 150 110 50 0 1
+t3d tarnina 2 0 1432530 b4e39d79d118584e
+look tarnina 2 1 3f428f5c 88 91 42 122 101 46 0 1
+t3d tarnina 2 1 3025229 52d0d458648bad62
+look tarnina 3 0 00000000 150 112 72 128 95 62 0 0
+t3d tarnina 3 0 6295333 5431d25f7d9bf93c
+look tarnina 3 1 00000000 150 112 72 128 95 62 0 0
+t3d tarnina 3 1 6479412 9a88733508e6535f
+bark tarnina 256 1d9bc01c0b4b0486
+twig tarnina 256 7cbf4bd62b17aa18
+normals tarnina 256 6546d7847653b1d7
+leaves tarnina 128 a8efb0fd3528faaf
+bark tarnina 60 6c793e8013016025
+twig tarnina 60 8f90aa9b25864df1
+normals tarnina 60 f13dfbf39378a151
+leaves tarnina 30 e702d77ad7ff3e89
+classic l61_plants/drzewo1024a node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024b node 300 0 none model 0 0 0 38.3 treegenx/klon_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024c node 300 0 none model 0 0 0 38.3 treegenx/buk_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024d node 300 0 none model 0 0 0 38.3 treegenx/lipa_drobnolistna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024e node 300 0 none model 0 0 0 38.3 treegenx/grab_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024f node 300 0 none model 0 0 0 38.3 treegenx/topola_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024g node 300 0 none model 0 0 0 38.3 treegenx/dab_szypulkowy_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024h node 300 0 none model 0 0 0 38.3 treegenx/robinia_akacjowa_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024i node 300 0 none model 0 0 0 38.3 treegenx/olsza_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024j node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024k node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024l node 300 0 none model 0 0 0 38.3 treegenx/topola_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024m node 300 0 none model 0 0 0 38.3 treegenx/lipa_drobnolistna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024n node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024o node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024p node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024q node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024r node 300 0 none model 0 0 0 38.3 treegenx/wierzba_placzaca_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024s node 300 0 none model 0 0 0 38.3 treegenx/grab_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024t node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024u node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024v node 300 0 none model 0 0 0 38.3 treegenx/olsza_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024w node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024x node 300 0 none model 0 0 0 38.3 treegenx/klon_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo1024y node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo5 node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512a node 300 0 none model 0 0 0 38.3 treegenx/topola_wloska_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512b node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512c node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512d node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512e node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512f node 300 0 none model 0 0 0 38.3 treegenx/wierzba_placzaca_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512g node 300 0 none model 0 0 0 38.3 treegenx/olsza_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512h node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512i node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512j node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512k node 300 0 none model 0 0 0 38.3 treegenx/dab_szypulkowy_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512l node 300 0 none model 0 0 0 38.3 treegenx/olsza_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512m node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512n node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512o node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512p node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512q node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512r node 300 0 none model 0 0 0 38.3 treegenx/topola_wloska_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/krzak3 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/krzak4 node 300 0 none model 0 0 0 38.3 treegenx/mirabelka_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/krzak512a node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/krzak512b node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/sosna4 node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/sosna5 node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/sosna7 node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/sosna8 node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/krzak1 node 300 0 none model 0 0 0 38.3 treegenx/mirabelka_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/krzak_1 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_1 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_11 node 300 0 none model 0 0 0 38.3 treegenx/mirabelka_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_3 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_4 node 300 0 none model 0 0 0 38.3 treegenx/mirabelka_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_5 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_6 node 300 0 none model 0 0 0 38.3 treegenx/mirabelka_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_7 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/rozi_krzew_9 node 300 0 none model 0 0 0 38.3 treegenx/mirabelka_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/tree2 node 300 0 none model 0 0 0 38.3 treegenx/klon_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic plants/tree4 node 300 0 none model 0 0 0 38.3 treegenx/grab_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/buk1 node 300 0 none model 0 0 0 38.3 treegenx/buk_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/dab1 node 300 0 none model 0 0 0 38.3 treegenx/dab_szypulkowy_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/drzewo1 node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/drzewo5 node 300 0 none model 0 0 0 38.3 treegenx/buk_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/drzewo_2 node 300 0 none model 0 0 0 38.3 treegenx/lipa_drobnolistna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/drzewo_9 node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/jesion1 node 300 0 none model 0 0 0 38.3 treegenx/klon_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic zima/plants/krzaczekleszcz1 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic trees/pine_m_01 node 300 0 none model 0 0 0 38.3 treegenx/sosna_zwyczajna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic trees/rose_s_01 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic trees/spruce_s_01 node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic l61_plants/drzewo512dead1 none
+classic l61_plants/drzewo512dead2 none
+classic drzewa-las2_v2 none
+classic plants/trava3 none
+classic plants/nawloc none
+classic rzepak none
+classic moje/jodla.dds node 300 0 none model 0 0 0 38.3 treegenx/swierk_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic moje/Brzoza7 node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic moje\dab.x node 300 0 none model 0 0 0 38.3 treegenx/dab_szypulkowy_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/buk node 300 0 none model 0 0 0 38.3 treegenx/buk_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/jesion node 300 0 none model 0 0 0 38.3 treegenx/klon_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/klon node 300 0 none model 0 0 0 38.3 treegenx/klon_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/lipa node 300 0 none model 0 0 0 38.3 treegenx/lipa_drobnolistna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/topola node 300 0 none model 0 0 0 38.3 treegenx/topola_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/wierzba node 300 0 none model 0 0 0 38.3 treegenx/wierzba_placzaca_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/olsza node 300 0 none model 0 0 0 38.3 treegenx/olsza_czarna_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/grab node 300 0 none model 0 0 0 38.3 treegenx/grab_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic a/birch9 node 300 0 none model 0 0 0 38.3 treegenx/brzoza_brodawkowata_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic moje/krzaczek7 node 300 0 none model 0 0 0 38.3 treegenx/mirabelka_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic moje/bush1 node 300 0 none model 0 0 0 38.3 treegenx/tarnina_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic moje/krzew.v2/x none
+classic moje/drzewko1 node 300 0 none model 0 0 0 38.3 treegenx/dab_szypulkowy_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic moje/drzewko2 node 300 0 none model 0 0 0 38.3 treegenx/klon_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic moje/drzewko3 node 300 0 none model 0 0 0 38.3 treegenx/grab_pospolity_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic trees/tree_m_01 node 300 0 none model 0 0 0 38.3 treegenx/buk_zwyczajny_h16_o_v2 none scale 0.837 0.906 0.837 endmodel
+classic trees/sign_01 none
+classic tree.v1/trawa none
+mixes 3db8e21e488483bb
+choose 0 d4d3d6135fb7610c
+choose 1 f0815a8f301f3ff9
+choose 2 7f0f373355f7a866
+choose 3 5db9a5d50fffa905
+choose 4 5c222e25abbc6bb3
+choose 5 38ce5f5f003d4a74
+choose 6 a857732f4cbec28f
+choose 7 b5100ed131fb17f0
+choose 8 dc3ba624b3512f29
+dominant c040cdce2878dc16
+classes a91057a51bc440fd
+places 0c9aea83c0c72063
+sway 0 2.000000 0.024254 0.032339 0.000000 0.075000 0.388948
+sway 1 3.618034 0.007989 0.010106 0.002300 0.123000 0.167492
+sway 2 5.236068 0.001538 0.003355 -0.001554 0.187000 0.192440
+sway 3 6.854102 -0.013124 -0.024470 0.016093 0.235000 0.307769
+sway 4 7.472136 -0.005412 -0.010894 0.010078 0.283000 0.445469
+sway 5 9.090170 -0.002889 -0.008274 0.009411 0.347000 0.732745
+sway 6 10.708204 -0.004339 -0.012571 0.019123 0.395000 0.914924
+sway 7 11.326239 -0.001638 0.006516 -0.004761 0.443000 0.728563
+sway 8 12.944272 0.017308 0.008421 0.005655 0.491000 0.274301
+sway 9 14.562305 0.037192 0.035719 -0.012185 0.555000 0.402131
+sway 10 15.180340 -0.007429 -0.017940 0.016207 0.603000 0.994846
+sway 11 16.798374 0.035146 0.000606 0.007191 0.651000 1.000000
+sway 12 18.416409 0.072890 -0.000917 0.008203 0.715000 0.880321
+sway 13 19.034443 0.051848 0.011773 0.009113 0.763000 0.229746
+sway 14 20.652477 0.087529 0.003580 0.002564 0.811000 0.526714
+sway 15 22.270510 0.020722 -0.037757 0.047963 0.875000 1.000000
+sway 16 23.888544 0.012041 -0.031508 0.030046 0.923000 1.000000
+sway 17 24.506578 0.073723 0.001058 0.022827 0.971000 0.834177
+sway 18 25.124611 0.211707 -0.018604 0.061920 1.019000 0.347729
+sway 19 27.742645 0.146552 0.039588 -0.045340 1.083000 0.653068
+sway 20 28.360680 0.297052 -0.026269 0.004352 1.131000 0.988465
+sway 21 29.969999 0.508386 -0.107172 0.072525 1.179000 0.984177
+sway 22 31.596748 0.492031 0.023079 -0.134726 1.243000 0.780393
+sway 23 32.214783 0.622692 0.046757 -0.198234 1.291000 0.592492
+sway 24 33.832817 0.184518 0.027031 -0.039716 1.339000 0.517250
+sway 25 35.450851 0.624403 0.109690 -0.271171 1.403000 0.445876
+sway 26 36.068886 0.146335 0.008975 -0.013585 1.451000 0.556226
+sway 27 37.686920 0.341181 -0.009084 -0.088114 1.499000 0.795200
+sway 28 38.304955 0.014915 -0.069907 0.096501 1.547000 0.686258
+sway 29 40.922989 0.169819 -0.126977 0.146721 1.611000 0.099063
+sway 30 41.541019 0.350599 0.054913 -0.181265 1.659000 0.000000
+sway 31 42.159054 0.006615 -0.109612 0.154313 1.707000 0.157642
+sway 32 44.777088 0.247507 -0.041076 0.001009 1.771000 0.744603
+sway 33 45.395123 0.387676 0.097537 -0.287380 1.819000 0.448362
+sway 34 46.013157 0.623850 0.169318 -0.449288 1.867000 0.000000
+sway 35 48.631187 0.787142 0.023922 -0.311591 1.931000 0.000000
+sway 36 49.249222 0.829916 0.144375 -0.512220 1.979000 0.016591
+sway 37 50.867256 0.475098 0.014243 -0.186757 2.027000 0.415731
+sway 38 51.485291 0.782611 0.117967 -0.460637 2.075000 0.064364
+sway 39 52.103325 0.844242 -0.081338 -0.216419 2.123000 0.000000

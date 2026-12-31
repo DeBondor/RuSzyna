@@ -1,0 +1,24 @@
+[package]
+name = "rsz-trees"
+description = "Procedural 3D trees (TreeGenX): species, skeletons, LOD meshes, textures, sway, export, and cache"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-core.workspace = true
+rsz-model.workspace = true
+rsz-text.workspace = true
+rsz-vfs.workspace = true
+rayon.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rsz-texture.workspace = true
+tempfile.workspace = true
