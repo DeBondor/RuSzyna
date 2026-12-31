@@ -17,6 +17,9 @@ The crate reads text and gives typed values. It has no behaviour: names stay nam
   ground can be read square by square, only what is near a place (`near`).
 - `heightmap::Heightmap` is ground as a grid of heights (`terrain/<name>/`): materials, holes, meshes with levels of detail, the
   height at a point.
+- `far::FarTerrain` draws the ground from where it is no longer drawn from near up to the horizon, of the `heights` made of a scenery;
+  `far::FarCache` keeps those in a folder of the player. Off unless asked for.
+- `planet::SceneryPlacement` says where a scenery lies on a globe, and `planet::Body` which way is up there.
 - `ground::Region` and `ground::TerrainFile` read the binary files of the original, `.sbt` and `.btf`, on their own.
 - `config::Config` has the settings a scenery changes as typed values, `weather_entries` those of its weather, `LampState` what the
   lights of a model do, and `powerline` the power lines beside the railway.
@@ -116,6 +119,41 @@ memory unused. The 20 GB a test once took weren't found again; nothing here come
 RSZ_SCENERY=Galicja_poludnie.scn cargo test --release -p rsz-scenery --test memory -- --ignored --nocapture --test-threads 1
 ```
 
+## Ground to the horizon
+
+`FarCache::prepare` makes the heights of a scenery the first time, on the threads of rayon, and opens a file later. They are made of the shapes in files of
+terrain (`_ter.scm`, `.txtf`) and of a terrain of heights, as in the original: shapes in other files may be buildings, so a scenery with its ground
+in an `.inc` has no far terrain. There are seven levels, from tiles of 1024 m to tiles of 65 km. Scenarios of one map share a file, and
+the oldest go when all of them take more than `FarSettings::most_kept`.
+
+`FarTerrain::walk` says what is drawn from a place, with the squares left out which are drawn from near, `plan` gives what is to be made as
+tasks for any thread, `take` takes the result, and `let_go` tells which meshes aren't needed any more. The example is at the top of
+`src/far/mod.rs`. Gaps between tiles of different levels, and to the near ground, are hidden by skirts.
+
+Measured with a debug build of the tests on a machine that was busy with other builds, so the times are upper bounds; a cache folder of
+its own for each scenery. Drawn is what a camera 3 m over the middle of the ground needs in all directions, less the squares within 2.5 km:
+
+| Scenery | Ground | Made in | Peak memory | File | Opened in | Drawn | Triangles | Meshes |
+|---|---|---|---|---|---|---|---|---|
+| `braniewo_szeroki.scn` | 19639 km2 | 40.8 s | 379 MB | 169.5 MB | 8 ms | 232 tiles | 2 293 888 | 66.2 MB |
+| `calkowo_v2_cementa.scn` | 304 km2 | 10.5 s | 98 MB | 13.5 MB | 8 ms | 50 tiles | 223 148 | 13.2 MB |
+| `lk197_osobowy.scn` | 4 km2 | 6.7 s | 37 MB | 0.1 MB | 3 ms | none, all is near | 0 | 0 |
+| Testowo, its ground renamed to `teren_ter.scm` | 2 km2 | 0.2 s | 23 MB | 0.3 MB | 2 ms | none, all is near | 0 | 0 |
+| Testowo as it is (ground in `teren.inc`) | none | 0.1 s | | | | | | |
+
+One tile takes 2 to 9 ms on average where tiles are drawn, 15 ms at most; a walk 0.18 ms at most.
+
+```sh
+RSZ_SCENERY=l053.scn cargo test -p rsz-scenery --test far -- --ignored --nocapture
+```
+
+## On a globe
+
+`SceneryPlacement::new(body, georeference_of(&header))` puts the zero of a scenery where its `//$g` line says, or in the middle of Poland. The
+distance and the direction from the zero are kept, and so are heights and slopes. `place`, `frame` and `locate` go between the plane of the
+scenery and the world of the globe, `place_chunk` puts a chunk of triangles there with 4 cm of error at most. The simulation stays on the
+plane; `rsz-sim` has the rest in `planet`.
+
 ## World packages
 
 The development version of the original can keep the maps of a scenery as packages, `scenery/source/**/*.<tag>.eu07/`, cut by
@@ -165,7 +203,11 @@ Measured on an installation, a release build, 24 threads:
 | `zwierzyniec_sm42.scn`: 18 579 entries, 303 836 triangles | 0.35 s |
 | all 161 sceneries without their shapes, in four parts side by side | 122 to 153 s each |
 
-Triangles in templates are read again for each use, on one thread. That is what `calkowo_v2_cementa.scn` spends its time on.
+The triangles of a template (an `.inc` file) are read once for each choice of the parameters in them, from its second use on
+(`src/load/templates.rs`), and placed at the others. What comes out is the same to the bit. Who can draw one shape in many places takes
+them with `Visitor::placed` instead of as triangles; a cache keeps triangles only.
+`calkowo_v2_cementa.scn`, with nearly all its triangles in such shapes, takes 6.5 s instead of 26 to 32 s, and 156 MB instead of 924 MB for who
+keeps all of it with `placed` (31 December 2026). Sceneries without much grass take as long as before.
 
 ## Differences from the original
 
@@ -242,12 +284,16 @@ terrain in one package many threads made 18 s out of 43 s, on a machine busy wit
 
 - Making, changing and saving packages (`world/worldsourcepatch.cpp`, `world/worldsourceeditor.cpp`): that is done in MaSzyna.
 - The nodes of the newer C++ versions (`road`, `junction`, `crossing`, `sweep` and so on) come as raw words in `Item::Other`; `rsz-track`
-  reads those of roads, `powerline` here those of power lines. No scenery of the installation has them.
-- What the poles of power lines look like: the catalogue of the original (`data/powerline_catalog.txt`) and the models made of it.
-- The files named by `catenary` are named but not read.
-- Of the terrain of heights: changing and saving it, the far terrain made of it (`scene/heightlayer.cpp`), and its place on a planet.
-- Sharing the shapes of templates between their uses (`scene/prefabblocks.cpp`), which would make sceneries with much grass smaller and
-  faster to read the first time.
+  reads those of roads and of the newer overhead line, `powerline` here those of power lines. No scenery of the installation has them.
+  `sweep` has no reader anywhere yet.
+- What the poles of power lines look like (`data/powerline_catalog.txt`) and the files named by `catenary` are read by `rsz-track`
+  (`power_lines`, `catenary::Plans`).
+- Of the terrain of heights: changing and saving it.
+- Far terrain is made of the text of a scenery, not of its world packages, nor of an `.sbt`: that one doesn't say which shapes were in
+  files of terrain, in the original neither.
+- A scenery written in the coordinates of a globe instead of a plane (`world.planet.ecef`). None is known.
+- The shapes of templates kept once in a cache too (the file of `scene/prefabblocks.cpp`), and drawing them from one copy: nobody answers
+  `Visitor::placed` yet.
 - The route a train takes, for `near::squares_ahead`: that needs the tracks.
 - The original also reads `.sbt` files as a cache of its own and terrain models as shapes. Models of terrain stay models here.
 - The marks the editor of the original writes are kept as text in `Header::marks`, without a meaning.

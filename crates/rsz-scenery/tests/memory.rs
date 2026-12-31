@@ -11,7 +11,9 @@ use cap::Cap;
 use rsz_core::glam::DVec3;
 use rsz_scenery::cache::{Cache, CacheUse};
 use rsz_scenery::near::squares_near;
-use rsz_scenery::{CELL, Entry, Lines, Options, Scenery, Sources, Triangles, Visitor, read_from};
+use rsz_scenery::{
+    CELL, Entry, Lines, Options, Place, Scenery, Sources, TemplateShape, Triangles, Visitor, read_from,
+};
 use rsz_text::Diagnostics;
 use rsz_vfs::{Layer, LayerSource, UserDir, Vfs};
 
@@ -147,6 +149,52 @@ fn everything_kept() {
         measure(&name, "everything kept", |diagnostics| {
             Scenery::read_from(&Sources::of_vfs(&files), &name, &Options::default(), diagnostics)
                 .expect("the scenery is there")
+        });
+    }
+}
+
+/// Keeps everything, the shapes of templates once with their places.
+#[derive(Default)]
+struct Sharing {
+    rest: Scenery,
+    placed: Vec<(Arc<TemplateShape>, Place)>,
+}
+
+impl Visitor for Sharing {
+    fn entry(&mut self, entry: Entry) {
+        self.rest.entry(entry);
+    }
+
+    fn triangles(&mut self, triangles: Triangles) {
+        self.rest.triangles(triangles);
+    }
+
+    fn lines(&mut self, lines: Lines) {
+        self.rest.lines(lines);
+    }
+
+    fn placed(&mut self, shape: &Arc<TemplateShape>, place: &Place, _: &rsz_text::Location) -> bool {
+        // as whoever draws them would have them
+        shape.vertices();
+        self.placed.push((Arc::clone(shape), *place));
+        true
+    }
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn shapes_of_templates_shared() {
+    let Some(files) = files() else { return };
+    for name in names() {
+        measure(&name, "all kept, templates shared", |diagnostics| {
+            let mut kept = Sharing::default();
+            let sources = Sources::of_vfs(&files);
+            let read = read_from(&sources, &name, &Options::default(), diagnostics, &mut kept);
+            let all = read.expect("the scenery is there").triangles;
+            let shared: usize = kept.placed.iter().map(|(shape, _)| shape.triangles()).sum();
+            let places = kept.placed.len();
+            println!("{name}: {all} triangles, {shared} of them in {places} places of shapes read once");
+            kept
         });
     }
 }

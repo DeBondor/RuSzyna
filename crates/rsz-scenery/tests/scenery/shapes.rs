@@ -2,7 +2,8 @@
 //! Triangles and lines, and how they are put together.
 
 use rsz_core::glam::{DVec3, Vec3};
-use rsz_scenery::{CELL, MOST_VERTICES, Options, Scenery, Triangles};
+use rsz_scenery::{CELL, Entry, MOST_VERTICES, Options, Scenery, Triangles};
+use rsz_text::{Diagnostics, MemoryFiles};
 
 use crate::{read_files, read_text, says};
 
@@ -271,4 +272,135 @@ fn threads_read_the_same() {
     assert_eq!(sorted(&threads).len(), 9000 * 2 * 3);
     assert_eq!(sorted(&threads), sorted(&alone));
     assert_eq!(read(true), threads);
+}
+
+/// A template used often gives what its text gives each time: the same vertices to the bit, at the same lines, whatever turns it.
+#[test]
+fn shapes_of_templates_are_read_once_and_placed_as_if_read_again() {
+    let corner = |x: &str, y: &str, z: &str| format!("{x} {y} {z} 0.1 0.9 0.2 0.25 0.75");
+    let node = |kind: &str, material: &str| {
+        let corners = [
+            corner("0.123456789", "0", "0"),
+            corner("1.5", "0.000001", "-0.25"),
+            corner("0.3", "2.125", "0.7"),
+            corner("-1.7", "3", "0.1"),
+            corner("2", "2.9", "1.1"),
+            corner("0.3", "1", "4"),
+        ];
+        format!(
+            "node 750 0 none {kind} {material}\r\n{}\r\nendtri\r\n",
+            corners.join(" end\r\n")
+        )
+    };
+    let bush = format!(
+        "// {}\r\norigin (p1) 0 (p2)\r\nrotate 3 (p3) -7\r\n{}{}{}node -1 0 none model 0 0 0 0 a.t3d none endmodel\r\nendorigin\r\n",
+        "-".repeat(80),
+        node("triangles", "bush"),
+        node("triangle_strip", "(p4)"),
+        node("triangle_fan", "material ambient: 1 2 3 endmaterial tex\\Leaf@"),
+    );
+    // the comment differs in each copy, so each of those files is read once and never shortened
+    let (mut shared, mut apart) = (String::new(), String::new());
+    let mut files = vec![("bush.inc".to_owned(), bush.clone())];
+    for use_of in 0..6 {
+        let words = format!(
+            "{}.37 {}.11 {} grass{use_of} end\n",
+            use_of * 700,
+            900 - use_of * 3,
+            use_of * 33
+        );
+        shared.push_str(&format!("include bush.inc {words}"));
+        apart.push_str(&format!("include bush{use_of}.inc {words}"));
+        files.push((format!("bush{use_of}.inc"), bush.clone()));
+    }
+    let read = |main: &str| {
+        let mut all: Vec<(&str, &str)> = files.iter().map(|(name, text)| (&**name, &**text)).collect();
+        all.push(("test.scn", main));
+        read_files(&all, &Options::default())
+    };
+    let ((shared, faults), (apart, other_faults)) = (read(&shared), read(&apart));
+    assert_eq!((faults, other_faults), (vec![], vec![]));
+    let models =
+        |scenery: &Scenery| -> Vec<u32> { scenery.entries.iter().map(|entry| entry.at.line).collect() };
+    assert_eq!(models(&shared), models(&apart));
+    let sorted = |scenery: &Scenery| {
+        let mut chunks: Vec<_> = (scenery.triangles.iter())
+            .map(|chunk| {
+                let vertices: &[u8] = bytemuck::cast_slice(&chunk.vertices);
+                let material = chunk.surface.material.clone();
+                (
+                    material,
+                    chunk.at.line,
+                    chunk.origin.to_string(),
+                    vertices.to_vec(),
+                )
+            })
+            .collect();
+        chunks.sort();
+        chunks
+    };
+    assert!(shared.triangles.len() > 6);
+    assert_eq!(sorted(&shared), sorted(&apart));
+
+    // who takes the shapes with their places gets as many triangles, in the same places
+    #[derive(Default)]
+    struct Taker(
+        Vec<(
+            std::sync::Arc<rsz_scenery::TemplateShape>,
+            rsz_scenery::Place,
+            u32,
+        )>,
+        usize,
+    );
+    impl rsz_scenery::Visitor for Taker {
+        fn entry(&mut self, _: Entry) {}
+        fn triangles(&mut self, triangles: rsz_scenery::Triangles) {
+            self.1 += triangles.vertices.len() / 3;
+        }
+        fn lines(&mut self, _: rsz_scenery::Lines) {}
+        fn placed(
+            &mut self,
+            shape: &std::sync::Arc<rsz_scenery::TemplateShape>,
+            place: &rsz_scenery::Place,
+            at: &rsz_text::Location,
+        ) -> bool {
+            self.0.push((shape.clone(), *place, at.line));
+            true
+        }
+    }
+    let mut memory = MemoryFiles::default();
+    let main: String = (0..6)
+        .map(|index| format!("include bush.inc {index} 5 40 grass end\n"))
+        .collect();
+    memory.insert("scenery/test.scn", main);
+    memory.insert("scenery/bush.inc", bush);
+    let mut taker = Taker::default();
+    let summary = rsz_scenery::read(
+        &memory,
+        "test.scn",
+        &Options::default(),
+        &Diagnostics::default(),
+        &mut taker,
+    );
+    let summary = summary.expect("it is there");
+    // all three triangle nodes of the template are shared from the second use on
+    let of_shapes: usize = taker.0.iter().map(|(shape, ..)| shape.triangles()).sum();
+    assert_eq!(
+        (taker.0.len(), summary.triangles as usize),
+        (15, taker.1 + of_shapes)
+    );
+    assert!(std::sync::Arc::ptr_eq(&taker.0[0].0, &taker.0[3].0));
+    assert!(std::sync::Arc::ptr_eq(&taker.0[1].0, &taker.0[4].0));
+    let (shape, place, _) = &taker.0[12];
+    assert_eq!(shape.surface().material.as_deref(), Some("bush"));
+    let corner = shape.vertices()[1].position.map(f64::from);
+    let moved = place.transform().transform_point3(corner.into());
+    assert!(
+        moved.abs_diff_eq(
+            place.vertex(rsz_core::glam::DVec3::new(1.5, 0.000001, -0.25)),
+            1e-6
+        ),
+        "{moved}"
+    );
+    assert!((shape.reach() - rsz_core::glam::DVec3::new(0.3, 1.0, 4.0).length()).abs() < 1e-9);
 }

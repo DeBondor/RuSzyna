@@ -97,13 +97,15 @@ impl Includer<'_, '_, '_> {
             && !include.name.ends_with(".inc")
             && !self.mixed.contains(include.path);
         if !whole {
-            return IncludeAction::Read;
+            return self.take_template(include).unwrap_or(IncludeAction::Read);
         }
         let wish = Wish {
             place: self.position.around.get().place,
             trackbeds: self.options.switch_trackbeds,
             included_from,
-            wanted: self.options.geometry && !self.position.binary.get(),
+            wanted: self.options.geometry
+                && self.options.shapes.takes(include.path)
+                && !self.position.binary.get(),
         };
         if self.options.parallel
             && let Some(action) = self.take_large(include.path, &wish)
@@ -135,6 +137,24 @@ impl Includer<'_, '_, '_> {
             self.mixed.insert(include.path.to_owned());
         }
         IncludeAction::Replace(bytes)
+    }
+
+    /// Gives the text of a template without the shapes which were read at an earlier use of it.
+    fn take_template(&mut self, include: &Include<'_>) -> Option<IncludeAction> {
+        let is_inc = include
+            .path
+            .rsplit_once('.')
+            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("inc"));
+        if !self.position.statement.get() || !is_inc {
+            return None;
+        }
+        let mut output = self.output.try_borrow_mut().ok()?;
+        let (text, size) = output
+            .templates
+            .take(self.sources.files, include.path, include.parameters)?;
+        // the shapes take as much of the limit as if they had been read again
+        self.bytes_left = self.bytes_left.checked_sub(size)?;
+        Some(IncludeAction::Replace(text))
     }
 
     /// Reads a large file in parts. `None` leaves it to be read whole.

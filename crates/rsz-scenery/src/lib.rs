@@ -35,10 +35,12 @@ pub mod config;
 mod divide;
 mod event;
 mod event_read;
+pub mod far;
 mod geometry;
 pub mod ground;
 mod header;
 pub mod heightmap;
+pub mod heights;
 mod includes;
 mod index;
 mod input;
@@ -48,6 +50,7 @@ mod model;
 pub mod near;
 mod nodes;
 mod place;
+pub mod planet;
 pub mod powerline;
 mod scene;
 mod settings;
@@ -65,7 +68,7 @@ pub mod world;
 pub use condition::{Comparison, Condition, Operator, Pass};
 pub use divide::OVERHANG;
 pub use event::{Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts};
-pub use geometry::{CELL, LineLook, Lines, MOST_VERTICES, Surface, Triangles, Vertex};
+pub use geometry::{CELL, LineLook, Lines, MOST_VERTICES, Surface, TemplateShape, Triangles, Vertex};
 pub use ground::BinaryGround;
 pub use header::{Georeference, Header, Link, Mark, read_header};
 pub use includes::Includes;
@@ -75,7 +78,7 @@ pub use model::Model;
 pub use nodes::{CellCheck, Launcher, MemoryCell, Sound, Timing, Trigger};
 pub use place::Place;
 pub use scene::{
-    Entry, Error, Item, Node, Options, Scenery, Summary, Visitor, read, read_from, read_packaged,
+    Entry, Error, Item, Node, Options, Scenery, ShapesOf, Summary, Visitor, read, read_from, read_packaged,
 };
 pub use settings::{Atmosphere, CAMERAS, Camera, Time};
 pub use sources::{LargeFile, LargeFiles, Sources};

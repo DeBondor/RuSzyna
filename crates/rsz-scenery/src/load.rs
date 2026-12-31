@@ -13,12 +13,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
 use crate::event::Event;
-use crate::geometry::{Chunks, Collector, Lines, Primitive, Triangles};
+use crate::geometry::{Chunks, Collector, Lines, Primitive, TemplateShape, Triangles};
 use crate::includes::{Includes, Ways};
 use crate::input::{Input, shown};
 use crate::model::Model;
 use crate::nodes::{Launcher, MemoryCell, Sound};
-use crate::place::Placement;
+use crate::place::{Place, Placement};
 use crate::scene::{Entry, Error, Item, Node, Options, Summary, Visitor};
 use crate::settings::{Atmosphere, Camera, Time, read_sky};
 use crate::sources::Sources;
@@ -30,9 +30,11 @@ use crate::world::{Around, Plan};
 
 mod ground;
 mod include;
+mod templates;
 
 use ground::Named;
 use include::{Includer, Position};
+use templates::{MARK, Templates};
 
 /// The folder all names in a scenery start from.
 pub(crate) const ROOT: &str = "scenery/";
@@ -61,6 +63,16 @@ const OTHER_KINDS: [&str; 17] = [
     "roadpoint",
 ];
 
+/// Inline nodes of the newer overhead line whose names keep their case, as references to them are case-sensitive.
+const CASED_NODE_KINDS: [&str; 6] = [
+    "suspension",
+    "chain",
+    "gantry",
+    "anchor",
+    "earthing",
+    "disconnector",
+];
+
 /// Hands the chunks over.
 struct Give<'v, 'd>(&'v mut (dyn Visitor + 'd));
 
@@ -72,6 +84,10 @@ impl Chunks for Give<'_, '_> {
     fn lines(&mut self, lines: Lines) {
         self.0.lines(lines);
     }
+
+    fn placed(&mut self, shape: &Arc<TemplateShape>, place: &Place, at: &Location) -> bool {
+        self.0.placed(shape, place, at)
+    }
 }
 
 /// What the reading of includes and the reading of statements both give to.
@@ -80,6 +96,8 @@ struct Output<'v, 'd> {
     /// The files other threads read, and what came from them.
     terrain: Terrain,
     collector: Collector,
+    /// The shapes which are read once for all uses of the files they are in.
+    templates: Templates,
 }
 
 /// A package whose text is being read, or was.
@@ -182,6 +200,7 @@ fn start_loading(
         visitor,
         terrain: Terrain::default(),
         collector: Collector::default(),
+        templates: Templates::default(),
     });
     let position = Position::default();
     let reader = match start {
@@ -328,7 +347,7 @@ impl Loader<'_, '_, '_, '_> {
                 place: self.placement.place,
                 trackbeds: self.options.switch_trackbeds,
                 included_from: Arc::clone(&package.included_from),
-                wanted: self.options.geometry,
+                wanted: self.options.geometry && self.options.shapes.takes(&package.file),
             };
             let (taken, seen) = self.output.borrow_mut().terrain.take_stretch(rest, &wish);
             package.left = length.saturating_sub(seen.max(1));
@@ -415,6 +434,10 @@ impl Loader<'_, '_, '_, '_> {
         match keyword {
             // these are the most, and make no entry, or tell the way later
             "node" => return self.node(),
+            MARK => {
+                self.placed_shape();
+                return true;
+            }
             "origin" | "endorigin" | "scale" | "endscale" | "rotate" | "group" | "endgroup" => {}
             _ => self.note_way(),
         }
@@ -606,10 +629,17 @@ impl Loader<'_, '_, '_, '_> {
 
     fn node(&mut self) -> bool {
         let place = self.placement.place;
-        let node = Node::read(&mut self.input, Case::Lower);
+        let mut node = Node::read(&mut self.input, Case::Kept);
         if let Some((primitive, end, of_triangles)) = shape(&self.input.word) {
             self.shape(&node, primitive, end, of_triangles);
             return true;
+        }
+        if !CASED_NODE_KINDS.contains(&self.input.word.as_str())
+            && let Some(name) = &mut node.name
+            // of A to Z alone, as the reader does it with the words which refer to them
+            && name.bytes().any(|letter| letter.is_ascii_uppercase())
+        {
+            *name = name.to_ascii_lowercase().into();
         }
         self.note_way();
         let input = &mut self.input;
@@ -673,7 +703,8 @@ impl Loader<'_, '_, '_, '_> {
     /// Reads the triangles or the lines after the head of a node.
     fn shape(&mut self, node: &Node, primitive: Primitive, end: &str, of_triangles: bool) {
         let passed = self.position.pass_over_shape();
-        if passed || !self.options.geometry {
+        let is_wanted = self.options.geometry && self.options.shapes.takes(&self.input.location().file);
+        if passed || !is_wanted {
             self.input.skip_past(end);
             return;
         }
@@ -690,8 +721,28 @@ impl Loader<'_, '_, '_, '_> {
         }
     }
 
+    /// Puts a shape of a template which was read before in its place.
+    fn placed_shape(&mut self) {
+        self.input.next();
+        let output = &mut *self.output.borrow_mut();
+        let Some(shape) = output.templates.shape(&self.input.word) else {
+            return;
+        };
+        let is_wanted = self.options.geometry && self.options.shapes.takes(&self.input.location().file);
+        if self.position.pass_over_shape() || !is_wanted {
+            return;
+        }
+        let trackbeds = self.options.switch_trackbeds;
+        let (place, mut give) = (&self.placement.place, Give(output.visitor));
+        self.collector
+            .add_template_shape(&shape, place, trackbeds, &self.input, &mut give);
+    }
+
     fn catenary(&mut self) -> Option<Item> {
         let file = self.input.file_name("the file of an overhead line", Case::Kept);
+        if file.is_empty() {
+            return None;
+        }
         if file.eq_ignore_ascii_case("endcatenary") {
             self.input.error("\"catenary\" without a file");
             return None;

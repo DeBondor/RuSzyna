@@ -288,7 +288,7 @@ fn unpack(stored: &[u8], size: usize) -> Option<Vec<u8>> {
     Some(content)
 }
 
-fn decode_heights(content: &[u8], count: usize) -> Option<Vec<f32>> {
+pub(crate) fn decode_heights(content: &[u8], count: usize) -> Option<Vec<f32>> {
     let mut content = Bytes(content);
     match content.u8()? {
         0 => {

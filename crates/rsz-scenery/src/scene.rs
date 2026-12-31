@@ -4,13 +4,14 @@
 use std::collections::HashMap;
 use std::io;
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
 use rsz_text::{Diagnostics, Files, Location};
 use serde::{Deserialize, Serialize};
 
 use crate::Name;
 use crate::event::Event;
-use crate::geometry::{Lines, Triangles};
+use crate::geometry::{Lines, TemplateShape, Triangles};
 use crate::ground::BinaryGround;
 use crate::includes::Includes;
 use crate::load::{self, Loaded};
@@ -167,6 +168,18 @@ pub trait Visitor {
     /// Lines of one look which are near each other.
     fn lines(&mut self, lines: Lines);
 
+    /// A shape of a template which is used more than once, and where one use of it stands. Who can draw a shape in many places from one copy
+    /// of its vertices keeps the pointer and the place and answers true: the triangles of this use don't come in [`Visitor::triangles`]
+    /// then. A copy of the shape is moved by [`Place::transform`]. Whoever doesn't answer so gets everything as triangles.
+    ///
+    /// Not every shape comes this way: the first use of a template never does, nor does a shape whose triangles are so large that they are cut
+    /// along the squares. A node with a parameter in it is another shape for each value of that. A [`cache`](crate::cache) keeps triangles only, so nothing comes this way
+    /// out of one, nor while one is made.
+    fn placed(&mut self, shape: &Arc<TemplateShape>, place: &Place, at: &Location) -> bool {
+        let _ = (shape, place, at);
+        false
+    }
+
     /// Called now and then with how much is read, 0 to 1. The answer can stop the reading.
     fn progress(&mut self, done: f64) -> ControlFlow<()> {
         let _ = done;
@@ -190,6 +203,25 @@ pub struct Options {
     /// The files with the whole ground of a scenery which it names, `.sbt`. They are read only by [`read_from`] with
     /// [`Sources::large`].
     pub binary_ground: BinaryGround,
+    /// Which files the triangles and the lines are taken from.
+    pub shapes: ShapesOf,
+}
+
+/// Which files of a scenery shapes are taken from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShapesOf {
+    /// All.
+    #[default]
+    All,
+    /// Those with ground, see [`is_terrain_file`](crate::heights::is_terrain_file).
+    TerrainFiles,
+}
+
+impl ShapesOf {
+    /// Whether those of the file are wanted.
+    pub(crate) fn takes(self, file: &str) -> bool {
+        self == Self::All || crate::heights::is_terrain_file(file)
+    }
 }
 
 impl Default for Options {
@@ -201,6 +233,7 @@ impl Default for Options {
             trainsets: HashMap::new(),
             parallel: true,
             binary_ground: BinaryGround::default(),
+            shapes: ShapesOf::default(),
         }
     }
 }

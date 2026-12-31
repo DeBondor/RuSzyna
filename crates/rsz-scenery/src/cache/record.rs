@@ -19,7 +19,7 @@ const BLOCK: usize = 8 * 1024 * 1024;
 
 /// A file which was read, or looked for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Source {
+pub(crate) struct Source {
     pub path: String,
     /// Its size and its time; `None` if it wasn't there.
     pub state: Option<(u64, Option<u64>)>,
@@ -74,7 +74,7 @@ struct NotedFiles<'a>(&'a dyn Files, Notebook<'a>);
 struct NotedLargeFiles<'a>(&'a dyn LargeFiles, Notebook<'a>);
 
 /// Hands on what is asked for, and notes it.
-pub(super) struct Recorder<'a> {
+pub(crate) struct Recorder<'a> {
     files: NotedFiles<'a>,
     large: Option<NotedLargeFiles<'a>>,
     packages: Option<When>,
@@ -106,6 +106,11 @@ impl<'a> Recorder<'a> {
                 when,
             }),
         }
+    }
+
+    /// The listing, through this.
+    pub fn listing(&self) -> &dyn Listing {
+        &self.notebook
     }
 
     /// Everything noted: the files, and the folders with the hashes of what is in them.
@@ -205,7 +210,7 @@ impl Drop for Followed {
 }
 
 /// Whether the files are as they were.
-pub(super) fn check(
+pub(crate) fn check(
     files: &[Source],
     folders: &[(String, u64)],
     sources: &Sources<'_>,

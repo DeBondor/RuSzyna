@@ -2,7 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): simulation/simulationstateserializer.cpp, scene/prefabblocks.cpp
 //! Where the coordinates of a text belong: the origin, the scale and the rotation set around them.
 
-use rsz_core::glam::{DVec3, Vec3};
+use rsz_core::glam::{DMat4, DVec3, Vec3};
 use rsz_core::math;
 use serde::{Deserialize, Serialize};
 
@@ -138,6 +138,12 @@ impl Place {
     /// Turns about all axes and moves: triangles and lines.
     pub fn vertex(&self, point: DVec3) -> DVec3 {
         self.direction(point) + self.offset
+    }
+
+    /// What [`Place::vertex`] does, as a matrix.
+    pub fn transform(&self) -> DMat4 {
+        let [x, y, z] = [DVec3::X, DVec3::Y, DVec3::Z].map(|axis| self.direction(axis).extend(0.0));
+        DMat4::from_cols(x, y, z, self.offset.extend(1.0))
     }
 
     /// Turns about all axes, for normals.

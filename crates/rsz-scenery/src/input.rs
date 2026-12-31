@@ -266,5 +266,5 @@ pub(crate) fn shown(word: &str) -> String {
 
 /// `none` stands for no name.
 pub(crate) fn some_name(name: Name) -> Option<Name> {
-    (&*name != "none" && !name.is_empty()).then_some(name)
+    (!name.eq_ignore_ascii_case("none") && !name.is_empty()).then_some(name)
 }

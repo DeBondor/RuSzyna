@@ -264,6 +264,32 @@ fn nodes_of_the_newer_kinds_are_kept_raw() {
 }
 
 #[test]
+fn inline_catenary_nodes_keep_the_case_of_their_names() {
+    for kind in [
+        "suspension",
+        "chain",
+        "gantry",
+        "anchor",
+        "earthing",
+        "disconnector",
+    ] {
+        let Item::Other { node, .. } = item(&format!("node -1 0 Tor1_P1 {kind} x end{kind}")) else {
+            panic!()
+        };
+        assert_eq!(node.name.as_deref(), Some("Tor1_P1"), "{kind}");
+        let Item::Other { node, .. } = item(&format!("node -1 0 None {kind} x end{kind}")) else {
+            panic!()
+        };
+        assert_eq!(node.name, None, "{kind}");
+    }
+    // the others are lowered as the words which refer to them are: only A to Z
+    let Item::Other { node, .. } = item("node -1 0 ŁÓDŹ_Tor road x endroad") else {
+        panic!()
+    };
+    assert_eq!(node.name.as_deref(), Some("ŁÓdŹ_tor"));
+}
+
+#[test]
 fn files_of_terrain_and_of_wires() {
     let files = [
         (

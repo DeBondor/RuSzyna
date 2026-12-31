@@ -6,6 +6,7 @@
 //! surface and by squares of the plane, and handed over in chunks a graphics card can take as they are.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_text::{Case, Location};
@@ -15,6 +16,11 @@ use crate::divide::{Divider, Placed};
 use crate::input::{Input, some_name};
 use crate::place::Place;
 use crate::{Name, Node};
+
+mod template;
+
+pub use template::TemplateShape;
+pub(crate) use template::read_template_shape;
 
 /// The side of the squares the shapes are put together by, metres.
 pub const CELL: f64 = 1000.0;
@@ -396,6 +402,11 @@ fn trim<V>(list: &mut Vec<V>) {
 pub(crate) trait Chunks {
     fn triangles(&mut self, triangles: Triangles);
     fn lines(&mut self, lines: Lines);
+    /// Whether it takes a shape of a template with its place, and no triangles of it.
+    fn placed(&mut self, shape: &Arc<TemplateShape>, place: &Place, at: &Location) -> bool {
+        let _ = (shape, place, at);
+        false
+    }
 }
 
 /// Puts the shapes together.
@@ -444,65 +455,21 @@ impl Collector {
         chunks: &mut dyn Chunks,
     ) {
         let start = input.location();
-        let mut surface = Surface {
-            range_min: node.range_min as f32,
-            range_max: range_max(node),
-            ..Surface::default()
-        };
-        input.next();
-        if input.is("material") {
-            read_material(&mut surface, input);
-        }
-        if input.word.contains('\\') {
-            input.word = input.word.replace('\\', "/");
-        }
-        surface.material = some_name(input.name_of_word("the material of triangles"));
+        let surface = read_surface(node, input);
         if !trackbeds && is_switch_trackbed(&start.file, surface.material.as_deref().unwrap_or_default()) {
             input.skip_past("endtri");
             return;
         }
-        self.corners.clear();
-        let mut assembler = Assembler {
-            primitive,
-            corners: &mut self.corners,
-            count: 0,
-            first: Corner::default(),
-            second: Corner::default(),
-            degenerate: 0,
-        };
-        loop {
-            let corner = Corner::read(input);
-            if input.at_end() {
-                break;
-            }
-            assembler.add(corner);
-            // any word stands between two vertices, "end" as a rule
-            if !input.next() || input.is("endtri") {
-                break;
-            }
-        }
-        if input.word.is_empty() || input.at_end() {
-            input.missing_end(start.clone(), "endtri");
-        }
-        let (degenerate, count) = (assembler.degenerate, assembler.count);
-        match degenerate {
-            0 => {}
-            1 => input.warning("1 triangle of the node has no area, it is left out"),
-            _ => input.warning(format!(
-                "{degenerate} triangles of the node have no area, they are left out"
-            )),
-        }
-        if (primitive == Primitive::List && count != 0) || count == 1 || count == 2 {
-            input.warning(format!(
-                "the last {count} vertices of the node don't make a triangle"
-            ));
-        }
-        self.add_triangles(&surface, place, &start, input, chunks);
+        let mut corners = std::mem::take(&mut self.corners);
+        read_corners(primitive, &start, input, &mut corners);
+        self.add_triangles(&surface, &corners, place, &start, input, chunks);
+        self.corners = corners;
     }
 
     fn add_triangles(
         &mut self,
         surface: &Surface,
+        corners: &[[Corner; 3]],
         place: &Place,
         at: &Location,
         input: &Input<'_>,
@@ -512,9 +479,9 @@ impl Collector {
             .triangles
             .look((surface.material.clone(), look_bits(surface)), || surface.clone());
         let (mut far, mut whole) = (0_usize, 0_usize);
-        let mut corners = std::mem::take(&mut self.corners);
-        for triangle in &mut corners {
-            fill_normals(triangle);
+        for triangle in corners {
+            let mut triangle = *triangle;
+            fill_normals(&mut triangle);
             let placed = triangle.map(|corner| Placed {
                 position: place.vertex(corner.position),
                 normal: place.direction(corner.normal.as_dvec3()).as_vec3(),
@@ -529,7 +496,6 @@ impl Collector {
                 whole += 1;
             }
         }
-        self.corners = corners;
         match far {
             0 => {}
             1 => input.error(format!("1 triangle is farther than {FARTHEST} m, it is left out")),
@@ -805,6 +771,69 @@ fn absorb<L: Clone, V>(
             mine.vertices.extend(part.vertices);
         }
         to.give_full(look, part.cell, of, give);
+    }
+}
+
+/// Reads how the triangles of a node are seen, up to the material.
+fn read_surface(node: &Node, input: &mut Input<'_>) -> Surface {
+    let mut surface = Surface {
+        range_min: node.range_min as f32,
+        range_max: range_max(node),
+        ..Surface::default()
+    };
+    input.next();
+    if input.is("material") {
+        read_material(&mut surface, input);
+    }
+    if input.word.contains('\\') {
+        input.word = input.word.replace('\\', "/");
+    }
+    surface.material = some_name(input.name_of_word("the material of triangles"));
+    surface
+}
+
+/// Reads the vertices of a node of triangles, `endtri` included.
+fn read_corners(
+    primitive: Primitive,
+    start: &Location,
+    input: &mut Input<'_>,
+    corners: &mut Vec<[Corner; 3]>,
+) {
+    corners.clear();
+    let mut assembler = Assembler {
+        primitive,
+        corners,
+        count: 0,
+        first: Corner::default(),
+        second: Corner::default(),
+        degenerate: 0,
+    };
+    loop {
+        let corner = Corner::read(input);
+        if input.at_end() {
+            break;
+        }
+        assembler.add(corner);
+        // any word stands between two vertices, "end" as a rule
+        if !input.next() || input.is("endtri") {
+            break;
+        }
+    }
+    if input.word.is_empty() || input.at_end() {
+        input.missing_end(start.clone(), "endtri");
+    }
+    let (degenerate, count) = (assembler.degenerate, assembler.count);
+    match degenerate {
+        0 => {}
+        1 => input.warning("1 triangle of the node has no area, it is left out"),
+        _ => input.warning(format!(
+            "{degenerate} triangles of the node have no area, they are left out"
+        )),
+    }
+    if (primitive == Primitive::List && count != 0) || count == 1 || count == 2 {
+        input.warning(format!(
+            "the last {count} vertices of the node don't make a triangle"
+        ));
     }
 }
 

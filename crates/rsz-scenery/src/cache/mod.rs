@@ -50,11 +50,11 @@ use crate::near::Square;
 use crate::scene::load_from;
 use crate::sources::Sources;
 use crate::world::{Listing, When};
-use crate::{Error, Options, Summary, Visitor, read_from};
+use crate::{Error, Options, ShapesOf, Summary, Visitor, read_from};
 
 mod entries;
 mod names;
-mod record;
+pub(crate) mod record;
 mod shapes;
 mod stored;
 mod write;
@@ -65,7 +65,7 @@ pub use stored::{StoredScenery, StoredShapes};
 /// The first bytes of a cache.
 const MAGIC: [u8; 4] = *b"RSZC";
 /// To be raised with every change of what is in the file, and of what the reader makes of a text.
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 /// The magic, the version, and where the directory is: its place, its size, its size unpacked, its hash.
 const HEADER: usize = 40;
 /// What the names of the files end with.
@@ -110,11 +110,11 @@ pub enum CacheError {
 
 /// A part of the file: where it is, its size there and unpacked, and its hash.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
-struct Part {
-    offset: u64,
-    size: u32,
-    unpacked: u32,
-    hash: u64,
+pub(crate) struct Part {
+    pub(crate) offset: u64,
+    pub(crate) size: u32,
+    pub(crate) unpacked: u32,
+    pub(crate) hash: u64,
 }
 
 /// A line of a file, by the number of its name.
@@ -172,12 +172,12 @@ struct Directory {
 }
 
 /// Packs a part.
-fn pack(content: &[u8]) -> Vec<u8> {
+pub(crate) fn pack(content: &[u8]) -> Vec<u8> {
     lz4_flex::block::compress(content)
 }
 
 /// Unpacks a part of a known size. `None` if it is broken, or claims to be larger than its packed form can be.
-fn unpack(packed: &[u8], part: &Part) -> Option<Vec<u8>> {
+pub(crate) fn unpack(packed: &[u8], part: &Part) -> Option<Vec<u8>> {
     /// A byte of the packed form stands for 255 at most.
     const MOST: u64 = 256;
     let fits = packed.len() == part.size as usize
@@ -189,8 +189,21 @@ fn unpack(packed: &[u8], part: &Part) -> Option<Vec<u8>> {
         .filter(|content| content.len() == part.unpacked as usize)
 }
 
-fn hash(content: &[u8]) -> u64 {
+pub(crate) fn hash(content: &[u8]) -> u64 {
     twox_hash::XxHash3_64::oneshot(content)
+}
+
+/// The beginning of the name of a file for a scenery, of letters every system takes.
+pub(crate) fn stem_of(name: &str) -> String {
+    let plain = |c: char| {
+        if c.is_ascii_alphanumeric() || c == '-' {
+            c.to_ascii_lowercase()
+        } else {
+            '_'
+        }
+    };
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    stem.chars().map(plain).take(60).collect()
 }
 
 /// A cache in a folder of the program's own.
@@ -229,16 +242,13 @@ impl<'a> Cache<'a> {
             options.binary_ground,
             sources.large.is_some(),
         );
-        let plain = |c: char| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c.to_ascii_lowercase()
-            } else {
-                '_'
-            }
+        // one with only a part of the shapes is another one
+        let key = match options.shapes {
+            ShapesOf::All => key,
+            shapes => format!("{key} {shapes:?}"),
         };
-        let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
-        let stem: String = stem.chars().map(plain).take(60).collect();
-        format!("{stem}-{:016x}{EXTENSION}", hash(key.to_lowercase().as_bytes()))
+        let key = hash(key.to_lowercase().as_bytes());
+        format!("{}-{key:016x}{EXTENSION}", stem_of(name))
     }
 
     /// Opens the cache of a scenery, if there is one and it is up to date. Nothing of it but its directory is read.

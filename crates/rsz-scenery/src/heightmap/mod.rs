@@ -45,6 +45,9 @@ pub use manifest::{GrassKind, Layer, Manifest, Plant, WaterBody};
 pub use mesh::{Mesh, max_stride, wanted_stride};
 pub use noise::natural_noise;
 pub use outline::triangulate;
+pub(crate) use pack::decode_heights;
+#[cfg(test)]
+pub(crate) use pack::tests::write as write_pack;
 pub use pack::{Pack, PackError};
 pub use patch::{Patch, PatchGrass, PatchGround, flat_triangles, patch_triangles, water_triangles};
 pub use tile::{Tile, TileGrass, TileHoles, TilePaint};
