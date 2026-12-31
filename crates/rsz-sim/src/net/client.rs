@@ -210,8 +210,12 @@ impl ClientBridge {
         super::follow_seats(simulation, session.seats(), session.fleet(), |id| {
             session.is_own(id)
         });
-        if wanted.saturating_sub(simulation.frames()) > LEAP {
-            // the machine slept, or the time went on without it
+        let behind = wanted.saturating_sub(simulation.frames());
+        let leap_on_foot = behind > 1
+            && session.own_vehicles().is_empty()
+            && simulation.folk().is_shown(walker_of(session.player()));
+        if behind > LEAP || leap_on_foot {
+            // the machine slept, the time went on without it, or it has no train of its own to catch up
             simulation.leap_to(wanted - 1);
         }
         let mut done = 0;

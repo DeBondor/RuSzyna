@@ -375,6 +375,12 @@ impl Folk {
         }
     }
 
+    /// Whether the game walks this person itself (so `rsz-sim` only mirrors them).
+    #[cfg(feature = "net")]
+    pub(crate) fn is_shown(&self, id: WalkerId) -> bool {
+        self.persons.get(&id).is_some_and(|person| person.shown)
+    }
+
     /// Where another machine has a person, without a question: on the machine of another player, who is told by the host.
     /// They aren't walked or checked here, so no ground is made for them.
     pub fn show_unchecked(&mut self, id: WalkerId, state: &WalkState) {
