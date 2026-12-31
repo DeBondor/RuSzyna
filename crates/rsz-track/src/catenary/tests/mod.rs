@@ -15,6 +15,7 @@
 // tests/unit/test_catenary_tensioner_solve_characterisation.cpp, tests/unit/test_catenary_y_low_height.cpp
 mod circuit;
 mod demo;
+mod dust;
 mod entries;
 mod installation;
 mod measure;

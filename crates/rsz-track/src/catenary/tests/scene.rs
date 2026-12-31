@@ -119,6 +119,45 @@ fn a_line_is_put_together() {
     assert_eq!(line.span_of(line.wire_of(3).unwrap()), Some(3));
 }
 
+/// The same line written in the scenery itself, with capitals in its names: what refers to them finds them.
+#[test]
+fn a_line_in_the_scenery_itself_is_joined_by_names_with_capitals() {
+    let text = whole_line(9)
+        .replace("node -1 0 s", "node -1 0 Tor1_S")
+        .replace("middle s", "middle Tor1_S")
+        .replace(
+            "anchor_start a anchor_end b",
+            "anchor_start Kot_A anchor_end Kot_B",
+        )
+        .replace("node -1 0 a ", "node -1 0 Kot_A ")
+        .replace("node -1 0 b ", "node -1 0 Kot_B ");
+    let (head, list) = text.split_once("suspensions ").expect("the chain has them");
+    let text = format!(
+        "{head}suspensions {}",
+        list.replace('s', "Tor1_S").replace("Tor1_Suspen", "suspen")
+    );
+    let mut files = MemoryFiles::default();
+    files.insert("scenery/test.scn", &text);
+    let diagnostics = Diagnostics::default();
+    let scenery =
+        rsz_scenery::Scenery::read(&files, "test.scn", &rsz_scenery::Options::default(), &diagnostics)
+            .expect("it is there");
+    let plans = Plans::read(&scenery.entries, &files, &diagnostics);
+    let types = Types::read(&files, "data/", plans.types(), &mut Vec::new());
+    let line = Catenary::new(
+        plans,
+        types,
+        Supports::read(&files, "data/"),
+        0,
+        10.0,
+        &diagnostics,
+    );
+    let told: Vec<String> = diagnostics.list().iter().map(|item| item.to_string()).collect();
+    assert_eq!(told, [""; 0]);
+    assert_eq!(line.spans.len(), 10);
+    assert!(line.chains[0].spans.iter().all(Option::is_some));
+}
+
 /// With 700 m to the middle and 20 degrees more the wires are 0.24 m longer: the weights go down four times as much, as in the
 /// table of the device.
 #[test]

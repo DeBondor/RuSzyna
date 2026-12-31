@@ -27,6 +27,9 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
 - `Network::outlook` is another number whenever tracks look otherwise, and `Network::seen` has only those: for who draws them.
 - `Roads::road_shape` and `junction_shape` give surfaces, kerbs, sidewalks, banks, islands, markings and barriers as triangles, `road::crosswalk`
   and `road::stop_lines` what is painted at crossings.
+- `power_lines` has what belongs to the power lines of `catenary::powerline` besides: the catalogues beside the models of a set, the lamps
+  drawn with models of the game and how those are hung, and `findings`, which tells lines hanging too low, poles bent too much and
+  lamps running into each other.
 - `check` finds suspicious tracks, `rails_across` those which lie across another one and hold it in the heat, `wire_shortfall` and
   `WireAhead` how much short of a stop a train stays under the wire, `map_lines` and `map_marks` are the lines of the map.
 
@@ -135,7 +138,8 @@ cargo test --release -p rsz-track --test wayside -- --ignored --nocapture
 | lines of the map | 18 687 with 78 036 points, 6 ms | 1 034 339 |
 | routes asked for, those which end at a signal at stop | 3256, 1401, in 41 ms | 183 148, 82 168 |
 
-As no scenery of the installation has points of the train protection or roads of the new kind, those are only tested on small layouts:
+That count is of December 2026; since then Tomaszewo has 554 balise groups. As no scenery had points of the train protection or roads of the
+new kind, those are only tested on small layouts:
 cars drive for ten minutes each over a crossroads with and without priorities and around a small roundabout, with their middles never nearer than
 1.9 m (their bodies are not checked). The data of balise groups is compared with the original by the hash of what it writes.
 The ETCS was not run beside the original on a scenery.

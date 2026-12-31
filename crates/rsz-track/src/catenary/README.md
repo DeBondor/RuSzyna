@@ -17,6 +17,8 @@ that part of the original (`world/catenary_*.cpp`, `powerline_*.cpp`), without i
   insulators, insulated overlaps, weights by the temperature and with some of them gone, and which spans run beside each other.
 - `circuit`, `factors`, `wiring`, `supply`: the direct current.
 - `shape`: the wire a pantograph follows.
+- `dust`: how dust and snow lie on the poles and the fittings: the settings of `data/traction_dust.txt` (`Dust`), what a shader is given in a
+  frame (`Dust::frame`), and the rails each part goes by (`Catenary::dust_rails`).
 - `solid`, `poles`, `bracket`, `look`, `ropes`: what is drawn, made in code. There are no model files.
 - `powerline`: poles with lamps, and conductors, beside the railway.
 
@@ -133,14 +135,16 @@ drawn by `rsz-render` without a window: a line with overlaps and weights, and a 
 - The wires are put together at the temperature of the start: the brackets don't turn later, as the simulation needs one line for all
   players. The weights and the shape of the wires can be made anew for another temperature.
 - The contact wire sags with ice and in the span to an anchor. In the original a pantograph follows straight lines.
-- A lamp of a power line is drawn as a box of its size with its light, also where the catalogue names a model.
+- A lamp of a power line is drawn as a box of its size with its light; where the catalogue names a model, `power_lines::LampModels` gives that
+  model and its place, and takes the box away. The window does not use it yet.
 
 ## Missing
 
 - The table of parts of the brackets (`traction_cantilevers.txt` but for heights) and of the tensioning devices (`traction_tensioners.txt`).
 - Signs (`sign`), the group of a feeder's connector (0650, 0652: joined, not drawn), low-voltage limiters, jumpers of the earthing.
 - What is left of a line taken down is simpler: no weights lying about, no ropes on the ground, no swaying brackets.
-- Whether a span of a power line keeps clear of the ground and which pole bears it: that is of the editor. So are the catalogue of
-  constructions, the lengths of spans on curves and the cards of overlaps.
-- Dust on poles and wires, and the sway of brackets: they are of the renderer.
+- The catalogue of constructions, the lengths of spans on curves and the cards of overlaps: they are of the editor. Whether a power line
+  keeps clear of the ground and its poles bear it is told by `power_lines::findings`.
+- Dust and snow are numbers here, nothing is drawn with them yet; the bump of the snow (`snow_height` of the shader) isn't ported. The sway of
+  brackets is of the renderer.
 - Lines on a curved body (`world.planet`).

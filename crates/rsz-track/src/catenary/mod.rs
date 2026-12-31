@@ -9,7 +9,7 @@
 //!   ice and the pantograph.
 //! - What is drawn are plain vertices made in code: [`Catenary::poles`] (instances), [`Catenary::bracket`],
 //!   [`Catenary::device_shape`], [`Catenary::gantry_shape`], [`Catenary::span_lines`] from afar and [`Catenary::span_shape`] from near,
-//!   [`Catenary::ropes`], [`Catenary::fixtures`].
+//!   [`Catenary::ropes`], [`Catenary::fixtures`]. [`Dust`] says how the dust and the snow lie on them.
 //! - [`powerline`] has the power lines.
 //!
 //! `README.md` beside this file has a whole example and the numbers.
@@ -17,6 +17,7 @@
 pub mod cable;
 pub mod circuit;
 pub mod crossing;
+pub mod dust;
 pub mod entry;
 pub mod powerline;
 pub mod scene;
@@ -46,6 +47,7 @@ mod supply;
 mod tests;
 
 pub use circuit::Resistances;
+pub use dust::{Dust, DustFrame, DustRails};
 pub use entry::{Plan, Switch};
 pub use hang::{HungSpan, Net};
 pub use look::{Detail, Instance, Model, Poles, WireLine};

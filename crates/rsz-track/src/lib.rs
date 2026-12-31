@@ -63,6 +63,7 @@ mod network;
 mod num;
 mod pantograph;
 mod power;
+pub mod power_lines;
 pub mod road;
 mod section;
 mod segment;

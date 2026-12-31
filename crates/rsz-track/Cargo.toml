@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 rsz-core.workspace = true
 rsz-dynamics.workspace = true
+rsz-model.workspace = true
 rsz-protection.workspace = true
 rsz-scenery.workspace = true
 rsz-text.workspace = true
