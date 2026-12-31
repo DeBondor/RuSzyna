@@ -14,6 +14,7 @@ use super::blades::Blade;
 use super::crossings::Crossing;
 use super::gauge::{Gauge, GaugePoints, plan};
 use super::layout::{CheckSet, Design, Layout, Sides};
+use super::models::{BeamModel, Own};
 use super::shape::RailShape;
 use super::wear::Wear;
 use crate::network::Network;
@@ -65,6 +66,8 @@ pub(super) struct Rail {
     pub shape: usize,
     pub wear: [Wear; 2],
     pub beams: Option<Beams>,
+    /// The models the scenery has for them.
+    pub own: Own,
     pub bed: Option<Bed>,
     /// How far the rails and the ballast blend into those of the neighbours, by the end: the start, the end and that of the branch.
     pub blend: [[f32; 3]; 2],
@@ -131,6 +134,8 @@ pub(super) struct World {
     pub rails: Vec<Rail>,
     pub memo: Vec<Memo>,
     pub shapes: Vec<RailShape>,
+    /// The models of sleepers and timbers.
+    pub models: Vec<BeamModel>,
     /// The number of a track in the lists above.
     pub index: HashMap<TrackId, usize>,
     /// Kept only if some track is uneven or buckled.

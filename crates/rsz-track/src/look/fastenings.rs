@@ -20,7 +20,7 @@ use super::world::World;
 
 /// What a rail is where it lies on a timber. The later ones win where two lie on one another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Role {
+pub(super) enum Role {
     Blade,
     Plain,
     Checked,
@@ -53,8 +53,26 @@ struct Hit {
     role: Role,
     /// Which way along the beam the middle of its track is.
     inward: f64,
+    /// The same in plan, square to the rail.
+    square: DVec2,
     foot: f64,
     rise: f64,
+}
+
+/// Where a rail lies on a timber, for the fastenings of a model.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Seat {
+    /// Along the timber.
+    pub at: f64,
+    /// Under the middle of the rail, on the top of the timber.
+    pub point: DVec3,
+    pub role: Role,
+    /// Square to the rail, level, towards the middle of its track.
+    pub inward: DVec3,
+    /// Half the foot.
+    pub foot: f64,
+    /// How far its foot is raised.
+    pub rise: f64,
 }
 
 /// A part of a fastening put somewhere.
@@ -182,6 +200,7 @@ impl World {
                     at: u * length,
                     role: run.role(distance),
                     inward: run.inward[i].dot(axis).signum(),
+                    square: run.inward[i],
                     foot: run.foot,
                     rise: knots::sample(&run.rises, distance, 0.0),
                 });
@@ -231,6 +250,21 @@ impl World {
             }
         }
         found
+    }
+
+    /// Where rails lie on a timber.
+    pub fn seats(&self, beam: &Beam, near: &[usize]) -> Vec<Seat> {
+        let span = beam.to - beam.from;
+        let length = plan(span).length().max(1e-6);
+        let seat = |hit: Hit| Seat {
+            at: hit.at,
+            point: beam.from + span * (hit.at / length),
+            role: hit.role,
+            inward: DVec3::new(hit.square.x, 0.0, hit.square.y),
+            foot: hit.foot,
+            rise: hit.rise,
+        };
+        self.hits(beam, near).into_iter().map(seat).collect()
     }
 
     /// The parts of the fastenings on a beam of a track. `near`: the tracks whose rails may lie on it.

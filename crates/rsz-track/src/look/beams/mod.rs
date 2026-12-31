@@ -33,12 +33,33 @@ pub(super) struct Beam {
     /// Where on its track it was laid: the path and the distance along it.
     pub path: usize,
     pub at: f64,
+    /// The track whose model of timbers it is of, where it is no plain sleeper.
+    pub panel: Option<usize>,
 }
 
 /// The beams of tracks laid together, by the track each is laid with.
 #[derive(Debug, Default)]
 pub(super) struct Laid {
     pub beams: HashMap<usize, Vec<Beam>>,
+}
+
+impl Laid {
+    /// The track most timbers laid with one are of the model of.
+    pub fn panel(&self, track: usize) -> Option<usize> {
+        let mut counts: Vec<(usize, usize)> = Vec::new();
+        let timbers = self.beams.get(&track).into_iter().flatten();
+        for panel in timbers.filter(|beam| !beam.plain).filter_map(|beam| beam.panel) {
+            match counts.iter_mut().find(|(known, _)| *known == panel) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((panel, 1)),
+            }
+        }
+        let most = counts.iter().map(|(_, count)| *count).max()?;
+        counts
+            .iter()
+            .find(|(_, count)| *count == most)
+            .map(|(panel, _)| *panel)
+    }
 }
 
 /// A beam in plan.

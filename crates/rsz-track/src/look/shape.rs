@@ -4,6 +4,7 @@
 //! of the head.
 
 use super::knots::mix;
+use crate::mesh::RailProfile;
 
 /// A rail by its measures, metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,6 +109,14 @@ pub(super) struct RailSize {
     pub neck: f64,
     /// The top.
     pub crest: f64,
+}
+
+impl RailSize {
+    /// Whether another one differs by no more than this anywhere it is seen.
+    pub fn is_near(&self, other: &Self, by: f64) -> bool {
+        let all = |size: &Self| [size.head, size.height, size.low, size.high, size.web, size.crest];
+        (all(self).into_iter().zip(all(other))).all(|(a, b)| (a - b).abs() <= by)
+    }
 }
 
 /// How finely a profile is drawn.
@@ -221,6 +230,79 @@ impl RailShape {
         }
     }
 
+    /// The shapes of the rail of a file. None if its points make no rail.
+    pub fn of_file(file: &RailProfile) -> Option<Self> {
+        let points: Vec<Point> = (file.rail.iter())
+            .map(|point| {
+                let (x, y) = (f64::from(point.position.x), f64::from(point.position.y));
+                let (nx, ny) = (f64::from(point.normal.x), f64::from(point.normal.y));
+                let long = nx.hypot(ny);
+                let (nx, ny) = if long > 1e-3 {
+                    (nx / long, ny / long)
+                } else {
+                    (0.0, 1.0)
+                };
+                Point {
+                    x,
+                    y,
+                    nx,
+                    ny,
+                    worn: 0.0,
+                }
+            })
+            .collect();
+        let sound = |point: &Point| point.x.abs() < 1.0 && point.y.abs() < 1.0 && point.nx.is_finite();
+        if points.len() < 4 || !points.iter().all(sound) {
+            return None;
+        }
+        let size = measure(&points);
+        let all = [size.head, size.low, size.high, size.web, size.neck, size.crest];
+        let is_rail = all.iter().all(|value| value.is_finite())
+            && (0.05..0.4).contains(&size.height)
+            && size.head > 0.01
+            && size.low < size.web
+            && size.web < size.high;
+        if !is_rail {
+            return None;
+        }
+        let mut fine = points;
+        for point in &mut fine {
+            // the wheels roll on the head only, not on the lip across a groove
+            if point.x > -0.02 && point.y > size.crest - 0.01 {
+                point.worn = point.ny.clamp(0.0, 1.0);
+            }
+        }
+        // every 5 mm across the top
+        let mut divided = Vec::with_capacity(fine.len() + 16);
+        for pair in fine.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            divided.push(a);
+            if a.worn > 0.9 && b.worn > 0.9 {
+                let steps = ((b.x - a.x).abs() / 0.005).ceil().clamp(1.0, 40.0) as u32;
+                divided.extend((1..steps).map(|step| {
+                    let share = f64::from(step) / f64::from(steps);
+                    let between = |of: fn(&Point) -> f64| mix(of(&a), of(&b), share);
+                    Point {
+                        x: between(|p| p.x),
+                        y: between(|p| p.y),
+                        nx: between(|p| p.nx),
+                        ny: between(|p| p.ny),
+                        worn: between(|p| p.worn),
+                    }
+                }));
+            }
+        }
+        divided.extend(fine.last());
+        Some(Self {
+            size,
+            check: check_profile(&size),
+            medium: thinned(&fine, 0.003),
+            coarse: thinned(&fine, 0.008),
+            fine,
+            divided,
+        })
+    }
+
     /// The outline to draw; `polished` where the polish of the wheels has edges on the head.
     pub fn outline(&self, fineness: Fineness, polished: bool) -> &[Point] {
         match fineness {
@@ -255,6 +337,32 @@ impl RailShape {
             worn: 0.0,
         })
     }
+}
+
+/// An outline without the points which lie less than this off the line between those left.
+fn thinned(points: &[Point], off: f64) -> Vec<Point> {
+    let mut keep = vec![false; points.len()];
+    let mut waiting = vec![(0, points.len().saturating_sub(1))];
+    while let Some((first, last)) = waiting.pop() {
+        (keep[first], keep[last]) = (true, true);
+        let (a, b) = (points[first], points[last]);
+        let (dx, dy) = (b.x - a.x, b.y - a.y);
+        let long = dx * dx + dy * dy;
+        let far = |p: &Point| {
+            let along = if long > 0.0 {
+                (((p.x - a.x) * dx + (p.y - a.y) * dy) / long).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (p.x - a.x - along * dx).hypot(p.y - a.y - along * dy)
+        };
+        let farthest = (first + 1..last).max_by(|i, j| far(&points[*i]).total_cmp(&far(&points[*j])));
+        if let Some(middle) = farthest.filter(|i| far(&points[*i]) > off) {
+            waiting.extend([(first, middle), (middle, last)]);
+        }
+    }
+    let kept = points.iter().zip(keep).filter(|(_, keep)| *keep);
+    kept.map(|(point, _)| *point).collect()
 }
 
 fn check_profile(size: &RailSize) -> Vec<Point> {
@@ -306,7 +414,7 @@ fn measure(points: &[Point]) -> RailSize {
     });
     RailSize {
         head,
-        shoulder: (head - flat).clamp(0.0, 0.5 * head),
+        shoulder: (head - flat).clamp(0.0, (0.5 * head).max(0.0)),
         height,
         low: -highest(|p| -p.x, &|_| true),
         high: highest(|p| p.x, &|_| true),

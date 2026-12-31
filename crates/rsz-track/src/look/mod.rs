@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/RailLayer.cpp, world/TrackSleepers.cpp, world/Track.cpp
 //! The look of the track in 3D, as meshes and places of shapes: rails by their profile, blades, frogs and noses, check rails, sleepers
-//! and timbers with their fastenings, joints, buffer stops, ballast. All shapes are worked out here; no model files are read.
+//! and timbers with their fastenings, joints, buffer stops, ballast. The shapes are worked out here, but for those the scenery names files
+//! for and [`Sources`] finds: profiles of rails, models of sleepers and timbers.
 //!
 //! [`Look`] is a copy of what matters of a [`Network`], so that chunks can be built on other threads while the simulation goes on.
 //! [`Stream`] tells which chunks to build, how finely, and which to drop, within a budget of memory.
@@ -38,9 +39,12 @@ mod knots;
 mod lay;
 mod layout;
 mod loft;
+mod models;
 mod paint;
 mod parts;
+mod places;
 mod plan;
+mod profile;
 mod rules;
 mod shape;
 mod stops;
@@ -55,13 +59,15 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use rsz_core::TrackId;
-use rsz_core::glam::{DMat4, DVec3, Mat4};
+use rsz_core::glam::{DVec3, Mat4};
 use rsz_dynamics::bufferstop::Definition;
 use rsz_scenery::{Entry, Item, Name, TrackKind};
 
 pub use ballast::passing_weights;
+pub use models::{ModelPlaces, ModelShape};
 pub use paint::Picture;
 pub use parts::Shape;
+pub use profile::FindProfile;
 pub use shape::RailMeasures;
 pub use stream::{Plan, Ranges, Stream};
 pub use wear::Wear;
@@ -69,10 +75,10 @@ pub use wear::Wear;
 use crate::mesh::{Mesher, TextureInfo, Vertex};
 use crate::network::Network;
 use crate::state::Blades;
+use crate::sweep::FindModel;
 use gauge::plan as in_plan;
 use lay::{Layer, Stretch};
 use rules::RAIL_REACH;
-use shape::RailShape;
 use world::{Beams, Bed, Rail, World};
 
 /// Metres along a rail to one length of the picture of steel.
@@ -199,6 +205,32 @@ impl Default for Options {
     }
 }
 
+/// Where the files a scenery names for its tracks come from.
+#[derive(Clone, Copy)]
+pub struct Sources<'a> {
+    /// The models of sleepers and timbers. A track whose model isn't found has those made here.
+    pub models: &'a FindModel<'a>,
+    /// The profiles of rails: `models/tory/railprofile_<name>.txt`. For a track without the name of one it is asked for `default`. A
+    /// rail whose profile isn't found goes by the weight in the name.
+    pub profiles: &'a FindProfile<'a>,
+}
+
+impl Default for Sources<'_> {
+    /// None are found.
+    fn default() -> Self {
+        Self {
+            models: &|_| None,
+            profiles: &|_| None,
+        }
+    }
+}
+
+impl std::fmt::Debug for Sources<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sources").finish_non_exhaustive()
+    }
+}
+
 /// What a surface is made of. Its picture is that of [`Surface::picture`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Surface {
@@ -290,6 +322,8 @@ pub struct Chunk {
     pub ballast: Vec<Ballast>,
     /// Beams, fastenings and the like.
     pub places: Vec<Places>,
+    /// The models of sleepers and timbers the scenery names.
+    pub models: Vec<ModelPlaces>,
     /// The switches in it, whose blades [`Look::moving`] gives.
     pub switches: Vec<TrackId>,
 }
@@ -306,6 +340,7 @@ impl Chunk {
                 .iter()
                 .map(|places| size_of_val(&places.at[..]))
                 .sum::<usize>()
+            + (self.models.iter().map(|places| size_of_val(&places.at[..]))).sum::<usize>()
     }
 
     /// How many triangles are drawn, with those of the shapes in all their places.
@@ -313,7 +348,11 @@ impl Chunk {
         let meshes: usize = self.batches.iter().map(|(_, mesh)| mesh.triangles()).sum();
         let beds: usize = self.ballast.iter().map(|bed| bed.mesh.triangles()).sum();
         let placed = |places: &Places| places.at.len() * places.shape.mesh(level).triangles();
-        meshes + beds + self.places.iter().map(placed).sum::<usize>()
+        let models = |places: &ModelPlaces| places.at.len() * places.shape.mesh.triangles();
+        meshes
+            + beds
+            + self.places.iter().map(placed).sum::<usize>()
+            + self.models.iter().map(models).sum::<usize>()
     }
 }
 
@@ -351,9 +390,21 @@ impl Look {
         textures: &dyn Fn(&str) -> TextureInfo,
         options: Options,
     ) -> Self {
+        Self::with_sources(network, entries, textures, Sources::default(), options)
+    }
+
+    /// The same with the files the scenery names for its tracks. They are read here, each once.
+    pub fn with_sources<'a>(
+        network: &Network,
+        entries: impl IntoIterator<Item = &'a Entry>,
+        textures: &dyn Fn(&str) -> TextureInfo,
+        files: Sources<'_>,
+        options: Options,
+    ) -> Self {
         let mesher = Mesher::new(network, textures);
         let mut world = World::default();
-        let mut shapes: Vec<RailMeasures> = Vec::new();
+        let mut shapes = profile::Shapes::new(files.profiles);
+        let mut finder = models::Finder::new(files.models);
         let sources = (entries.into_iter()).filter_map(|entry| match &entry.item {
             Item::Track(track) => Some(&**track),
             _ => None,
@@ -383,15 +434,10 @@ impl Look {
                     }
                 })
             };
-            let measures =
-                (options.rails).unwrap_or_else(|| RailMeasures::named(track.rail_profile.as_deref()));
-            let shape = shapes
-                .iter()
-                .position(|known| *known == measures)
-                .unwrap_or_else(|| {
-                    shapes.push(measures);
-                    shapes.len() - 1
-                });
+            let shape = match options.rails {
+                Some(rails) => shapes.measured(rails),
+                None => shapes.named(track.rail_profile.as_ref()),
+            };
             let switch = track.kind == TrackKind::Switch;
             let bed = mesher.ballast(id).filter(|_| look.is_some()).map(|texture| Bed {
                 length: f64::from(
@@ -415,9 +461,17 @@ impl Look {
                             .sleepers
                             .as_ref()
                             .map(|own| SleeperKind::of_model(&own.model))
-                    }),
+                    })
+                    .or_else(|| (source.timbers.as_ref()).map(|(model, _)| SleeperKind::of_model(model))),
             });
             let visible = texture(0).is_some();
+            let own = if kind.is_some() && visible {
+                finder.of(source)
+            } else {
+                models::Own::default()
+            };
+            let half = (own.plain.map(|plain| 0.5 * finder.models[plain].length()))
+                .unwrap_or(0.5 * gauge + RAIL_REACH + rules::BEAM_OVERHANG);
             let state = |path: usize| {
                 options
                     .wear
@@ -453,10 +507,8 @@ impl Look {
                 joints: f64::from(track.joint_distance),
                 shape,
                 wear: [state(0), state(1)],
-                beams: kind.filter(|_| visible).map(|kind| Beams {
-                    kind,
-                    half: 0.5 * gauge + RAIL_REACH + rules::BEAM_OVERHANG,
-                }),
+                beams: kind.filter(|_| visible).map(|kind| Beams { kind, half }),
+                own,
                 bed: bed.filter(|_| options.ballast),
                 blend: [
                     source.blend_rails.map(|end| end.unwrap_or(options.wear_passing)),
@@ -490,7 +542,8 @@ impl Look {
                 rail.beams = Some(Beams { kind, half });
             }
         }
-        world.shapes = shapes.iter().map(RailShape::new).collect();
+        world.shapes = shapes.made;
+        world.models = finder.models;
         world.ground = world
             .rails
             .iter()
@@ -540,6 +593,7 @@ impl Look {
         };
         let mut meshes: BTreeMap<Surface, Mesh> = BTreeMap::new();
         let mut places: BTreeMap<Shape, Vec<Mat4>> = BTreeMap::new();
+        let mut own = models::Put::new();
         for (track, stretch) in &plan.stretches {
             let (track, stretch) = (*track, *stretch);
             let rail = &world.rails[track];
@@ -562,7 +616,7 @@ impl Look {
                 }
             }
             if level != Level::Far {
-                self.place_beams(track, stretch, level, built.origin, &mut places);
+                self.place_beams(track, stretch, level, built.origin, &mut places, &mut own);
             }
             for stop in self.stops.get(&track).into_iter().flatten() {
                 let first =
@@ -586,91 +640,8 @@ impl Look {
             .into_iter()
             .map(|(shape, at)| Places { shape, at })
             .collect();
+        built.models = models::places(own, &world.models, level == Level::Near);
         built
-    }
-
-    fn place_beams(
-        &self,
-        track: usize,
-        stretch: Stretch,
-        level: Level,
-        origin: DVec3,
-        places: &mut BTreeMap<Shape, Vec<Mat4>>,
-    ) {
-        let world = &self.world;
-        let rail = &world.rails[track];
-        let mut put = |shape: Shape, at: DMat4| {
-            let at = DMat4::from_translation(-origin) * at;
-            places.entry(shape).or_default().push(at.as_mat4());
-        };
-        let Some(beams) = rail.beams else { return };
-        let laid = world.beams(track);
-        let near: Vec<usize> = if level == Level::Near {
-            let mut near = world.near(track, 6.0);
-            near.push(track);
-            near
-        } else {
-            Vec::new()
-        };
-        let mut parts = Vec::new();
-        for beam in laid.beams.get(&track).into_iter().flatten() {
-            if !rail.switch && !(stretch.from..stretch.to).contains(&beam.at) {
-                continue;
-            }
-            let mut beam = *beam;
-            if rail.settles {
-                let (at, across) = world.station(track, beam.path, beam.at);
-                let moved = |point: DVec3| point + world.settle(track, beam.path, beam.at, at, across, point);
-                (beam.from, beam.to) = (moved(beam.from), moved(beam.to));
-            }
-            let Some((x, y, z)) = fastenings::axes(&beam) else {
-                continue;
-            };
-            let length = beam.from.distance(beam.to);
-            let shape = if beam.plain {
-                Shape::Sleeper(beams.kind)
-            } else {
-                Shape::Bearer(beams.kind)
-            };
-            put(
-                shape,
-                DMat4::from_cols(
-                    (x * length).extend(0.0),
-                    y.extend(0.0),
-                    z.extend(0.0),
-                    (0.5 * (beam.from + beam.to)).extend(1.0),
-                ),
-            );
-            if level == Level::Near {
-                world.fastenings(&beam, beams.kind, &near, &mut parts);
-            }
-        }
-        parts.into_iter().for_each(|(shape, at)| put(shape, at));
-        if level == Level::Near {
-            for joint in world.joints(track, stretch.from, stretch.to) {
-                if joint >= stretch.to || joint > rail.length(0) - 0.6 {
-                    continue;
-                }
-                let (point, across) = world.station(track, 0, joint);
-                let (sin, cos) = f64::from(rail.paths[0].roll_at(joint)).sin_cos();
-                let height = world.shape(track).size.height / 0.172;
-                for side in [-1.0, 1.0] {
-                    let x = (across * cos - DVec3::Y * sin) * side;
-                    let y = across * sin + DVec3::Y * cos;
-                    let mut at = point + x * (0.5 * rail.gauge);
-                    at += world.settle(track, 0, joint, point, across, at);
-                    put(
-                        Shape::Fishplates,
-                        DMat4::from_cols(
-                            x.extend(0.0),
-                            (y * height).extend(0.0),
-                            x.cross(y).extend(0.0),
-                            at.extend(1.0),
-                        ),
-                    );
-                }
-            }
-        }
     }
 
     /// What moves with a switch: its blades and a movable nose, as they lie now, against an origin. To be made anew while

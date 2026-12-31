@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What is worked out before anything is drawn. What is drawn is looked at in `tests/look.rs`.
 
+mod models;
+
 use std::f64::consts::PI;
 
 use proptest::prelude::*;
@@ -10,6 +12,7 @@ use rsz_scenery::{Buckle, Path, Stretch, TrackKind, TrackLook, Uneven};
 use super::knots;
 use super::layout::End;
 use super::rules::*;
+use super::shape::RailShape;
 use super::*;
 use crate::tests::{Layout, at, line};
 

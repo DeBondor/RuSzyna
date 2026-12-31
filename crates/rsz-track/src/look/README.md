@@ -2,9 +2,10 @@
 
 Works out what the track looks like from close up, as meshes and places of shapes which a renderer takes as plain data. Rails with their
 profile, blades, frogs, wing and check rails, movable noses, crossings at any angle, sleepers and timbers with fastenings, joints, buffer
-stops and the ballast. Every shape and picture is worked out in code. It reads no files and takes no part in the simulation. Ported from
+stops and the ballast. Every shape and picture is worked out in code, but for those a scenery names files for, which the caller finds
+(`Sources`). It reads no files itself and takes no part in the simulation. Ported from
 `RailCrossings.cpp`, `RailPlan.cpp`, `RailCarve.cpp`, `RailLayer.cpp`, the lofts of `Segment.cpp`, `SleeperPaths.cpp`,
-`SleeperFeatures.cpp`, `SleeperLines.cpp`, `SleeperLayout.cpp`, `SleeperFastenings.cpp` and `TrackBlend.cpp` of MaSzyna.
+`SleeperFeatures.cpp`, `SleeperLines.cpp`, `SleeperLayout.cpp`, `SleeperFastenings.cpp`, `SleeperModels.cpp`, `RailProfile.cpp` and `TrackBlend.cpp` of MaSzyna.
 
 ```rust
 let look = Look::new(&network, &entries, &|texture| info_of(texture), Options::default());
@@ -27,6 +28,8 @@ A built `Chunk` has an origin in the world, from which everything in it is measu
 - `ballast`: triangles with the texture the scenery names. Where a track passes into the next one, `passing` tells for each corner how far
   it is from the ends, and `passing_weights` how much of which texture that makes, best worked out for each pixel;
 - `places`: where each `Shape` is, to be drawn as instances of `Shape::mesh`;
+- `models`: where the shapes of the models of sleepers and timbers are which the scenery names, in the same way; `Look::model_shapes` gives them all
+  beforehand;
 - `switches`: whose blades are to be got with `Look::moving`.
 
 `Look` is a copy, `Send` and `Sync`: the simulation may change its `Network` while chunks are built. What several chunks need (crossings,
@@ -35,7 +38,8 @@ planed heads, timbers) is worked out once, by whoever needs it first.
 ## What it does
 
 - **Rails** by their measures: 60E1, 49E1, R65 and a light one, by the name of the profile in the scenery, or one for all
-  (`Options::rails`).
+  (`Options::rails`). `Look::with_sources` asks for `models/tory/railprofile_<name>.txt`, for tracks without a name for `default`, and lays the rail of
+  the file, grooved ones too; where it is one of those made here within 3 mm, that one, for its edges are rounder.
 - **Wear** (`Wear`): how bright the wheels keep the head and how rusty the rest is, for all tracks or by the names of the textures and the
   quality of the track. It goes over from track to track within `wear_passing` metres. It is no material of its own: `u` of the steel goes from
   rust over dark steel to bright steel, so one material does for all rails. At crossings the wheels of the busier track leave their band.
@@ -45,7 +49,11 @@ planed heads, timbers) is worked out once, by whoever needs it first.
 - **Switches**: each blade has tables of its width, its height and its bend, worked out of the two curves, up to the heel, which lies where
   the open blade leaves room for the wheels. The parts of a double slip end their blades before the diamond. `movablenose` gives a nose which moves.
 - **Sleepers and timbers**: concrete or wood by the name of the ballast (`tpb...`, `tpd...`). Timbers lie under all rails they can carry, turn
-  to the bisector of frogs and crossings, and are parted where tracks go apart. None lies over another one.
+  to the bisector of frogs and crossings, and are parted where tracks go apart. None lies over another one. A track with `sleepermodel` has
+  its model whole, with its origin at the top of the rails moved up as the scenery says, and the ballast moved by its last number. One with
+  `timbermodel` has timbers put together of the parts `begin`, `main` and `end` of that model, or the whole of it stretched, with the
+  fastenings `plate`, `chair`, `check` and `slide` if it has them; timbers of tracks beside take the model most of theirs lie near.
+  Where such a model isn't found, and for tracks which name none, the beams are those made here.
 - **Fastenings**: plates, clips for concrete and for wood, slide plates and braces under blades, chairs of check rails.
 - **Buffer stops** by `bufferstop1` and `bufferstop2`, by their kind and height.
 - **Uneven and buckled track** moves the rails, the ballast and the beams.
@@ -119,13 +127,16 @@ of the two sceneries: that of zwierzyniec is the same one, that of Galicja has a
 
 ## Missing
 
-- Grooved rails of trams: they are laid as plain ones. No installed scenery names a grooved profile.
-- Profiles from the files of an installation (`railprofile_*.txt`): only their names are used. `RailProfile` of `mesh` keeps its points to itself.
+- The grooves of tram rails at crossings and switches (`rail_size::grooved`): there they are cut as plain rails are. No installed scenery names one.
+- The blade of a profile of a file: the blades are made of the rail.
 - The section of the blades is that of the rail with its foot raised. Wing rails are raised too, but keep the web and the foot of the plain rail.
 - A blade doesn't begin at the joint between two pieces of a path, as the original has it where the scenery gives pieces.
 - A list of the models of classic sceneries which this takes the place of.
 - Turntables: their track is drawn by `mesh`.
-- `timbermodel` and `sleepermodel` aren't used: the beams are always our own.
+- The models for all tracks which name none (`sleepers3d`, `sleepers3dplain`): the beams made here stand for them.
+- Fastenings of a model of timbers: each rail has one, plates are narrowed between two rails close to each other; one check chair under
+  several rails (`fastened_rails::fit`, `whole`, `crowd`, `along`) isn't made. The blades slide 18 mm up whatever its slide plate says. No
+  installed model was there to look at.
 - Loose stones, cables, magnets, point machines and rods between the blades.
 - Beams where three tracks too close to part run together, or two at different heights: some are left out, see the table.
 - What it costs to draw was not measured, only what it costs to build.

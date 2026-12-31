@@ -30,6 +30,8 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
 - `power_lines` has what belongs to the power lines of `catenary::powerline` besides: the catalogues beside the models of a set, the lamps
   drawn with models of the game and how those are hung, and `findings`, which tells lines hanging too low, poles bent too much and
   lamps running into each other.
+- `sweep`: models laid along curves (`node … sweep … endsweep`): platforms, fences and walls bent to follow the track, with the gaps between them
+  filled along the tracks which join them and the platforms kept off the structure gauge. `Sweeps::read`, then `shapes` and `chunks`.
 - `check` finds suspicious tracks, `rails_across` those which lie across another one and hold it in the heat, `wire_shortfall` and
   `WireAhead` how much short of a stop a train stays under the wire, `map_lines` and `map_marks` are the lines of the map.
 
@@ -173,6 +175,8 @@ The ETCS was not run beside the original on a scenery.
 
 - A scenery on a curved body (`world_geometry`): the ground is a plane, for roads and points as well.
 - What of the 3D look and of the lines by types is missing is told in `src/look/README.md` and `src/catenary/README.md`.
+- Of `sweep`: what only the editor of the original has (export, projection on a curve), bridging a gap over the lanes of new roads, and a
+  scenery on a curved body. A curve past the end of the tracks goes on for at most 250 km.
 - The wind on wires is up to the caller, who gives `sway`; the formula is in rsz-dynamics. `WireAhead` looks at still wires.
 - `stops_under_wire` of `aiwire`, which stops keep the pantograph under the wire: it is of the driver.
 - Loading and dropping parts of a world on the way: all tracks are joined at once.

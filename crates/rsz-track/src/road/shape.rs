@@ -10,7 +10,7 @@ use super::axis::{Axis, Frame, rough_lift, rough_step};
 use super::barrier::{BarrierKind, BarrierLine};
 use super::definition::{Bank, Markings, MedianKind, RoadDefinition, Side, SideKind};
 use super::junction::{JunctionDefinition, RightOfWay};
-use super::{Roads, StopLine};
+use super::{Roads, StopLine, hatch};
 use crate::mesh::Vertex;
 use crate::num::lerp as mix;
 
@@ -468,7 +468,7 @@ pub fn road_shape(road: &RoadDefinition, ratio: Ratio<'_>, origin: DVec3) -> Vec
         }
     }
     if let Some(cover) = paint(road.markings) {
-        markings(&mut maker, road, &axis, &cover, finer(step.min(DASH_STEP)));
+        markings(&mut maker, road, &axis, &cover, finer(step.min(DASH_STEP)), fine);
     }
     if rough > 0.0 {
         for mesh in &mut maker.meshes {
@@ -574,7 +574,8 @@ fn island(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, step: f64, rati
     }
 }
 
-fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, cover: &Cover, step: f64) {
+/// `fine`: the longest piece which follows the waves of an uneven road, 0 on an even one.
+fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, cover: &Cover, step: f64, fine: f64) {
     let length = axis.length();
     let texture = f64::from(road.texture_length).max(0.01);
     type Line<'l> = &'l dyn Fn(f64) -> f64;
@@ -683,19 +684,12 @@ fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, cover: &Cover
             }
             let slant = wide.clamp(0.0, (spacing - STRIPE - 0.25).max(0.0));
             let start = centre - 0.5 * (slant + STRIPE);
-            let points = [
-                edge(start, 1.0),
-                edge(start + slant, -1.0),
-                edge(start + slant + STRIPE, -1.0),
-                edge(start + STRIPE, 1.0),
-            ];
-            maker.plate(
-                cover,
-                false,
-                points,
-                [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
-                DVec3::Y,
-            );
+            let left = [start, start + STRIPE].map(|station| edge(station, 1.0));
+            let right = [start, start + STRIPE].map(|station| edge(station + slant, -1.0));
+            // only the corners are lifted with an uneven road, so there the stripe is in pieces as short as those of the surface
+            for (points, uvs) in hatch::stripe(left, right, fine) {
+                maker.plate(cover, false, points, uvs, DVec3::Y);
+            }
         }
     }
 }
@@ -1285,6 +1279,44 @@ mod tests {
         assert!((area(&meshes, &material("asphalt")) - 9.0 * 60.0).abs() < 1e-3);
         let green = area(&meshes, &material("grass"));
         assert!(green > 116.0 && green < 120.0, "{green}");
+    }
+
+    fn hatched(rough: f32) -> Vec<RoadMesh> {
+        let mut road = straight(60.0);
+        road.median = Median {
+            kind: MedianKind::Painted,
+            width: [4.0; 2],
+            ..Median::default()
+        };
+        road.changes = vec![LaneChange::NONE];
+        (road.rough, road.rough_wave) = (rough, 6.0);
+        road_shape(&road, &|_| 1.0, DVec3::ZERO)
+    }
+
+    #[test]
+    fn the_stripes_of_a_painted_median_follow_an_uneven_road() {
+        let meshes = hatched(0.15);
+        let mut count = 0;
+        for mesh in meshes.iter().filter(|mesh| mesh.cover == WHITE) {
+            for three in mesh.indices.as_chunks::<3>().0 {
+                let corners = three.map(|corner| mesh.vertices[corner as usize].position.as_dvec3());
+                let middle = (corners[0] + corners[1] + corners[2]) / 3.0;
+                let ground = rough_lift(middle, 0.15, 6.0);
+                // as the surface, which has pieces as short, it neither sinks into the waves nor floats
+                assert!((middle.y - LIFT - ground).abs() < 0.012, "{middle} over {ground}");
+                count += usize::from(middle.x.abs() < 1.7);
+            }
+        }
+        assert!(count > 20 * 2 * 4, "{count}");
+    }
+
+    #[test]
+    fn an_even_painted_median_costs_what_it_did() {
+        let meshes = hatched(0.0);
+        let white = meshes.iter().find(|mesh| mesh.cover == WHITE).expect("the paint");
+        // twenty stripes from one edge line to the other
+        let within = |corner: &&u32| white.vertices[**corner as usize].position.x.abs() < 1.7;
+        assert_eq!(white.indices.iter().filter(within).count(), 20 * 6);
     }
 
     #[test]

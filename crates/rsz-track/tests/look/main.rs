@@ -6,6 +6,7 @@
 mod scenes;
 
 mod installation;
+mod named;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

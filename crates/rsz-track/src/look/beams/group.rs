@@ -7,7 +7,8 @@ use rsz_core::glam::{DVec2, DVec3, dvec2};
 use super::super::gauge::{plan, unit};
 use super::super::rules::{
     BEAM_OVERHANG_MIN, CROSSING_SINE_MIN, END_GAP, FLANGEWAY, GRID_ANGLE, GUARD_REACH, HALF_WIDTH,
-    LENGTH_CAP, PITCH, PITCH_MAX, PITCH_MIN, RAIL_HEAD, RAIL_WEB, SLEEPER_TURN, TIMBER_TURN, WIDE_ANGLE,
+    LENGTH_CAP, PANEL_REACH, PITCH, PITCH_MAX, PITCH_MIN, RAIL_HEAD, RAIL_WEB, SLEEPER_TURN, TIMBER_TURN,
+    WIDE_ANGLE,
 };
 use super::super::world::World;
 use super::features::{self, Feature};
@@ -64,6 +65,7 @@ pub(super) fn lay(world: &World, tracks: &[usize]) -> Laid {
     group.keep_apart();
     group.fill_gaps();
     group.keep_apart();
+    group.share_panels();
     let mut laid = Laid::default();
     for track in tracks {
         laid.beams.insert(*track, Vec::new());
@@ -444,6 +446,9 @@ impl Group<'_> {
             && !self.is_crossing_timber(index, distance);
         let track = path.track;
         let on = path.path;
+        let panel = (bands.iter().filter(|band| band.carried))
+            .map(|band| band.path.track)
+            .find(|track| self.world.rails[*track].own.names_timbers);
         let mut beams = Vec::new();
         for (piece, way) in pieces.iter().zip(&ways) {
             // turned about where the middle of its track crosses the line
@@ -462,6 +467,7 @@ impl Group<'_> {
                 core: piece.core.map(|core| core - piece.from),
                 path: on,
                 at: distance,
+                panel,
             });
         }
         for (index, at, along) in laid_lines {
@@ -513,6 +519,33 @@ impl Group<'_> {
         }
         for (index, at, along) in wanted {
             self.lay_line(index, at, false, along);
+        }
+    }
+
+    /// The timbers whose lines carry no track with a model of timbers of its own are of that of the nearest one with one.
+    fn share_panels(&mut self) {
+        let middle = |beam: &Beam| plan(0.5 * (beam.from + beam.to));
+        let timbers = self.beams.iter().filter(|(_, beam)| !beam.plain);
+        let panels: Vec<(DVec2, usize)> = timbers
+            .filter_map(|(_, beam)| Some((middle(beam), beam.panel?)))
+            .collect();
+        if panels.is_empty() {
+            return;
+        }
+        let mut grid: PlanGrid<(DVec2, usize)> = PlanGrid::new(3.0);
+        for own in &panels {
+            grid.insert(own.0, PANEL_REACH, own);
+        }
+        for (_, beam) in &mut self.beams {
+            if beam.plain || beam.panel.is_some() {
+                continue;
+            }
+            let here = middle(beam);
+            beam.panel = (grid.at(here).iter())
+                .map(|(at, panel)| (at.distance(here), *panel))
+                .filter(|(away, _)| *away < PANEL_REACH)
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, panel)| panel);
         }
     }
 

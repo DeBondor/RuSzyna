@@ -93,5 +93,7 @@ pub(super) const FASTENING_GAP: f64 = 0.01;
 pub(super) const PLATE: f64 = 0.012;
 /// How far before the tip of the blade the slide chairs of its stock rail begin.
 pub(super) const CHAIR_LEAD: f64 = 0.3;
+/// How near the timbers whose model one without its own takes have to be.
+pub(super) const PANEL_REACH: f64 = 1.5;
 /// How far the beams stick out of the ballast.
 pub(super) const BEAMS_OUT: f64 = 0.055;

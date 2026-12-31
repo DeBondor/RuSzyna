@@ -17,7 +17,7 @@ use rsz_vfs::{Layer, LayerSource, Vfs};
 
 use crate::{flange_meets, info};
 
-fn files() -> Option<Vfs> {
+pub(crate) fn files() -> Option<Vfs> {
     let folder = std::env::var_os("RSZ_MASZYNA_DIR").map(PathBuf::from)?;
     let layer = Layer::scan(LayerSource::installation(&folder)).expect("the installation can be read");
     Some(Vfs::new(vec![Arc::new(layer)]).expect("one layer has no conflicts"))
@@ -28,7 +28,12 @@ fn megabytes(bytes: usize) -> f64 {
 }
 
 /// Builds chunks on some threads, and gives what they come to: triangles and bytes, the longest one, and the time.
-fn build_all(look: &Look, chunks: &[ChunkId], level: Level, threads: usize) -> (usize, usize, f64, f64) {
+pub(crate) fn build_all(
+    look: &Look,
+    chunks: &[ChunkId],
+    level: Level,
+    threads: usize,
+) -> (usize, usize, f64, f64) {
     let next = AtomicUsize::new(0);
     let start = Instant::now();
     let parts: Vec<(usize, usize, f64)> = std::thread::scope(|scope| {
@@ -64,7 +69,7 @@ fn switches_about(network: &Network, place: DVec3) -> usize {
 }
 
 /// The switch with the most others within 600 m.
-fn station(network: &Network) -> Option<DVec3> {
+pub(crate) fn station(network: &Network) -> Option<DVec3> {
     (network.tracks().iter())
         .filter(|track| track.kind == TrackKind::Switch && track.look.is_some())
         .map(|track| track.middle)

@@ -46,7 +46,7 @@ const DEFAULT: [[f32; 5]; 24] = [
 /// The profile of a rail and of a blade, from the inner edge of the head: `models/tory/railprofile_<name>.txt`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RailProfile {
-    pub(super) rail: Vec<Vertex>,
+    pub(crate) rail: Vec<Vertex>,
     pub(super) blade: Vec<Vertex>,
 }
 

@@ -94,6 +94,11 @@ impl World {
 
     /// How far under the top of the rails the top of the ballast is.
     fn bed_top(&self, track: usize, level: Level) -> f64 {
+        let own = &self.rails[track].own;
+        if self.rails[track].beams.is_some() && own.plain.is_some() {
+            // as the scenery has it for the model of its own, from anywhere
+            return self.shape(track).size.height - own.raised;
+        }
         // from afar there are no beams, but those painted on the texture
         if self.rails[track].beams.is_some() && level != Level::Far {
             self.seat(track) + BEAMS_OUT

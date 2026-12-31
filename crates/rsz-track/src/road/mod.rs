@@ -11,6 +11,7 @@ mod axis;
 pub mod barrier;
 mod definition;
 mod gates;
+mod hatch;
 mod junction;
 mod lay;
 mod places;
