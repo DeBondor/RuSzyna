@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PHYSICS_DT, VehicleId};
@@ -206,6 +207,12 @@ impl Runner {
 
     /// Lets so many seconds of the clock on the wall pass. The scenes of the steps made are added to `scenes`.
     pub fn advance(&mut self, seconds: f64, scenes: &mut Vec<Arc<Scene>>) {
+        self.advance_for(seconds, Duration::MAX, scenes);
+    }
+
+    /// Like [`Runner::advance`], but stops after `budget` of wall-clock time (having done at least one step when any is due) so a
+    /// slow simulation cannot starve incoming orders or scene updates.
+    pub fn advance_for(&mut self, seconds: f64, budget: Duration, scenes: &mut Vec<Arc<Scene>>) {
         // what came of an order is told without a step too, and so in a pause
         self.hear();
         let mut pace = self.pace();
@@ -222,11 +229,16 @@ impl Runner {
         }
         let most = MOST_OWED * pace.speed.max(1.0);
         self.owed = (self.owed + seconds.max(0.0) * pace.speed).min(most);
+        let begun = Instant::now();
         // a hair under a whole step counts as one, or the rounding of the sums would lose steps
         while self.owed >= PHYSICS_DT - 1e-9 {
             self.owed = (self.owed - PHYSICS_DT).max(0.0);
             self.step();
             scenes.push(Arc::clone(&self.last));
+            if budget != Duration::MAX && begun.elapsed() >= budget {
+                self.owed = self.owed.min(PHYSICS_DT);
+                break;
+            }
         }
     }
 

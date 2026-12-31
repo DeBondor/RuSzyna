@@ -130,6 +130,17 @@ pub fn seat_at(world: &WalkWorld, vehicle: VehicleId, position: DVec3) -> Option
     Some(SeatRef { vehicle, seat })
 }
 
+/// Which people need ground chunks built in `rsz-sim`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GroundNeed {
+    /// Every person not already walked by the renderer (singleplayer and host).
+    All,
+    /// Only local people (client: remote people are never checked here).
+    LocalOnly,
+    /// Skip building ground chunks (initial restore before `play_along` knows who is local).
+    None,
+}
+
 impl Folk {
     /// Somebody comes into the world, on foot, at a place with ground below it.
     pub fn enter(&mut self, player: Player, position: DVec3, yaw: f64) {
@@ -360,15 +371,16 @@ impl Folk {
     pub fn show_own(&mut self, id: WalkerId, state: &WalkState) {
         self.show_unchecked(id, state);
         if let Some(person) = self.persons.get_mut(&id) {
-            person.shown = true;
             person.own = Some(*state);
         }
     }
 
     /// Where another machine has a person, without a question: on the machine of another player, who is told by the host.
+    /// They aren't walked or checked here, so no ground is made for them.
     pub fn show_unchecked(&mut self, id: WalkerId, state: &WalkState) {
         if let Some(person) = self.persons.get_mut(&id) {
             person.waits = false;
+            person.shown = true;
             self.people.set_guest(id, state);
         }
     }
@@ -411,6 +423,7 @@ impl Folk {
         objects: &Objects,
         vehicles: &mut VehicleWorld,
         dt: f64,
+        ground: GroundNeed,
     ) {
         if self.persons.is_empty() {
             return;
@@ -515,7 +528,17 @@ impl Folk {
                 continue;
             };
             all.push(place);
-            if self.persons.get(&id).is_none_or(|person| !person.shown) {
+            let shown = self.persons.get(&id).is_some_and(|person| person.shown);
+            let remote = u16::try_from(id.0)
+                .ok()
+                .and_then(|raw| self.players.get(&PlayerId(raw)))
+                .is_some_and(|player| player.remote);
+            let needs = match ground {
+                GroundNeed::All => !shown,
+                GroundNeed::LocalOnly => !shown && !remote,
+                GroundNeed::None => false,
+            };
+            if needs {
                 feet.push(place);
             }
         }

@@ -301,8 +301,18 @@ impl Simulation {
         }
         self.settle_events();
 
-        self.folk
-            .follow(&self.content, &self.rail.objects, &mut self.rail.vehicles, FRAME);
+        let ground = if self.rail.leads {
+            crate::people::GroundNeed::All
+        } else {
+            crate::people::GroundNeed::LocalOnly
+        };
+        self.folk.follow(
+            &self.content,
+            &self.rail.objects,
+            &mut self.rail.vehicles,
+            FRAME,
+            ground,
+        );
         self.step_shake();
         self.folk.step(FRAME, &mut self.rail.out);
         self.wildlife.step(
@@ -750,8 +760,18 @@ impl Simulation {
     /// Somebody comes to play, on foot at a place in the world. Their feet look for the ground below it.
     pub fn enter(&mut self, player: Player, position: DVec3, yaw: f64) {
         self.folk.enter(player, position, yaw);
-        self.folk
-            .follow(&self.content, &self.rail.objects, &mut self.rail.vehicles, 0.0);
+        let ground = if self.rail.leads {
+            crate::people::GroundNeed::All
+        } else {
+            crate::people::GroundNeed::LocalOnly
+        };
+        self.folk.follow(
+            &self.content,
+            &self.rail.objects,
+            &mut self.rail.vehicles,
+            0.0,
+            ground,
+        );
     }
 
     /// Somebody who plays alone, and may do everything.
@@ -796,16 +816,36 @@ impl Simulation {
     /// Puts a person somewhere at once, without a question: at the start, or by the host.
     pub fn place_person(&mut self, id: WalkerId, frame: Frame, position: DVec3, yaw: f64) {
         self.folk.place(id, frame, position, yaw);
-        self.folk
-            .follow(&self.content, &self.rail.objects, &mut self.rail.vehicles, 0.0);
+        let ground = if self.rail.leads {
+            crate::people::GroundNeed::All
+        } else {
+            crate::people::GroundNeed::LocalOnly
+        };
+        self.folk.follow(
+            &self.content,
+            &self.rail.objects,
+            &mut self.rail.vehicles,
+            0.0,
+            ground,
+        );
     }
 
     /// The same for a place another machine told: at that of a seat the person sits.
     #[cfg(feature = "net")]
     pub(crate) fn put_person_back(&mut self, id: WalkerId, frame: Frame, position: DVec3, yaw: f64) {
         self.folk.put_back(id, frame, position, yaw);
-        self.folk
-            .follow(&self.content, &self.rail.objects, &mut self.rail.vehicles, 0.0);
+        let ground = if self.rail.leads {
+            crate::people::GroundNeed::All
+        } else {
+            crate::people::GroundNeed::LocalOnly
+        };
+        self.folk.follow(
+            &self.content,
+            &self.rail.objects,
+            &mut self.rail.vehicles,
+            0.0,
+            ground,
+        );
     }
 
     /// Where the person of a player is, for a game which walks them itself. It is believed.

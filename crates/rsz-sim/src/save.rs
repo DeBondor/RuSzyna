@@ -371,11 +371,17 @@ impl Simulation {
             simulation.take_back_trains();
         }
         simulation.rail.objects.follow(&simulation.events);
+        let ground = if saved.for_joining {
+            crate::people::GroundNeed::None
+        } else {
+            crate::people::GroundNeed::All
+        };
         simulation.folk.follow(
             content,
             &simulation.rail.objects,
             &mut simulation.rail.vehicles,
             0.0,
+            ground,
         );
         simulation.rail.out.clear();
         Ok(simulation)

@@ -21,11 +21,11 @@ use super::host::{rights_of, vehicle_of};
 use super::line::{
     Told, follow_change, give_up, pack, set_coupling, show, show_people, take, tell_couplings, tell_person,
 };
+use super::operation_of;
 use super::parcel::{
     ASKING, Cells, Effects, MOVEMENTS, OfVehicles, PARTS, Parcel, Terms, ToHost, ToPlayer, VERSION, read,
     write,
 };
-use super::{MOST_FRAMES, operation_of};
 use crate::action::{Action, Leaving, Refusal, Rights};
 use crate::happening::Happening;
 use crate::load::Content;
@@ -44,6 +44,8 @@ const ANSWERED_WITHIN: f64 = 8.0;
 const COUPLING_WITHIN: f64 = 12.0;
 /// A clock which leaps farther than this is followed at once \[frames\].
 const LEAP: u64 = 500;
+/// The most simulation frames a client catches up in a single call, so a slow machine does not stall its runner thread.
+const MOST_CLIENT_FRAMES: u32 = 6;
 
 /// How far a machine is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,7 +215,7 @@ impl ClientBridge {
             simulation.leap_to(wanted - 1);
         }
         let mut done = 0;
-        while simulation.frames() < wanted && done < MOST_FRAMES {
+        while simulation.frames() < wanted && done < MOST_CLIENT_FRAMES {
             let time = self.terms.world_time(simulation.frames() + 1);
             show(simulation, session, time);
             show_people(simulation, session);

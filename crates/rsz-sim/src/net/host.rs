@@ -776,6 +776,7 @@ impl HostBridge {
                 if told.is_none_or(|told| now - told > BACK_AGAIN)
                     && let Some(walker) = simulation.folk().walker(id)
                 {
+                    tracing::warn!(player = player.0, "a person isn't believed: {why:?}");
                     self.told_back.insert(player, now);
                     let back = ToPlayer::Back {
                         frame: walker.frame,

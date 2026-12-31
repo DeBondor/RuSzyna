@@ -32,6 +32,8 @@ const ASTRAY: f64 = 0.008;
 const KEPT: usize = 32;
 /// The thread looks for orders at least so often.
 const LONGEST_SLEEP: Duration = Duration::from_millis(20);
+/// At most so long is spent stepping before publishing scenes and reading new orders.
+const MOST_WORK: Duration = Duration::from_millis(40);
 
 /// What the thread leaves for the pictures.
 struct Board {
@@ -228,7 +230,7 @@ fn run(mut runner: Runner, inbox: &Receiver<Order>, board: &Mutex<Board>) {
         let now = Instant::now();
         let passed = (now - last).as_secs_f64();
         last = now;
-        runner.advance(passed, &mut scenes);
+        runner.advance_for(passed, MOST_WORK, &mut scenes);
         let happened = runner.take_happened();
         let new_pace: Pace = runner.pace();
         if scenes.is_empty() && happened.is_empty() && new_pace == pace {
