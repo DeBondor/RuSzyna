@@ -7,6 +7,7 @@
 
 mod brake_buttons;
 mod company;
+mod dispatch;
 mod drive;
 pub mod facts;
 mod instructor;
@@ -43,7 +44,9 @@ use crate::session::Party;
 use crate::session::saving::{SaveWish, Saver};
 use crate::text::{plain, say, say_with};
 use crate::world::looks;
-use crate::world::scene::{CabScene, DrivingScene, Looked, ModelChange, Scene, VehicleScene, VehicleShake};
+use crate::world::scene::{
+    CabScene, DrivingScene, Looked, ModelChange, ObstacleScene, Scene, VehicleScene, VehicleShake,
+};
 use crate::world::weather::weather_scene;
 use crate::world::{Act, Me, News, Pace, Thing, World};
 use company::Company;
@@ -118,6 +121,8 @@ pub struct RunningWorld {
     sweeps: u64,
     swept_at: f64,
     models: Arc<BTreeMap<InstanceId, ModelChange>>,
+    /// What an instructor has put down.
+    obstacles: Arc<[ObstacleScene]>,
     /// Whether each track-side protection point model is currently hidden by its memory cell.
     hidden_points: Vec<bool>,
     /// Buttons pressed by hand, to be let go after the next frame.
@@ -181,6 +186,7 @@ impl RunningWorld {
             sweeps: 0,
             swept_at: f64::NEG_INFINITY,
             models: Arc::default(),
+            obstacles: Arc::default(),
             hidden_points: vec![false; content.point_models.len()],
             pressed: Vec::new(),
             cab: None,
@@ -699,6 +705,8 @@ impl RunningWorld {
                     self.hear_signal(telling.by, person);
                 }
             }
+            Happening::Route { number, news } => self.tell_route(number, news),
+            Happening::ObstacleHit { obstacle, vehicle } => self.tell_hit(obstacle, vehicle),
             Happening::Accident(notice) => tracing::info!("an accident: {notice:?}"),
             _ => {}
         }
@@ -874,6 +882,8 @@ impl World for RunningWorld {
     fn show(&mut self, scene: &mut Scene) {
         // also while the time stands
         self.with_outside(Outside::serve);
+        self.reporter.answer(&self.simulation, self.me);
+        self.follow_obstacles();
         let share = if self.halfway && self.moved { 0.5 } else { 1.0 };
         let view = self.simulation.view();
         let vehicles = view.vehicles().filter_map(|seen| {
@@ -907,6 +917,7 @@ impl World for RunningWorld {
         scene.vehicles = vehicles.collect();
         scene.vehicles.sort_by_key(|vehicle| vehicle.id);
         scene.models = Arc::clone(&self.models);
+        scene.obstacles = Arc::clone(&self.obstacles);
         scene.changing = Arc::clone(self.simulation.content().footing.changing());
         let things = self.simulation.folk().ground().things();
         scene.things = things.map(|(id, chunk)| (id, Arc::clone(chunk))).collect();

@@ -24,6 +24,8 @@ pub enum Thing {
     Post(usize),
     Station(usize),
     Track(MapPath),
+    /// By its number.
+    Obstacle(u32),
 }
 
 /// Something under a point.
@@ -84,14 +86,15 @@ impl Map {
         }
         for (at, signal) in picked(&self.signals, &self.indices.signals, &rect) {
             let title = named("map.signal", Some(&signal.name));
-            let details = vec![live.aspect(signal).label()];
-            add(
-                Thing::Signal(at),
-                plan(signal.position),
-                title,
-                details,
-                orders::of_signal(signal, live),
-            );
+            let mut details = vec![live.aspect(signal).label()];
+            let mut orders = orders::of_signal(signal, live);
+            let mut routes = live.dispatched().routes.iter();
+            if let Some(route) = routes.find(|route| route.from == signal.cell) {
+                let (words, order) = self.of_route(route, live);
+                details.extend(words);
+                orders.extend(order);
+            }
+            add(Thing::Signal(at), plan(signal.position), title, details, orders);
         }
         for (at, switch) in picked(&self.switches, &self.indices.switches, &rect) {
             let title = named("map.switch", switch.name.as_deref());
@@ -139,6 +142,16 @@ impl Map {
                 Vec::new(),
             );
         }
+        for obstacle in &live.dispatched().obstacles {
+            let hit = obstacle.hit.then(|| Label::new("map.obstacle.hit"));
+            add(
+                Thing::Obstacle(obstacle.number),
+                plan(obstacle.position),
+                named("map.obstacle", Some(&obstacle.name)),
+                hit.into_iter().collect(),
+                Vec::new(),
+            );
+        }
         found.sort_by(|a, b| a.away.total_cmp(&b.away));
         for (at, station) in picked(&self.stations, &self.indices.stations, &rect) {
             found.push(Found {
@@ -177,13 +190,21 @@ impl Map {
         } else if velocity > 0.0 {
             details.push(Label::new("map.track.limit").with("speed", velocity));
         }
+        let mut orders = Vec::new();
+        for route in &live.dispatched().routes {
+            if route.is_over(path.track) {
+                let (words, order) = self.of_route(route, live);
+                details.extend(words);
+                orders.extend(order);
+            }
+        }
         Found {
             thing: Thing::Track(path),
             at: point,
             away,
             title,
             details,
-            orders: Vec::new(),
+            orders,
         }
     }
 

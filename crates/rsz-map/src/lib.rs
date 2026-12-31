@@ -6,6 +6,8 @@
 //! - [`Map::draw`] gives the [`Shape`]s for a [`View`], [`Map::under`] what is under the mouse with the [`Order`]s a player may
 //!   give there, as messages of `rsz-net`.
 //! - [`Map::strip`] is the route ahead of a train, [`Map::schematic`] a station straightened into parallel tracks.
+//! - A route from a signal is chosen with [`Map::route_start`] and [`Map::route_end`]; those which are set are drawn from the
+//!   [`Dispatched`] of a [`Moment`].
 //! - [`Station`]s are found by name with [`Map::find_stations`]; [`Standing`] is where somebody on foot begins.
 //!
 //! ```
@@ -54,6 +56,7 @@
 //! ```
 
 mod besides;
+mod dispatch;
 mod draw;
 mod index;
 mod legend;
@@ -77,6 +80,9 @@ mod text;
 mod under;
 
 pub use besides::Place;
+pub use dispatch::{
+    Dispatched, LockedRoute, ObstacleMark, ProposedRoute, RouteEnd, RoutePart, RouteState,
+};
 pub use draw::DrawOptions;
 pub use legend::legend;
 pub use map::{HIGHLIGHT_DISTANCE, Live, Map, Options, VehicleMark, route_place, train_label};

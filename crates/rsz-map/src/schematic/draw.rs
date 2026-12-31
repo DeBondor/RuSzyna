@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The schematic view of a station as shapes.
 
-use rsz_core::glam::Vec2;
+use rsz_core::glam::{DVec2, Vec2};
 use rsz_track::MapMarks;
 
 use super::{Piece, Schematic};
+use crate::dispatch::{RouteLook, RoutePart, stretch};
 use crate::draw::{AHEAD_DASH, OCCUPIED_WIDTH, SET_WIDTH, TRACK_WIDTH};
 use crate::lines::joined;
 use crate::map::{Live, Map};
@@ -101,20 +102,23 @@ impl Schematic {
                 Role::Platform,
             );
         }
-        let mut lines = |pieces: &mut dyn Iterator<Item = &Piece>, role, width: f32, dash| {
-            let cell = |point: [f32; 2]| point.map(|part| (part * 1000.0).round() as i64);
-            for points in joined(pieces.map(|piece| piece.points.clone()).collect(), cell) {
-                sheet.line(points.into_iter().map(|point| scale.at(point)), role, width, dash);
-            }
-        };
         // thinner in a small picture, where the levels are near each other
         let thin = (scale.unit.y / 26.0).clamp(0.6, 1.3);
-        lines(
+        draw_pieces(
+            &mut sheet,
+            &scale,
             &mut self.pieces.iter(),
             Role::Track,
             TRACK_WIDTH * thin.max(0.8),
             None,
         );
+        let dispatched = live.dispatched();
+        for route in &dispatched.routes {
+            self.draw_route(&mut sheet, live, &scale, &route.parts, RouteLook::of(route), thin);
+        }
+        let mut lines = |pieces: &mut dyn Iterator<Item = &Piece>, role, width: f32, dash| {
+            draw_pieces(&mut sheet, &scale, pieces, role, width, dash);
+        };
         let of = |paths: &[rsz_track::MapPath]| -> Vec<&Piece> {
             paths
                 .iter()
@@ -134,6 +138,12 @@ impl Schematic {
             OCCUPIED_WIDTH * thin,
             None,
         );
+        if let Some(proposed) = &dispatched.proposed {
+            let look = RouteLook::Proposed {
+                allowed: proposed.allowed,
+            };
+            self.draw_route(&mut sheet, live, &scale, &proposed.parts, look, thin);
+        }
         self.draw_gaps(&mut sheet, live, &scale, thin);
 
         for signal in &self.signals {
@@ -188,6 +198,44 @@ impl Schematic {
         }
         self.draw_trains(&mut sheet, live, &scale, text, thin);
         sheet.shapes
+    }
+
+    /// A route as far as it is in the picture.
+    fn draw_route(
+        &self,
+        sheet: &mut Sheet,
+        live: &Live<'_>,
+        scale: &Scale,
+        parts: &[RoutePart],
+        look: RouteLook,
+        thin: f32,
+    ) {
+        let mut lines: Vec<Vec<DVec2>> = Vec::new();
+        for part in parts {
+            let track = live.network.track(part.path.track);
+            let piece = self.places.get(&part.path).and_then(|at| self.pieces.get(*at));
+            let (Some(piece), Some(track)) = (piece, track) else {
+                continue;
+            };
+            let long = track.path(part.path.path).length().max(1e-6);
+            let [first, last] = piece.part;
+            let shown = |along: f64| (along / long - first) / (last - first).max(1e-9);
+            let points: Vec<DVec2> = (piece.points.iter())
+                .map(|point| DVec2::from(point.map(f64::from)))
+                .collect();
+            let points = stretch(&points, shown(part.from), shown(part.to));
+            let Some(start) = points.first() else { continue };
+            match lines.last_mut() {
+                Some(line) if line.last().is_some_and(|last| last.distance(*start) < 0.05) => {
+                    line.extend(&points[1..]);
+                }
+                _ => lines.push(points),
+            }
+        }
+        for line in lines {
+            let pixels = line.iter().map(|point| scale.at(point.as_vec2().into()));
+            sheet.route(&pixels.collect::<Vec<_>>(), look, thin.max(0.8));
+        }
     }
 
     /// The way a switch isn't set to begins with a gap at its points, so that the way is seen without a colour.
@@ -252,6 +300,21 @@ impl Schematic {
                 Role::Ink,
             );
         }
+    }
+}
+
+/// Pieces as lines, those which go on into each other in one.
+fn draw_pieces(
+    sheet: &mut Sheet,
+    scale: &Scale,
+    pieces: &mut dyn Iterator<Item = &Piece>,
+    role: Role,
+    width: f32,
+    dash: Option<[f32; 2]>,
+) {
+    let cell = |point: [f32; 2]| point.map(|part| (part * 1000.0).round() as i64);
+    for points in joined(pieces.map(|piece| piece.points.clone()).collect(), cell) {
+        sheet.line(points.into_iter().map(|point| scale.at(point)), role, width, dash);
     }
 }
 

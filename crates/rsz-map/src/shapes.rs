@@ -28,6 +28,8 @@ pub enum Role {
     /// The tracks around a train, as the switches are set.
     Ahead,
     Occupied,
+    /// A route somebody has set for a train.
+    Route,
     /// What the mouse is on, or what an order would set.
     Highlight,
     Stop,
@@ -64,6 +66,7 @@ impl Role {
             Role::Set => (0xe4e3dc, 0x24231f),
             Role::Ahead => (0xd9a520, 0x9a6c00),
             Role::Occupied => (0xe8574e, 0xc42f28),
+            Role::Route => (0x2cc4c4, 0x00747a),
             Role::Highlight => (0x4f9be8, 0x1f69bd),
             Role::Stop => (0xe8574e, 0xc42f28),
             Role::Go => (0x2fae66, 0x0c7a3d),
@@ -149,7 +152,7 @@ pub(crate) struct Sheet {
 }
 
 /// Pixels beyond the edges a line may reach and still be seen.
-const MARGIN: f32 = 12.0;
+pub(crate) const MARGIN: f32 = 12.0;
 /// The points kept of a line are this far apart, pixels.
 const STEP: f32 = 1.0;
 /// The most texts of a picture; more can't be read.
@@ -381,7 +384,7 @@ impl Sheet {
 }
 
 /// The part of a stretch near the picture, so that no point is millions of pixels away.
-fn clipped(from: Vec2, to: Vec2, size: [f32; 2]) -> [Vec2; 2] {
+pub(crate) fn clipped(from: Vec2, to: Vec2, size: [f32; 2]) -> [Vec2; 2] {
     let (mut start, mut end) = (0.0_f32, 1.0_f32);
     let way = to - from;
     for (from, way, size) in [(from.x, way.x, size[0]), (from.y, way.y, size[1])] {

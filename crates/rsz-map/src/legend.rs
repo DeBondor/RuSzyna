@@ -3,6 +3,7 @@
 
 use rsz_core::glam::Vec2;
 
+use crate::dispatch::RouteLook;
 use crate::draw::{AHEAD_DASH, DEAD_DASH, OCCUPIED_WIDTH, SET_WIDTH, TRACK_WIDTH, WIRE_WIDTH};
 use crate::shapes::{Align, Role, Shape, Sheet};
 use crate::signals::Aspect;
@@ -41,7 +42,8 @@ pub fn legend(language: Language, line: f32) -> (Vec<Shape>, [f32; 2]) {
         ),
         ("map.legend.shunting", Aspect::Shunting),
     ];
-    let count = lines.len() + signals.len() + 1;
+    let routes = [("map.legend.route", false), ("map.legend.route_shunting", true)];
+    let count = lines.len() + routes.len() + signals.len() + 2;
     let size = [17.0 * line, line * (count as f32 + 0.5)];
     let mut sheet = Sheet::new(size);
     let mut row = 0.0;
@@ -67,10 +69,24 @@ pub fn legend(language: Language, line: f32) -> (Vec<Shape>, [f32; 2]) {
             dash,
         );
     }
+    for (key, shunting) in routes {
+        let y = next(&mut sheet, key);
+        let look = RouteLook::Locked {
+            shunting,
+            cleared: true,
+        };
+        sheet.route(
+            &[0.4, 2.6].map(|x| Vec2::new(x * line, y)),
+            look,
+            (line / 21.0).clamp(0.6, 2.0),
+        );
+    }
     for (key, aspect) in signals {
         let y = next(&mut sheet, key);
         sheet.signal(Vec2::new(1.5 * line, y), Vec2::X, aspect, 0.55 * line);
     }
+    let y = next(&mut sheet, "map.legend.obstacle");
+    sheet.obstacle(Vec2::new(1.5 * line, y), false, 0.38 * line);
     let y = next(&mut sheet, "map.legend.platform");
     let corner = |x: f32, up: f32| Vec2::new(x * line, y + up * line);
     sheet.area(
@@ -100,7 +116,7 @@ mod tests {
             shapes.into_iter().filter_map(text).collect()
         };
         let (polish, english) = (texts(Language::Polish), texts(Language::English));
-        assert_eq!((polish.len(), english.len()), (11, 11));
+        assert_eq!((polish.len(), english.len()), (14, 14));
         assert!(
             polish
                 .iter()

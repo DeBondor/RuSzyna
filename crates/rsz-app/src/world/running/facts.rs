@@ -180,6 +180,18 @@ impl Reporter {
         }
     }
 
+    /// The window of the map looks at something else: that is answered at once, also while the time stands.
+    pub fn answer(&mut self, simulation: &Simulation, me: PlayerId) {
+        if self.wanted.map && self.books.is_asked() {
+            put(&mut self.facts.map, self.books.facts(simulation, me));
+        }
+    }
+
+    /// Whether somebody looks at the map.
+    pub fn shows_map(&self) -> bool {
+        self.wanted.map
+    }
+
     /// Something was done: what is shown of it shouldn't wait.
     pub fn hurry(&mut self, simulation: &mut Simulation, me: PlayerId) {
         self.refresh(simulation, me, |every| every <= TABLES);

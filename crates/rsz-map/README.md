@@ -15,7 +15,13 @@ crate opens no window and reads no files.
   route or a crossing. `Order::permission`, `is_allowed` and `roles` say who may give it by the roles of `rsz-net`, and
   `Order::change` is the message for the host, who decides. The events of a scenery need `Permission::Events`, which a
   dispatcher has. Those which throw one switch and do nothing else (`Switch::events`) need only `Permission::Switches`, so that a
-  shunter can work them; the host has to be told so with `set_event_right` of `rsz-net`.
+  shunter can work them; the host has to be told so with `set_event_right` of `rsz-net`. A single lamp has no permission, for it is a
+  tool of an instructor, and neither lamps nor routes have a `change()`: both go to `rsz-sim` as an action.
+- **Routes of a dispatcher** (`dispatch`): `Map::route_start` and `route_end` tell whether a way may begin or end at what was clicked, and
+  why not. `Moment::with` takes what the simulation has locked, the way which is proposed and the obstacles (`Dispatched`), as plain data.
+  A locked route is a tube with two edges around its track: whole for a train, dashed for shunting, with arrows once its signal is
+  cleared. A way which may be set is filled and has arrows, one which may not is dashed and has none. An obstacle is a triangle, hollow
+  once it was hit. So all of them are told apart without colours.
 - **Stations** come from the stop points (W4) of the memory cells and events. `Map::find_stations` finds them by a part of the name
   in any spelling. A `Station` has its stops with their tracks, its platforms, its extent, and `standing`, a place for somebody
   who begins on foot. `sure` says that it is on a platform which is there; otherwise look for the ground below it.
@@ -39,7 +45,8 @@ for shape in map.draw(&view, &live, &marks, &DrawOptions::default()) { /* a line
 
 for found in map.under(view.to_plan(mouse), 10.0 * view.scale, &live) {
     for order in found.orders.iter().filter(|order| order.is_allowed(player.permissions)) {
-        // a button with order.label.render(language), and order.warning first; then send order.change()
+        // a button with order.label.render(language), and order.warning first; then send order.change(),
+        // or for a lamp and a route what order.doing says
     }
 }
 
@@ -93,9 +100,8 @@ ground, on a computer which was building other things. The peak is that of the e
 ## Missing
 
 - Nothing is sent over a network here. The window is `screens/map.rs` of `rsz-app`.
-- Obstacles, end signals and commands to a train: the tools of an instructor, L03. The lamps of a signal one by one are there
-  (`Map::lamp_orders`), but no crate gives the states of the lamps back yet, so the caller has to.
-- Routes of a dispatcher: the scenery's own events are offered, nobody works out a route from one signal to another.
+- The way of a route isn't worked out here, nor whether it may be set: that is `rsz_sim::signals`. The caller gives the parts of it, and
+  the states of the lamps of a signal for `Map::lamp_orders`.
 - Turntables aren't drawn, since `Network::map_lines` leaves them out. A scenery on a curved body is drawn as a plane.
 - The platforms in many sceneries are triangles with a material that isn't called a platform. Then only the stop points tell of
   them, and `standing.sure` is false: with the ground read, 4 of 10 stations of baltyk_skm1 and 1 of 30 of calkowo_v2_cementa have a sure place.

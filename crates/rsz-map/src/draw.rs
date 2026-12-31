@@ -6,6 +6,7 @@ use rsz_core::glam::{DVec2, Vec2};
 use rsz_track::{MapMarks, MapPath, Network};
 
 use crate::besides::Place;
+use crate::dispatch::{RouteLook, RoutePart, place_of};
 use crate::lines::joined;
 use crate::map::{HIGHLIGHT_DISTANCE, Live, Map, VehicleMark, picked};
 use crate::plan::{Rect, View, plan};
@@ -35,6 +36,8 @@ mod until {
     pub const VEHICLE: f64 = 1.5;
     pub const KILOMETRE: f64 = 25.0;
     pub const HECTOMETRE: f64 = 0.8;
+    pub const OBSTACLE: f64 = 25.0;
+    pub const OBSTACLE_NAME: f64 = 1.2;
 }
 
 /// What to draw, and how large.
@@ -133,6 +136,7 @@ impl Map {
         picture.tracks(&mut sheet, marks);
         picture.vehicles(&mut sheet);
         picture.signals(&mut sheet);
+        picture.obstacles(&mut sheet);
         picture.names(&mut sheet);
         sheet.shapes
     }
@@ -206,6 +210,11 @@ impl Picture<'_> {
                 None,
             );
         }
+        let dispatched = self.live.dispatched();
+        // under all others, so that what is on a route is seen in its tube
+        for route in &dispatched.routes {
+            self.route(sheet, &route.parts, RouteLook::of(route));
+        }
         // in the order of the original: what lies around the trains, the switches, the taken tracks, what is pointed at
         self.paths(sheet, &marks.around, Role::Ahead, SET_WIDTH, Some(AHEAD_DASH));
         if self.scale <= until::SWITCH {
@@ -219,6 +228,34 @@ impl Picture<'_> {
             OCCUPIED_WIDTH,
             None,
         );
+        if let Some(proposed) = &dispatched.proposed {
+            let look = RouteLook::Proposed {
+                allowed: proposed.allowed,
+            };
+            self.route(sheet, &proposed.parts, look);
+        }
+    }
+
+    fn route(&self, sheet: &mut Sheet, parts: &[RoutePart], look: RouteLook) {
+        for line in self.map.route_lines(self.live.network, parts) {
+            let pixels = line.iter().map(|point| Vec2::from(self.view.to_picture(*point)));
+            sheet.route(&pixels.collect::<Vec<_>>(), look, self.options.size);
+        }
+    }
+
+    fn obstacles(&self, sheet: &mut Sheet) {
+        if self.scale > until::OBSTACLE {
+            return;
+        }
+        let size = 8.0 * self.options.size;
+        for obstacle in &self.live.dispatched().obstacles {
+            let at = place_of(obstacle);
+            if self.seen.holds(at) {
+                let at = self.view.pixel(at).as_vec2();
+                sheet.obstacle(at, obstacle.hit, size);
+                sheet.keep_clear(at, size);
+            }
+        }
     }
 
     fn vehicles(&self, sheet: &mut Sheet) {
@@ -315,6 +352,14 @@ impl Picture<'_> {
         }
         if self.options.names {
             self.station_names(sheet);
+        }
+        if self.options.names && self.scale <= until::OBSTACLE_NAME {
+            for obstacle in &self.live.dispatched().obstacles {
+                if self.seen.holds(place_of(obstacle)) {
+                    let places = around(pixel(obstacle.position), 12.0 * size);
+                    sheet.label(&obstacle.name, &places, 11.0 * size, Role::Ink);
+                }
+            }
         }
         if self.options.names && self.scale <= until::SIGNAL_NAME {
             for (_, signal) in picked(&self.map.signals, &self.map.indices.signals, &self.seen) {

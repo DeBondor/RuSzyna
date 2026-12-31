@@ -4,21 +4,27 @@
 //! is dragged and zoomed with the mouse or the keys, and whoever may do so works the switches and the signals from it. Beside it are
 //! the stations with a search.
 
+mod card;
+mod paint;
+#[cfg(test)]
+mod tests;
+mod tools;
+
 use std::sync::Arc;
 
-use rsz_core::glam::{DVec2, Vec2, Vec4};
-use rsz_map::{Doing, DrawOptions, Found, Live, Order, Schematic, Shape, Theme, Thing, View, plan};
-use rsz_sim::Action;
+use rsz_core::MemCellId;
+use rsz_core::glam::{DVec2, Vec2};
+use rsz_map::{Doing, DrawOptions, Found, RouteEnd, Schematic, Shape, Thing, View, plan};
 
 use crate::screens::Ask;
-use crate::screens::aid::label;
 use crate::screens::panels::Panels;
-use crate::ui::canvas::{Align, Canvas, Rect, colour};
-use crate::ui::font::Face;
+use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::motion::MOVE;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, NavKey, ROW, Role, Ui, palette};
 use crate::world::running::facts::map::MapFacts;
+use crate::world::running::facts::map::dispatch::Asked;
+use paint::{enlarge, me_mark, paint, role, scale_bar};
 
 /// The width of the list of stations and of the card of what was picked, at a scale of 1.
 const SIDE: f32 = 236.0;
@@ -43,6 +49,17 @@ struct Made {
     station: Option<usize>,
 }
 
+/// A route which is being chosen.
+#[derive(Clone, Debug)]
+struct Choosing {
+    /// The signal it begins at.
+    from: MemCellId,
+    /// Where it is to end.
+    to: Option<RouteEnd>,
+    /// Why what was clicked last is no end of a route.
+    fault: Option<rsz_map::Label>,
+}
+
 /// What the window remembers.
 #[derive(Default)]
 pub struct State {
@@ -59,7 +76,11 @@ pub struct State {
     picked: Option<(Thing, DVec2)>,
     /// An order which was warned of and waits for a second press.
     warned: Option<Doing>,
+    route: Option<Choosing>,
+    tools: tools::State,
     pointer: Option<Vec2>,
+    /// Where the map was drawn last.
+    area: Option<Rect>,
     dragged: f32,
     kept: Option<(Made, Vec<Shape>)>,
 }
@@ -95,146 +116,6 @@ fn language(ui: &Ui) -> rsz_map::Language {
     }
 }
 
-fn role(role: rsz_map::Role) -> Vec4 {
-    let [r, g, b] = role.colour(Theme::Dark).map(|part| f32::from(part) / 255.0);
-    Vec4::new(r, g, b, 1.0)
-}
-
-/// A line of points with gaps of a pattern.
-fn dashed(canvas: &mut Canvas, points: &[Vec2], width: f32, ink: Vec4, [on, off]: [f32; 2]) {
-    let period = (on + off).max(1.0);
-    let mut along = 0.0_f32;
-    for pair in points.windows(2) {
-        let (from, to) = (pair[0], pair[1]);
-        let long = from.distance(to);
-        // a line far longer than any picture has been cut before
-        if long <= 0.0 || !long.is_finite() || long > 1e5 {
-            continue;
-        }
-        let way = (to - from) / long;
-        let mut at = 0.0;
-        while at < long {
-            let phase = (along + at).rem_euclid(period);
-            let (is_on, rest) = if phase < on {
-                (true, on - phase)
-            } else {
-                (false, period - phase)
-            };
-            // never less than a hair, or the rounding would keep it here for good
-            let step = rest.max(0.01).min(long - at).max(0.01);
-            if is_on {
-                canvas.line(from + way * at, from + way * (at + step).min(long), width, ink);
-            }
-            at += step;
-        }
-        along = (along + long).rem_euclid(period);
-    }
-}
-
-/// Draws the shapes of `rsz-map` with their corner at `origin`.
-fn paint(canvas: &mut Canvas, shapes: &[Shape], origin: Vec2) {
-    for shape in shapes {
-        match shape {
-            Shape::Line {
-                points,
-                role: own,
-                width,
-                dash,
-            } => {
-                let points: Vec<Vec2> = points.iter().map(|point| origin + Vec2::from(*point)).collect();
-                match dash {
-                    Some(dash) => dashed(canvas, &points, *width, role(*own), *dash),
-                    None => {
-                        for pair in points.windows(2) {
-                            canvas.line(pair[0], pair[1], *width, role(*own));
-                        }
-                    }
-                }
-            }
-            Shape::Area { points, role: own } => {
-                let points: Vec<Vec2> = points.iter().map(|point| origin + Vec2::from(*point)).collect();
-                canvas.area(&points, role(*own));
-            }
-            Shape::Text {
-                text,
-                at,
-                size,
-                align,
-                role: own,
-            } => {
-                let size = size / 1.05;
-                let at = origin + Vec2::new(at[0], at[1] + size * 0.345);
-                let align = match align {
-                    rsz_map::Align::Left => Align::Left,
-                    rsz_map::Align::Middle => Align::Centre,
-                    rsz_map::Align::Right => Align::Right,
-                };
-                // a rim of the paper keeps a text off the lines under it
-                let rim = Vec4::new(0.09, 0.095, 0.11, 0.85);
-                for shift in [
-                    Vec2::new(1.0, 0.0),
-                    Vec2::new(-1.0, 0.0),
-                    Vec2::new(0.0, 1.0),
-                    Vec2::new(0.0, -1.0),
-                ] {
-                    canvas.text(at + shift, size, Face::Sans, rim, align, text);
-                }
-                canvas.text(at, size, Face::Sans, role(*own), align, text);
-            }
-        }
-    }
-}
-
-/// The same shape, so many times as large.
-fn enlarge(shape: &mut Shape, scale: f32) {
-    let grow = |point: &mut [f32; 2]| *point = point.map(|part| part * scale);
-    match shape {
-        Shape::Line {
-            points, width, dash, ..
-        } => {
-            points.iter_mut().for_each(grow);
-            *width *= scale;
-            *dash = dash.map(|dash| dash.map(|part| part * scale));
-        }
-        Shape::Area { points, .. } => points.iter_mut().for_each(grow),
-        Shape::Text { at, size, .. } => {
-            grow(at);
-            *size *= scale;
-        }
-    }
-}
-
-/// The action which carries an order out here.
-fn action_of(order: &Order) -> Option<Action> {
-    match &order.doing {
-        Doing::Throw { track, position } => Some(Action::Switch {
-            track: *track,
-            path: *position,
-        }),
-        Doing::Launch { event, .. } => Some(Action::Event(*event)),
-        // the lamps alone tell no driver anything: a tool of an instructor
-        Doing::Lamps { .. } => None,
-    }
-}
-
-/// The orders to offer for something. A switch the scenery has events for is worked by them, since its logic knows of them; the hand
-/// is for one without.
-fn offered(found: &Found) -> Vec<&Order> {
-    let is_by_event = |order: &&Order| matches!(order.doing, Doing::Launch { .. });
-    let by_event: Vec<&Order> = found.orders.iter().filter(is_by_event).collect();
-    if by_event.is_empty() {
-        found.orders.iter().collect()
-    } else {
-        by_event
-    }
-}
-
-/// Of several things under the mouse the one which is meant: what can be worked before what is only known, the nearest first.
-fn meant(found: &[Found]) -> Option<&Found> {
-    let worked = found.iter().find(|found| !found.orders.is_empty());
-    worked.or(found.first())
-}
-
 /// The map takes the whole picture: the stations stand on the ground at its left, and it goes on to the edge at the right and
 /// below. `None` as long as the player asks for nothing.
 pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
@@ -267,7 +148,10 @@ pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
     let place = head.cut_right(ui.px(ROW));
     head.cut_right(ui.px(12.0));
     let mut asked = None;
-    if ui.cross(Id::of("map close"), place) || ui.take_key(NavKey::Escape) {
+    if ui.cross(Id::of("map close"), place) {
+        asked = Some(Ask::Back);
+    } else if ui.take_key(NavKey::Escape) && state.route.take().is_none() {
+        // the first one gives up a route which isn't set yet
         asked = Some(Ask::Back);
     }
     let Some(facts) = shown.facts else {
@@ -276,15 +160,23 @@ pub fn show(ui: &mut Ui, state: &mut State, shown: &Shown<'_>) -> Option<Ask> {
         return asked;
     };
     let area = room;
+    state.area = Some(area);
     let size = [area.width(), area.height()];
     tools(ui, state, head, facts, size);
     if let Some(ask) = stations(ui, state, &mut side, facts, size, shown.on_foot) {
         asked = asked.or(Some(ask));
     }
     picture(ui, state, area, facts, shown.panels);
-    if let Some(ask) = card(ui, state, area, facts) {
+    if let Some(ask) = card::show(ui, state, area, facts) {
         asked = asked.or(Some(ask));
     }
+    facts.book.ask(Asked {
+        route: state
+            .route
+            .as_ref()
+            .and_then(|route| Some((route.from, route.to?))),
+        thing: state.picked.map(|picked| picked.0),
+    });
     asked
 }
 
@@ -523,19 +415,29 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
         let at = pointer.map_or([size[0] * 0.5, size[1] * 0.5], pixel);
         let reach = ui.px(REACH);
         state.warned = None;
-        state.picked = match schematic {
+        let (picked, things): (_, Vec<Thing>) = match schematic {
             Some(schematic) => {
                 let scale = ui.scale();
                 let [size, at] = [size, at].map(|pair| pair.map(|side| side / scale));
                 let thing = schematic.under(map, size, at, REACH * 1.6);
-                thing.and_then(|thing| Some((thing, place_of(facts, thing)?)))
+                let picked = thing.and_then(|thing| Some((thing, place_of(facts, thing)?)));
+                (picked, thing.into_iter().collect())
             }
             None => {
                 let point = view.to_plan(at);
                 let found = map.under(point, f64::from(reach) * view.scale, &live);
-                meant(&found).map(|found| (found.thing, found.at))
+                let picked = meant(&found, facts.tools.instructs).map(|found| (found.thing, found.at));
+                (picked, found.iter().map(|found| found.thing).collect())
             }
         };
+        match &mut state.route {
+            // the start stays picked while its end is looked for
+            Some(route) => match map.route_end(route.from, things) {
+                Ok(end) => (route.to, route.fault) = (Some(end), None),
+                Err(why) => route.fault = Some(why),
+            },
+            None => state.picked = picked,
+        }
         if let Some((Thing::Station(station), _)) = state.picked {
             state.station = Some(station);
         }
@@ -588,7 +490,15 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
         ui.write(area, Role::TEXT, palette::SOFT, Align::Centre, &text);
     }
     if !state.is_schematic {
-        if let Some((_, at)) = state.picked {
+        let end = state.route.as_ref().and_then(|route| match route.to? {
+            RouteEnd::Signal(cell) => {
+                let mut signals = map.signals().iter();
+                Some(plan(signals.find(|signal| signal.cell == cell)?.position))
+            }
+            // the way itself shows it
+            RouteEnd::Track(_) => None,
+        });
+        for at in state.picked.map(|picked| picked.1).into_iter().chain(end) {
             let at = area.min + Vec2::from(view.to_picture(at));
             let radius = ui.px(13.0);
             let around = Rect {
@@ -619,6 +529,19 @@ fn picture(ui: &mut Ui, state: &mut State, area: Rect, facts: &Arc<MapFacts>, pa
     }
 }
 
+/// Of several things under the mouse the one which is meant: what can be worked before what is only known, the nearest first. An
+/// instructor works at trains, too.
+fn meant(found: &[Found], instructs: bool) -> Option<&Found> {
+    let is_worked = |found: &&Found| match found.thing {
+        // it lies under everything else
+        Thing::Track(_) => false,
+        Thing::Obstacle(_) => true,
+        Thing::Vehicle(_) => instructs,
+        _ => !found.orders.is_empty(),
+    };
+    found.iter().find(is_worked).or(found.first())
+}
+
 /// Where a switch or a signal is on the plan.
 fn place_of(facts: &MapFacts, thing: Thing) -> Option<DVec2> {
     let map = &facts.book.map;
@@ -627,66 +550,6 @@ fn place_of(facts: &MapFacts, thing: Thing) -> Option<DVec2> {
         Thing::Signal(place) => map.signals().get(place)?.position,
         _ => return None,
     }))
-}
-
-/// The player on the map: an arrow the way their vehicle points, or a disc.
-fn me_mark(ui: &mut Ui, at: Vec2, front: Option<rsz_core::glam::DVec3>, view: &View) {
-    let size = ui.px(8.0);
-    let ink = colour(palette::INK, 1.0);
-    let rim = Vec4::new(0.05, 0.06, 0.08, 1.0);
-    let way = front.map(|front| {
-        let ahead = view.to_picture(view.centre + plan(front) * view.scale * 100.0);
-        let from = view.to_picture(view.centre);
-        (Vec2::from(ahead) - Vec2::from(from)).normalize_or_zero()
-    });
-    match way.filter(|way| *way != Vec2::ZERO) {
-        Some(way) => {
-            let across = Vec2::new(-way.y, way.x);
-            let corners = |size: f32| {
-                [
-                    at + way * size * 1.5,
-                    at - way * size + across * size,
-                    at - way * size - across * size,
-                ]
-            };
-            ui.canvas.area(&corners(size * 1.35), rim);
-            ui.canvas.area(&corners(size), ink);
-        }
-        None => {
-            ui.canvas.disc(at, size * 1.1, rim);
-            ui.canvas.disc(at, size * 0.75, ink);
-        }
-    }
-}
-
-/// How long a round number of metres is.
-fn scale_bar(ui: &mut Ui, area: Rect, scale: f64) {
-    let most = f64::from(ui.px(150.0)) * scale;
-    let mut metres = 1.0;
-    'found: loop {
-        for step in [1.0, 2.0, 5.0] {
-            if metres * step * 2.0 > most || metres > 1e6 {
-                metres *= step;
-                break 'found;
-            }
-        }
-        metres *= 10.0;
-    }
-    let long = (metres / scale) as f32;
-    let foot = area.max - ui.px(16.0);
-    let ink = colour(palette::INK, 0.9);
-    let from = Vec2::new(foot.x - long, foot.y);
-    ui.canvas.line(from, foot, ui.px(2.0), ink);
-    for end in [from, foot] {
-        ui.canvas.line(end, end - Vec2::Y * ui.px(6.0), ui.px(2.0), ink);
-    }
-    let text = if metres >= 1000.0 {
-        format!("{:.0} km", metres / 1000.0)
-    } else {
-        format!("{metres:.0} m")
-    };
-    let at = Vec2::new(foot.x - long * 0.5, foot.y - ui.px(8.0));
-    ui.write_at(at, Role::NOTE, palette::INK, Align::Centre, &text);
 }
 
 fn legend(ui: &mut Ui, area: Rect) {
@@ -703,135 +566,4 @@ fn legend(ui: &mut Ui, area: Rect) {
     ui.canvas.push(rect);
     paint(&mut ui.canvas, &shapes, rect.min + pad);
     ui.canvas.pop();
-}
-
-/// The card of what was picked, with what can be ordered.
-fn card(ui: &mut Ui, state: &mut State, area: Rect, facts: &MapFacts) -> Option<Ask> {
-    let (thing, at) = state.picked?;
-    let live: Live<'_> = facts.book.live(&facts.moment);
-    let reach = state.view.map_or(5.0, |view| view.scale) * f64::from(ui.px(REACH));
-    let mut found = facts.book.map.under(at, reach.max(1.0), &live);
-    // a train goes on, and the card with it
-    if let Thing::Vehicle(id) = thing
-        && let Some(vehicle) = facts.moment.vehicles().iter().find(|one| one.id == id)
-    {
-        let now = plan(vehicle.position);
-        state.picked = Some((thing, now));
-        found = facts.book.map.under(now, reach.max(1.0), &live);
-    }
-    let found = found.into_iter().find(|found| found.thing == thing)?;
-    let orders = offered(&found);
-    let (pad, gap) = (ui.px(16.0), ui.px(6.0));
-    let width = ui.px(CARD).min(area.width() * 0.6);
-    let inner = width - pad * 2.0;
-    let say = |ui: &Ui, text: &rsz_map::Label| ui.say(&label(text)).to_owned();
-    let title = say(ui, &found.title);
-    let details = found.details.iter();
-    let mut notes: Vec<(String, u32)> = details.map(|one| (say(ui, one), palette::SOFT)).collect();
-    let may = orders.iter().any(|order| order.is_allowed(facts.may));
-    if !orders.is_empty() && !may {
-        notes.push((ui.tr("map.not_allowed"), palette::SOFT));
-    }
-    let warning = orders
-        .iter()
-        .find(|order| state.warned.as_ref() == Some(&order.doing))
-        .and_then(|order| order.warning.as_ref());
-    if let Some(warning) = warning {
-        let text = format!("{} {}", say(ui, warning), ui.tr("map.press_again"));
-        notes.push((text, palette::CAUTION));
-    }
-    let shown = if may { orders.as_slice() } else { &[] };
-    let button = ui.px(ROW);
-    let wide = shown
-        .iter()
-        .map(|order| ui.button_width(&say(ui, &order.label)))
-        .fold(0.0, f32::max);
-    let columns = if wide * 2.0 + gap <= inner { 2 } else { 1 };
-    let mut head = ui.words_height(Role::HEADING, &title, inner);
-    for (text, _) in &notes {
-        head += ui.px(2.0) + ui.words_height(Role::NOTE, text, inner);
-    }
-    let rows = shown.len().div_ceil(columns) as f32;
-    let buttons = if rows > 0.0 {
-        ui.px(12.0) + (button + gap) * rows - gap
-    } else {
-        0.0
-    };
-    let height = (head + buttons + pad * 2.0).min(area.height() - pad * 2.0);
-    let rect = Rect::new(area.max.x - width - pad, area.min.y + pad, width, height);
-    ui.floating(rect);
-    let mut room = rect.shrunk(pad);
-    ui.words(&mut room, Role::HEADING, palette::INK, &title);
-    for (text, code) in &notes {
-        room.cut_top(ui.px(2.0));
-        ui.words(&mut room, Role::NOTE, *code, text);
-    }
-    room.cut_top(ui.px(12.0));
-    let mut asked = None;
-    let mut warned = None;
-    ui.scroll(Id::of("map orders"), room, |ui, room| {
-        for (number, orders) in shown.chunks(columns).enumerate() {
-            let mut row = room.cut_top(button);
-            room.cut_top(gap);
-            let wide = (row.width() - gap * (columns as f32 - 1.0)) / columns as f32;
-            for (place, order) in orders.iter().enumerate() {
-                let own = row.cut_left(wide);
-                row.cut_left(gap);
-                let look = if order.holds { Look::Chosen } else { Look::Plain };
-                let text = say(ui, &order.label);
-                if !ui.button(Id::of(("map order", number, place)), own, &text, look) || order.holds {
-                    continue;
-                }
-                if order.warning.is_some() && state.warned.as_ref() != Some(&order.doing) {
-                    warned = Some(order.doing.clone());
-                } else {
-                    asked = action_of(order).map(|action| Ask::Do { action, afar: true });
-                }
-            }
-        }
-    });
-    if warned.is_some() || asked.is_some() {
-        state.warned = warned;
-    }
-    asked
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_dashed_line_has_its_gaps_and_an_end() {
-        let mut canvas = Canvas::default();
-        canvas.begin(Vec2::new(200.0, 100.0));
-        let points = [Vec2::new(0.0, 50.0), Vec2::new(100.0, 50.0)];
-        dashed(&mut canvas, &points, 2.0, Vec4::ONE, [10.0, 10.0]);
-        assert_eq!(canvas.quads.len(), 5);
-        canvas.quads.clear();
-        // round a corner the pattern goes on
-        let points = [points[0], Vec2::new(5.0, 50.0), Vec2::new(5.0, 90.0)];
-        dashed(&mut canvas, &points, 2.0, Vec4::ONE, [10.0, 10.0]);
-        assert_eq!(canvas.quads.len(), 4);
-        let odd = [Vec2::new(f32::NAN, 0.0), Vec2::ZERO, Vec2::ZERO];
-        dashed(&mut canvas, &odd, 2.0, Vec4::ONE, [0.0, 0.0]);
-        assert_eq!(canvas.quads.len(), 4);
-    }
-
-    #[test]
-    fn without_a_map_the_window_says_so_and_can_be_left() {
-        let mut ui = Ui::default();
-        let input = crate::ui::UiInput {
-            keys: vec![NavKey::Escape],
-            ..Default::default()
-        };
-        ui.begin(Vec2::new(1280.0, 720.0), input, 0.0);
-        let shown = Shown {
-            facts: None,
-            panels: &Panels::default(),
-            on_foot: true,
-            foot: 720.0,
-        };
-        assert_eq!(show(&mut ui, &mut State::default(), &shown), Some(Ask::Back));
-        assert!(!ui.canvas.quads.is_empty());
-    }
 }

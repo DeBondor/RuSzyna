@@ -39,6 +39,8 @@ pub struct Scene {
     pub people: Vec<PersonScene>,
     /// The models of the scenery which are no longer as the scenery has them.
     pub models: Arc<BTreeMap<InstanceId, ModelChange>>,
+    /// What an instructor has put onto the tracks. Another `Arc` whenever one came or went.
+    pub obstacles: Arc<[ObstacleScene]>,
     /// The models which events hide or move, for they are no part of the ground to walk on.
     pub changing: Arc<HashSet<InstanceId>>,
     /// Those of them near the player with something to bump into, as they stand now, by their numbers for the walkers. Another `Arc` for
@@ -80,6 +82,15 @@ pub struct Scene {
     pub noises: Option<Arc<crate::world::running::noises::NoiseScene>>,
     /// What the windows of the player show, while they are open: see [`Act::Watch`](crate::world::Act::Watch).
     pub facts: Facts,
+}
+
+/// An obstacle an instructor has put down.
+#[derive(Clone, Debug)]
+pub struct ObstacleScene {
+    /// Its number, never given twice.
+    pub number: u32,
+    /// Its model and how it stands, as one of the scenery. Nothing for one whose file isn't here.
+    pub place: Option<Arc<rsz_sim::load::places::ModelPlace>>,
 }
 
 /// What the devices of the player need to know of the cab.

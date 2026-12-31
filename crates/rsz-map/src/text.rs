@@ -138,10 +138,70 @@ pub const TEXTS: &[(&str, &str, &str)] = &[
     ("map.order.open", "Otwórz", "Open"),
     ("map.order.close", "Zamknij", "Close"),
     ("map.order.signal", "Sygnał {name}", "Signal {name}"),
+    ("map.order.lamp_off", "Światło {lamp}: zgaś", "Lamp {lamp}: off"),
+    ("map.order.lamp_on", "Światło {lamp}: zapal", "Lamp {lamp}: on"),
     (
-        "map.order.lamp",
-        "Światło {lamp}: {state}",
-        "Lamp {lamp}: {state}",
+        "map.order.lamp_blinks",
+        "Światło {lamp}: miganie",
+        "Lamp {lamp}: flashing",
+    ),
+    ("map.order.route_train", "Ustaw dla pociągu", "Set for a train"),
+    (
+        "map.order.route_shunting",
+        "Ustaw dla manewrów",
+        "Set for shunting",
+    ),
+    (
+        "map.order.take_back",
+        "Zwolnij drogę nr {number}",
+        "Take back route {number}",
+    ),
+    (
+        "map.route.train",
+        "Droga nr {number} dla pociągu: {name}",
+        "Route {number} for a train: {name}",
+    ),
+    (
+        "map.route.shunting",
+        "Droga nr {number} dla manewrów: {name}",
+        "Route {number} for shunting: {name}",
+    ),
+    (
+        "map.route.throwing",
+        "zwrotnice się przestawiają",
+        "the switches are moving",
+    ),
+    (
+        "map.route.set",
+        "ustawiona, sygnał podany",
+        "set, the signal is cleared",
+    ),
+    ("map.route.entered", "jedzie po niej pociąg", "a train is on it"),
+    (
+        "map.route.taken_back",
+        "odwołana, czeka na zatrzymanie pociągu",
+        "taken back, waits for a train to stop",
+    ),
+    (
+        "map.route.same_signal",
+        "To jest początek drogi. Wskaż, dokąd ma prowadzić.",
+        "The route begins here. Click where it is to lead.",
+    ),
+    (
+        "map.route.unread",
+        "Sygnalizator {name} nie należy do żadnego toru.",
+        "Signal {name} belongs to no track.",
+    ),
+    (
+        "map.route.no_end",
+        "Droga kończy się przy sygnalizatorze albo na końcu toru.",
+        "A route ends at a signal or at the end of a track.",
+    ),
+    ("map.obstacle", "Przeszkoda: {name}", "Obstacle: {name}"),
+    (
+        "map.obstacle.hit",
+        "najechał na nią pociąg",
+        "a train ran into it",
     ),
     ("map.order.run", "Uruchom {name}", "Run {name}"),
     (
@@ -176,6 +236,13 @@ pub const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("map.legend.shunting", "Manewrowy", "Shunting"),
     ("map.legend.platform", "Peron", "Platform"),
+    ("map.legend.route", "Droga dla pociągu", "Route for a train"),
+    (
+        "map.legend.route_shunting",
+        "Droga dla manewrów",
+        "Route for shunting",
+    ),
+    ("map.legend.obstacle", "Przeszkoda", "Obstacle"),
 ];
 
 #[cfg(test)]
@@ -206,6 +273,7 @@ mod tests {
         let sources = [
             include_str!("orders.rs"),
             include_str!("under.rs"),
+            include_str!("dispatch.rs"),
             include_str!("signals.rs"),
             include_str!("switches.rs"),
             include_str!("route.rs"),

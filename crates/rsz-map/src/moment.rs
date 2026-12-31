@@ -11,6 +11,7 @@ use rsz_core::{MemCellId, TrackId};
 use rsz_events::Events;
 use rsz_track::{MapMarks, Network, SourceId, Wires};
 
+use crate::dispatch::Dispatched;
 use crate::map::{Live, Map, VehicleMark};
 use crate::signals::Aspect;
 use crate::switches::SwitchState;
@@ -34,6 +35,7 @@ pub struct Moment {
     tracks: BTreeMap<TrackId, TrackNow>,
     /// The sources without power.
     dead: BTreeSet<SourceId>,
+    dispatched: Dispatched,
 }
 
 /// A switch nobody has touched.
@@ -79,7 +81,19 @@ impl Moment {
             vehicles: live.vehicles.to_vec(),
             occupied,
             marks,
+            dispatched: Dispatched::default(),
         }
+    }
+
+    /// The same with the routes and the obstacles there are.
+    pub fn with(mut self, dispatched: Dispatched) -> Self {
+        self.dispatched = dispatched;
+        self
+    }
+
+    /// The routes and the obstacles.
+    pub fn dispatched(&self) -> &Dispatched {
+        &self.dispatched
     }
 
     /// Which tracks are set, taken and ahead of the trains.

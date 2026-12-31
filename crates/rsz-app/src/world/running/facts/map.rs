@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The map of the scenery, made once on a thread of its own when somebody first opens it, and the state of the world on it.
 
-use std::sync::{Arc, OnceLock, Weak};
+pub mod dispatch;
+
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PlayerId};
@@ -13,6 +15,7 @@ use rsz_net::roles::{Permission, Permissions};
 use rsz_sim::{Right, Simulation, walker_of};
 
 use crate::content::Content;
+use dispatch::{Answers, Asked, RouteFact, ToolFacts};
 
 /// The map with what of the scenery never changes.
 pub struct Book {
@@ -22,9 +25,21 @@ pub struct Book {
     pub scenery: Arc<rsz_sim::load::Content>,
     /// The memory cells as they were at the start. Only the program in it is of use: the state is in the [`Moment`].
     pub events: Events,
+    /// What the window looks at.
+    asked: Mutex<Asked>,
 }
 
 impl Book {
+    /// Tells the simulation what the window looks at. It is answered with the next scene, also while the time stands.
+    pub fn ask(&self, asked: Asked) {
+        *self.asked.lock().unwrap_or_else(PoisonError::into_inner) = asked;
+    }
+
+    /// What the window looks at.
+    pub fn asked(&self) -> Asked {
+        *self.asked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The world at a moment, to draw it and to point at it.
     pub fn live<'a>(&'a self, moment: &'a Moment) -> Live<'a> {
         Live::at(&self.scenery.network, &self.scenery.wires, &self.events, moment)
@@ -42,6 +57,10 @@ pub struct MapFacts {
     pub me: Option<(DVec3, Option<DVec3>)>,
     /// What the player may order from it.
     pub may: Permissions,
+    /// The route which is being chosen.
+    pub route: Option<RouteFact>,
+    /// What an instructor can do.
+    pub tools: ToolFacts,
 }
 
 impl std::fmt::Debug for MapFacts {
@@ -58,6 +77,8 @@ impl PartialEq for MapFacts {
             && self.moment == other.moment
             && self.me == other.me
             && self.may == other.may
+            && self.route == other.route
+            && self.tools == other.tools
     }
 }
 
@@ -100,7 +121,15 @@ fn make(content: &Content, scenery: Arc<rsz_sim::load::Content>) -> Book {
         switches = map.switches().len(),
         "the map is made"
     );
-    Book { map, scenery, events }
+    // they are looked for once, as somebody asks first: here, so that neither the simulation nor the window waits for it
+    let signals = scenery.signals().all().len();
+    tracing::debug!(signals, "the signals are known");
+    Book {
+        map,
+        scenery,
+        events,
+        asked: Mutex::default(),
+    }
 }
 
 /// Makes the map when it is first asked for.
@@ -108,6 +137,8 @@ pub struct Books {
     content: Weak<Content>,
     made: Arc<OnceLock<Arc<Book>>>,
     begun: bool,
+    answers: Answers,
+    answered: Asked,
 }
 
 impl Books {
@@ -117,6 +148,8 @@ impl Books {
             content: Arc::downgrade(content),
             made: Arc::default(),
             begun: false,
+            answers: Answers::default(),
+            answered: Asked::default(),
         }
     }
 
@@ -138,6 +171,11 @@ impl Books {
         None
     }
 
+    /// Whether the window looks at something else than the last facts were made for.
+    pub fn is_asked(&self) -> bool {
+        self.made.get().is_some_and(|book| book.asked() != self.answered)
+    }
+
     /// The facts as they are now. Nothing until the map is made.
     pub fn facts(&mut self, simulation: &Simulation, me: PlayerId) -> Option<MapFacts> {
         let book = self.book(simulation)?;
@@ -148,11 +186,18 @@ impl Books {
             simulation.events(),
             &vehicles,
         );
-        let moment = Moment::of(&book.map, &live, &book.scenery.network);
+        self.answered = book.asked();
+        let (dispatched, route) = self.answers.dispatched(simulation, &self.answered);
+        let moment = Moment::of(&book.map, &live, &book.scenery.network).with(dispatched);
+        let instructs = simulation.has_right(me, Right::Instruct);
+        let mends = simulation.has_right(me, Right::Spawn);
+        let tools = self
+            .answers
+            .tools(simulation, &book, &self.answered, (instructs, mends));
         let rights = [
             (Right::Switches, Permission::Switches),
             (Right::Events, Permission::Events),
-            (Right::Events, Permission::Signals),
+            (Right::Signals, Permission::Signals),
         ];
         let may = rights
             .into_iter()
@@ -162,6 +207,8 @@ impl Books {
             moment,
             me: place(simulation, me),
             may,
+            route,
+            tools,
             book,
         })
     }

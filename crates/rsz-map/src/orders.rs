@@ -5,11 +5,12 @@
 //! An order is a wish: [`Order::change`] makes the [`WorldChange`] a client sends to the host, or a host asks of its own
 //! simulation. Whether it is carried out is for the host to decide, by the permission [`Order::permission`] names.
 
-use rsz_core::{EventId, InstanceId, TrackId};
+use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
 use rsz_events::{Contents, Program};
 use rsz_net::message::WorldChange;
 use rsz_net::roles::{Permission, Permissions, Role};
 
+use crate::dispatch::RouteEnd;
 use crate::map::{Live, Map};
 use crate::signals::{Aspect, Signal};
 use crate::switches::{Control, ControlKind, CrossSwitch, Switch, SwitchState};
@@ -37,13 +38,26 @@ pub enum Doing {
         /// Seconds until it runs, as the scenery has it.
         delay: f64,
     },
-    /// Set the lamps of a model, without telling the drivers of it.
+    /// Set a lamp of a model, without telling the drivers of it.
     Lamps {
         /// The model.
         model: InstanceId,
-        /// All of its lamps.
+        /// Which of its lamps, from 0.
+        lamp: usize,
+        /// All of its lamps as they are then.
         lights: Vec<i16>,
     },
+    /// Set a route from a signal.
+    SetRoute {
+        /// For shunting, and not for a train.
+        shunting: bool,
+        /// The memory cell of the signal.
+        from: MemCellId,
+        /// Where it leads.
+        to: RouteEnd,
+    },
+    /// Take a route back, by its number.
+    TakeBack(u32),
 }
 
 /// Something which can be ordered.
@@ -57,16 +71,17 @@ pub struct Order {
     pub holds: bool,
     /// What to say before it is done.
     pub warning: Option<Label>,
-    /// What a player needs for it.
-    needs: Permission,
+    /// What a player needs for it. None: no permission is enough.
+    needs: Option<Permission>,
 }
 
 impl Order {
-    fn new(doing: Doing, label: Label) -> Self {
+    pub(crate) fn new(doing: Doing, label: Label) -> Self {
         let needs = match doing {
-            Doing::Throw { .. } => Permission::Switches,
-            Doing::Launch { .. } => Permission::Events,
-            Doing::Lamps { .. } => Permission::Signals,
+            Doing::Throw { .. } => Some(Permission::Switches),
+            Doing::Launch { .. } => Some(Permission::Events),
+            Doing::SetRoute { .. } | Doing::TakeBack(_) => Some(Permission::Signals),
+            Doing::Lamps { .. } => None,
         };
         Self {
             doing,
@@ -87,14 +102,15 @@ impl Order {
     }
 
     /// What a player needs for the host to do it. An event which throws a switch and does nothing else needs no more than the
-    /// switch does: a shunter works it the way the scenery is made for, and its memory cells know of it.
-    pub fn permission(&self) -> Permission {
+    /// switch does: a shunter works it the way the scenery is made for, and its memory cells know of it. None for what only an instructor
+    /// does, who leads the session: no role has it.
+    pub fn permission(&self) -> Option<Permission> {
         self.needs
     }
 
     /// Whether a player may order it.
     pub fn is_allowed(&self, permissions: Permissions) -> bool {
-        permissions.has(self.permission())
+        self.permission().is_some_and(|needed| permissions.has(needed))
     }
 
     /// The roles which may order it, unless the host has decided otherwise for a player.
@@ -102,12 +118,12 @@ impl Order {
         let permission = self.permission();
         ROLES
             .into_iter()
-            .filter(move |role| role.permissions().has(permission))
+            .filter(move |role| permission.is_some_and(|needed| role.permissions().has(needed)))
     }
 
-    /// What to send to the host.
-    pub fn change(&self) -> WorldChange {
-        match &self.doing {
+    /// What to send to the host. None for a route: it is no change of the world but an order to the simulation, by [`Order::doing`].
+    pub fn change(&self) -> Option<WorldChange> {
+        Some(match &self.doing {
             Doing::Throw { track, position } => WorldChange::Switch {
                 track: *track,
                 position: *position,
@@ -119,11 +135,12 @@ impl Order {
                 // the host draws
                 choice: 0,
             },
-            Doing::Lamps { model, lights } => WorldChange::Signal {
+            Doing::Lamps { model, lights, .. } => WorldChange::Signal {
                 signal: *model,
                 lights: rsz_net::bounded::List::first(lights.clone()),
             },
-        }
+            Doing::SetRoute { .. } | Doing::TakeBack(_) => return None,
+        })
     }
 }
 
@@ -168,7 +185,7 @@ pub(crate) fn of_switch(switch: &Switch, live: &Live<'_>) -> Vec<Order> {
     for (position, event) in switch.events.iter().enumerate() {
         if let Some(event) = event {
             let order = Order {
-                needs: Permission::Switches,
+                needs: Some(Permission::Switches),
                 ..Order::launch(program, *event, path_label(position))
             };
             add(order, position);
@@ -254,10 +271,13 @@ impl Map {
             }
             let mut lights = now.clone();
             lights[lamp] = (level + 1) % LAMP_STATES;
-            let label = Label::new("map.order.lamp")
-                .with("lamp", lamp + 1)
-                .with("state", lights[lamp]);
-            Some(Order::new(Doing::Lamps { model, lights }, label))
+            let label = match lights[lamp] {
+                0 => "map.order.lamp_off",
+                1 => "map.order.lamp_on",
+                _ => "map.order.lamp_blinks",
+            };
+            let label = Label::new(label).with("lamp", lamp + 1);
+            Some(Order::new(Doing::Lamps { model, lamp, lights }, label))
         };
         (0..now.len()).filter_map(order).collect()
     }
@@ -314,20 +334,20 @@ mod tests {
             [true, false, true, false]
         );
         let delays = |order: &Order| match order.change() {
-            WorldChange::Event {
+            Some(WorldChange::Event {
                 delay,
                 activator: None,
                 ..
-            } => delay,
+            }) => delay,
             other => panic!("{other:?}"),
         };
         assert_eq!([&orders[0], &orders[1]].map(delays), [3.0, 0.0]);
         assert_eq!(
             orders[3].change(),
-            WorldChange::Switch {
+            Some(WorldChange::Switch {
                 track: TrackId(0),
                 position: 1
-            }
+            })
         );
         assert!(orders.iter().all(|order| order.warning.is_none()));
 
@@ -369,9 +389,11 @@ mod tests {
         let map = world.map();
         let orders = map.lamp_orders(InstanceId(3), &[0.0, 1.0, 2.5, -1.0]);
         let states: Vec<_> = orders.iter().map(Order::change).collect();
-        let lights = |lights: [i16; 4]| WorldChange::Signal {
-            signal: InstanceId(3),
-            lights: rsz_net::bounded::List::first(lights.to_vec()),
+        let lights = |lights: [i16; 4]| {
+            Some(WorldChange::Signal {
+                signal: InstanceId(3),
+                lights: rsz_net::bounded::List::first(lights.to_vec()),
+            })
         };
         assert_eq!(
             states,
@@ -381,10 +403,9 @@ mod tests {
                 lights([0, 1, 0, -1])
             ]
         );
-        assert!(
-            orders[0].is_allowed(Role::Dispatcher.permissions())
-                && !orders[0].is_allowed(Role::Shunter.permissions())
-        );
+        // a tool of the instructor, who has no role
+        assert_eq!((orders[0].permission(), orders[0].roles().count()), (None, 0));
+        assert!(!orders[0].is_allowed(Role::Moderator.permissions()));
         assert_eq!(map.lamp_orders(InstanceId(0), &[f32::NAN; 1000]).len(), 32);
     }
 }

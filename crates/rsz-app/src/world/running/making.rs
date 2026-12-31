@@ -119,6 +119,15 @@ impl WorldMaker for RunningMaker {
         let begun = content.simulated_wish.clone();
         let simulated = read(content, watch)?;
         took("the simulation has read the scenery");
+        if self.prepared.arrival.is_some() || self.lead.is_some() {
+            // somebody else may set a route before this player opens the map, and the world mustn't wait for the signals then
+            let known = Arc::clone(&simulated);
+            let looks = std::thread::Builder::new().name("rsz-signals".into());
+            let begun = looks.spawn(move || known.signals().all().len());
+            if let Err(error) = begun {
+                tracing::warn!(%error, "the signals are looked for once they are needed");
+            }
+        }
         let kinds = Kinds::new(content);
         let (me, party, start, saver, driven);
         // a drive which goes on, and that of a host, have the rules they were begun with
