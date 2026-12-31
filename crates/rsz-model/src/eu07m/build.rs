@@ -9,6 +9,7 @@ use rsz_text::{Diagnostics, Severity};
 
 use super::check::Budget;
 use super::components::{Attached, BindingTarget, Component, JointData, Target, Value};
+use super::details::{Details, Level, VertexGroup, vertices_of};
 use super::format::*;
 use super::store::BlockSource;
 use super::{ComponentId, Contents, Error, ReadOptions};
@@ -116,7 +117,11 @@ struct Legacy<'c> {
 
 /// The primitives of a mesh which are drawn close by.
 fn is_finest(primitive: &PrimitiveRecord) -> bool {
-    primitive.flags & primitive_flag::LEVEL == 0
+    level_of(primitive) == 0
+}
+
+fn level_of(primitive: &PrimitiveRecord) -> u8 {
+    ((primitive.flags & primitive_flag::LEVEL) >> primitive_flag::LEVEL_SHIFT) as u8
 }
 
 impl<'c> Build<'c> {
@@ -126,7 +131,7 @@ impl<'c> Build<'c> {
         let mut submodels = contents.nodes.len() as u64;
         let (mut vertices, mut indices) = (0, 0);
         for node in &contents.nodes {
-            for (at, primitive) in self.primitives(node).enumerate() {
+            for (at, primitive) in self.all_primitives(node).enumerate() {
                 vertices += u64::from(primitive.vertex_count);
                 let corners = match primitive.flags & primitive_flag::TOPOLOGY {
                     topology::TRIANGLE_STRIP | topology::TRIANGLE_FAN => 3,
@@ -163,6 +168,10 @@ impl<'c> Build<'c> {
     }
 
     fn primitives(&self, node: &NodeRecord) -> impl Iterator<Item = &'c PrimitiveRecord> + use<'c> {
+        self.all_primitives(node).filter(|primitive| is_finest(primitive))
+    }
+
+    fn all_primitives(&self, node: &NodeRecord) -> impl Iterator<Item = &'c PrimitiveRecord> + use<'c> {
         let mesh = usize::try_from(node.mesh)
             .ok()
             .map(|mesh| self.contents.meshes[mesh]);
@@ -170,9 +179,7 @@ impl<'c> Build<'c> {
             let first = mesh.primitive_first as usize;
             first..first + mesh.primitive_count as usize
         });
-        self.contents.primitives[range]
-            .iter()
-            .filter(|primitive| is_finest(primitive))
+        self.contents.primitives[range].iter()
     }
 
     fn tracks(&self, clip: &ClipRecord) -> &'c [TrackRecord] {
@@ -225,7 +232,13 @@ impl<'c> Build<'c> {
             }
         }
         self.rig(&components)?;
+        self.rigged.rig.details = self.details()?;
         self.rigged.components = components;
+        // a spring moves what it is of, though nothing else says so
+        let of_springs: Vec<SubmodelId> = self.rigged.springs().map(|(id, _)| id).collect();
+        for id in of_springs {
+            self.rigged.model[id].animated = true;
+        }
         Ok(())
     }
 
@@ -284,6 +297,19 @@ impl<'c> Build<'c> {
         node: &NodeRecord,
         primitive: &PrimitiveRecord,
     ) -> Result<(), Error> {
+        let submodel = self.shape_of(parent, node, primitive)?;
+        let id = self.rigged.model.add(Some(parent), submodel);
+        self.bend(id, primitive);
+        Ok(())
+    }
+
+    /// A primitive as a submodel on its own.
+    fn shape_of(
+        &mut self,
+        parent: SubmodelId,
+        node: &NodeRecord,
+        primitive: &PrimitiveRecord,
+    ) -> Result<Submodel, Error> {
         let kind = self.kind(primitive, None, &self.rigged.model[parent].name.clone());
         let mut submodel = Submodel::new("", kind);
         let material = Some(primitive.material).filter(|material| *material != NONE);
@@ -294,9 +320,42 @@ impl<'c> Build<'c> {
         }
         submodel.specular = submodel.specular.clamp(Vec3::ZERO, Vec3::ONE);
         submodel.normals = self.rigged.model[parent].normals;
-        let id = self.rigged.model.add(Some(parent), submodel);
-        self.bend(id, primitive);
-        Ok(())
+        Ok(submodel)
+    }
+
+    /// The sizes, the coarser shapes and the vertices with a name.
+    fn details(&mut self) -> Result<Details, Error> {
+        let contents = self.contents;
+        let mut details = Details::of(contents, &self.rigged.model.rest_transforms());
+        for (at, node) in contents.nodes.iter().enumerate() {
+            for primitive in self
+                .all_primitives(node)
+                .filter(|primitive| !is_finest(primitive))
+            {
+                let of = SubmodelId(at as u32);
+                details.levels.push(Level {
+                    of,
+                    level: level_of(primitive),
+                    submodel: self.shape_of(of, node, primitive)?,
+                });
+            }
+        }
+        for (at, group) in contents.vertex_groups.iter().enumerate() {
+            let (vertices, weights) = vertices_of(contents, at);
+            // groups may share their vertices, as nodes may
+            if !self.budget.elements(vertices.len() as u64) {
+                let total = vertices.len() as u64;
+                let what = "named vertices";
+                return Err(Error::TooMuch { what, total });
+            }
+            details.groups.push(VertexGroup {
+                name: self.text(group.name)?,
+                mesh: group.mesh,
+                vertices,
+                weights,
+            });
+        }
+        Ok(details)
     }
 
     fn cover(

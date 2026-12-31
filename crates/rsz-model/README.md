@@ -78,7 +78,11 @@ for happened in animator.events(rig, before, now) {}     // markers (a foot come
   `Store` is the file `geometry.ng3p`, in which the models of a folder keep geometry they share; `Rigged::load` opens it when a
   model asks for it.
 - **Components** say what the parts of a model are for: lamps, sockets, collisions, springs, variants, properties and the like.
-  They come as `Rigged::components` with their submodels, and nothing here acts by them.
+  They come as `Rigged::components` with their submodels. `Rigged::shown` says which submodels are seen by the variants and the lamps,
+  by the channels of an `Animator` or by what was chosen (`Choices`), and `Rigged::apply_springs` moves springs and pendulums in a
+  `Pose`. The original reads these and does nothing with them, so what they do here follows the format alone.
+- **Details** (`Rig::details`): the size of each submodel and of the whole, the coarser shapes (`Details::shapes_of`), and the vertices
+  with a name.
 - **Markers.** The format has no moments with a name. We keep them as properties `clip.<clip>.<marker>` of the whole model, which
   the original passes over.
 
@@ -139,9 +143,8 @@ RSZ_MODEL_REFERENCE=.../model.exe cargo test -p rsz-model --test eu07m -- --incl
 
 ## Missing
 
-- What acts by what is read: drawing bent meshes and the vertices of lamps (`Rigged::light_vertices`), and the behaviour of the
-  components (springs, variants, light slots). The coarser levels of detail, the sizes and the vertices with a name of an `.ng3d`
-  are only in `Contents`.
+- Drawing bent meshes, the vertices of lamps (`Rigged::light_vertices`) and the coarser levels of detail is of the renderer. No program
+  calls `Rigged::shown` or `apply_springs` yet. Chains, sockets, collisions and emitters are given, and nothing here acts by them.
 - Making `.ng3d` files (`eu07m_convert.cpp`, `eu07m_pack.cpp`). The writer of the tests is for tests.
 - `convertmodels`: transforms worked into the vertices, the extra root ("banana") for vehicles, saving the `.e3d` made of a `.t3d`
   as the game runs. By default the original does the first two for no model.

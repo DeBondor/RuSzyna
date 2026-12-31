@@ -51,22 +51,26 @@
 //! * Of a model which wasn't converted from an `.e3d` it doesn't regard whether a node is hidden, nor in which pass a
 //!   primitive is drawn.
 
+mod behaviour;
 mod build;
 mod check;
 mod codec;
 mod components;
 mod contents;
+mod details;
 mod format;
 mod load;
 mod store;
 mod unpack;
 
+pub use behaviour::{Choices, Lamp, Shown, Swing};
 pub use build::{LightVertex, Rigged, read};
 pub use components::{
     Attached, BindingData, BindingTarget, Chain, ChainKind, ChannelData, Collision, Component, ComponentId,
     Emission, JointData, LightSlot, Property, Shape, Socket, Spring, SpringMode, Target, Value, Variants,
 };
 pub use contents::{Contents, ReadOptions, UnknownSection};
+pub use details::{Details, Level, Size, VertexGroup};
 pub use format::*;
 pub use load::RiggedError;
 pub use store::{BlockId, BlockSource, Store, block_id};

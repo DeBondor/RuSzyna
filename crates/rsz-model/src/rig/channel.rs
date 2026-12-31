@@ -74,9 +74,9 @@ pub enum Driven {
     Joint(Joint),
     /// A clip by its number, which is put at a time: 0 is its start and 1 its end.
     Clip(usize),
-    /// The variants of a model: the value is the number of the state. Nothing here applies it.
+    /// The variants of a model: the value is the number of the state, see [`Rigged::shown`](crate::eu07m::Rigged::shown).
     Variants(ComponentId),
-    /// A light slot: the value is its state. Nothing here applies it.
+    /// A light slot: the value is its state, see [`Rigged::shown`](crate::eu07m::Rigged::shown).
     LightSlot(ComponentId),
 }
 

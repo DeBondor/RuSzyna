@@ -63,6 +63,7 @@ pub use skeleton::{Bone, Skeleton, VertexWeights, at_rest, skin_vertices};
 
 use rsz_core::glam::Mat4;
 
+use crate::eu07m::Details;
 use crate::model::{Model, SubmodelId};
 
 /// How a mesh bends.
@@ -88,6 +89,8 @@ pub struct Rig {
     pub channels: Vec<Channel>,
     /// Parts of the model a clip can be kept to, see [`Play::mask`].
     pub masks: Vec<Mask>,
+    /// The sizes, the coarser shapes and the named vertices of a model of the newer format.
+    pub details: Details,
 }
 
 fn find<T>(table: &[T], name: &str, name_of: impl Fn(&T) -> &str) -> Option<usize> {

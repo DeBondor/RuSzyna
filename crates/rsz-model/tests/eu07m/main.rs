@@ -2,6 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_eu07m.cpp, tests/unit/test_eu07m_streaming.cpp, tests/unit/test_clip.cpp, tests/unit/test_skinning.cpp
 //! Files of the format EU07M, written by the tests and read by the crate.
 
+mod behaviour;
 mod garbage;
 mod models;
 mod moving;
