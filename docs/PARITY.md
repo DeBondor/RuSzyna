@@ -7,14 +7,14 @@ file lists its features, says for each whether and how we take it, and puts the 
 ## 1. Summary
 
 **228 features. We take 150 and build 26 in our own way, 41 come later, and 11 are skipped.** Of those not
-skipped, 195 work in the window of the game or the launcher, 5 are done but not in the game yet or never met there, 12 are done in
+skipped, 197 work in the window of the game or the launcher, 4 are done but not in the game yet or never met there, 11 are done in
 part and 5 are open. The work is split into 52 packages, and 15 more for later.
 
 | Area | Features | Take | Own | Later | Works in the window | Done, not joined | Part done | Open |
 |---|---|---|---|---|---|---|---|---|
 | Drawing: the core | 21 | 16 | 4 | 1 | 20 | 1 | 0 | 0 |
 | Drawing: clean picture and upscaling | 10 | 7 | 0 | 3 | 7 | 0 | 1 | 2 |
-| Drawing: light, sky, weather and nature | 25 | 18 | 0 | 7 | 23 | 0 | 2 | 0 |
+| Drawing: light, sky, weather and nature | 25 | 18 | 0 | 7 | 24 | 0 | 1 | 0 |
 | Tracks, roads and overhead line | 17 | 7 | 1 | 9 | 16 | 0 | 1 | 0 |
 | Vehicle physics | 22 | 20 | 0 | 2 | 21 | 0 | 1 | 0 |
 | Vehicles in the world, coupling and accidents | 13 | 11 | 1 | 1 | 12 | 1 | 0 | 0 |
@@ -25,14 +25,14 @@ part and 5 are open. The work is split into 52 packages, and 15 more for later.
 | Sound | 7 | 6 | 0 | 1 | 7 | 0 | 0 | 0 |
 | Interface and cameras | 26 | 12 | 7 | 7 | 20 | 0 | 4 | 2 |
 | Keys, mouse and desks | 11 | 7 | 3 | 1 | 10 | 1 | 0 | 0 |
-| Launcher, start and support | 11 | 5 | 3 | 3 | 9 | 1 | 1 | 0 |
+| Launcher, start and support | 11 | 5 | 3 | 3 | 10 | 0 | 1 | 0 |
 | Skipped (own table) | 11 |  |  |  |  |  |  |  |
-| **Together** | **228** | **150** | **26** | **41** | **195** | **5** | **12** | **5** |
+| **Together** | **228** | **150** | **26** | **41** | **197** | **4** | **11** | **5** |
 
 - **What is skipped** is the scenery editor and its tools, the OpenGL renderer, developer tools tied to the C++, and a few
   things for old hardware or training rooms.
 - **What comes later** either has no content that uses it yet, is off or unfinished in the C++, or only adds looks.
-- **The largest gaps** are what was planned for later: generated trees and the terrain to the horizon in the picture, what
+- **The largest gaps** are what was planned for later: the terrain to the horizon in the picture, what
   one sees and hears of a steam locomotive, extra monitors, headsets in the game, ray tracing and frame generation. Of the rest, playing together was never tried over a network, and nobody has listened
   to the sounds.
 
@@ -170,7 +170,7 @@ is strong evidence and not a proof.
 | Sparrows and ravens | The horn flushes sparrows off the wires, and ravens cross the sky. | `world/{sparrows,ravens}.cpp` | **Take**, P46. Only a picture, each computer does its own. Their models (`wrobel_lot`, `kruk_lot`) are not in the installation looked at. | `rsz-render` | done, works in the window |
 | Far terrain to the horizon | Hills beyond the normal draw range. | `scene/{farterrain,heightlayer}.cpp` | **Later**, L01. Off by default there, and it needs our own terrain cache (P41). | `rsz-render` | part done: heights, levels, seams and their cache (rsz-scenery); not drawn |
 | Grass on old sceneries | Grass on sceneries of plain triangles, and old crossed pictures of grass turned into blades. | `scene/{grassground,grassgroundscene,grassclumps}.cpp` | **Later**, L01. Off by default there. Helps most sceneries, right after P44. | `rsz-render` | done, works in the window |
-| Generated trees (TreeGenX) | 3D trees by species, height and season that move in the wind, also in place of old flat trees. | `world/trees/*.cpp`, `model/TreeGenXModels.cpp`, `shaders/vk14/{tree_sway.glsl,mat_leaves.frag}`, `docs/treegenx-performance.md` | **Later**, L01. No installed scenery names such trees, and replacing old ones is off by default. It adds 28 to 107 % to the frame time (measured there). Models go to our own cache. | `rsz-render` | part done: the trees are grown bit for bit as there (rsz-trees); not drawn yet |
+| Generated trees (TreeGenX) | 3D trees by species, height and season that move in the wind, also in place of old flat trees. | `world/trees/*.cpp`, `model/TreeGenXModels.cpp`, `shaders/vk14/{tree_sway.glsl,mat_leaves.frag}`, `docs/treegenx-performance.md` | **Later**, L01. No installed scenery names such trees, and replacing old ones is off by default. It adds 28 to 107 % to the frame time (measured there). Models go to our own cache. | `rsz-render` | done, works in the window (grown bit for bit as there; in place of flat trees only when switched on) |
 | Common wind gusts | One gust runs through grass and trees together. | `world/windgust.h`, `shaders/vk14/wind_gust.glsl` | **Later**, L01. Off by default there. | `rsz-render` | done, works in the window |
 | Butterflies, flies and moths | Insects over the grass on warm days and around lamps on warm nights. | `rendering/common/{fieldinsects,moths}.cpp`, `shaders/vk14/insects.vert` | **Later**, L10. | `rsz-render` | done, works in the window |
 | Insects on the windscreen | Insects splat on the glass and the wipers smear them. | `rendering/common/glassinsects.h`, `shaders/vk14/mat_bugs_windscreen.frag` | **Later**, L10. After P37, whose wiper memory it shares. 14 installed materials ask for it. | `rsz-render` | done, works in the window |
@@ -334,7 +334,7 @@ is strong evidence and not a proof.
 | Feature | What it gives | C++ files | Decision | Crate | Status |
 |---|---|---|---|---|---|
 | Window, full screen and frame limit | The player picks the monitor, full screen or a window, vertical sync and a steady frame limit. | `application/application.cpp`, `utilities/framepacer.h` | **Take**, P02. | `rsz-app` | done, works in the window |
-| Cab camera, free camera and zoom | Looking around and leaning in the cab, free flight, ten saved places, zoom. | `vehicle/Camera.cpp`, `application/drivermode.cpp`, `input/movementaxis.h` | **Take**, P02. The free camera stays for photos; a server can switch it off. | `rsz-app` | done, works in the window |
+| Cab camera, free camera and zoom | Looking around and leaning in the cab and out of its window, free flight, ten saved places, zoom. | `vehicle/Camera.cpp`, `application/drivermode.cpp`, `input/movementaxis.h` | **Take**, P02. The free camera stays for photos; a server can switch it off. | `rsz-app` | done, works in the window |
 | Views of the train | Orbit, front, rear and bogie, from above for shunting, beside a coupling, and from the trackside. | `vehicle/cameraviews.cpp`, `application/consistviews.cpp` | **Take**, P11. | `rsz-app` | done, works in the window |
 | Screenshots | A picture with or without the interface, saved in the background. | `rendering/screenshot.cpp`, `application/application.cpp` | **Take**, P02. Into the player's folder. | `rsz-app` | done, works in the window |
 | Pause, quitting and speed of time | A pause menu, a question before quitting, a pause when the window loses focus, faster time. | `application/{driveruilayer,uilayer,drivermode}.cpp` | **Take**, P02. In a session the pause belongs to the host. | `rsz-app` | done, works in the window |
@@ -389,7 +389,7 @@ is strong evidence and not a proof.
 | Check before the start | A program says in words why the game cannot start. | `starter/eu07_starter.cpp`, `utilities/cpu_preflight.cpp` | **Own**, P51. The launcher checks the graphics driver. | `rsz-launcher-core` | done, works in the window |
 | Protection from driver crashes | An effect during whose preparation the driver crashed is left out next time. | `rendering/common/drivercrashguard.cpp` | **Take**, P51. | `rsz-render`, `rsz-launcher-core` | done, works in the window (never tried with a real crash) |
 | List of bad graphics drivers | Known bad cards and drivers get a warning instead of a crash. | `utilities/gpupolicy.cpp`, `tools/crash/gpupolicy.py` | **Later**, L13. There is only an example of the list, and without a list nothing happens. | `rsz-launcher-core` | done, works in the window |
-| Diagnostic channel | A tool takes pictures, clicks and reads the log of a running game. | `application/{diagnosticserver,diagnosticchannel,scriptedinput}.cpp`, `tools/mcp/maszyna_mcp.py`, `docs/diagnostics.md` | **Later**, L13. Only in our test builds, as there. | `rsz-app` | done, not yet in the game (rsz-diagnostics) |
+| Diagnostic channel | A tool takes pictures, clicks and reads the log of a running game. | `application/{diagnosticserver,diagnosticchannel,scriptedinput}.cpp`, `tools/mcp/maszyna_mcp.py`, `docs/diagnostics.md` | **Later**, L13. Only in our test builds, as there. | `rsz-app` | done, works in the window (builds with the feature `diagnostics` only, as there) |
 | macOS | The game on Apple computers. | `application/macoswindow.mm`, `tools/macos/install_gog.py`, `rendering/vulkan14/vulkan14metalfx.mm`, `docs/macos.md` | **Later**, L12. `wgpu` runs on Metal, so what remains is packaging, signing and testing. MetalFX last. | `rsz-app`, `rsz-render` | part done: package, signing, notarisation, finding the game of GOG and CrossOver; never run on a Mac |
 
 ## 5. Skipped
