@@ -7,8 +7,8 @@ file lists its features, says for each whether and how we take it, and puts the 
 ## 1. Summary
 
 **228 features. We take 150 and build 26 in our own way, 41 come later, and 11 are skipped.** Of those not
-skipped, 197 work in the window of the game or the launcher, 4 are done but not in the game yet or never met there, 11 are done in
-part and 5 are open. The work is split into 52 packages, and 15 more for later.
+skipped, 200 work in the window of the game or the launcher, 4 are done but not in the game yet or never met there, 10 are done in
+part and 3 are open. The work is split into 52 packages, and 15 more for later.
 
 | Area | Features | Take | Own | Later | Works in the window | Done, not joined | Part done | Open |
 |---|---|---|---|---|---|---|---|---|
@@ -23,11 +23,11 @@ part and 5 are open. The work is split into 52 packages, and 15 more for later.
 | Scenery and its logic | 21 | 16 | 1 | 4 | 18 | 1 | 1 | 1 |
 | Simulation, performance and records | 10 | 5 | 5 | 0 | 10 | 0 | 0 | 0 |
 | Sound | 7 | 6 | 0 | 1 | 7 | 0 | 0 | 0 |
-| Interface and cameras | 26 | 12 | 7 | 7 | 20 | 0 | 4 | 2 |
+| Interface and cameras | 26 | 12 | 7 | 7 | 23 | 0 | 3 | 0 |
 | Keys, mouse and desks | 11 | 7 | 3 | 1 | 10 | 1 | 0 | 0 |
 | Launcher, start and support | 11 | 5 | 3 | 3 | 10 | 0 | 1 | 0 |
 | Skipped (own table) | 11 |  |  |  |  |  |  |  |
-| **Together** | **228** | **150** | **26** | **41** | **197** | **4** | **11** | **5** |
+| **Together** | **228** | **150** | **26** | **41** | **200** | **4** | **10** | **3** |
 
 - **What is skipped** is the scenery editor and its tools, the OpenGL renderer, developer tools tied to the C++, and a few
   things for old hardware or training rooms.
@@ -353,9 +353,9 @@ is strong evidence and not a proof.
 | Map tools of an instructor | Obstacles on the track, end signals and commands to a train. | `widgets/{map,popup}.cpp` | **Later**, L03. `obstaclebank.txt` is in neither the repository nor the installation. | `rsz-app`, `rsz-net` | part done: routes, lamps, obstacles, end signals, commands and couplers from the map; the obstacles are not drawn in the world |
 | Vehicle list and vehicle panel | State of any train, with buttons for a stop, repair, refilling and a broken brake pipe. | `widgets/{vehiclelist,vehicleparams}.cpp` | **Later**, L03. For the instructor and the owner of a server. | `rsz-app` | done, works in the window |
 | Training report | A report of a session for a school. | `widgets/trainingcard.cpp` | **Own**, P39. There a form with fixed Polish texts that asks for a date of birth and needs `report_template.html`, which is in neither place. Ours is an export of the driving log without personal data. | `rsz-launcher-core` | done, works in the window |
-| Weather physics panel | How weather acts on the train, for tuning. | `widgets/weatherphysics.cpp` | **Later**, L13. | `rsz-app` | open |
-| Debug panels | Detailed state of vehicle, driver, brakes, couplers, power, events. | `application/driveruipanels.cpp` | **Later**, L13. Authors of vehicles and sceneries live by it. Without the pages of OpenGL. | `rsz-app` | open |
-| Frame times and performance | How long each part of a frame takes. | `widgets/perfgraphs.cpp`, `rendering/vulkan14/vulkan14debug.cpp` | **Own**, P03. A small display of our own renderer's times. | `rsz-app` | part done: numbers on the screen |
+| Weather physics panel | How weather acts on the train, for tuning. | `widgets/weatherphysics.cpp` | **Later**, L13. | `rsz-panels`, `rsz-app` | done, works in the window (a page of the debug window; the state of the rails can only be read there yet) |
+| Debug panels | Detailed state of vehicle, driver, brakes, couplers, power, events. | `application/driveruipanels.cpp` | **Later**, L13. Authors of vehicles and sceneries live by it. Without the pages of OpenGL. | `rsz-panels`, `rsz-app` | done, works in the window (Ctrl+Shift+F12) |
+| Frame times and performance | How long each part of a frame takes. | `widgets/perfgraphs.cpp`, `rendering/vulkan14/vulkan14debug.cpp` | **Own**, P03. A small display of our own renderer's times. | `rsz-app` | done, works in the window (numbers on the screen, graphs in the debug window) |
 | Extra monitors and screens in windows | Side windows on other monitors, cab screens and panels in windows of their own. | `rendering/vulkan14/vulkan14renderer.cpp`, `scripting/pythonscreenviewer.cpp`, `utilities/Globals.cpp` | **Later**, L04. For builders of real cabs. The Vulkan renderer draws extra viewports (`AddViewport`). P03 allows several views from the start. | `rsz-render`, `rsz-app` | part done: the renderer draws the views, there are no windows |
 | VR headsets | The cab in a headset, with controllers that press its controls. | `vr/openvr_imp.cpp`, `openvrconfig/*`, `rendering/opengl46/opengl46renderer.cpp` | **Later**, L04. OpenXR instead of OpenVR. There only with OpenGL and `WITH_OPENVR`, off by default and an option of the Windows release build. Its table of controller buttons is worth reading. | `rsz-render`, `rsz-input` | part done: OpenXR and the controllers (rsz-xr, rsz-input), tried with a stand-in only; never with a headset, and not in the game |
 | Status in Discord | Friends see the scenery, the vehicle and the speed. | `application/application.cpp` | **Later**, L12. Our own application, with pictures of the vehicles, the time, and friends who come from there. Two switches in the settings. | `rsz-discord`, `rsz-app` | done, works in the window |

@@ -17,15 +17,15 @@ changes. It is an unofficial project, not affiliated with the MaSzyna team.
 
 | | |
 | --- | --- |
-| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. On the map an instructor sets routes and works single lamps, end signals and couplers. Sceneries may use the whole Lua interface. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
+| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. A debug window shows the inside of vehicles, drivers, events and the weather. On the map an instructor sets routes and works single lamps, end signals and couplers. Sceneries may use the whole Lua interface. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
 | **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), a session through the relay of our own between two homes, joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux, macOS. |
 | **Written in part** | The terrain to the horizon and the round planet are worked out but not drawn. A steam locomotive drives and has keys, without sounds of its own or moving rods. Headsets and their controllers are written and were tried with a stand-in only; the game doesn't use them yet. |
-| **Missing** | Ray-traced reflections, frame generation, cab screens in windows of their own, debug panels, very long lines loaded by regions. |
+| **Missing** | Ray-traced reflections, frame generation, cab screens in windows of their own, very long lines loaded by regions. |
 | **Known faults** | A train longer than the siding it begins on derails at once; the launcher warns of it. Drives saved before 25 December 2026 don't open. |
 
 ## Coverage
 
-![201 of 217 features of MaSzyna are written, 197 of them work in the game. 11 are written in part and 5 are open.](docs/charts/coverage.svg)
+![204 of 217 features of MaSzyna are written, 200 of them work in the game. 10 are written in part and 3 are open.](docs/charts/coverage.svg)
 
 Counted from [docs/PARITY.md](docs/PARITY.md), which lists every feature of MaSzyna's development version. "Written" means that the
 code is there with tests, not that you can play it. 11 more features are left out on purpose.

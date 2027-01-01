@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 496" role="img" aria-labelledby="t d">
 <title id="t">Coverage of the features of MaSzyna</title>
-<desc id="d">Of 217 features: 197 work in the window, 4 written, not joined yet, 11 written in part, 5 open.</desc>
+<desc id="d">Of 217 features: 200 work in the window, 4 written, not joined yet, 10 written in part, 3 open.</desc>
 <style>
 :root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--track:#e4e8ec;--s1:#0a3069;--s2:#0969da;--s3:#80ccff}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--track:#2a313c;--s1:#cae8ff;--s2:#4493f8;--s3:#1f4f99}}
@@ -8,16 +8,16 @@ text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-varia
 .m{fill:var(--muted);font-size:13px}.h{font-size:16px;font-weight:600}.e{text-anchor:end}
 </style>
 <rect width="880" height="496" fill="var(--bg)"/>
-<text x="0" y="20" class="h">201 of 217 features are written, 197 of them work in the window</text>
-<rect x="0" y="36" width="793.4" height="14" rx="2" fill="var(--s1)"/><rect x="795.447" y="36" width="16.1" height="14" rx="2" fill="var(--s2)"/><rect x="813.558" y="36" width="44.3" height="14" rx="2" fill="var(--s3)"/><rect x="859.862" y="36" width="20.1" height="14" rx="2" fill="var(--track)"/>
+<text x="0" y="20" class="h">204 of 217 features are written, 200 of them work in the window</text>
+<rect x="0" y="36" width="805.5" height="14" rx="2" fill="var(--s1)"/><rect x="807.53" y="36" width="16.1" height="14" rx="2" fill="var(--s2)"/><rect x="825.641" y="36" width="40.3" height="14" rx="2" fill="var(--s3)"/><rect x="867.917" y="36" width="12.1" height="14" rx="2" fill="var(--track)"/>
 <rect x="0" y="67" width="10.0" height="10" rx="2" fill="var(--s1)"/>
-<text x="16" y="77" class="m">197 work in the window</text>
+<text x="16" y="77" class="m">200 work in the window</text>
 <rect x="194" y="67" width="10.0" height="10" rx="2" fill="var(--s2)"/>
 <text x="210" y="77" class="m">4 written, not joined yet</text>
 <rect x="409" y="67" width="10.0" height="10" rx="2" fill="var(--s3)"/>
-<text x="425" y="77" class="m">11 written in part</text>
+<text x="425" y="77" class="m">10 written in part</text>
 <rect x="575" y="67" width="10.0" height="10" rx="2" fill="var(--track)"/>
-<text x="591" y="77" class="m">5 open</text>
+<text x="591" y="77" class="m">3 open</text>
 <text x="330" y="104" class="m">of all features in the area</text>
 <text x="790" y="104" class="m e">written</text>
 <text x="880" y="104" class="m e">of</text>
@@ -66,8 +66,8 @@ text{font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-varia
 <text x="790" y="398" class="e">7</text>
 <text x="880" y="398" class="m e">7</text>
 <text x="0" y="425">Interface and cameras</text>
-<rect x="330" y="415" width="296.9" height="10" rx="2" fill="var(--s1)"/><rect x="628.923" y="415" width="59.4" height="10" rx="2" fill="var(--s3)"/><rect x="690.308" y="415" width="29.7" height="10" rx="2" fill="var(--track)"/>
-<text x="790" y="425" class="e">20</text>
+<rect x="330" y="415" width="343.2" height="10" rx="2" fill="var(--s1)"/><rect x="675.231" y="415" width="44.8" height="10" rx="2" fill="var(--s3)"/>
+<text x="790" y="425" class="e">23</text>
 <text x="880" y="425" class="m e">26</text>
 <text x="0" y="452">Keys, mouse and desks</text>
 <rect x="330" y="442" width="352.7" height="10" rx="2" fill="var(--s1)"/><rect x="684.727" y="442" width="35.3" height="10" rx="2" fill="var(--s2)"/>
