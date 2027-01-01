@@ -130,6 +130,44 @@ impl Stage {
         })
     }
 
+    /// Visits the cab control meshes, current poses and submodel visibility predicate for `vehicle`.
+    pub(crate) fn for_each_cab_controls(
+        &self,
+        vehicle: &VehicleScene,
+        mut visit: impl FnMut(
+            &crate::stage::controls::Controls,
+            Option<&[rsz_core::glam::Mat4]>,
+            &dyn Fn(u32) -> bool,
+        ),
+    ) {
+        for (model, pose, states) in self.trains.cabs(vehicle) {
+            let (Some(controls), Some(info)) = (self.cabs.get(&model), self.infos.get(&model)) else {
+                continue;
+            };
+            let of_itself: Vec<(bool, Option<usize>)> = info
+                .tree
+                .iter()
+                .map(|(id, submodel)| {
+                    let state = states.iter().find(|state| state.submodel as usize == id.index());
+                    let is_shown = state.and_then(|state| state.visible).unwrap_or(submodel.visible);
+                    (is_shown, submodel.parent().map(SubmodelId::index))
+                })
+                .collect();
+            // what hangs on a hidden one isn't seen either
+            let is_shown = |submodel: u32| {
+                let mut above = Some(submodel as usize);
+                while let Some(&(is_shown, parent)) = above.and_then(|at| of_itself.get(at)) {
+                    if !is_shown {
+                        return false;
+                    }
+                    above = parent;
+                }
+                true
+            };
+            visit(controls, pose, &is_shown);
+        }
+    }
+
     /// The control in a cab of a vehicle which a ray from within meets first, or no name for a wall or the desk.
     fn control_at(&self, vehicle: &VehicleScene, eye: DVec3, way: DVec3) -> Option<(f64, Option<Name>)> {
         let pose = &vehicle.motion.pose;

@@ -41,6 +41,7 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("settings.sea", "Sea level", "Poziom morza"),
     ("settings.as_device", "As the device", "Jak urządzenie"),
+    ("settings.group.phone", "Phone and tablet", "Telefon i tablet"),
     ("settings.group.screen", "Picture", "Obraz"),
     (
         "settings.group.sharpness",

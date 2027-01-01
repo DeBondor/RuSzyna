@@ -92,6 +92,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("general.steam_hours", Kind::Switch),
     simple("general.discord", Kind::Switch),
     simple("general.discord_joins", Kind::Switch),
+    simple("general.phone_view", Kind::Switch),
+    advanced("general.phone_port", Kind::Whole(1, 65_535, 1)),
     simple("graphics.quality", LEVELS),
     simple(
         "graphics.window",

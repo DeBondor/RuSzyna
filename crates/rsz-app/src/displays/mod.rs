@@ -85,6 +85,8 @@ struct Shown {
     /// The same on a sheet of paper.
     material: Option<MaterialId>,
     touches: Vec<[f32; 2]>,
+    /// Incremented whenever a new picture arrives for this screen.
+    serial: u64,
 }
 
 /// The cab whose screens are drawn.
@@ -202,6 +204,7 @@ pub struct Displays {
     /// The artists whose end was told of.
     told_dark: HashSet<Artist>,
     frame: u64,
+    cab_generation: u64,
     waited: Duration,
     work: Work,
 }
@@ -292,6 +295,7 @@ impl Displays {
             given: Vec::new(),
             told_dark: HashSet::new(),
             frame: 0,
+            cab_generation: 0,
             waited: Duration::ZERO,
             work: Work::default(),
         }
@@ -436,12 +440,16 @@ impl Displays {
             _ => false,
         };
         if is_same {
-            if let (Some(cab), Some(wanted)) = (&mut self.cab, wanted) {
+            if let (Some(cab), Some(wanted)) = (&mut self.cab, wanted)
+                && cab.is_own != wanted.is_own
+            {
                 cab.is_own = wanted.is_own;
+                self.cab_generation = self.cab_generation.wrapping_add(1);
             }
             return;
         }
         if let Some(cab) = self.cab.take() {
+            self.cab_generation = self.cab_generation.wrapping_add(1);
             let seen = scene.displays.cab.as_ref();
             let is_off = seen.is_some_and(|seen| {
                 !seen.has_power && (seen.vehicle, seen.place) == (cab.vehicle, cab.place)
@@ -493,8 +501,10 @@ impl Displays {
                 texture: None,
                 material: None,
                 touches: Vec::new(),
+                serial: 0,
             });
         }
+        self.cab_generation = self.cab_generation.wrapping_add(1);
         self.cab = Some(Cab {
             vehicle: wanted.vehicle,
             place: wanted.place,
@@ -549,6 +559,7 @@ impl Displays {
             }
         }
         cab.is_own = wanted.is_own;
+        self.cab_generation = self.cab_generation.wrapping_add(1);
         self.cab = Some(cab);
         true
     }
@@ -704,6 +715,7 @@ impl Displays {
             }
         };
         (screen.texture, screen.material) = (Some(texture), Some(material));
+        screen.serial = screen.serial.wrapping_add(1);
         resources.supply_texture(texture, picture);
     }
 
@@ -1010,6 +1022,95 @@ impl Displays {
             return false;
         };
         screen.touches.push(place);
+        true
+    }
+
+    /// Generation counter that advances whenever the active cab or its screens change.
+    pub(crate) fn phone_generation(&self) -> u64 {
+        self.cab_generation
+    }
+
+    /// Vehicle owning the currently displayed cab, if it is the player's own cab.
+    pub(crate) fn phone_cab_vehicle(&self) -> Option<VehicleId> {
+        self.cab.as_ref().filter(|cab| cab.is_own).map(|cab| cab.vehicle)
+    }
+
+    /// Metadata of the current cab's screens (excluding `target == "none"`), for the phone view.
+    pub(crate) fn phone_screens(&self) -> Vec<crate::phone::ScreenMeta> {
+        let Some(cab) = self.cab.as_ref().filter(|cab| cab.is_own) else {
+            return Vec::new();
+        };
+        let Some((which, _)) = model_of(&cab.kind, cab.place) else {
+            return Vec::new();
+        };
+        let faces = match self.faces.get(&(address(&cab.kind), which)) {
+            Some(Slot::There { faces, .. }) => Some(faces),
+            _ => None,
+        };
+        let on_model = screens_on(&cab.kind, which);
+        let mut result = Vec::new();
+        for (index, screen) in screens_of(&cab.kind, cab.place).enumerate() {
+            if screen.target == "none" {
+                continue;
+            }
+            if cab.screens.get(index).and_then(|shown| shown.artist).is_none() {
+                continue;
+            }
+            let surfaces = faces
+                .and_then(|faces| {
+                    let pos = on_model
+                        .iter()
+                        .position(|(place, num, _)| *place == cab.place && *num == index)?;
+                    faces.faces.get(pos)?.as_ref().map(faces::Face::phone_surfaces)
+                })
+                .unwrap_or_default();
+            result.push(crate::phone::ScreenMeta {
+                index,
+                name: screen.target.clone(),
+                surfaces,
+            });
+        }
+        result
+    }
+
+    /// What makes the image of `part` of a screen, as JPEG, when there is another picture than the one of `*serial`. Nothing is copied
+    /// here: that is for the thread which makes it.
+    pub(crate) fn phone_frame(
+        &self,
+        screen: usize,
+        part: crate::phone::taps::Part,
+        serial: &mut u64,
+    ) -> Option<crate::phone::server::PictureMaker> {
+        let cab = self.cab.as_ref().filter(|cab| cab.is_own)?;
+        let shown = cab.screens.get(screen)?;
+        if shown.serial == 0 || shown.serial == *serial {
+            return None;
+        }
+        let artist = shown.artist?;
+        let picture = self.artists.picture(artist)?;
+        *serial = shown.serial;
+        Some(Box::new(move || {
+            let (width, height) = picture.size();
+            let image = match &picture {
+                Picture::Python(shared) => {
+                    crate::phone::taps::crop_rgba(&shared.to_vec(), width, height, part)
+                }
+                Picture::Script(own) => crate::phone::taps::crop_rgba(&own.pixels, width, height, part),
+            };
+            drop(picture);
+            crate::phone::taps::encode_jpeg(&image)
+        }))
+    }
+
+    /// Delivers a UV touch from a phone directly to `screen` of the player's own cab.
+    pub(crate) fn phone_touch(&mut self, screen: usize, uv: [f32; 2]) -> bool {
+        let Some(cab) = self.cab.as_mut().filter(|cab| cab.is_own) else {
+            return false;
+        };
+        let Some(shown) = cab.screens.get_mut(screen) else {
+            return false;
+        };
+        shown.touches.push(uv);
         true
     }
 }

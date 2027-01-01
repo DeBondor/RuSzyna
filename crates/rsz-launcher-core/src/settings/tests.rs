@@ -471,3 +471,40 @@ fn the_trees_of_the_original() {
         Graphics::default().tree_leaves
     );
 }
+
+#[test]
+fn phone_settings_and_ini_import() {
+    let mut settings = Settings::default();
+    assert!(!settings.general.phone_view);
+    assert_eq!(settings.general.phone_port, 7424);
+    assert!(
+        search(&settings, "phone")
+            .iter()
+            .any(|s| s.id == "general.phone_view")
+    );
+    assert!(
+        search(&settings, "telefon")
+            .iter()
+            .any(|s| s.id == "general.phone_port")
+    );
+    settings.set("general.phone_view", &json!(true)).unwrap();
+    settings.set("general.phone_port", &json!(8080)).unwrap();
+    assert_eq!(
+        Settings::read(&settings.to_toml()).unwrap(),
+        (settings.clone(), vec![])
+    );
+
+    let folder = tempfile::tempdir().unwrap();
+    for (line, expected) in [
+        ("remotetimetable.port 8080\n", 8080),
+        ("remotetimetable.port 0\n", 7424),
+        ("remotetimetable.port -5\n", 7424),
+        ("remotetimetable.port 70000\n", 7424),
+    ] {
+        fs::write(folder.path().join("eu07.ini"), line).unwrap();
+        let (mut imported, mut input) = (Settings::default(), InputConfig::default());
+        import(folder.path(), &mut imported, &mut input).unwrap();
+        assert_eq!(imported.general.phone_port, expected, "{line}");
+        assert!(!imported.general.phone_view);
+    }
+}

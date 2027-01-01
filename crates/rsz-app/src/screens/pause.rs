@@ -45,6 +45,7 @@ pub fn show(ui: &mut Ui, name: &str, parts: &[String], more: More<'_>) -> Option
             Some(("pause.map", Ask::Open(Menu::Map))),
             Some(("pause.drive", Ask::Open(Menu::Drive))),
             Some(("pause.weather", Ask::Open(Menu::Weather))),
+            Some(("pause.phone", Ask::Open(Menu::Phone))),
             more.drives.then_some(("pause.drives", Ask::Open(Menu::Drives))),
             more.session
                 .then_some(("pause.session", Ask::Open(Menu::Session))),

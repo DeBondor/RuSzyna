@@ -425,6 +425,26 @@ pub(super) const TEXTS: super::Table = &[
         "How strongly a vehicle shakes the view inside it, from 0 % (off) to 100 % (full). Holds in cabs, coaches and with head tracking.",
         "Jak mocno pojazd buja widokiem w środku, od 0 % (wyłączone) do 100 % (pełne). Działa w kabinach, wagonach i ze śledzeniem głowy.",
     ),
+    (
+        "setting.general.phone_view",
+        "Phone / tablet view",
+        "Widok na telefon / tablet",
+    ),
+    (
+        "setting.general.phone_view.help",
+        "Serves the live timetable and cab screens over your local network to a browser opened by a QR code. Only for a network you trust: the page comes over plain HTTP. Off by default: nothing listens while it is off.",
+        "Udostępnia rozkład jazdy i ekrany kabiny w sieci lokalnej przeglądarce otwartej kodem QR. Tylko w sieci, której ufasz: strona idzie zwykłym HTTP. Domyślnie wyłączone: nic nie nasłuchuje, gdy jest wyłączone.",
+    ),
+    (
+        "setting.general.phone_port",
+        "Port of the phone / tablet view",
+        "Port widoku na telefon / tablet",
+    ),
+    (
+        "setting.general.phone_port.help",
+        "Local TCP port used while the phone / tablet view is on (default 7424). If taken, the next free port is used.",
+        "Lokalny port TCP używany przy włączonym widoku na telefon / tablet (domyślnie 7424). Jeśli zajęty, używany jest kolejny wolny.",
+    ),
     // graphics
     ("setting.graphics.quality", "Quality", "Jakość"),
     (

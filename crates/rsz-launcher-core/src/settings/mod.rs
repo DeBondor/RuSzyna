@@ -324,6 +324,10 @@ sections! {
         discord: bool = true,
         /// Friends may come to the session of the player through Discord, or ask to.
         discord_joins: bool = true,
+        /// Serves the timetable and cab screens to a phone or tablet in the local network.
+        phone_view: bool = false,
+        /// TCP port of the phone and tablet view; taken ports are skipped upwards.
+        phone_port: u32 = 7424,
     }
     /// The picture. A detail without a value goes by the quality.
     Graphics {

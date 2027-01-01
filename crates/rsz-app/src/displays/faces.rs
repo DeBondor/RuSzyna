@@ -27,6 +27,8 @@ pub struct Face {
     pub skin: usize,
     /// In the frame of the submodel.
     triangles: Vec<Triangle>,
+    /// All submodels sharing this screen's material, for splitting multi-display textures and tap hit-testing.
+    surfaces: Vec<(u32, String, Vec<Triangle>)>,
 }
 
 /// The faces of a model, ready for the card. The submodels keep their numbers, so the pose of the model fits.
@@ -119,15 +121,44 @@ impl Faces {
                     .get(index as usize)
                     .map(|vertex| (vertex.position, vertex.uv))
             };
-            let triangles = geometry.indices().as_chunks::<3>().0;
+            let triangles: Vec<Triangle> = geometry
+                .indices()
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter_map(|&[a, b, c]| Some([corner(a)?, corner(b)?, corner(c)?]))
+                .collect();
+            let surfaces = match &submodel.surface {
+                Surface::Material(mat) if !mat.is_empty() => model
+                    .iter()
+                    .filter_map(|(other_id, other)| {
+                        let Surface::Material(other_mat) = &other.surface else {
+                            return None;
+                        };
+                        if !other_mat.eq_ignore_ascii_case(mat) {
+                            return None;
+                        }
+                        let geom = other.geometry()?;
+                        let verts = geom.vertices();
+                        let c = |idx: u32| verts.get(idx as usize).map(|v| (v.position, v.uv));
+                        let tris: Vec<Triangle> = geom
+                            .indices()
+                            .as_chunks::<3>()
+                            .0
+                            .iter()
+                            .filter_map(|&[a, b, d]| Some([c(a)?, c(b)?, c(d)?]))
+                            .collect();
+                        (!tris.is_empty()).then(|| (other_id.index() as u32, other.name.to_lowercase(), tris))
+                    })
+                    .collect(),
+                _ => vec![(id.index() as u32, submodel.name.to_lowercase(), triangles.clone())],
+            };
             Some(Face {
                 submodel: id.index() as u32,
                 shines: lit[place] || skins[place] >= Skin::COUNT,
                 skin: skins[place],
-                triangles: triangles
-                    .iter()
-                    .filter_map(|&[a, b, c]| Some([corner(a)?, corner(b)?, corner(c)?]))
-                    .collect(),
+                triangles,
+                surfaces,
             })
         });
         Self {
@@ -155,6 +186,18 @@ impl Faces {
 }
 
 impl Face {
+    /// Submodels sharing this screen's material, for phone screen splitting and tap hit-testing.
+    pub(crate) fn phone_surfaces(&self) -> Vec<crate::phone::ScreenSurface> {
+        self.surfaces
+            .iter()
+            .map(|(submodel, name, triangles)| crate::phone::ScreenSurface {
+                submodel: *submodel,
+                name: name.clone(),
+                triangles: triangles.clone(),
+            })
+            .collect()
+    }
+
     /// Where a ray in the frame of the model meets the face: how far away, and the place in its texture, from 0 to 1, to the right and
     /// up. `place` is how its submodel stands in the model. From behind it isn't met.
     pub fn hit(&self, place: &Mat4, origin: Vec3, way: Vec3) -> Option<(f32, [f32; 2])> {

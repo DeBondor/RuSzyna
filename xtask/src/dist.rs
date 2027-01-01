@@ -59,7 +59,7 @@ const WINDOWED: [&str; 3] = ["ruszyna-launcher", "ruszyna-game", "rsz-pyhost"];
 /// The list of the recordings the game carries.
 const SOUNDS: &str = "crates/rsz-app/assets/sounds/SOURCES.md";
 /// Texts which belong to files that go into the programs or beside them, by the name they get and where they are.
-const LICENCES: [(&str, &str); 5] = [
+const LICENCES: [(&str, &str); 6] = [
     (
         "Instrument Sans, the letters of the game and the launcher",
         "launcher/assets/fonts/InstrumentSans-LICENSE.txt",
@@ -79,6 +79,10 @@ const LICENCES: [(&str, &str); 5] = [
     (
         "The shaders of GPUI, in the launcher for Windows",
         "launcher/shaders/LICENSE-APACHE",
+    ),
+    (
+        "TweetNaCl.js, in the page the game gives to a phone",
+        "crates/rsz-app/src/phone/nacl-LICENSE.txt",
     ),
 ];
 

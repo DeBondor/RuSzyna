@@ -67,7 +67,7 @@ impl Windows {
 /// name of the duty is still to be shown, and `tells` whether friends are told of the train.
 fn wanted(
     panels: &Panels,
-    (hints, begins, tells): (bool, bool, bool),
+    (hints, begins, tells, phone): (bool, bool, bool, bool),
     scene: &Scene,
     menus: &[Menu],
     vehicle: Option<VehicleId>,
@@ -81,9 +81,10 @@ fn wanted(
             || begins
             || drives
             || tells
+            || phone
             || menus
                 .iter()
-                .any(|menu| matches!(menu, Menu::Conductor | Menu::Pause | Menu::Task)),
+                .any(|menu| matches!(menu, Menu::Conductor | Menu::Pause | Menu::Task | Menu::Phone)),
         map: menus.contains(&Menu::Map),
         trains: menus.contains(&Menu::Trains),
         hands: menus.contains(&Menu::Hands),
@@ -232,6 +233,7 @@ impl Game {
                 hints,
                 self.windows.duty > 0.0,
                 self.status.as_ref().is_some_and(Status::is_on),
+                self.phone.is_running(),
             ),
             &scene,
             &self.menus,
@@ -464,10 +466,10 @@ mod tests {
     fn only_what_is_shown_is_worked_out() {
         let mut scene = Scene::default();
         let panels = Panels::default();
-        let on_foot = wanted(&panels, (true, false, false), &scene, &[], None);
+        let on_foot = wanted(&panels, (true, false, false, false), &scene, &[], None);
         assert!(!on_foot.aid && !on_foot.steps && !on_foot.map && on_foot.service);
         scene.drives = true;
-        let driving = wanted(&panels, (true, false, false), &scene, &[Menu::Map], None);
+        let driving = wanted(&panels, (true, false, false, false), &scene, &[Menu::Map], None);
         assert!(driving.aid && driving.steps && driving.map && !driving.trains && !driving.log);
         let nothing = Panels {
             aid: Amount::Off,
@@ -479,11 +481,24 @@ mod tests {
             service: true,
             ..Wanted::default()
         };
-        assert_eq!(wanted(&nothing, (false, false, false), &scene, &[], None), orders);
-        assert!(wanted(&nothing, (false, false, false), &scene, &[Menu::Quit], None).log);
+        assert_eq!(
+            wanted(&nothing, (false, false, false, false), &scene, &[], None),
+            orders
+        );
+        assert!(
+            wanted(
+                &nothing,
+                (false, false, false, false),
+                &scene,
+                &[Menu::Quit],
+                None
+            )
+            .log
+        );
         // who walks and tells their friends where needs the timetable for it
         scene.drives = false;
-        assert!(!wanted(&nothing, (false, false, false), &scene, &[], None).service);
-        assert!(wanted(&nothing, (false, false, true), &scene, &[], None).service);
+        assert!(!wanted(&nothing, (false, false, false, false), &scene, &[], None).service);
+        assert!(wanted(&nothing, (false, false, true, false), &scene, &[], None).service);
+        assert!(wanted(&nothing, (false, false, false, true), &scene, &[], None).service);
     }
 }

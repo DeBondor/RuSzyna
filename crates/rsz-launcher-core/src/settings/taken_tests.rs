@@ -43,6 +43,7 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
         ("blackbox no", "general.recordings", json!(false)),
         ("autosave 7", "general.autosave_minutes", json!(7)),
         ("shakefactor 0.5 0.5 0.5", "general.cab_shake", json!(0.5)),
+        ("remotetimetable.port 8080", "general.phone_port", json!(8080)),
         ("fullscreen no", "graphics.window", json!("windowed")),
         ("fullscreen no\nwidth 800", "graphics.width", json!(800)),
         ("fullscreen no\nheight 600", "graphics.height", json!(600)),
@@ -195,6 +196,8 @@ const NEW_HERE: &[&str] = &[
     "general.steam_hours",
     "general.discord",
     "general.discord_joins",
+    // there it is opened from a menu, each time
+    "general.phone_view",
     "graphics.quality",
     "graphics.sharpness",
     "graphics.beams",

@@ -439,6 +439,11 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
         (count > 0).then(|| Json::from((sum / f64::from(count)).clamp(0.0, 1.0)))
     });
     take("general.cab_shake", shake);
+    let phone_port = ini.number("remotetimetable.port").map(|port| {
+        let port = port.round() as i64;
+        Json::from(if (1..=65_535).contains(&port) { port } else { 7424 })
+    });
+    take("general.phone_port", phone_port);
     found
 }
 

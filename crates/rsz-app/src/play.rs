@@ -211,6 +211,11 @@ impl Play {
         &self.displays
     }
 
+    /// Mutable access to the screens and signs, for delivering phone taps.
+    pub fn displays_mut(&mut self) -> &mut Displays {
+        &mut self.displays
+    }
+
     /// Touches the screen the player points at. False when there is none, or a control lies before it.
     pub fn touch(&mut self) -> bool {
         let (eye, way) = (self.shot.position, self.aim());

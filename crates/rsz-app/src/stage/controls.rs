@@ -149,6 +149,40 @@ impl Controls {
         }
     }
 
+    /// The rest transform of a submodel in the cab model.
+    pub(crate) fn rest_transform(&self, submodel: usize) -> Option<Mat4> {
+        self.rest.get(submodel).copied()
+    }
+
+    /// Visits every visible triangle of every cab control in its live posed cab-model coordinates, with its submodel and its control.
+    pub(crate) fn for_each_visible_control(
+        &self,
+        pose: Option<&[Mat4]>,
+        is_shown: &dyn Fn(u32) -> bool,
+        mut visit: impl FnMut(u32, &str, [Vec3; 3]),
+    ) {
+        let pose = pose.unwrap_or(&self.rest);
+        for part in &self.parts {
+            let Some(control) = part.control.as_deref() else {
+                continue;
+            };
+            let idx = part.submodel.index();
+            if !is_shown(idx as u32) {
+                continue;
+            }
+            let Some(&place) = pose.get(idx) else {
+                continue;
+            };
+            for triangle in &part.triangles {
+                visit(
+                    idx as u32,
+                    control,
+                    triangle.map(|corner| place.transform_point3(corner)),
+                );
+            }
+        }
+    }
+
     /// The box around a control as it stands now, in the frame of the model: its least and its greatest corner. `name` in lower case.
     pub fn around(
         &self,

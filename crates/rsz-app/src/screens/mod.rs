@@ -86,6 +86,8 @@ pub enum Menu {
     Drive,
     /// The debug window.
     Debug,
+    /// Timetable and cab screens on a phone or tablet in the local network.
+    Phone,
 }
 
 impl Menu {

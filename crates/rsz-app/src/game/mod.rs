@@ -233,6 +233,8 @@ pub struct Game {
     chosen: Option<friends::Chosen>,
     /// The drive is saved, and the player goes to this session.
     goes: Option<friends::Chosen>,
+    /// Optional phone / tablet local-network view (off by default).
+    phone: crate::phone::Phone,
 }
 
 impl Game {
@@ -318,6 +320,7 @@ impl Game {
             counted: hours::Counted::default(),
             chosen: None,
             goes: None,
+            phone: crate::phone::Phone::default(),
         };
         game.input.set_context(Context::Walking);
         game.take_settings();
@@ -378,6 +381,7 @@ impl Game {
         };
         // the one which is played ends first: a session says goodbye, and the memory is needed
         self.state = State::Over;
+        self.phone.stop();
         self.menus.clear();
         let gpu = self.renderer.gpu.clone();
         self.renew_renderer(&gpu);
@@ -444,6 +448,11 @@ impl Game {
             State::Playing(play) => Some(play),
             _ => None,
         }
+    }
+
+    /// The optional phone / tablet view (off by default).
+    pub fn phone(&mut self) -> &mut crate::phone::Phone {
+        &mut self.phone
     }
 
     /// The renderer, for measuring.
@@ -603,6 +612,8 @@ impl Game {
         }
         self.allow_friends();
         self.allow_hours();
+        self.phone
+            .configure(self.settings.general.phone_view, self.settings.general.phone_port);
         if !self.settings.general.live_weather {
             // who takes the leave back is asked anew
             self.live.allow(false);
@@ -847,6 +858,11 @@ impl Game {
                 }
                 self.tell_left_out();
                 self.follow_windows(&mut play, seconds);
+                if self.phone.is_on() && self.over.is_none() {
+                    let (is_open, language) = (self.menus.contains(&Menu::Phone), self.language());
+                    self.phone
+                        .update(&mut play, self.input.config(), language, is_open);
+                }
                 self.tell(&mut play);
                 self.keep(&mut play, if pauses { 0.0 } else { seconds });
                 if self.saved_and_over {
@@ -859,6 +875,10 @@ impl Game {
             }
             other => other,
         };
+        // it listens only while something is played; the next drive has other secrets and other screens
+        if self.phone.is_running() && (self.over.is_some() || !matches!(self.state, State::Playing(_))) {
+            self.phone.stop();
+        }
         if begins {
             // the window may have been left while all this was loaded
             self.pause_in_background();

@@ -6,6 +6,7 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     // panel
     ("pause.map", "Map", "Mapa"),
     ("pause.drive", "The drive so far", "Przebieg jazdy"),
+    ("pause.phone", "Phone / tablet", "Telefon / tablet"),
     ("pause.realism", "Difficulty", "Poziom trudności"),
     ("view.front", "Along the train", "Wzdłuż pociągu"),
     ("view.rear", "Back along the train", "Na koniec pociągu"),
@@ -645,5 +646,61 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
         "panels.map_names_help",
         "The names of stations, signals and switches.",
         "Nazwy stacji, sygnalizatorów i zwrotnic.",
+    ),
+    // phone / tablet view (from MaSzyna lang/phone_pl.po)
+    ("phone.title", "Phone / tablet", "Telefon / tablet"),
+    (
+        "phone.enabled",
+        "Enable phone / tablet view",
+        "Włącz widok na telefon / tablet",
+    ),
+    (
+        "phone.off_note",
+        "Off by default: nothing listens on the network until you switch it on. A phone or tablet in the same local network opens the timetable and cab screens by scanning the QR code.",
+        "Domyślnie wyłączone: nic nie nasłuchuje w sieci, dopóki tego nie włączysz. Telefon lub tablet w tej samej sieci lokalnej otworzy rozkład jazdy i ekrany kabiny po zeskanowaniu kodu QR.",
+    ),
+    ("phone.tab_timetable", "Timetable", "Rozkład jazdy"),
+    ("phone.tab_screen", "Screen", "Ekran"),
+    (
+        "phone.no_screens",
+        "This vehicle has no screens.",
+        "Ten pojazd nie ma ekranów.",
+    ),
+    (
+        "phone.failed",
+        "The server couldn't start:",
+        "Nie udało się uruchomić serwera:",
+    ),
+    ("phone.try_again", "Try again", "Spróbuj ponownie"),
+    (
+        "phone.no_lan",
+        "No local network address found. Connect this computer to a network.",
+        "Nie znaleziono adresu w sieci lokalnej. Podłącz komputer do sieci.",
+    ),
+    ("phone.network", "Network", "Sieć"),
+    (
+        "phone.scan_note",
+        "Scan the code: the address alone lets no device in. Use this only in a network you trust: the page comes over plain HTTP, so whoever can change the traffic there could take the key, see the screens and work the cab.",
+        "Zeskanuj kod: sam adres nie wpuści urządzenia. Używaj tego tylko w sieci, której ufasz: strona idzie zwykłym HTTP, więc kto potrafi podmienić w niej ruch, może przejąć klucz, widzieć ekrany i obsługiwać kabinę.",
+    ),
+    (
+        "phone.status",
+        "Running, connected devices: {devices}  |  port: {port}",
+        "Działa, podłączone urządzenia: {devices}  |  port: {port}",
+    ),
+    (
+        "phone.hint",
+        "Nothing has connected yet. Check that the phone is in the same network (not the guest one, no client isolation on the router) with its VPN off.",
+        "Nic się jeszcze nie połączyło. Sprawdź, czy telefon jest w tej samej sieci (nie dla gości, bez izolacji klientów w routerze) i ma wyłączony VPN.",
+    ),
+    (
+        "phone.firewall_windows",
+        "Windows Firewall has to let the simulator in on private networks.",
+        "Zapora Windows musi wpuszczać symulator w sieciach prywatnych.",
+    ),
+    (
+        "phone.firewall_unix",
+        "A firewall may block the port. To open it:",
+        "Zapora może blokować port. Aby go otworzyć:",
     ),
 ];

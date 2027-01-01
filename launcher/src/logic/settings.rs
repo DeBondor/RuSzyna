@@ -54,6 +54,10 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "general.physics_log",
                 ],
             ),
+            (
+                Some("settings.group.phone"),
+                &["general.phone_view", "general.phone_port"],
+            ),
         ],
     ),
     (
