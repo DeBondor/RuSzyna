@@ -148,6 +148,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.laid_models",
                     "graphics.pole_numbers",
                     "graphics.far_supports",
+                    "graphics.line_parts",
                     "graphics.line_dust",
                     "graphics.detail_distance",
                     "graphics.model_simplify",

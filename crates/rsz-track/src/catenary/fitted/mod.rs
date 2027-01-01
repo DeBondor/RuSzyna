@@ -152,6 +152,11 @@ impl Catenary {
         self.stock.as_deref()
     }
 
+    /// The parts, if they are to be seen: see [`Catenary::shows_parts`].
+    fn shown_stock(&self) -> Option<&Stock> {
+        self.stock().filter(|_| self.shows_parts)
+    }
+
     /// Whether the bracket of a suspension turns with the temperature: one of a chain which is held fast in its middle.
     pub fn turns(&self, index: usize) -> bool {
         let other = self.temperature + 10.0;
@@ -160,7 +165,8 @@ impl Catenary {
                 .get(index)
                 .and_then(|held| self.shift_at(held, temperature))
         };
-        self.stock().is_some() && shift(other).is_some_and(|there| shift(self.temperature) != Some(there))
+        self.shown_stock().is_some()
+            && shift(other).is_some_and(|there| shift(self.temperature) != Some(there))
     }
 
     /// The folder of the models of the parts, if the lines are put together of them.
@@ -172,7 +178,7 @@ impl Catenary {
     /// which puts the pole, and nothing for the others. None for a bracket which can't be put together: that is for
     /// [`Catenary::bracket`].
     pub fn fitted(&self, index: usize, asked: &Asked<'_>) -> Vec<(usize, Option<Fitted>)> {
-        let Some(stock) = self.stock().filter(|_| group::is_near(asked.detail)) else {
+        let Some(stock) = self.shown_stock().filter(|_| group::is_near(asked.detail)) else {
             return vec![(index, None)];
         };
         group::Group {

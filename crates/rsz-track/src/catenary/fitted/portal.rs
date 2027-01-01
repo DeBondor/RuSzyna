@@ -83,7 +83,7 @@ impl Catenary {
 
     /// A portal of the models of its legs and its beam. None when the catalogue hasn't got them, or they don't go together.
     pub fn fitted_gantry(&self, index: usize) -> Option<Fitted> {
-        let catalogue = self.stock()?.catalogue();
+        let catalogue = self.shown_stock()?.catalogue();
         let gantry = &self.gantries.get(index)?.1;
         let (beam, mut ends) = beam_line(catalogue, gantry)?;
         let single = gantry.masts[1].is_empty();

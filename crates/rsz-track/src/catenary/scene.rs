@@ -121,6 +121,9 @@ pub struct Catenary {
     pub temperature: f64,
     /// The number plates of the supports are drawn: `gfx.catenary.pole_numbers` of the original, on at first.
     pub number_plates: bool,
+    /// Its brackets, anchors and portals are put together of the models of their parts, where there are any. Otherwise they are drawn as
+    /// plain shapes, which costs less; the wires hang alike.
+    pub shows_parts: bool,
     /// The number of the first span among the wires of the scenery.
     pub(super) first_wire: usize,
     pub(super) names: HashMap<(usize, String), usize>,
@@ -276,6 +279,7 @@ impl Catenary {
             substations,
             temperature,
             number_plates: true,
+            shows_parts: true,
             first_wire: wires,
             names,
             anchor_names,

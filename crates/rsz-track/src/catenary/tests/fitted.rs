@@ -463,3 +463,34 @@ fn a_line_taken_down_leaves_its_devices_as_they_fell() {
     // the pole of the anchor itself goes with the rest where only poles stand
     assert!(of(&taken("poles", "")).parts.is_empty());
 }
+
+/// A player can do without the models of the parts: all is drawn as plain shapes then, and the wires stay where they were.
+#[test]
+fn without_the_parts_all_is_drawn_as_plain_shapes() {
+    let mut line = small(&whole_line(5), 10.0);
+    let shape = WireShape::new(&line, &Weather::default());
+    let asked = Asked {
+        temperature: 10.0,
+        shape: &shape,
+        origin: DVec3::ZERO,
+        detail: Detail::Near,
+    };
+    let (parts, left) = all_parts(&line, 10.0);
+    assert!(!parts.is_empty() && left.is_empty() && line.turns(0));
+    let spans: Vec<_> = line.spans.iter().map(|span| span.traction.clone()).collect();
+
+    line.shows_parts = false;
+    for index in 0..line.suspensions.len() {
+        // each has its own bracket, also where a pole carries some
+        assert_eq!(line.fitted(index, &asked), [(index, None)]);
+        assert!(!line.bracket(index, DVec3::ZERO, Detail::Near).is_empty());
+        assert!(!line.turns(index), "what has no parts needn't be made again");
+    }
+    for index in 0..line.anchors.len() {
+        assert_eq!(line.fitted_anchor(index, &asked, true), None);
+        assert!(!line.device_shape(index, DVec3::ZERO, Detail::Near).is_empty());
+    }
+    assert!((0..line.gantries.len()).all(|index| line.fitted_gantry(index).is_none()));
+    assert!(line.stock().is_some(), "the wires still end at the clamps");
+    assert!(line.spans.iter().map(|span| &span.traction).eq(&spans));
+}

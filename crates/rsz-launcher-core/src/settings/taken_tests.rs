@@ -277,6 +277,7 @@ const NEW_HERE: &[&str] = &[
     "graphics.windscreen",
     "graphics.track",
     "graphics.laid_models",
+    "graphics.line_parts",
     "graphics.grass_everywhere",
     "graphics.headset_height",
     "graphics.wire_shadows",

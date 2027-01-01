@@ -86,6 +86,16 @@ pub(super) const TEXTS: super::Table = &[
         "Poles of the overhead line have their number plates. Counts from the next loading.",
         "Słupy sieci trakcyjnej mają tabliczki z numerami. Działa od następnego wczytania.",
     ),
+    (
+        "setting.graphics.line_parts",
+        "Detailed overhead line",
+        "Dokładna sieć trakcyjna",
+    ),
+    (
+        "setting.graphics.line_parts.help",
+        "Overhead lines built from types are put together of models of real parts: arms, insulators, clamps, weights. Off: simple shapes, which is faster at large stations. Counts from the next loading.",
+        "Sieć trakcyjna złożona z typów ma modele prawdziwych części: wysięgniki, izolatory, uchwyty, ciężary. Wyłączona: proste kształty, co przyspiesza grę na dużych stacjach. Działa od następnego wczytania.",
+    ),
     ("setting.graphics.rail_joints", "Rail joints", "Styki szyn"),
     (
         "setting.graphics.rail_joints.help",

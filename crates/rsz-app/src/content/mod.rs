@@ -119,6 +119,8 @@ pub struct Making {
     pub model_simplify: bool,
     /// They have their number plates.
     pub pole_numbers: bool,
+    /// Overhead lines are put together of the models of their parts.
+    pub line_parts: bool,
     /// Frames from one picture of a screen drawn by a script to the next: in the cab of the player, and on other vehicles. None: the usual.
     pub screen_frames: [Option<i32>; 2],
 }
@@ -132,6 +134,7 @@ impl Default for Making {
             far_supports: false,
             model_simplify: false,
             pole_numbers: true,
+            line_parts: true,
             screen_frames: [None; 2],
         }
     }
@@ -478,6 +481,7 @@ impl Content {
         let mut structures = Structures::read(&files, &entries, weather.temperature.into(), &diagnostics);
         if let Some(line) = &mut structures.line {
             line.catenary.number_plates = wish.making.pole_numbers;
+            line.catenary.shows_parts = wish.making.line_parts;
         }
         stop(watch)?;
 

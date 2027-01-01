@@ -571,7 +571,7 @@ impl Catenary {
         let parts = self
             .supports
             .parts()
-            .filter(|_| self.stock.is_some() && group::is_near(asked.detail))?;
+            .filter(|_| self.shown_stock().is_some() && group::is_near(asked.detail))?;
         let anchor = self.anchors.get(index)?;
         let stand = self.stand(anchor).ok()?;
         let own = stand.is_own();

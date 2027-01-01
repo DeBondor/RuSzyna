@@ -219,6 +219,7 @@ fn making(own: &Graphics) -> Making {
         far_supports: own.far_supports,
         model_simplify: own.model_simplify > 0.0,
         pole_numbers: own.pole_numbers,
+        line_parts: own.line_parts,
         screen_frames: fine::screens(&own.fine),
     }
 }
@@ -445,6 +446,7 @@ mod tests {
             ("graphics.far_supports", serde_json::json!(true)),
             ("graphics.model_simplify", serde_json::json!(2.0)),
             ("graphics.pole_numbers", serde_json::json!(false)),
+            ("graphics.line_parts", serde_json::json!(false)),
             ("graphics.texture_size", serde_json::json!(512)),
             (
                 "graphics.fine",
@@ -460,6 +462,7 @@ mod tests {
             (making.fidelity, making.texture_size, making.pole_numbers),
             (2.0, 512, false)
         );
+        assert!(!making.line_parts);
         assert_eq!(making.screen_frames[0], Some(7));
         assert!(making.of_scenery().far_supports);
         assert!(making.of_scenery().simplify);

@@ -177,6 +177,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("graphics.panel_windows", Kind::Switch),
     advanced("graphics.texture_size", Kind::Whole(64, 8192, 64)),
     advanced("graphics.pole_numbers", Kind::Switch),
+    advanced("graphics.line_parts", Kind::Switch),
     advanced("graphics.rail_joints", Kind::Switch),
     advanced("graphics.far_supports", Kind::Switch),
     advanced("graphics.model_simplify", Kind::Number(0.0, 16.0, 0.5)),

@@ -469,6 +469,8 @@ sections! {
         texture_size: u32 = 4096,
         /// The poles of the overhead line have their number plates.
         pole_numbers: bool = true,
+        /// Overhead lines are put together of the models of their parts, and not of plain shapes.
+        line_parts: bool = true,
         /// Jointed rails have gaps and fishplates.
         rail_joints: bool = true,
         /// The poles of the overhead line are seen twice as far.
