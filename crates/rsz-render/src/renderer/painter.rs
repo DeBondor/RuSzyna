@@ -97,7 +97,7 @@ impl<'a> Painter<'a> {
 
     /// The pipeline for a thing in the pass of the opaque or of the transparent things.
     pub fn seen(&self, batch: &Batch) -> &'a wgpu::RenderPipeline {
-        let of_all = || self.pipelines.of(batch.way, batch.two_sided);
+        let of_all = || self.pipelines.of(batch);
         self.kinds.of(batch).unwrap_or_else(of_all)
     }
 

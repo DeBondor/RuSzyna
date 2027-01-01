@@ -73,8 +73,9 @@ impl Shape {
 )]
 pub(crate) fn module(gpu: &Gpu, program: &Program) -> wgpu::ShaderModule {
     let checks = wgpu::ShaderRuntimeChecks {
-        // a counter in each loop, against loops without an end, which keeps the driver from unrolling the short ones
-        force_loop_bounding: false,
+        // a counter in each loop, against loops without an end, which keeps the driver from unrolling the short ones. The compiler of
+        // Apple is better kept from it: unrolled, the larger programs are more than it can write down, and it ends with "Failed to encode."
+        force_loop_bounding: cfg!(target_os = "macos"),
         // what is read from files gets no further than the end of a buffer
         ..wgpu::ShaderRuntimeChecks::checked()
     };
@@ -100,6 +101,10 @@ pub(crate) struct Models {
     shape: Shape,
 }
 
+/// Whether panes have a program of their own from the start. The compiler of Apple can't write down the one for all kinds of surfaces with the
+/// drops on the panes in it, and ends with "Failed to encode."
+const APART: bool = cfg!(target_os = "macos");
+
 /// What nothing is drawn of in a frame, so that no program has to have it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Calm {
@@ -119,13 +124,13 @@ impl Models {
     /// A pipeline of the scene for models drawn in this way. With `known` it draws only what that is true of, in frames which are as calm as
     /// it says. The picture is the same, but the program is shorter, and the card runs more of it at a time.
     pub fn pipeline(&self, way: Way, two_sided: bool, known: Option<(Known, Calm)>) -> wgpu::RenderPipeline {
-        let corners = [per_vertex(size_of::<GpuVertex>(), &GpuVertex::ATTRIBUTES)];
-        let skin = [per_vertex(size_of::<SkinVertex>(), &SkinVertex::ATTRIBUTES)];
-        let names = [self.shape.entry("fs_opaque"), self.shape.entry("fs_holes")];
         let mut switches = self.shape.switches;
         if way != Way::Blended {
             // water is never among the opaque things, and compilers take long over what it brings
             switches = switches.without(Switches::LAKE);
+        }
+        if APART && known.is_none() {
+            switches = switches.without(Switches::GLASS);
         }
         let mut constants: Vec<(&str, f64)> = Vec::new();
         if let Some((known, calm)) = known {
@@ -138,6 +143,35 @@ impl Models {
                 constants.extend(on.then_some((name, 1.0)));
             }
         }
+        self.with(way, two_sided, switches, &constants)
+    }
+
+    /// The pipeline for all kinds of panes with what is on them, where the one for all kinds of surfaces comes without that ([`APART`]). It is for
+    /// those which are seen through: panes are, and the one for things with holes can't be written down with the drops either.
+    fn of_panes(&self, two_sided: bool) -> wgpu::RenderPipeline {
+        // what no pane is, and the better water and snow on it, which would be too much again
+        let others = [
+            Switches::SWAY,
+            Switches::TRACK,
+            Switches::LINE_DUST,
+            Switches::PLANTS,
+            Switches::GROUND,
+        ]
+        .into_iter()
+        .fold(Switches::LAKE, |all, switch| all | switch);
+        self.with(Way::Blended, two_sided, self.shape.switches.without(others), &[])
+    }
+
+    fn with(
+        &self,
+        way: Way,
+        two_sided: bool,
+        switches: Switches,
+        constants: &[(&str, f64)],
+    ) -> wgpu::RenderPipeline {
+        let corners = [per_vertex(size_of::<GpuVertex>(), &GpuVertex::ATTRIBUTES)];
+        let skin = [per_vertex(size_of::<SkinVertex>(), &SkinVertex::ATTRIBUTES)];
+        let names = [self.shape.entry("fs_opaque"), self.shape.entry("fs_holes")];
         let shape = Shape {
             switches,
             ..self.shape
@@ -147,7 +181,7 @@ impl Models {
             fragment: &names[0],
             buffers: &corners,
             cull: !two_sided,
-            constants: &constants,
+            constants,
             ..Kind::opaque("solid", &self.layout, &self.module)
         };
         let kind = match way {
@@ -188,6 +222,8 @@ pub(crate) struct Pipelines {
     solid: [wgpu::RenderPipeline; 2],
     holes: [wgpu::RenderPipeline; 2],
     blended: [wgpu::RenderPipeline; 2],
+    /// The blended ones for panes, where they aren't drawn by those above.
+    panes: Option<[wgpu::RenderPipeline; 2]>,
     person: wgpu::RenderPipeline,
     pub cast_solid: wgpu::RenderPipeline,
     /// By the places of the corners alone.
@@ -510,6 +546,8 @@ impl Pipelines {
             solid: two_sided.map(|two| models.pipeline(Way::Solid, two, None)),
             holes: two_sided.map(|two| models.pipeline(Way::Holes, two, None)),
             blended: two_sided.map(|two| models.pipeline(Way::Blended, two, None)),
+            panes: (APART && shape.switches.has(Switches::GLASS))
+                .then(|| two_sided.map(|two| models.of_panes(two))),
             person: models.pipeline(Way::Person, false, None),
             cast_solid: casts("vs_cast", None, &corners),
             cast_laid: casts("vs_cast_laid", None, &places),
@@ -574,13 +612,16 @@ impl Pipelines {
         }
     }
 
-    /// The pipeline for things of the scene.
-    pub fn of(&self, way: Way, two_sided: bool) -> &wgpu::RenderPipeline {
-        let side = usize::from(two_sided);
-        match way {
+    /// The pipeline for things of the scene, whatever they are made of.
+    pub fn of(&self, batch: &Batch) -> &wgpu::RenderPipeline {
+        let side = usize::from(batch.two_sided);
+        match batch.way {
             Way::Solid => &self.solid[side],
             Way::Holes => &self.holes[side],
-            Way::Blended => &self.blended[side],
+            Way::Blended => match &self.panes {
+                Some(panes) if batch.known.is_pane() => &panes[side],
+                _ => &self.blended[side],
+            },
             Way::Person => &self.person,
         }
     }

@@ -23,19 +23,13 @@ fn it_can_not_overlap_the_installation() {
     fs::create_dir_all(game.join("data")).unwrap();
     link(&dir.path().join("link"), &game);
     let open = |path: &str| UserDir::open(&dir.path().join(path), &[&game]);
-    for path in [
-        "Game",
-        "Game/data",
-        "Game/new/deeper",
-        "",
-        "link/user",
-        "x/../Game/new",
-    ] {
+    for path in ["Game", "Game/data", "Game/new/deeper", "", "link/user"] {
         assert!(matches!(open(path), Err(Error::Protected { .. })), "{path}");
     }
-    // Linux doesn't say where the way up from a missing folder leads, which is refused as well
+    // Linux and macOS don't say where the way up from a missing folder leads, which is refused as well
     assert!(open("x/../Game/new").is_err());
     if cfg!(windows) {
+        assert!(matches!(open("x/../Game/new"), Err(Error::Protected { .. })));
         assert!(matches!(open("GAME/new"), Err(Error::Protected { .. })));
     }
     assert!(!game.join("new").exists() && !game.join("user").exists());

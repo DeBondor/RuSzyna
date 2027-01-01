@@ -29,9 +29,17 @@ impl UserLocations {
     /// The folders of the player who runs the program, `None` when the system doesn't say.
     pub fn of_player() -> Option<Self> {
         let folders = ProjectDirs::from("", "", "RuSzyna")?;
+        let data = folders.data_local_dir().to_owned();
+        let settings = folders.config_dir().to_owned();
+        // macOS has one folder for both
+        let settings = if settings == data {
+            data.join("settings")
+        } else {
+            settings
+        };
         Some(Self {
-            data: folders.data_local_dir().to_owned(),
-            settings: folders.config_dir().to_owned(),
+            data,
+            settings,
             cache: folders.cache_dir().to_owned(),
         })
     }

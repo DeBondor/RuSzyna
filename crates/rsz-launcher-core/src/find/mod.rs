@@ -291,6 +291,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn folders_the_player_is_asked_about_come_last() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().to_owned();
+        let look = || {
+            let mut places = Places::default();
+            places.of_home(Some(home.clone()));
+            places.folders
+        };
+        let asked = home.join("Downloads/MaSzyna");
+        installation(&asked);
+        assert_eq!(look(), std::slice::from_ref(&asked));
+        let plain = home.join("Games/MaSzyna");
+        installation(&plain);
+        let all = if cfg!(target_os = "macos") {
+            vec![plain]
+        } else {
+            vec![plain, asked]
+        };
+        assert_eq!(look(), all);
+    }
+
+    #[test]
     #[ignore = "needs a MaSzyna installation"]
     fn the_real_one() {
         let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {

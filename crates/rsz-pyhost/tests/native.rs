@@ -2,6 +2,11 @@
 //! What the system refuses to a process in the sandbox, asked by code of our own instead of a script: the program of
 //! the tests starts itself in it.
 #![allow(dead_code, unused_imports)]
+// where there is no sandbox nothing can be started, and the compiler knows it
+#![cfg_attr(
+    not(any(windows, target_os = "linux")),
+    allow(unreachable_code, unused_mut, unused_variables)
+)]
 
 #[path = "../src/sys/mod.rs"]
 mod sys;

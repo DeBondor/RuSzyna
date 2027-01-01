@@ -516,9 +516,11 @@ fn removing_which_fails_can_be_done_again() {
             break;
         }
         let known = system::known(&program.places, &program.folder);
+        // elsewhere the system isn't told of it, so there is nothing to keep
+        let is_told = cfg!(any(windows, target_os = "linux"));
         let launcher = program.folder.join(LAUNCHER_FILE).exists();
         assert!(
-            !launcher || (known.menu && known.link && known.desktop),
+            !launcher || !is_told || (known.menu && known.link && known.desktop),
             "step {step}"
         );
         assert_eq!(program.remove().unwrap(), Removed::default(), "step {step}");

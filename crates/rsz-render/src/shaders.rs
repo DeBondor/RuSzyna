@@ -216,8 +216,8 @@ mod tests {
         });
     }
 
-    /// There is no Apple computer to try, so each program is at least written in the language of Metal, in the way `wgpu` does it: with all
-    /// switches off and on, and every resource in a slot of its own.
+    /// Few who change a program have an Apple computer to try it on, so each is at least written in the language of Metal, in the way `wgpu`
+    /// does it: with all switches off and on, and every resource in a slot of its own.
     #[test]
     fn all_shaders_can_be_written_for_metal() {
         use naga::back::msl;

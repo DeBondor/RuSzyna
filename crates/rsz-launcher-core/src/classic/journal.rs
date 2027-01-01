@@ -118,6 +118,16 @@ pub struct Applied {
     pub finished: bool,
 }
 
+/// Nobody else changes the folder of the game while it is there.
+struct Lock(fs::File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        // closing it isn't enough where programs are started by a fork: one which begins in this moment has the file open too
+        let _ = self.0.unlock();
+    }
+}
+
 impl Journal {
     /// The journal which is kept in this folder of the player's.
     pub fn open(dir: UserDir) -> Self {
@@ -179,7 +189,7 @@ impl Journal {
         self.undo_locked(game)
     }
 
-    fn lock(&self) -> Result<fs::File> {
+    fn lock(&self) -> Result<Lock> {
         self.dir.create_folder("")?;
         let path = self.dir.disk_path("lock")?;
         let open = fs::File::options()
@@ -190,7 +200,7 @@ impl Journal {
             .open(&path);
         let file = open.map_err(io_failure(&path))?;
         match file.try_lock() {
-            Ok(()) => Ok(file),
+            Ok(()) => Ok(Lock(file)),
             Err(fs::TryLockError::WouldBlock) => Err(say!("classic.busy").into()),
             Err(fs::TryLockError::Error(error)) => Err(io_failure(&path)(error)),
         }

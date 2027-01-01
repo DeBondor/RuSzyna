@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The command `ruszyna` and the starting of games, from the outside. This very program stands for the game when it is started
-//! as one: with `--game=` for RuSzyna, and under the name `eu07.exe` for the original.
+//! as one: with `--game=` for RuSzyna, and under the name `eu07` for the original.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -178,9 +178,10 @@ impl Setup {
         self.folder.path().join("game")
     }
 
-    /// Puts this program into the folder of the game as the original.
+    /// Puts this program into the folder of the game as the original. An `.exe` would be started with Wine where there is no Windows.
     fn with_original(self) -> Self {
-        fs::copy(std::env::current_exe().unwrap(), self.game().join("eu07.exe")).unwrap();
+        let name = if cfg!(windows) { "eu07.exe" } else { "eu07" };
+        fs::copy(std::env::current_exe().unwrap(), self.game().join(name)).unwrap();
         self
     }
 
@@ -371,7 +372,9 @@ fn everything(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         for entry in fs::read_dir(next).unwrap().flatten() {
             if entry.file_type().unwrap().is_dir() {
                 folders.push(entry.path());
-            } else if entry.path().extension() != Some(OsStr::new("exe")) {
+            } else if entry.path().file_stem() != Some(OsStr::new("eu07"))
+                || entry.path().extension() == Some(OsStr::new("ini"))
+            {
                 all.push((entry.path(), fs::read(entry.path()).unwrap()));
             }
         }

@@ -359,6 +359,6 @@ Two builds are compared by drawing their frames in turn in one program: single r
 - The guard against crashes of drivers can't catch the fault itself, as the original does with the compiler of Microsoft: the game goes down
   once, and is told the next time. The pipelines for the format of a window are not guarded.
 - Components of EU07M models but the lamps (springs, variants).
-- The memory of the card under Metal is what the system recommends (`recommendedMaxWorkingSetSize`): compiled for the Mac, never asked there.
+- The memory of the card under Metal is what the system recommends (`recommendedMaxWorkingSetSize`).
 - Animals have no number of their own, so when one of several comes or goes, the others may get a wrong movement for a frame.
-- Far terrain, macOS (the tests write the shaders for Metal, but there was no Apple computer to run them).
+- Far terrain, macOS (ran on one Mac so far, see docs/MACOS.md).

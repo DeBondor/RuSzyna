@@ -52,6 +52,11 @@ impl Known {
         Features(self.0).has(features)
     }
 
+    /// Whether it is glass with drops and dirt on it.
+    pub fn is_pane(self) -> bool {
+        self != Self::NOTHING && self != Self::LAID && self.has(Features::WIPED)
+    }
+
     /// The switches whose functions do nothing for such a surface.
     pub fn needless(self) -> Switches {
         let lit_from_walls = self.0 & Self::INSIDE != 0 || self.has(Features::SUNLESS);

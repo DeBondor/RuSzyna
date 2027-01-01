@@ -314,6 +314,11 @@ fn without_the_setting_nothing_is_there_and_every_byte_is_the_same() {
                 stage.renderer.render(frame, &stage.target.target())
             });
             pictures.push(stage.read());
+            // the programs for single kinds of surfaces come at any time, and round otherwise than the one for all: in each run they are
+            // there from the same frame on
+            while stage.renderer.is_preparing() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
         }
         if generation != Some(true) {
             assert!(stage.renderer.pair(size, FORMAT, true).is_none());

@@ -237,21 +237,27 @@ impl Places {
     }
 
     /// The folders of a person which have something called so in them.
-    fn of_home(&mut self, home: Option<PathBuf>) {
+    pub(super) fn of_home(&mut self, home: Option<PathBuf>) {
         let Some(home) = home else {
             return;
         };
         for folder in [
             "",
+            "Games",
+            "Gry",
             "Desktop",
             "Pulpit",
             "Documents",
             "Dokumenty",
             "Downloads",
             "Pobrane",
-            "Games",
-            "Gry",
         ] {
+            // macOS asks the player about each of these, and the program stands still until there is an answer
+            let is_guarded =
+                cfg!(target_os = "macos") && ["Desktop", "Documents", "Downloads"].contains(&folder);
+            if is_guarded && super::find(self).iter().any(|found| found.check.is_usable()) {
+                continue;
+            }
             let Ok(entries) = std::fs::read_dir(home.join(folder)) else {
                 continue;
             };

@@ -105,8 +105,9 @@ struct Clock {
     readings: Vec<Reading>,
     /// Nanoseconds of a step.
     period: f32,
-    /// The clock can be read between passes, and within them.
-    between: bool,
+    /// What fills the pass which is made to read the clock between others, where it can't be read there without one.
+    empty: Option<wgpu::ComputePipeline>,
+    /// The clock can be read within passes.
     within: bool,
 }
 
@@ -161,7 +162,7 @@ impl Timers {
                     })
                     .collect(),
                 period: gpu.queue.get_timestamp_period(),
-                between: gpu.has(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS),
+                empty: (!gpu.has(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)).then(|| nothing(gpu)),
                 within: gpu.has(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES),
             });
         }
@@ -325,11 +326,9 @@ impl Timers {
 
 impl Clock {
     fn read(&self, encoder: &mut wgpu::CommandEncoder, set: &wgpu::QuerySet, query: u32) {
-        if self.between {
-            encoder.write_timestamp(set, query);
-        } else {
-            // some cards read the clock at the beginning of a pass only: an empty one will do
-            encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        if let Some(empty) = &self.empty {
+            // some cards read the clock at the beginning of a pass only. Apple's leave out one without any work, and its time with it
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("clock"),
                 timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
                     query_set: set,
@@ -337,8 +336,29 @@ impl Clock {
                     end_of_pass_write_index: None,
                 }),
             });
+            pass.set_pipeline(empty);
+            pass.dispatch_workgroups(1, 1, 1);
+        } else {
+            encoder.write_timestamp(set, query);
         }
     }
+}
+
+/// A program which does nothing.
+fn nothing(gpu: &Gpu) -> wgpu::ComputePipeline {
+    let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("clock"),
+        source: wgpu::ShaderSource::Wgsl("@compute @workgroup_size(1) fn nothing() {}".into()),
+    });
+    gpu.device
+        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("clock"),
+            layout: None,
+            module: &module,
+            entry_point: None,
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        })
 }
 
 fn add_up(frame: u64, spans: &[Span], steps: &[u64], period: f32) -> Times {

@@ -2,11 +2,17 @@
 //! What the system knows of an installed RuSzyna: `ruszyna://`, shortcuts, and the list of programs. Everything belongs to the player
 //! alone, so no rights of an administrator are needed.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+// a bundle of macOS writes nothing for itself; only the tests need these there
+#[cfg(any(windows, target_os = "linux", test))]
+use std::{fs, path::PathBuf};
 
-use super::{DISCORD, LAUNCHER, Places, program};
-use crate::text::{Result, io_failure};
+use super::Places;
+#[cfg(any(windows, target_os = "linux", test))]
+use super::{DISCORD, LAUNCHER, program};
+use crate::text::Result;
+#[cfg(any(windows, target_os = "linux", test))]
+use crate::text::io_failure;
 
 /// What is known of the program at the moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -17,6 +23,7 @@ pub(super) struct Known {
 }
 
 /// Writes a small file in one step, making its folder.
+#[cfg(any(windows, target_os = "linux", test))]
 fn write(path: &Path, content: &[u8]) -> Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder).map_err(io_failure(folder))?;

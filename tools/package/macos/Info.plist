@@ -33,6 +33,12 @@
 	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>RuSzyna looks here for your MaSzyna, for it wasn't found elsewhere. Nothing is changed.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>RuSzyna looks here for your MaSzyna, for it wasn't found elsewhere. Nothing is changed.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>RuSzyna looks here for your MaSzyna, for it wasn't found elsewhere. Nothing is changed.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>In a common drive the others hear you while you hold the key for it.</string>
 	<key>CFBundleURLTypes</key>

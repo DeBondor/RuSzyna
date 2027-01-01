@@ -1,10 +1,8 @@
 # macOS (and Linux cross-check)
 
-> **Important:** No Apple computer has ever run RuSzyna. Nothing in this document or in the
-> repository may be treated as verified on real macOS hardware. All macOS work so far consists
-> of cross-target compilation checks (`cargo check --target aarch64-apple-darwin` from Windows),
-> Naga WGSL-to-MSL shader translation tests, bundle/plist/icon/signing unit tests, and CI
-> workflow definitions.
+RuSzyna ran on a Mac for the first time on 1 January 2027: a Mac mini with an Apple M4 (10 cores of the card, 16 GB),
+macOS 27.3, Xcode 27.3, one screen of 2560x1440 with the scale 1. What was seen there is in section 8. That screen was
+locked the whole time, so whatever needs a player in front of it is still open (section 7).
 
 ## 1. Architecture and differences from C++ MaSzyna
 
@@ -27,7 +25,7 @@ RuSzyna is structured differently:
 - **Python cab screens (`rsz-pyhost`)**: currently sandboxed on Windows and Linux only. On macOS,
   `rsz-pyhost` builds cleanly and reports that Python cab screens are unsupported on macOS
   (screens remain dark rather than running unsandboxed scripts).
-- **MetalFX upscaling and frame generation**: not implemented in `rsz-render` yet (see section 6).
+- **MetalFX upscaling and frame generation**: not implemented in `rsz-render` yet (see section 7).
   `rsz-render` falls back to its WGSL FSR 3.1 compute upscaler (`Method::Fsr`) or temporal blend
   (`Method::Blend`).
 
@@ -155,8 +153,12 @@ MaSzyna installation without modifying it. On macOS, players can obtain the cont
   if set), scanning `drive_c` for Steam, GOG Galaxy / `GOG Games`, manual folders, and parsing
   `system.reg` for `[Software\\Wow6432Node\\GOG.com\\Games\\*]` entries
 - Whisky bottles (`~/Library/Containers/com.isaacmarovitz.Whisky/Bottles/*`) and `~/.wine`
-- Usual user folders: `~/Games`, `~/Gry`, `~/Desktop`, `~/Documents`, `~/Downloads`, `/Applications`,
-  `~/Applications`
+- Usual user folders: `~/Games`, `~/Gry`, `/Applications`, `~/Applications`
+- `~/Desktop`, `~/Documents`, `~/Downloads`, but only when nothing was found in any other place: macOS asks the player
+  about each of them, and the launcher waits for the answer. The reason it shows is in `Info.plist`
+
+The settings are in `~/Library/Application Support/RuSzyna/settings`, beside the other files of the player: the system has
+one folder for both, and the program keeps them apart.
 
 ## 5. CI workflows
 
@@ -230,9 +232,19 @@ Note: `launcher/` is a separate workspace (GPUI) and requires Apple's macOS fram
 
 ## 7. Known limits and open items for `rsz-app` and `rsz-render`
 
-- **Never run on macOS**: window creation, Metal rendering, CoreAudio output, trackpad scrolling,
-  `ruszyna://` launch via Launch Services, and `.dmg` signing/notarisation have not been executed
-  on Apple hardware.
+- **Needs somebody at an unlocked screen**: full screen (behind the lock no window of any program gets it), `Cmd+Q` by
+  the keyboard, a trackpad, a Retina screen and a change of `ScaleFactorChanged`, a second monitor, the pictures of the
+  launcher after its first one (it draws nothing while it isn't seen), sound as it is heard, a microphone, notarisation.
+- **Quit by the system (`rsz-app`)**: *Quit* in the Dock and logging out end the game at once. The player isn't asked, and
+  `logs/run.json` stays, so the next start tells of a crash there was none of. Only `Cmd+Q` and the button of the window ask.
+- **Clock of the card (`rsz-render`)**: cards of Apple read it only at the edges of a pass. Single passes are measured so
+  (`timers.rs`), but the time of a whole picture comes out far too short, for the passes which only read the clock run
+  beside the others. What goes by that time, as the render scale which follows the speed, can't be relied on. It would need
+  `timestamp_writes` on the first and the last real pass.
+- **Programs of the card (`rsz-render`)**: the compiler of Apple ends with "Failed to encode." (in wgpu:
+  `XPC_ERROR_CONNECTION_INTERRUPTED`) on programs which are too much for it. So loops have a counter on a Mac, and panes have
+  a program of their own (`APART` in `pipelines.rs`). Whoever lets the program for all kinds of surfaces grow should run
+  `cargo test -p rsz-render --test together` on a Mac.
 - **Fullscreen on macOS (`rsz-app`)**: `crates/rsz-app/src/shell/window.rs` (`full_screen`)
   currently picks `Fullscreen::Exclusive` for `WindowMode::Fullscreen`. On macOS, native Spaces
   fullscreen (`Fullscreen::Borderless(monitor)`, matching C++ `application/macoswindow.mm`'s
@@ -240,16 +252,35 @@ Note: `launcher/` is a separate workspace (GPUI) and requires Apple's macOS fram
 - **Retina sizing & scale factor (`rsz-app`)**: the sizes of the window are points on a Mac
   (`crates/rsz-app/src/shell/mac.rs`), `WindowEvent::ScaleFactorChanged` is followed, and `Cmd+Q`
   closes the game as the button of the window does: the menu winit makes by itself, which would end it
-  at once, is left out. Only the functions are tested, on Windows. The accumulation of the pixel
+  at once, is left out. On a screen with the scale 1 the window has the size it should. The accumulation of the pixel
   deltas of a trackpad is open.
 - **Metal GPU memory query (`rsz-render`)**: `crates/rsz-render/src/memory.rs` (`of_card`) asks for
-  `recommendedMaxWorkingSetSize`; it was compiled for the Mac and never run there.
+  `recommendedMaxWorkingSetSize`, 12.7 GB on the Mac mini with 16 GB.
 - **Windows beside that of the game (`rsz-app`)**: views of the world on other monitors fill them as
   `Fullscreen::Borderless`. Never tried on a Mac, nor how they go with Spaces.
 - **MetalFX (`rsz-render`)**: `MTLFXTemporalScaler` and macOS 26 `MTLFXFrameInterpolator`
   (C++ `rendering/vulkan14/vulkan14metalfx.mm`) are not implemented yet; `Method::Fsr` runs via
   WGSL compute shaders instead.
-- **Python cab screens (`rsz-pyhost`)**: sandboxed on Windows and Linux only; disabled on macOS.
+- **Python cab screens (`rsz-pyhost`)**: sandboxed on Windows and Linux only; disabled on macOS, and its tests are skipped.
 - **macOS keyboard shortcuts**: by default macOS intercepts `Ctrl+Left/Right` (Spaces),
   `Ctrl+Up/Down` (Mission Control), `Ctrl+F1..F8` (keyboard focus), and `F1..F12` (media keys
   unless Fn is held or standard function keys are enabled in System Settings -> Keyboard).
+
+## 8. What was seen on a Mac
+
+On the Mac mini named above, 1 January 2027:
+
+- `cargo xtask doctor`, clippy and the tests of both workspaces pass, but for `etcs_line` of `rsz-sim`, which needs a newer
+  Testowo than there was.
+- Pictures of Testowo, `td` and `zwierzyniec_sm42` by day, at night, in the rain and from the cab look right, but for white
+  bars on the edge of the side window of the SM42 in the rain. Whether they are there on other systems isn't known.
+- The game opens its window in 1280x720 points, and opens the sound of CoreAudio (the Mac was muted).
+- `cargo xtask dist --locked --sign - --dmg` makes an app whose signature is sound. It starts from the DMG, has its icon, finds
+  MaSzyna in `~/Games` by itself, and is started by `ruszyna://` links.
+
+Speed of the release build, from the cab by day, without a window in 2560x1440 (the middle of 120 pictures):
+
+| Scenery | Low | Medium | High |
+| --- | --- | --- | --- |
+| `td` | 2.9 ms | not measured | 16.5 ms |
+| `zwierzyniec_sm42` | 5.5 ms | 21.5 ms | 22.9 ms |
