@@ -11,7 +11,7 @@ use rsz_events::crew::{Decision, Request};
 use rsz_physics::types::{Horns, Scope};
 use rsz_physics::{VehicleCommand as C, VehicleState};
 use rsz_vehicle::world::placing::{Order, Seat};
-use rsz_vehicle_def::fiz::{BrakeSystem, FizDef, HandleKind, LocalBrakeKind};
+use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, FizDef, HandleKind, LocalBrakeKind};
 
 use crate::crews::Drivers;
 use crate::handover::release_controls;
@@ -326,4 +326,58 @@ fn a_driver_goes_with_his_vehicle() {
     assert_eq!(gone.drivers.iter().count(), 0);
     gone.act(|around, _| also.forget_gone(around));
     assert_eq!(also.iter().count(), 0);
+}
+
+#[test]
+fn the_dimmer_of_a_person_doesnt_hide_the_lamps_of_the_computer() {
+    use rsz_vehicle_def::fiz::DimmerPosition;
+    let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+    let id = yard.put("v", "line", 200.0, |fiz| {
+        cab(fiz);
+        fiz.control.switches.modern_dimmer = true;
+        fiz.lights.dimmer = vec![DimmerPosition {
+            off: true,
+            dimmed: true,
+            high_beam: true,
+        }];
+    });
+    yard.man(id, true);
+    yard.vehicles.follow_dimmer(id);
+    let switches = |yard: &Yard| yard.vehicles.vehicle(id).expect("there").state.lamp_switches;
+    let hidden = switches(&yard);
+    assert!(hidden.off[rsz_core::End::Front] && hidden.dimmed && hidden.high_beam);
+    yard.act(|around, drivers| drivers.take_control(around, id, true, false));
+    assert_eq!(switches(&yard), Default::default());
+}
+
+#[test]
+fn the_reversers_of_the_train_are_as_that_of_who_sits_down() {
+    let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+    let [first, second] = [200.0, 186.0].map(|at| yard.put(&format!("v{at}"), "line", at, cab));
+    yard.vehicles.fleet_mut().join_line(
+        &[first, second],
+        Couplings(Couplings::COUPLER.0 | Couplings::CONTROL.0),
+    );
+    yard.man(first, true);
+    let reverser = |yard: &Yard| state(yard, second).controllers.direction;
+    let turn = |yard: &mut Yard, direction| {
+        let own = &mut yard
+            .vehicles
+            .fleet_mut()
+            .vehicle_mut(second)
+            .expect("there")
+            .state;
+        (own.controllers.direction, own.controllers.direction_absolute) = (direction, direction);
+    };
+    turn(&mut yard, -1);
+    yard.act(|around, drivers| drivers.sync_reversers(around, first));
+    assert_eq!(
+        (state(&yard, first).controllers.direction, reverser(&yard)),
+        (1, 1)
+    );
+    // who only rides along sets nothing
+    turn(&mut yard, -1);
+    yard.with(first, |driver, _| driver.flags.primary = false);
+    yard.act(|around, drivers| drivers.sync_reversers(around, first));
+    assert_eq!(reverser(&yard), -1);
 }

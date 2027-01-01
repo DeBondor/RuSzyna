@@ -11,6 +11,9 @@ use rsz_vehicle::lights::{HEAD_OF_TRAIN, lamps_of};
 use crate::driver::Driver;
 use crate::scene::Scene;
 
+/// So many positions the table of a selector has at most.
+const MOST_POSITIONS: i32 = 17;
+
 /// Lets go what the computer holds and a person holds only while pressing it: the horn, the sand, the signal of departure and
 /// the releaser of the brake (`release_ai_controls`). `occupied` is the vehicle of the driver, `controlling` the one whose
 /// engine he controls.
@@ -61,26 +64,26 @@ pub fn light_selector_position(
     has: LampSet,
 ) -> i32 {
     let presets = &definition.fiz.lights.presets;
+    let count = definition.fiz.lights.preset_positions.min(MOST_POSITIONS);
     let gives = |position: i32| {
-        let preset = usize::try_from(position - 1)
-            .ok()
-            .and_then(|row| presets.get(row));
-        preset.is_some_and(|preset| {
-            let lamps = lamps_of(if end == End::Front {
+        if !(1..=count).contains(&position) {
+            return false;
+        }
+        // a position with no row in the definition lights nothing
+        let lamps = presets.get(position as usize - 1).map_or(0, |preset| {
+            if end == End::Front {
                 preset.front
             } else {
                 preset.rear
-            });
-            LampSet(lamps.0 & has.0) == lit
-        })
+            }
+        });
+        LampSet(lamps_of(lamps).0 & has.0) == lit
     };
     let now = state.electrics.lights.position;
     if gives(now) {
         return now;
     }
-    (1..=presets.len() as i32)
-        .find(|position| gives(*position))
-        .unwrap_or(now)
+    (1..=count).find(|position| gives(*position)).unwrap_or(now)
 }
 
 /// The position of the dimmer for a person: the one it has, unless that is off and would hide lamps which are lit. Then the
@@ -119,7 +122,7 @@ impl Driver {
         let Some((first, first_body)) = scene.vehicle(head).zip(scene.body(head)) else {
             return;
         };
-        if own.definition.fiz.lights.presets.is_empty() {
+        if own.definition.fiz.lights.preset_positions <= 0 {
             return;
         }
         // the same choice of the positions, and of the end, as the selector itself makes
@@ -189,6 +192,7 @@ mod tests {
                 cab_light: None,
             };
             fiz.lights.presets = vec![preset(LampSet::NONE), preset(HEAD_OF_TRAIN)];
+            fiz.lights.preset_positions = 2;
             fiz.lights.dimmer = vec![
                 dimmer(true, true, false),
                 dimmer(false, true, false),
@@ -238,7 +242,33 @@ mod tests {
         // one past its table is no position at all
         rig.vehicle_mut(cab).state.electrics.lights.position = 100;
         assert_eq!(selector(&rig, cab, End::Front, HEAD_OF_TRAIN, ALL), 2);
-        assert_eq!(selector(&rig, cab, End::Front, LampSet::HEADLIGHT_LEFT, ALL), 100);
+        for wrong in [i32::MIN, -1, 0, 100, i32::MAX] {
+            rig.vehicle_mut(cab).state.electrics.lights.position = wrong;
+            assert_eq!(selector(&rig, cab, End::Front, HEAD_OF_TRAIN, ALL), 2);
+            assert_eq!(
+                selector(&rig, cab, End::Front, LampSet::HEADLIGHT_LEFT, ALL),
+                wrong
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_positions_the_selector_has_are_chosen() {
+        // a list with more rows than positions, one with less, and rows without a selector
+        for (count, lit, expected) in [
+            (1, HEAD_OF_TRAIN, 9),
+            (2, HEAD_OF_TRAIN, 2),
+            (3, HEAD_OF_TRAIN, 2),
+            (0, LampSet::NONE, 9),
+        ] {
+            let (rig, id) = cab();
+            let vehicle = rig.fleet.vehicle(id).expect("there");
+            let (mut definition, mut state) = ((**vehicle.definition()).clone(), vehicle.state.clone());
+            definition.fiz.lights.preset_positions = count;
+            state.electrics.lights.position = 9;
+            let found = light_selector_position(&definition, &state, End::Front, lit, ALL);
+            assert_eq!(found, expected, "{count} positions");
+        }
     }
 
     fn dimmer(fiz_default: i32, modern: bool, at: i32, lit: bool) -> i32 {

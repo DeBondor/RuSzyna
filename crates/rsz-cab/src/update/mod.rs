@@ -8,18 +8,20 @@ mod lamps;
 mod sounds;
 mod steam;
 
+use rsz_core::End;
 use rsz_physics::electrics;
 use rsz_physics::traction::gauges::{show_current, show_engine_rotation};
 use rsz_physics::types::{Scope, Side};
 use rsz_physics::{Fleet, VehicleCommand as V};
 use rsz_vehicle::world::network::Heard;
 use rsz_vehicle_def::cab::Control;
-use rsz_vehicle_def::fiz::{BrakeSystem, CompressorSupply, EngineKind, TrainKind};
+use rsz_vehicle_def::fiz::{BrakeSystem, CompressorSupply, EngineKind, Start, TrainKind};
 use rsz_vehicle_def::mmd::SoundSlot;
 
 use crate::cab::{BreakerControl, Cab, Receiver};
 use crate::commands::{BASE_RETURN_DELAY, cuts_off, finish_closing, is_hold_coil_lever, update_remote};
 use crate::sound::SoundSource;
+use crate::units::{cable, has_automatic_compressor};
 use crate::work::Work;
 
 /// How long a converter has to run before the compressor may start, or its overload relay trips \[s\]
@@ -345,6 +347,7 @@ impl Work<'_> {
         let kind = self.controlled_kind();
         let is_old = kind.engine() == EngineKind::ElectricSeriesMotor || self.is_unit();
         let by_hand = kind.fiz.air.compressor.supply == CompressorSupply::ConverterManual;
+        let by_switch = kind.fiz.air.compressor.start == Start::Manual;
         let runs = self.controlled().air.supply.compressor.running;
         if !(runs && by_hand && is_old && self.is_person()) {
             return;
@@ -357,6 +360,29 @@ impl Work<'_> {
                     scope: Scope::Local,
                 });
             }
+            return;
+        }
+        // the vehicles joined since it was switched on get the switch as well. The original tells them so in every frame
+        let on = self.controlled().air.supply.compressor.allowed;
+        let differs = |id| {
+            let vehicle = self.vehicle(id);
+            let compressor = &vehicle.definition().fiz.air.compressor;
+            compressor.start == Start::Manual
+                && !has_automatic_compressor(vehicle.definition())
+                && compressor.speed > 0.0
+                && vehicle.definition().fiz.air.main_reservoir_volume > 0.0
+                && vehicle.state.air.supply.compressor.allowed != on
+        };
+        let away = if self.controlled().cab.active > 0 {
+            End::Rear
+        } else {
+            End::Front
+        };
+        if by_switch && cable(self.fleet, self.cab.units.controlled, away).any(differs) {
+            self.tell_controlled(V::CompressorSwitch {
+                on,
+                scope: Scope::Consist,
+            });
         }
     }
 

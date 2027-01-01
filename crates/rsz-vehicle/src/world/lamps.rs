@@ -9,7 +9,7 @@ use rsz_vehicle_def::fiz::Couplings;
 
 use super::VehicleWorld;
 use super::trains::beyond;
-use crate::lights::{self, CUSTOM_POSITION, END_OF_TRAIN};
+use crate::lights::{self, CUSTOM_POSITION, END_OF_TRAIN, LightSwitches};
 
 impl VehicleWorld {
     /// Lights the lamps of a vehicle and of all it controls, as the selector of its cab says: the head of the train at one end of
@@ -74,6 +74,14 @@ impl VehicleWorld {
         }
         if head.is_some() {
             self.follow_dimmer(id);
+        }
+    }
+
+    /// The headlights are neither off nor dimmed nor on high beam any more: the computer doesn't work the dimmer, and what a person left
+    /// it at would hide or dim the lamps the computer lights (`TakeControl`).
+    pub fn forget_dimmer(&mut self, id: VehicleId) {
+        if let Some(vehicle) = self.vehicle_mut(id) {
+            vehicle.state.lamp_switches = LightSwitches::default();
         }
     }
 

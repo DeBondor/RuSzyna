@@ -25,6 +25,9 @@ use crate::service::{Conductor, Duty};
 use crate::state::StopReason;
 use crate::told::Telling;
 
+/// So many moves are kept for whoever asks for them, and no more where nobody does.
+const MOST_MOVES: usize = 256;
+
 /// The drivers, by the vehicles they sit in.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Drivers {
@@ -40,6 +43,9 @@ pub struct Drivers {
     /// The persons who serve trains as their conductors, one a train. Saved beside the drivers, and told of beside them in a session.
     #[serde(skip)]
     conductors: Vec<Conductor>,
+    /// Where the computer went from one vehicle to another since somebody asked.
+    #[serde(skip)]
+    moves: Vec<(VehicleId, VehicleId)>,
 }
 
 impl Drivers {
@@ -113,6 +119,12 @@ impl Drivers {
         std::mem::take(&mut self.told)
     }
 
+    /// From which vehicle to which the computer went since this was last asked for, to drive on from the other end of its train: a person
+    /// who looks on at its desk goes with it (`ChangeCab`, `MoveToVehicle`).
+    pub fn take_moves(&mut self) -> Vec<(VehicleId, VehicleId)> {
+        std::mem::take(&mut self.moves)
+    }
+
     /// Lets one driver act, with all others within reach. He may sit in another vehicle afterwards.
     pub(crate) fn with<R>(
         &mut self,
@@ -128,6 +140,9 @@ impl Drivers {
         };
         let result = work(&mut driver, &mut scene);
         driver.show_crew(&mut scene);
+        if driver.vehicle != vehicle && !driver.person && self.moves.len() < MOST_MOVES {
+            self.moves.push((vehicle, driver.vehicle));
+        }
         self.by_vehicle.insert(driver.vehicle, driver);
         Some(result)
     }
@@ -258,6 +273,16 @@ impl Drivers {
     pub fn look_over(&mut self, around: &mut Around<'_>, vehicle: VehicleId, work: Orders) {
         self.with(around, vehicle, |driver, scene| {
             driver.check_vehicles(scene, work)
+        });
+    }
+
+    /// A person sat down at the desk: the vehicles they control have their reversers as this one (`sync_consist_reversers` at the end of
+    /// `Init`). Not for who only rides along: the one who leads the train has set them.
+    pub fn sync_reversers(&mut self, around: &mut Around<'_>, vehicle: VehicleId) {
+        self.with(around, vehicle, |driver, scene| {
+            if driver.person && driver.flags.primary {
+                driver.sync_consist_reversers(scene);
+            }
         });
     }
 

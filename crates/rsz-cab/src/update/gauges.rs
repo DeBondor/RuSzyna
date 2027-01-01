@@ -293,8 +293,8 @@ impl Work<'_> {
             }
             C::AutoRelaySwitch => shown(occupied.controllers.auto_relay),
             C::WiperSwitch(wiper) => {
-                let position = occupied.cab.wipers.selectors.get(usize::from(wiper));
-                Shows(position.copied().unwrap_or(0) as f32)
+                let config = &self.occupied_kind().fiz.wipers;
+                Shows(occupied.cab.wipers.selector_of(config, usize::from(wiper)) as f32)
             }
             C::WiperCutOffSwitch(wiper) => {
                 let cut_off = occupied.cab.wipers.cut_off.get(usize::from(wiper));

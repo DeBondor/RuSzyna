@@ -395,6 +395,7 @@ impl Driver {
         self.person = false;
         // the lamps go by the driver from here on, and not by the dimmer
         self.show_crew(scene);
+        scene.around.vehicles.forget_dimmer(self.vehicle);
         self.control_lights(scene);
         scene.command(
             self.vehicle,

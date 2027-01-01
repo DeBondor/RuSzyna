@@ -551,7 +551,9 @@ impl Work<'_> {
         self.put_unless_push(Control::AutoSandAllowSwitch, allowed);
         let wipers = self.occupied().cab.wipers.clone();
         self.put(Control::WipersSwitch, wipers.selector as f32);
-        for (at, (position, cut_off)) in wipers.selectors.into_iter().zip(wipers.cut_off).enumerate() {
+        for (at, cut_off) in wipers.cut_off.into_iter().enumerate() {
+            // without switches of their own all of them show the common one
+            let position = wipers.selector_of(&self.occupied_kind().fiz.wipers, at);
             self.put(Control::WiperSwitch(at as u8), position as f32);
             self.put(Control::WiperCutOffSwitch(at as u8), on(cut_off));
         }

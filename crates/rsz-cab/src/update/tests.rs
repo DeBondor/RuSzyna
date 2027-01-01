@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rsz_input::Command as C;
 use rsz_vehicle::world::network::Calls;
 use rsz_vehicle_def::cab::{CabSound, Lamp};
+use rsz_vehicle_def::fiz::Couplings;
 use rsz_vehicle_def::sound::SoundDef;
 
 use super::*;
@@ -131,6 +132,27 @@ fn a_compressor_started_too_soon_trips_the_converter() {
     let state = bench.state();
     assert!(!state.electrics.converter.overloaded && state.traction.main.line_breaker.closed);
     assert!(state.air.supply.compressor.running);
+}
+
+#[test]
+fn a_locomotive_joined_later_gets_the_switch_of_the_compressor() {
+    let mut bench = Bench::train(2, Couplings(255), |fiz, _| {
+        fiz.air.compressor.supply = CompressorSupply::ConverterManual;
+    })
+    .powered();
+    bench.hold(C::LineBreakerClose, 1.0);
+    bench.click(C::ConverterEnable);
+    bench.run(2.0);
+    bench.click(C::CompressorEnable);
+    bench.run(1.0);
+    let other = bench.vehicles[1];
+    let is_allowed = |bench: &Bench| bench.rig.state(other).air.supply.compressor.allowed;
+    assert!(bench.state().air.supply.compressor.running && is_allowed(&bench));
+    // as one which comes to the train now has it
+    let state = &mut bench.rig.vehicle_mut(other).state;
+    state.air.supply.compressor.allowed = false;
+    bench.run(0.1);
+    assert!(is_allowed(&bench));
 }
 
 #[test]
@@ -286,4 +308,31 @@ fn the_etcs_of_a_vehicle_moved_elsewhere_is_heard_by_what_is_told() {
     assert_eq!(hear(8, true, false), (vec![Of(CabSound::EtcsOverspeed)], false));
     assert_eq!(hear(8, true, true), (vec![], true));
     assert_eq!(hear(8, false, false), (vec![], false));
+}
+
+#[test]
+fn the_switch_of_each_wiper_shows_the_one_they_share() {
+    use rsz_vehicle_def::fiz::WiperControl;
+    for (control, expected) in [
+        (WiperControl::Common, [2.0, 2.0]),
+        (WiperControl::Single, [0.0, 1.0]),
+    ] {
+        let mut bench = Bench::changed(|fiz, mmd| {
+            fiz.wipers.control = control;
+            fiz.wipers.positions = 3;
+            for wiper in 0..2 {
+                add(mmd, Control::WiperSwitch(wiper), None);
+            }
+        });
+        let wipers = &mut bench.state_mut().cab.wipers;
+        wipers.selector = 2;
+        wipers.selectors[1] = 1;
+        let targets = |bench: &Bench| [0, 1].map(|wiper| bench.target(Control::WiperSwitch(wiper)));
+        bench.run(0.1);
+        assert_eq!(targets(&bench), expected, "{control:?}");
+        // and set up anew, before anything goes on
+        let place = bench.cab.place();
+        bench.cab.reload(&mut bench.rig.fleet, place);
+        assert_eq!(targets(&bench), expected, "{control:?}");
+    }
 }

@@ -230,7 +230,7 @@ What was found, and why:
 
 ## Missing
 
-- When he goes to the other end of a train a person sits in, the cab the person sees has to follow (`Driver::vehicle` after
-  `Drivers::update`); the original moved its `TTrain` along.
+- When he goes to the other end of a train a person sits in, the cab the person sees has to follow: `Drivers::take_moves` tells of it,
+  and the desks of `rsz-sim` go along. The original moved its `TTrain`.
 - The black box and the log of the drivers' tables are for who gets the tellings.
 - `Bank` is an order without rules of its own, as in the original.

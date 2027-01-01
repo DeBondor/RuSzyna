@@ -168,7 +168,7 @@ impl Units {
 }
 
 /// The vehicles along the control cable from an end of one on.
-fn cable(fleet: &Fleet, id: VehicleId, end: End) -> impl Iterator<Item = VehicleId> + '_ {
+pub(crate) fn cable(fleet: &Fleet, id: VehicleId, end: End) -> impl Iterator<Item = VehicleId> + '_ {
     let mut next = joined(fleet, id, end, Couplings::CONTROL);
     let mut left = LONGEST;
     std::iter::from_fn(move || {

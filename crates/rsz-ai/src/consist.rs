@@ -119,7 +119,7 @@ impl Driver {
                 .are_connected(head, tail, Couplings::CONTROL);
             if scene
                 .body(self.vehicle)
-                .is_some_and(|own| !own.definition.fiz.lights.presets.is_empty())
+                .is_some_and(|own| own.definition.fiz.lights.preset_positions > 0)
             {
                 scene.around.vehicles.set_lamps(self.vehicle);
             }
