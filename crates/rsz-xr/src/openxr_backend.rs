@@ -114,8 +114,7 @@ fn probe_entry(entry: &xr::Entry) -> Availability {
     } else if supported.khr_vulkan_enable {
         enabled.khr_vulkan_enable = true;
         GraphicsApi::Vulkan
-    } else if cfg!(windows) && supported.khr_d3d12_enable {
-        enabled.khr_d3d12_enable = true;
+    } else if enable_d3d12(&supported, &mut enabled) {
         GraphicsApi::D3D12
     } else {
         return Availability::Unavailable(UnavailableReason::UnsupportedGraphics {
@@ -983,6 +982,18 @@ enum Backend {
     Vulkan(Box<OpenXrSession<xr::Vulkan>>),
     #[cfg(windows)]
     D3D12(Box<OpenXrSession<xr::D3D12>>),
+}
+
+/// Asks for Direct3D 12 where the runtime has it. The extension exists on Windows only.
+#[cfg(windows)]
+fn enable_d3d12(supported: &xr::ExtensionSet, enabled: &mut xr::ExtensionSet) -> bool {
+    enabled.khr_d3d12_enable = supported.khr_d3d12_enable;
+    enabled.khr_d3d12_enable
+}
+
+#[cfg(not(windows))]
+fn enable_d3d12(_: &xr::ExtensionSet, _: &mut xr::ExtensionSet) -> bool {
+    false
 }
 
 /// Real OpenXR headset connected over Vulkan or Direct3D 12 via `wgpu::hal`.
