@@ -47,6 +47,9 @@ impl Simulation {
         let count = self.events.program().cell_count();
         for index in 0..count {
             let id = MemCellId(index as u32);
+            if self.events.program().is_hidden(id) {
+                continue;
+            }
             self.events.log_cell(&mut self.rail, id);
             if let Some(contents) = self.events.cell(id) {
                 let name: &str = self

@@ -77,7 +77,10 @@ impl Linker {
                 passive: !follows
                     && matches!(&event.action, Action::PutValues { command, .. } if *command != Command::Other),
             };
-            let act = self.link_action(&mut draft, leads, has_submodel);
+            let act = match self.signals.asked_by(EventId(index as u32)) {
+                Some((signal, alias)) => Act::Signal(signal, alias),
+                None => self.link_action(&mut draft, leads, has_submodel),
+            };
             self.note_changes(&act, &mut marked);
             // the first of a repeated name leaves the running to the others, but for a "multiple", which runs with its
             // comparison off

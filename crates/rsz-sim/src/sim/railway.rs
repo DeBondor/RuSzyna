@@ -157,6 +157,15 @@ impl World for Railway {
                 tracing::warn!("too many events run in one step, the rest waits for the next one");
             }
             Note::Launched { event, by } => self.out.push(Happening::Launched { event, by }),
+            Note::CantShow { event, signal } => {
+                let event = self.content.program.event_name(event).map_or("", |name| &**name);
+                let words =
+                    format!("Bad event: \"{event}\", the signal \"{signal}\" can't show that aspect now");
+                tracing::warn!("{words}");
+                if let Some(log) = &mut self.log {
+                    log.push(words);
+                }
+            }
             _ => {}
         }
         if let Some(log) = &mut self.log {
@@ -312,10 +321,15 @@ impl Railway {
         events: &mut Events,
         work: impl FnOnce(&mut Drivers, &mut Around<'_>) -> R,
     ) -> R {
+        let written = events.written_signals().cloned();
+        let mut signs = EventSigns::new(events)
+            .with_roads(&self.content.roads, &self.traffic)
+            .with_wires(&self.wires);
+        if let Some(written) = &written {
+            signs = signs.with_written(&**written);
+        }
         let mut signs = Listening {
-            signs: EventSigns::new(events)
-                .with_roads(&self.content.roads, &self.traffic)
-                .with_wires(&self.wires),
+            signs,
             took: Vec::new(),
         };
         let timetables = Files {

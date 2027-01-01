@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
@@ -16,6 +17,7 @@ use crate::cell::Cell;
 use crate::ids::{LauncherId, PartId, PowerSourceId, SectionId, SoundId};
 use crate::launcher::Grid;
 use crate::run::Question;
+use crate::signalling::SignalTable;
 use crate::world::{Effect, SceneNode};
 
 /// What has to hold for an event to run, with its targets resolved.
@@ -97,6 +99,8 @@ pub(crate) enum Act {
     Visible(Vec<SceneNode>, bool),
     Friction(f32),
     Message(String),
+    /// Asks a signal written as a statement for an aspect, by the place of the signal and what the event is called after it.
+    Signal(usize, &'static str),
 }
 
 /// An event with its place among those of the same name.
@@ -134,6 +138,8 @@ pub(crate) struct CellPlace {
     pub initial: Cell,
     /// The scenery doesn't have it.
     pub made: bool,
+    /// The state of a signal is kept in it: no matter of the scenery.
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -232,6 +238,7 @@ pub enum Subject {
     MemoryCell(Option<Name>),
     Launcher(Option<Name>),
     Section(Name),
+    Signal(Name),
 }
 
 impl fmt::Display for Subject {
@@ -239,6 +246,7 @@ impl fmt::Display for Subject {
         let (kind, name) = match self {
             Self::Event(name) => ("event", Some(name)),
             Self::Section(name) => ("section", Some(name)),
+            Self::Signal(name) => ("signal", Some(name)),
             Self::Track(name) => ("track", name.as_ref()),
             Self::MemoryCell(name) => ("memory cell", name.as_ref()),
             Self::Launcher(name) => ("event launcher", name.as_ref()),
@@ -281,6 +289,21 @@ pub enum Problem {
     /// It is too far from the middle of the world to be reached.
     #[error("is outside of the world")]
     OutsideWorld,
+    /// Two signals have one name: the second one is left out.
+    #[error("has the name of a signal before it and is left out")]
+    RepeatedSignal,
+    /// A signal makes a memory cell whose name another one has already.
+    #[error("has the name of a memory cell before it")]
+    RepeatedCell,
+    /// The statement of a signal describes an aspect which its head can't show.
+    #[error("can't show the aspect \"{0}\" its statement describes")]
+    UnusedAspect(Name),
+    /// The signal is a semaphore or a disc which moves: it speaks to drivers, but its model stays as it is.
+    #[error("doesn't move the arms of its model yet")]
+    ArmsStay,
+    /// A signal tells something what it shows which has no events for it.
+    #[error("tells \"{0}\" what it shows, which is no warning disc nor repeater")]
+    TellsNobody(Name),
 }
 
 /// A fault of the scenery found as its events were put together.
@@ -350,6 +373,8 @@ pub struct Program {
     pub(crate) absent_names: HashMap<Name, EventId>,
     /// Those which it names outright.
     pub(crate) wanted: Vec<(Name, Fault)>,
+    /// The signals written as statements, as they are at the start. Nothing for a scenery without any.
+    pub(crate) signals: Option<Arc<SignalTable>>,
 }
 
 impl Program {
@@ -456,6 +481,17 @@ impl Program {
         self.cells.get(cell.index()).is_some_and(|cell| cell.made)
     }
 
+    /// Whether the simulation keeps something of its own in the memory cell: the state of a signal written as a statement. Who lists the
+    /// cells of a scenery leaves these out, and who tells of changes doesn't.
+    pub fn is_hidden(&self, cell: MemCellId) -> bool {
+        self.cells.get(cell.index()).is_some_and(|cell| cell.hidden)
+    }
+
+    /// The signals written as statements (`node ... signal ... endsignal`), as they are at the start.
+    pub fn written_signals(&self) -> Option<&SignalTable> {
+        self.signals.as_deref()
+    }
+
     /// How many memory cells there are, with those made for the insulated sections.
     pub fn cell_count(&self) -> usize {
         self.cells.len()
@@ -541,7 +577,7 @@ impl Program {
     pub fn report(&self, diagnostics: &Diagnostics) {
         for fault in &self.faults {
             let severity = match fault.problem {
-                Problem::RepeatedName => Severity::Warning,
+                Problem::RepeatedName | Problem::ArmsStay => Severity::Warning,
                 _ => Severity::Error,
             };
             diagnostics.report(severity, fault.at.clone(), fault.to_string());

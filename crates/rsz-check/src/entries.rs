@@ -464,7 +464,7 @@ fn own_name(item: &Item) -> Option<&Name> {
 
 fn name_of(subject: &Subject) -> Option<&Name> {
     match subject {
-        Subject::Event(name) | Subject::Section(name) => Some(name),
+        Subject::Event(name) | Subject::Section(name) | Subject::Signal(name) => Some(name),
         Subject::Track(name) | Subject::MemoryCell(name) | Subject::Launcher(name) => name.as_ref(),
     }
 }
@@ -473,7 +473,7 @@ fn name_of(subject: &Subject) -> Option<&Name> {
 fn told(found: &LinkFault) -> Fault {
     let subject = found.subject.to_string();
     let name = match &found.subject {
-        Subject::Event(name) | Subject::Section(name) => name.to_string(),
+        Subject::Event(name) | Subject::Section(name) | Subject::Signal(name) => name.to_string(),
         Subject::Track(name) | Subject::MemoryCell(name) | Subject::Launcher(name) => {
             name.as_deref().unwrap_or_default().to_owned()
         }
@@ -501,5 +501,10 @@ fn told(found: &LinkFault) -> Fault {
         Problem::ComparisonOff => Fault::new(Kind::ComparisonOff, at, name),
         Problem::SectionLoop => Fault::new(Kind::SectionLoop, at, name),
         Problem::OutsideWorld => Fault::new(Kind::OutsideWorld, at, subject),
+        Problem::RepeatedSignal
+        | Problem::RepeatedCell
+        | Problem::UnusedAspect(_)
+        | Problem::ArmsStay
+        | Problem::TellsNobody(_) => Fault::new(Kind::Text, at, found.to_string()),
     }
 }

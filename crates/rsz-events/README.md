@@ -20,6 +20,12 @@ and what it has to know of them is asked of a `World`.
   events, by what they do and not by the names of files, and says of each what about it isn't understood (`Doubt`).
   `scenery_routes`, `switch_events` and `switches_thrown` tell how the scenery itself sets routes and throws switches. The events
   stay as they are: `rsz-sim` sets routes by them.
+- A signal written as a statement (`node ... signal`) gets what the templates of signals wrote out: its memory cell
+  `<name>_sem_mem` (`_sem_distmem` of a warning disc, none of a repeater), the event drivers read it by (`_sem_info`,
+  `_sem_distinfo`), and an event for each aspect its head can show. They are made while linking, and the scenery has them as if they
+  were written in it. `Events::written_signals` is the `SignalTable` of them: it lights the lamps of the `models`, and follows the
+  signal each refers to. What a signal shows is kept in a hidden cell, `<name>:asked`, so a saved state and a session have it as
+  they have every other cell.
 
 ```rust
 use rsz_events::{Events, Linker, Moment, Options};
@@ -121,6 +127,7 @@ The order of the events was checked against the C++ by reading, not by running b
   tracks and wires only.
 - The messages to an external dispatcher program (`WyslijEvent`, `WyslijString`), and writing events back as text.
 - What only the test runs of the original use: draws of their own for every event (`own_draws`), and the cell `__test.result`.
-- `SignalNetwork` itself is for scripts and tests: the routes of `rsz-sim` go by the signals found in the scenery and by its own
-  events, which know more of it than a network could. The rules of shunting (Ir-9) are in `rsz-ai`, in `shunting`.
+- The arms of a signal (`arms`) don't move, as in MaSzyna; the log says so. The signals of the regions aren't there (see above), nor is
+  writing signals back as text.
+- The routes of `rsz-sim` go by the signals found in the scenery and by its events, not by the `SignalNetwork`. The rules of shunting (Ir-9) are in `rsz-ai`, in `shunting`.
 - `dynvel`, an event of older versions, which the C++ this is ported from doesn't have.

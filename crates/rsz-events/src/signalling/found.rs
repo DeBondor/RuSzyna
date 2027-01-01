@@ -16,7 +16,7 @@ use super::cell::cell_of;
 use super::indication::{Aspect, Head, Indication, SignalKind};
 use super::lamps::{Lights, head_of};
 use super::system::SignallingSystem;
-use super::{CellContext, SignalCell};
+use super::{CellContext, SignalCell, WrittenSignal};
 use crate::cell::Contents;
 use crate::program::{Act, Program, Test};
 
@@ -340,6 +340,11 @@ impl FoundSignals {
                 }
             }
         }
+        // those written as statements are known already, and their events say nothing
+        let written: Vec<WrittenSignal<'_>> = (program.written_signals())
+            .map(|signals| signals.signals().collect())
+            .unwrap_or_default();
+        groups.retain(|name, _| written.iter().all(|signal| **signal.name != **name));
         let mut found = Self::default();
         let mut links = Vec::new();
         groups.retain(|_, events| events.keys().any(|alias| !is_dark(alias)));
@@ -375,9 +380,66 @@ impl FoundSignals {
             found.all.push(signal);
             links.push(link);
         }
+        let first_written = found.all.len();
+        found.add_written(&written);
         found.add_unnamed(program);
-        found.join(program, &links);
+        found.join(program, &links, first_written..first_written + written.len());
+        found.join_written(&written, first_written);
         found
+    }
+
+    /// Those written as statements.
+    fn add_written(&mut self, written: &[WrittenSignal<'_>]) {
+        for signal in written {
+            let place = self.all.len();
+            self.names.insert(signal.name.clone(), place);
+            if let Some(cell) = signal.cell {
+                self.cells.insert(cell, place);
+            }
+            let events = signal.events.iter().map(|event| AspectEvent {
+                event: event.event,
+                alias: event.alias.into(),
+                asked: Some(event.asked.clone()),
+                outcome: event.outcome.clone(),
+                picks: event.picks,
+                is_inner: false,
+            });
+            self.all.push(FoundSignal {
+                name: signal.name.clone(),
+                cell: signal.cell,
+                head: signal.head.clone(),
+                events: events.collect(),
+                next: Vec::new(),
+                belongs_to: None,
+                doubts: BTreeSet::new(),
+            });
+        }
+    }
+
+    /// Joins them by what they refer to and whom they tell. They come one after the other from `first` on.
+    fn join_written(&mut self, written: &[WrittenSignal<'_>], first: usize) {
+        let is_disc = |kind: SignalKind| matches!(kind, SignalKind::Distant | SignalKind::Repeater);
+        for (own, signal) in (first..).zip(written) {
+            if let Some(other) = self.find(signal.refers_to).filter(|other| *other != own) {
+                if is_disc(signal.head.kind) {
+                    self.all[own].belongs_to = Some(other);
+                } else if signal.head.kind.is_for_trains() && !self.all[own].next.contains(&other) {
+                    self.all[own].next.push(other);
+                }
+            }
+            if is_disc(signal.head.kind) {
+                // a repeater of the signal a disc belongs to is told by the disc
+                continue;
+            }
+            for told in &signal.tells {
+                if let Some(other) = self
+                    .find(told)
+                    .filter(|other| is_disc(self.all[*other].head.kind))
+                {
+                    self.all[other].belongs_to = Some(own);
+                }
+            }
+        }
     }
 
     /// Those with the cell of a signal and no event of an aspect.
@@ -411,7 +473,8 @@ impl FoundSignals {
     }
 
     /// Joins them by what they ask and tell each other, as the parameters of the templates do from the seventh on.
-    fn join(&mut self, program: &Program, links: &[Link]) {
+    /// Those at the places `written` say themselves what they are.
+    fn join(&mut self, program: &Program, links: &[Link], written: std::ops::Range<usize>) {
         let mut next = vec![BTreeSet::new(); self.all.len()];
         for (own, link) in links.iter().enumerate() {
             let asked = link.asked.iter().filter_map(|cell| self.cells.get(cell));
@@ -457,8 +520,8 @@ impl FoundSignals {
                 next.any(|next| self.all[*next].head.kind == SignalKind::Block)
             })
             .collect();
-        for (signal, is_exit) in self.all.iter_mut().zip(of_block) {
-            if is_exit && signal.head.kind == SignalKind::Main {
+        for (place, (signal, is_exit)) in self.all.iter_mut().zip(of_block).enumerate() {
+            if is_exit && !written.contains(&place) && signal.head.kind == SignalKind::Main {
                 (signal.head.exit, signal.head.exit_to_automatic_block) = (true, true);
             }
         }

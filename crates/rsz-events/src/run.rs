@@ -202,8 +202,8 @@ impl Events {
                 }
             }
             Act::Log(cells) if cells.is_empty() => {
-                for cell in 0..program.cells.len() {
-                    self.tell_cell(world, MemCellId(cell as u32));
+                for (cell, _) in (0..).zip(&program.cells).filter(|(_, cell)| !cell.hidden) {
+                    self.tell_cell(world, MemCellId(cell));
                 }
             }
             Act::Log(cells) => {
@@ -269,6 +269,7 @@ impl Events {
                     });
                 }
             }
+            Act::Signal(signal, alias) => self.ask_signal(world, id, *signal, alias),
             act => change_world(world, act),
         }
     }

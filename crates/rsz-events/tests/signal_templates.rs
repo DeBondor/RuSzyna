@@ -82,7 +82,7 @@ fn read(line: &str) -> Option<TemplateEvent<'_>> {
 }
 
 /// The signal after A, which shows the speed the template reads in its cell.
-fn set_next(signals: &mut SignalNetwork, speed: i32) {
+fn add_next(signals: &mut SignalNetwork, speed: i32) {
     let head = Head {
         stripes: "z".to_owned(),
         ..Head::new(SignalKind::Main, "zcpp")
@@ -95,7 +95,6 @@ fn set_next(signals: &mut SignalNetwork, speed: i32) {
         _ => Intent::proceed(SpeedLimit::Line),
     };
     signals.ask("B", intent.into(), 0.0);
-    signals.set_next("A", "B");
 }
 
 fn same_cell(of: &TemplateEvent, cell: Option<&SignalCell>) -> bool {
@@ -126,12 +125,14 @@ fn difference(of: &TemplateEvent) -> &'static str {
     let Some(alias) = SignalAlias::read(of.event, &PolishSignals, &of.head) else {
         return "unknown";
     };
-    let mut signals = SignalNetwork::new(&PolishSignals, true);
-    signals.add(SignalDefinition::new("A", of.head.clone()));
-    signals.ask("A", alias.request, 0.0);
+    let mut signals = SignalNetwork::new(&PolishSignals);
+    let mut own = SignalDefinition::new("A", of.head.clone());
     if let Ok(speed) = of.next.parse() {
-        set_next(&mut signals, speed);
+        own.refers_to = "B".into();
+        add_next(&mut signals, speed);
     }
+    signals.add(own);
+    signals.ask("A", alias.request, 0.0);
     let cell = same_cell(of, signals.cell("A").as_ref());
     match (cell, same_lights(of, &signals.lights("A"))) {
         (true, true) => "same",

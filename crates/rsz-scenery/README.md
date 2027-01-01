@@ -290,7 +290,6 @@ terrain in one package many threads made 18 s out of 43 s, on a machine busy wit
 - The nodes of the newer C++ versions (`road`, `junction`, `crossing`, `sweep` and so on) come as raw words in `Item::Other`; `rsz-track`
   reads those of roads and of the newer overhead line, `powerline` here those of power lines. No scenery of the installation has them.
   `sweep` has no reader anywhere yet.
-- `Item::Signal` is only read: its memory cell, its events and its lamps are for `rsz-events` to make.
 - What the poles of power lines look like (`data/powerline_catalog.txt`) and the files named by `catenary` are read by `rsz-track`
   (`power_lines`, `catenary::Plans`).
 - Of the terrain of heights: changing and saving it.

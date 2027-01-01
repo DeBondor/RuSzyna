@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, MemCellId, TrackId, VehicleId};
-use rsz_events::signalling::{Head, Indication, SignalCell};
+use rsz_events::signalling::{Head, Indication, SignalCell, SignalTable};
 use rsz_events::{Contents, Effect, Events, Passage};
 use rsz_physics::{Vehicle, VehicleCommand, VehicleDefinition, VehicleState};
 use rsz_scenery::Name;
@@ -64,6 +64,12 @@ pub trait WrittenSignals: std::fmt::Debug {
     /// what the signal wrote there: an event of the scenery may write to the cell too, and then that counts
     /// (`SignalTable::ToldBy`). None for a cell of no signal.
     fn told_by(&self, cell: &str, held: &SignalCell) -> Option<(Indication, Head)>;
+}
+
+impl WrittenSignals for SignalTable {
+    fn told_by(&self, cell: &str, held: &SignalCell) -> Option<(Indication, Head)> {
+        SignalTable::told_by(self, cell, held)
+    }
 }
 
 /// How high over its base a pantograph reaches for the wire, more than any does \[m\] (`pantographReach`).

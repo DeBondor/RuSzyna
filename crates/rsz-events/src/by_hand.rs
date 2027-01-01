@@ -26,7 +26,7 @@ impl Events {
         add: bool,
     ) -> bool {
         let program = Arc::clone(&self.program);
-        if program.cells.get(cell.index()).is_none() {
+        if program.cells.get(cell.index()).is_none_or(|cell| cell.hidden) {
             return false;
         }
         self.write_and_tell(world, &program, &[cell], text, values, add);

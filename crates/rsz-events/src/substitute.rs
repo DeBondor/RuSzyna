@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use rsz_core::{EventId, InstanceId, MemCellId};
 
 use crate::program::{Act, Program};
+use crate::signalling::{IntentKind, SignalAlias, SignalTable};
 
 /// The lamps of a model as an event sets them; nothing for those which stay.
 type Lamps = [Option<f32>; 8];
@@ -72,6 +73,14 @@ fn done_by(program: &Program, event: EventId) -> (Vec<MemCellId>, Vec<(InstanceI
     (cells, lit)
 }
 
+fn is_lit((_, lamps): &(InstanceId, Lamps)) -> bool {
+    lamps.iter().flatten().any(|lamp| *lamp > 0.0)
+}
+
+fn is_substitute(asked: &SignalAlias) -> bool {
+    !asked.request.dark && asked.request.intent.kind == IntentKind::Substitute
+}
+
 impl Substitutes {
     /// Looks for them among the events of a scenery.
     pub fn of(program: &Program) -> Self {
@@ -82,11 +91,27 @@ impl Substitutes {
             }
             let (cells, lit) = done_by(program, EventId::from(number));
             // without a lamp nobody can tell
-            let is_lit = |(_, lamps): &(_, Lamps)| lamps.iter().flatten().any(|lamp| *lamp > 0.0);
             if lit.iter().any(is_lit) {
                 for cell in cells {
                     all.entry(cell).or_default().push(lit.clone());
                 }
+            }
+        }
+        // those written as statements light the lamps themselves
+        for signal in program
+            .written_signals()
+            .into_iter()
+            .flat_map(SignalTable::signals)
+        {
+            let Some(cell) = signal.cell else { continue };
+            let given = signal
+                .events
+                .into_iter()
+                .filter(|event| is_substitute(&event.asked));
+            let lit = given.map(|event| event.outcome.lights.into_iter().collect::<Vec<_>>());
+            let lit: Vec<_> = lit.filter(|lit| lit.iter().any(is_lit)).collect();
+            if !lit.is_empty() {
+                all.entry(cell).or_default().extend(lit);
             }
         }
         Self(all)

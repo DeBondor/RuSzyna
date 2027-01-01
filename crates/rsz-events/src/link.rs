@@ -3,6 +3,7 @@
 //! Puts the events of a scenery together.
 
 mod events;
+mod signals;
 
 use std::collections::{HashMap, HashSet};
 
@@ -99,6 +100,7 @@ pub struct Linker {
     poles: Vec<PowerPole>,
     pole_names: HashMap<Name, usize>,
     part_ids: HashMap<(InstanceId, Name), PartId>,
+    signals: signals::Drafts,
 }
 
 /// Tells whether a placed model has a submodel of the name, given in lower case.
@@ -183,7 +185,10 @@ impl Linker {
             }
             Item::MemoryCell(cell) => self.add_cell(entry.at.clone(), cell, true),
             Item::Launcher(launcher) => self.launchers.push((entry.at.clone(), Launcher::clone(launcher))),
-            Item::Event(event) => self.add_event(&entry.at, event),
+            Item::Event(event) => {
+                self.add_event(&entry.at, event);
+            }
+            Item::Signal(signal) => self.add_signal(&entry.at, signal),
             Item::Isolated(section) => {
                 let id = self.section(&entry.at, &section.name);
                 for member in &section.members {
@@ -290,6 +295,7 @@ impl Linker {
                 false => Cell::default(),
             },
             made: !written,
+            hidden: false,
         });
         self.cells.push((at, cell.track.clone()));
         if let Some(name) = &cell.node.name {
@@ -297,10 +303,11 @@ impl Linker {
         }
     }
 
-    fn add_event(&mut self, at: &Location, event: &Event) {
+    /// Nothing for one which is left out, because its name has one already.
+    fn add_event(&mut self, at: &Location, event: &Event) -> Option<EventId> {
         let id = EventId(self.events.len() as u32);
         match self.ends_of_name.get_mut(&event.name) {
-            Some(_) if keeps_first_only(&event.name) => return,
+            Some(_) if keeps_first_only(&event.name) => return None,
             Some((first, last)) => {
                 self.chain[last.index()].0 = Some(id);
                 *last = id;
@@ -320,6 +327,7 @@ impl Linker {
             }
         }
         self.events.push((at.clone(), event.clone()));
+        Some(id)
     }
 
     /// The section of the name, made if there was none.
@@ -354,6 +362,7 @@ impl Linker {
     /// Resolves the names.
     pub fn finish(mut self, has_submodel: &HasSubmodel<'_>) -> Program {
         self.make_cells_of_crossings();
+        self.link_signals();
         self.link_tracks();
         self.link_sections();
         self.number_poles();

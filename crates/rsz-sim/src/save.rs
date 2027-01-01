@@ -362,6 +362,8 @@ impl Simulation {
                 self.events.write_cell(cell, None, [None, Some(f64::from(value))]);
             }
         }
+        // a signal written as a statement may light other models now, and show another aspect for the same event
+        self.events.restore_signals(&mut self.rail);
         Ok(())
     }
 

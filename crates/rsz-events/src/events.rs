@@ -13,6 +13,7 @@ use crate::cell::{Cell, Contents};
 use crate::heard::Ear;
 use crate::launcher::Observer;
 use crate::program::{Act, Passage, Program};
+use crate::signalling::SignalTable;
 use crate::state::{Mismatch, State};
 use crate::world::{Note, World};
 
@@ -56,6 +57,8 @@ pub struct Events {
     pub(crate) state: State,
     /// What the scripts are to be told. No part of the state: they save it with theirs.
     pub(crate) ear: Ear,
+    /// The signals written as statements, if the scenery has any. All that changes of them is in memory cells of the state.
+    pub(crate) signals: Option<Arc<SignalTable>>,
 }
 
 impl Events {
@@ -63,7 +66,13 @@ impl Events {
     pub fn new(program: Arc<Program>, seed: u64) -> Self {
         let state = State::new(&program, seed);
         let ear = Ear::default();
-        let mut events = Self { program, state, ear };
+        let signals = program.signals.clone();
+        let mut events = Self {
+            program,
+            state,
+            ear,
+            signals,
+        };
         events.queue_first();
         events
     }
@@ -72,7 +81,13 @@ impl Events {
     pub fn from_state(program: Arc<Program>, state: State) -> Result<Self, Mismatch> {
         state.check(&program)?;
         let ear = Ear::default();
-        Ok(Self { program, state, ear })
+        let signals = crate::signals::as_in(&program, &state);
+        Ok(Self {
+            program,
+            state,
+            ear,
+            signals,
+        })
     }
 
     /// All that changes as the events run.
@@ -100,6 +115,7 @@ impl Events {
         self.run_queue(world);
         self.poll_global_launchers(world, observers);
         self.poll_near_launchers(world, observers);
+        self.update_signals(world);
     }
 
     pub(crate) fn cell_now<'a>(program: &'a Program, state: &'a State, id: MemCellId) -> Option<&'a Cell> {
@@ -130,7 +146,9 @@ impl Events {
     /// Puts values into a memory cell from outside of the events; what isn't given stays. Nobody is told, unlike with
     /// `updatevalues`. Returns false for a cell which isn't there.
     pub fn write_cell(&mut self, cell: MemCellId, text: Option<&Name>, values: [Option<f64>; 2]) -> bool {
-        self.change_cell(cell, |cell| cell.update(text, values, false))
+        let is_there = self.change_cell(cell, |cell| cell.update(text, values, false));
+        self.follow_cell(cell);
+        is_there
     }
 
     /// What a driver reads from the event ahead. Nothing for an event which isn't for reading.

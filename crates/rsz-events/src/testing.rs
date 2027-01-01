@@ -30,6 +30,8 @@ pub(crate) struct Yard {
     pub lost: Vec<(Option<VehicleId>, Option<VehicleId>)>,
     pub launched: Vec<(u32, Option<VehicleId>)>,
     pub gave_up: bool,
+    /// The signals which couldn't show what they were asked for.
+    pub refused: Vec<String>,
 }
 
 impl World for Yard {
@@ -63,6 +65,7 @@ impl World for Yard {
             Note::AlreadyQueued { by, first, .. } => self.lost.push((by, first)),
             Note::Launched { event, by } => self.launched.push((event.0, by)),
             Note::TooManyEvents => self.gave_up = true,
+            Note::CantShow { signal, .. } => self.refused.push(signal.to_string()),
             _ => {}
         }
     }

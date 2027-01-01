@@ -59,6 +59,7 @@ mod queue;
 mod run;
 mod section;
 pub mod signalling;
+mod signals;
 mod standing;
 mod state;
 mod substitute;

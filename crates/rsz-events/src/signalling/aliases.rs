@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::cell::{NO_LIMIT, SignalCell};
-use super::indication::{Aspect, Head, Intent, SignalKind};
+use super::indication::{Aspect, Expectation, Head, Indication, Intent, IntentKind, SignalKind};
 use super::system::SignallingSystem;
 
 /// What is asked of a signal.
@@ -23,6 +23,18 @@ pub struct SignalRequest {
     /// The lamps lit while the aspect asked for is shown, where a fault lights others than those of the aspect (`_sz2`).
     /// Empty: those of the aspect.
     pub lights: Vec<i32>,
+}
+
+impl SignalRequest {
+    /// Lights the indicator of the track of the other direction or puts it out. At stop and in the dark it waits for the signal to be
+    /// cleared.
+    pub(super) fn light_left_track(&mut self, is_lit: bool) {
+        let stops = self.dark || self.intent.kind == IntentKind::Stop;
+        self.intent.left_track = is_lit;
+        if let Some(aspect) = &mut self.aspect {
+            aspect.left_track = is_lit && !stops;
+        }
+    }
 }
 
 impl From<Intent> for SignalRequest {
@@ -170,6 +182,38 @@ fn condition_of(event: &str, head: &Head) -> CellCondition {
         "s5a" if block => [STOP, None],
         _ => [None, None],
     })
+}
+
+/// The events which stand for no aspect of their own, and those of the warning discs and the repeaters.
+const OTHERS: [&str; 15] = [
+    "uszk", "ciemny", "off", "w24", "w24off", "os1", "os2", "os3", "os4", "os4old", "sp1", "sp2", "sp3",
+    "sp4", "sp4old",
+];
+/// Those of the shaped warning discs.
+const SHAPED_DISTANT: [&str; 5] = ["od1", "od2", "ot1", "ot2", "ot3"];
+
+/// The events a signal with the head answers to, as its template would have them.
+pub fn aliases_of(system: &dyn SignallingSystem, head: &Head) -> Vec<&'static str> {
+    let main = MAIN.iter().map(|alias| alias.0);
+    let known = OTHERS.into_iter().chain(main).chain(SHAPED_DISTANT);
+    known
+        .filter(|event| SignalAlias::read(event, system, head).is_some())
+        .collect()
+}
+
+/// The number of the event by which a signal tells its warning discs and repeaters what it shows (`_os1` to `_os4`, `_sp1` to `_sp4`). A
+/// disc or a repeater passes on what it announces itself.
+pub fn announcing_event(told: &Indication, kind: SignalKind) -> usize {
+    let ahead = match kind {
+        SignalKind::Distant | SignalKind::Repeater => told.ahead,
+        _ => Expectation::of(told),
+    };
+    match ahead {
+        Expectation::Proceed | Expectation::LineSpeed => 2,
+        Expectation::Speed(speed) if speed >= 100 => 3,
+        Expectation::Speed(_) => 4,
+        _ => 1,
+    }
 }
 
 impl SignalAlias {

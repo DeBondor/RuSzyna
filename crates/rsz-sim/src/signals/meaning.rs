@@ -177,6 +177,11 @@ impl Simulation {
     pub fn signal_shown(&self, signal: usize) -> Option<Shown> {
         let own = self.signals().get(signal)?;
         let cell = own.cell.and_then(|cell| self.events.cell(cell));
+        // one written as a statement knows itself what it shows
+        let written = self.events.written_signals();
+        if let Some(shown) = written.and_then(|written| written.shown(&own.name, cell)) {
+            return Some(shown);
+        }
         own.shown(self.signals().system(), cell, |model| self.lamps_of(model))
     }
 

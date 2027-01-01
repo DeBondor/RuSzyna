@@ -155,6 +155,8 @@ the world walks its player by the same pieces (`Streaming::things`), so the host
 - `Simulation::signals` has the signals `rsz_events::signalling::FoundSignals` finds, with the place and the way each stands for: where the
   event of a track reads it, else beside the nearest track. `signal_shown`, `signal_ahead` and `signals_ahead_of` say what they mean now.
   It is worked out when it is first asked for (`Content::signals`), so who shows a map asks for it while loading.
+- Signals written as statements (`node ... signal`) are among them. `rsz-events` runs them; the drivers of the program get them with
+  `EventSigns::with_written`, and know by them where the speed a signal gives ends.
 - `Action::Route` sets a route from signal to signal, over several of them too, or to the end of a track; `way_between` and `may_set` tell
   before whether it can be. The way is the one which leaves the straight path of the fewest switches, and of those the shortest.
 - A route is refused if a vehicle or another route is on it, if the scenery has cleared a signal over it, or if the scenery has the same
@@ -219,6 +221,9 @@ or speaks of trains it has nothing to do with.
 `tests/etcs_line.rs` drives `testowo_etcs.scn` of `content/testowo`: a mission begun in level 2 and driven to a stop at the end of its
 authority, past works the balises tell of; a train tripped past the end; the radio block centre silent, and with an emergency stop; a magnet
 read to the frame; the mission and the magnet of a guest in a session. The drive is saved on the way and goes on to the bit.
+
+`tests/written_signals.rs` has the signals written as statements on a line of its own: lamps, cells, a driver who stops and goes on by them,
+the faults told, a saved drive and a guest in a session.
 
 `tests/signals.rs` sets routes for the trains of `content/testowo`, alone and in a session, and tells of installed sceneries how many of
 their signals are understood (ignored).

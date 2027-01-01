@@ -90,11 +90,7 @@ pub fn switches_thrown(program: &Program, event: EventId) -> Vec<(TrackId, u8)> 
     follow(program, &BTreeMap::new(), event).switches
 }
 
-fn follow(
-    program: &Program,
-    clears: &BTreeMap<EventId, Cleared>,
-    event: EventId,
-) -> SceneryRoute {
+fn follow(program: &Program, clears: &BTreeMap<EventId, Cleared>, event: EventId) -> SceneryRoute {
     let mut route = SceneryRoute {
         event,
         clears: Vec::new(),

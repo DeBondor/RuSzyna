@@ -286,6 +286,13 @@ pub enum Note<'a> {
         /// What it has now.
         contents: &'a Contents,
     },
+    /// An event asked a signal written as a statement for an aspect which it can't show as things are.
+    CantShow {
+        /// The event.
+        event: EventId,
+        /// The signal.
+        signal: &'a Name,
+    },
     /// A launcher went off.
     Launcher(LauncherId),
     /// So many events ran in one step that the rest waits for the next one.

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::aliases::{SignalAlias, SignalRequest};
 use super::cell::{AspectOverride, CellContext, SignalCell, cell_of};
-use super::indication::{Aspect, Head, Indication, Intent, IntentKind};
+use super::indication::{Aspect, Head, Indication, IntentKind};
 use super::system::SignallingSystem;
 
 /// How long the substitute signal is lit, seconds, as the events `_wyg_sz` of the templates put it out.
@@ -22,8 +22,9 @@ pub struct SignalDefinition {
     pub name: Name,
     /// What it can show.
     pub head: Head,
-    /// Of a warning disc or a repeater: the signal it tells of. Empty for others.
-    pub belongs_to: Name,
+    /// The signal its template names: of a main signal or one of the block the next one, of a warning disc or a repeater the one it
+    /// tells of. Empty: none, and the signal shows just what it is asked for.
+    pub refers_to: Name,
     /// From a warning disc to what it warns of, metres.
     pub distance: f64,
     /// What its template does otherwise, by the name of the aspect, and by an empty name for the dark signal.
@@ -36,7 +37,7 @@ impl SignalDefinition {
         Self {
             name: name.into(),
             head,
-            belongs_to: Name::default(),
+            refers_to: Name::default(),
             distance: CellContext::default().distance,
             overrides: BTreeMap::new(),
         }
@@ -48,39 +49,44 @@ impl SignalDefinition {
 pub struct SignalState {
     /// What is asked of it.
     pub asked: SignalRequest,
-    /// The next signal on the route. Empty: not known.
-    pub next: Name,
-    /// There are vehicles in the block it protects: it shows the stop, whatever is asked.
-    pub occupied: bool,
+    /// The event of a template which asked for it (`s10`). Nothing: somebody asked without one, or nobody did.
+    pub event: Option<Name>,
     /// When the substitute signal goes out by itself, seconds of the simulation.
     pub substitute_until: Option<f64>,
     /// What it shows. An aspect without a name: it is dark.
     pub shown: Aspect,
 }
 
+#[derive(Clone, Debug)]
 struct Signal {
     definition: SignalDefinition,
     state: SignalState,
     changed: bool,
 }
 
-/// The signals of a scenery. A change of one goes on to those before it, to the warning discs and the repeaters.
+/// The signals of a scenery. A change of one goes on to those which refer to it: the ones before it, its warning disc and its repeaters.
+#[derive(Clone)]
 pub struct SignalNetwork<'a> {
     system: &'a dyn SignallingSystem,
-    composes: bool,
     signals: BTreeMap<Name, Signal>,
-    /// Those which tell of a signal, by its name, in the order they were joined to it.
+    /// Those which refer to a signal, by its name, in the order they were added.
     rear: BTreeMap<Name, Vec<Name>>,
     changed: Vec<Name>,
 }
 
+impl std::fmt::Debug for SignalNetwork<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut shown = f.debug_struct("SignalNetwork");
+        shown.field("system", &self.system.id());
+        shown.field("signals", &self.signals).finish_non_exhaustive()
+    }
+}
+
 impl<'a> SignalNetwork<'a> {
-    /// Without signals. If the network doesn't compose, a signal asked for an aspect by its name shows it whatever the next
-    /// signal shows.
-    pub fn new(system: &'a dyn SignallingSystem, composes: bool) -> Self {
+    /// Without signals, of an edition of a signalling system.
+    pub fn new(system: &'a dyn SignallingSystem) -> Self {
         Self {
             system,
-            composes,
             signals: BTreeMap::new(),
             rear: BTreeMap::new(),
             changed: Vec::new(),
@@ -93,7 +99,10 @@ impl<'a> SignalNetwork<'a> {
         if self.signals.contains_key(&name) {
             return false;
         }
-        let next = definition.belongs_to.clone();
+        if !definition.refers_to.is_empty() {
+            let rear = self.rear.entry(definition.refers_to.clone()).or_default();
+            rear.push(name.clone());
+        }
         let signal = Signal {
             definition,
             state: SignalState::default(),
@@ -101,7 +110,6 @@ impl<'a> SignalNetwork<'a> {
         };
         self.signals.insert(name.clone(), signal);
         self.changed.push(name.clone());
-        self.join(&name, &next);
         self.refresh(&name);
         // those before it may have been added earlier
         for rear in self.rear.get(&name).cloned().unwrap_or_default() {
@@ -122,6 +130,7 @@ impl<'a> SignalNetwork<'a> {
         let substitute = request.intent.kind == IntentKind::Substitute && !request.dark;
         if let Some(signal) = self.signals.get_mut(name) {
             signal.state.asked = request;
+            signal.state.event = None;
             signal.state.substitute_until = substitute.then_some(now + SUBSTITUTE_TIME);
         }
         // the cell may change with the same aspect: the speed of the shunting
@@ -143,45 +152,56 @@ impl<'a> SignalNetwork<'a> {
             return true;
         }
         // the indicator of the track of the other direction stays lit until its own event or the stop puts it out
-        let SignalState {
-            asked,
-            substitute_until: until,
-            ..
-        } = &signal.state;
-        let until = *until;
-        let lit = asked.intent.left_track;
+        let before = signal.state.clone();
         let mut request = match alias.left_track {
-            Some(_) => asked.clone(),
+            Some(_) => before.asked,
             None => alias.request,
         };
         let stops = request.dark || request.intent.kind == IntentKind::Stop;
-        request.intent.left_track = alias.left_track.unwrap_or(lit && !stops);
-        if let Some(aspect) = &mut request.aspect {
-            aspect.left_track = request.intent.left_track && !stops;
-        }
+        let was_lit = signal.state.asked.intent.left_track;
+        request.light_left_track(alias.left_track.unwrap_or(was_lit && !stops));
         if !self.ask(name, request, now) {
             return false;
         }
-        // the indicator doesn't light the substitute signal anew
-        if let (Some(_), Some(signal)) = (alias.left_track, self.signals.get_mut(name)) {
-            signal.state.substitute_until = until;
+        if let Some(signal) = self.signals.get_mut(name) {
+            // the indicator doesn't light the substitute signal anew
+            (signal.state.event, signal.state.substitute_until) = match alias.left_track {
+                Some(_) => (before.event, before.substitute_until),
+                None => (Some(event.into()), signal.state.substitute_until),
+            };
         }
         true
     }
 
-    /// Sets the next signal on the route from a signal. Empty: not known.
-    pub fn set_next(&mut self, name: &str, next: &str) {
-        if self.find(name).is_some_and(|state| &*state.next != next) {
-            self.join(name, next);
-            self.refresh(name);
+    /// Has a signal begin with what an event asks for, whatever it needs to work later on.
+    pub(super) fn begin_with(&mut self, name: &str, event: &str) {
+        let head = self.signals.get(name).map(|signal| &signal.definition.head);
+        let alias = head.and_then(|head| SignalAlias::read(event, self.system, head));
+        if let Some(alias) = alias
+            && self.ask(name, alias.request, 0.0)
+            && let Some(signal) = self.signals.get_mut(name)
+        {
+            signal.state.event = Some(event.into());
         }
     }
 
-    /// Tells a signal whether there are vehicles in the block it protects.
-    pub fn set_occupied(&mut self, name: &str, occupied: bool) {
+    /// What was asked of a signal before, put back out of a saved state: it isn't checked, and the substitute signal goes out when it was
+    /// to.
+    pub fn restore(&mut self, name: &str, request: SignalRequest, substitute_until: Option<f64>) {
+        let Some(signal) = self.signals.get_mut(name) else {
+            return;
+        };
+        signal.state.asked = request;
+        signal.state.substitute_until = substitute_until;
+        self.mark(name);
+        self.refresh(name);
+    }
+
+    /// Puts a whole state back as it was, with what the signal showed. Nobody is told, and no other signal looks at it anew: their states
+    /// are put back too.
+    pub(super) fn put_back(&mut self, name: &str, state: SignalState) {
         if let Some(signal) = self.signals.get_mut(name) {
-            signal.state.occupied = occupied;
-            self.refresh(name);
+            signal.state = state;
         }
     }
 
@@ -193,6 +213,25 @@ impl<'a> SignalNetwork<'a> {
         for name in names {
             self.ask(&name, SignalRequest::default(), now);
         }
+    }
+
+    /// When the next substitute signal goes out by itself. Nothing: none is lit.
+    pub(super) fn next_out(&self) -> Option<f64> {
+        let times = self
+            .signals
+            .values()
+            .filter_map(|signal| signal.state.substitute_until);
+        times.reduce(f64::min)
+    }
+
+    /// The system of its signals.
+    pub(super) fn system(&self) -> &'a dyn SignallingSystem {
+        self.system
+    }
+
+    /// What a signal is.
+    pub(super) fn definition(&self, name: &str) -> Option<&SignalDefinition> {
+        self.signals.get(name).map(|signal| &signal.definition)
     }
 
     /// The state of a signal.
@@ -273,29 +312,15 @@ impl<'a> SignalNetwork<'a> {
             return Some(Aspect::default());
         }
         let head = &signal.definition.head;
-        let next = self.indication_of(&signal.state.next);
-        if signal.state.occupied {
-            return self.system.compose(&Intent::default(), next.as_ref(), head);
-        }
+        // a head which doesn't tell what the next signal shows isn't told of it: without the lamps of S5 it would fall to the stop
+        let next = (head.dependent_on_next)
+            .then(|| self.indication_of(&signal.definition.refers_to))
+            .flatten();
         match &request.aspect {
-            Some(aspect) if !self.composes || next.is_none() => {
+            Some(aspect) if next.is_none() => {
                 Some(aspect.clone()).filter(|aspect| self.system.can_show(&aspect.name, head))
             }
             _ => self.system.compose(&request.intent, next.as_ref(), head),
-        }
-    }
-
-    /// Puts the signal before another one.
-    fn join(&mut self, name: &str, next: &str) {
-        let Some(signal) = self.signals.get_mut(name) else {
-            return;
-        };
-        let old = std::mem::replace(&mut signal.state.next, next.into());
-        if let Some(rear) = self.rear.get_mut(&old) {
-            rear.retain(|other| &**other != name);
-        }
-        if !next.is_empty() {
-            self.rear.entry(next.into()).or_default().push(name.into());
         }
     }
 
