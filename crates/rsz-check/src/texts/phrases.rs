@@ -137,13 +137,17 @@ fn fill_part<'a>(part: &str, arg: &dyn Fn(&str) -> Option<&'a str>, out: &mut St
     Some(())
 }
 
-/// The Polish text of an argument which is a term. What is written in the files, in `` ` ` ``, stays as it is.
+/// The Polish text of an argument which is a term, or a message of its own within another one. What is written in the
+/// files, in `` ` ` ``, stays as it is.
 fn term(english: &str) -> Option<String> {
     if let Some((_, polish)) = TERMS.iter().find(|(known, _)| *known == english) {
         return Some((*polish).to_owned());
     }
     let is_code = english.len() > 2 && english.matches('`').count() == 2;
-    (is_code && english.starts_with('`') && english.ends_with('`')).then(|| english.to_owned())
+    if is_code && english.starts_with('`') && english.ends_with('`') {
+        return Some(english.to_owned());
+    }
+    by_text(english)
 }
 
 /// The word which goes with a number. Three forms are Polish ones (1, 2 to 4, the others), two are English ones.
@@ -277,6 +281,82 @@ mod tests {
             polish("Engine: fcfuh is unknown here"),
             "Engine: fcfuh: nieznany klucz"
         );
+    }
+
+    /// What is said of an entry of a scenery or of a catenary file is a message behind a name.
+    #[test]
+    fn a_message_within_another_is_put_into_polish_too() {
+        for (english, expected) in [
+            (
+                "road \"ul\": \"1:2\" isn't a bus bay, it is left out",
+                "road „ul”: „1:2” nie jest opisem zatoki autobusowej, pominięto",
+            ),
+            (
+                "road \"ul\": expected a number for the texture, found \"a\"",
+                "road „ul”: oczekiwano liczby, a jest „a”",
+            ),
+            (
+                "Bad catenary file \"a.cat\", suspension \"12\": \"at\" needs three numbers",
+                "Błąd w pliku sieci trakcyjnej „a.cat”, wpis „12”: „at” wymaga trzech liczb",
+            ),
+            (
+                "Bad catenary file \"a.cat\": missing \"endchain\"",
+                "Błąd w pliku sieci trakcyjnej „a.cat”: brakuje „endchain”",
+            ),
+            (
+                "the luminaire \"L\" is drawn as a box: its model has no part \"on\"",
+                "oprawa „L” jest rysowana jako pudełko: jej model nie ma części „on”",
+            ),
+        ] {
+            assert_eq!(polish(english), expected);
+        }
+        // one whose reason isn't known stays English as a whole
+        let unknown = "road \"ul\": has gone away";
+        assert_eq!(polish(unknown), unknown);
+    }
+
+    /// What `rsz-track` really says of a road is in the table, and what it says of a catenary file in one piece.
+    #[test]
+    fn what_is_wrong_with_a_road_and_a_catenary_file_is_told_in_polish() {
+        let words = "0 0 0 0 0 0 0 0 0 9 0 0 lanes 0 0 busbay x bridge x barrier x nonsense";
+        let words: Vec<String> = words.split(' ').map(str::to_owned).collect();
+        let (_, mut said) = rsz_track::road::RoadDefinition::read(&words, rsz_core::glam::DVec3::ZERO);
+        assert!(said.len() >= 4, "{said:?}");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rsz-track/src/catenary");
+        let own = said.len();
+        for file in [
+            "read.rs",
+            "read/chain.rs",
+            "read/earthing.rs",
+            "read/electric.rs",
+            "read/suspension.rs",
+        ] {
+            let source = std::fs::read_to_string(folder.join(file)).expect("it is there");
+            for call in ["self.fail(\"", "source.fault(\"\", \""] {
+                for (at, _) in source.match_indices(call) {
+                    let text = &source[at + call.len()..];
+                    let end = text.replace("\\\"", "__").find('"').expect("it is closed");
+                    said.push(text[..end].replace("\\\"", "\""));
+                }
+            }
+        }
+        assert!(said.len() > own + 20, "{said:?}");
+        said.extend(
+            [
+                "unknown environment \"sea\", flat is taken",
+                "there is no lane \"f9\"",
+                "there is no lane 7 leading in",
+                "lanes \"f1\" and \"b2\" aren't neighbours",
+                "there are 5 arms, expected 2 to 4",
+                "Catenary: unknown network type \"x\", can't open file \"tractions/x.txt\"",
+            ]
+            .map(str::to_owned),
+        );
+        let lacking: Vec<_> = said
+            .iter()
+            .filter(|english| polish(english) == **english)
+            .collect();
+        assert!(lacking.is_empty(), "{lacking:#?}");
     }
 
     /// Every template can be filled with what it asks for, and is recognised.

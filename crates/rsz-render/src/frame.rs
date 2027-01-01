@@ -8,6 +8,7 @@ use glam::{DMat4, DQuat, DVec3, Mat4, Vec2, Vec3};
 use crate::avatar::Avatar;
 use crate::camera::Camera;
 use crate::dust::LineDust;
+use crate::fireworks::Shell;
 use crate::ground::GroundInput;
 use crate::ids::{MaterialId, ModelId, TextureId};
 use crate::lamps::LampEffectInput;
@@ -81,6 +82,8 @@ pub struct Frame<'a> {
     pub rays: RayInput,
     /// For the eye of a headset, if the picture is for one.
     pub eye: crate::EyeInput<'a>,
+    /// The shells of fireworks in the air.
+    pub fireworks: &'a [Shell],
 }
 
 impl Default for Frame<'_> {
@@ -113,6 +116,7 @@ impl Default for Frame<'_> {
             line_dust: None,
             rays: RayInput::default(),
             eye: crate::EyeInput::default(),
+            fireworks: &[],
         }
     }
 }

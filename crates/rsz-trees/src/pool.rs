@@ -139,6 +139,8 @@ pub struct TreeOptions {
     pub translucency: bool,
     /// Old flat trees are drawn as generated ones (`treegenx.classic`).
     pub classic: bool,
+    /// And so are those placed as models (`treegenx.classicmodels`).
+    pub classic_models: bool,
     /// Trees near by cast the shadow of their second level (`treegenx.shadowlod`, [`shadow_square_distance`]).
     pub shadow_lod: bool,
     /// The levels change by a dithered fade (`treegenx.lodfade`, [`lod_fade`]).
@@ -154,6 +156,7 @@ impl Default for TreeOptions {
             wind: true,
             translucency: false,
             classic: false,
+            classic_models: false,
             shadow_lod: false,
             lod_fade: false,
         }

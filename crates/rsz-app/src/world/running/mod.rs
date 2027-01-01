@@ -12,6 +12,7 @@ mod drive;
 pub mod facts;
 mod instructor;
 mod kinds;
+mod lesson;
 mod making;
 pub mod noises;
 pub mod outside;
@@ -132,6 +133,8 @@ pub struct RunningWorld {
     pressed: Vec<Command>,
     cab: Option<Arc<CabScene>>,
     driving: Option<Arc<DrivingScene>>,
+    /// The lesson of the scenery, as long as it runs.
+    lesson: Option<Box<lesson::Running>>,
     asked: Option<Thing>,
     looked: Option<Arc<Looked>>,
     outside: Outside,
@@ -222,6 +225,7 @@ impl RunningWorld {
             pressed: Vec::new(),
             cab: None,
             driving: None,
+            lesson: lesson::Running::of(content).map(Box::new),
             asked: None,
             looked: None,
             outside: Outside::default(),
@@ -674,6 +678,12 @@ impl RunningWorld {
             self.follow_conductor();
         }
         self.reporter.follow(&mut self.simulation, self.me);
+        if let Some(lesson) = &mut self.lesson
+            && self.moved
+            && !lesson.go_on(&mut self.simulation, self.me, FRAME)
+        {
+            self.lesson = None;
+        }
         self.follow_instructor();
     }
 
@@ -953,6 +963,11 @@ impl World for RunningWorld {
                     }
                 }));
             }
+            Act::StopLesson => {
+                if self.lesson.take().is_some() {
+                    tracing::info!("the player stopped the lesson");
+                }
+            }
             Act::EndDrive => {
                 let ended = self
                     .drive
@@ -1063,6 +1078,7 @@ impl World for RunningWorld {
         scene.stands = has_desk && !self.sits;
         scene.cab = self.cab.clone();
         scene.driving = self.driving.clone();
+        scene.lesson = self.lesson.as_ref().and_then(|lesson| lesson.scene());
         self.displays.follow(&self.simulation, self.me, self.place, scene);
         scene.noises = self.noises.scene();
         scene.facts = self.reporter.facts();

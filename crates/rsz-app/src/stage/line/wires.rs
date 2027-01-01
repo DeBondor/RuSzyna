@@ -179,7 +179,7 @@ impl Strand {
 }
 
 /// How far a place is from a line between two others.
-fn distance_to(ends: [DVec3; 2], place: DVec3) -> f64 {
+pub fn distance_to(ends: [DVec3; 2], place: DVec3) -> f64 {
     let run = ends[1] - ends[0];
     let along = (place - ends[0]).dot(run) / run.length_squared().max(1e-9);
     (ends[0] + run * along.clamp(0.0, 1.0)).distance(place)

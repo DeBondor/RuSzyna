@@ -16,6 +16,7 @@ use crate::batches::Batch;
 use crate::camera::{Camera, View};
 use crate::contact::Contact;
 use crate::dust::Dust;
+use crate::fireworks::Fireworks;
 use crate::frame::Frame;
 use crate::gpu::Gpu;
 use crate::ground::Ground;
@@ -410,6 +411,7 @@ pub(crate) struct Effects {
     pub contact: Contact,
     pub dust: Dust,
     pub rays: Rays,
+    pub fireworks: Fireworks,
     /// Of a test, the last in line.
     #[cfg(test)]
     pub probe: Option<Box<dyn Effect>>,
@@ -428,13 +430,14 @@ impl Effects {
             "windscreen" => self.windscreen = Windscreen::default(),
             "line dust" => self.dust = Dust::default(),
             "ray tracing" => self.rays = Rays::default(),
+            "fireworks" => self.fireworks = Fireworks::default(),
             _ => {}
         }
     }
 
     /// All of them in the order they are visited in at each place.
     pub fn each(&self) -> impl Iterator<Item = &dyn Effect> {
-        let all: [&dyn Effect; 11] = [
+        let all: [&dyn Effect; 12] = [
             &self.picture,
             &self.ground,
             &self.nature,
@@ -446,6 +449,7 @@ impl Effects {
             &self.contact,
             &self.dust,
             &self.rays,
+            &self.fireworks,
         ];
         let all = all.into_iter();
         #[cfg(test)]
@@ -455,7 +459,7 @@ impl Effects {
 
     /// The same to change them.
     pub fn each_mut(&mut self) -> impl Iterator<Item = &mut dyn Effect> {
-        let all: [&mut dyn Effect; 11] = [
+        let all: [&mut dyn Effect; 12] = [
             &mut self.picture,
             &mut self.ground,
             &mut self.nature,
@@ -467,6 +471,7 @@ impl Effects {
             &mut self.contact,
             &mut self.dust,
             &mut self.rays,
+            &mut self.fireworks,
         ];
         let all = all.into_iter();
         #[cfg(test)]

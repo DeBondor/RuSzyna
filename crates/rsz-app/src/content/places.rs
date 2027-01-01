@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 use rsz_core::glam::{DMat4, DQuat, DVec3};
-use rsz_scenery::{Action, Animation, Entry, Item, Name};
+use rsz_scenery::{Action, Animation, Entry, Item, Model, Name};
 use rsz_vfs::Vfs;
 
 use crate::content::Making;
@@ -80,6 +80,17 @@ fn shared(known: &mut HashSet<Arc<str>>, text: String) -> Arc<str> {
 impl Places {
     /// Finds the files of all models of a scenery. Those `trees` knows have none.
     pub fn find(files: &Vfs, entries: &[Entry], trees: Option<&Trees>, making: &Making) -> Self {
+        Self::find_with(files, entries, &HashMap::new(), trees, making)
+    }
+
+    /// The same with the models of `stand_ins` in the place of those of their numbers, as far as they are among the grown trees.
+    pub fn find_with(
+        files: &Vfs,
+        entries: &[Entry],
+        stand_ins: &HashMap<usize, Model>,
+        trees: Option<&Trees>,
+        making: &Making,
+    ) -> Self {
         let mut places = Self::default();
         let mut known: HashSet<Arc<str>> = HashSet::new();
         let mut paths: HashMap<Name, (Option<Arc<str>>, Arc<str>)> = HashMap::new();
@@ -87,6 +98,11 @@ impl Places {
         let mut names: HashMap<Name, Vec<usize>> = HashMap::new();
         for entry in entries {
             let Item::Model(model) = &entry.item else { continue };
+            let is_grown = |tree: &&Model| trees.is_some_and(|trees| trees.name_of(&tree.model).is_some());
+            let model = stand_ins
+                .get(&places.models.len())
+                .filter(is_grown)
+                .unwrap_or(model);
             let (path, folder) = paths
                 .entry(model.model.clone())
                 .or_insert_with(|| {

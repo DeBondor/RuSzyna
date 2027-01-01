@@ -112,10 +112,7 @@ fn joints_of_even_tracks_run_on_and_switches_have_their_own() {
     assert_eq!((clatter("a", 45.0), clatter("welded", -20.0)), (0.5, 1.0));
     assert!((clatter("a", -20.0) - 0.5 - 0.5 * 18.6875 / 7.0).abs() < 1e-9);
 
-    let (mut network, _) = layout.build_with(Settings {
-        switch_joints: true,
-        ..Settings::default()
-    });
+    let mut network = layout.build();
     let points = id(&network, "points");
     let phase = |network: &Network, distance| network.joint_phase(points, distance);
     // 65 % of 30 m for a blade nobody knows better

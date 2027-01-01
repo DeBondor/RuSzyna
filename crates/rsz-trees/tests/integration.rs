@@ -9,10 +9,10 @@ use rsz_text::{Diagnostics, MemoryFiles};
 use rsz_trees::{
     ClassicTreeOptions, ExportSettings, Form, Instance, LEAF_SHADES, LEVELS, MadeAs, Mixes, PartKind,
     Prewarmed, Season, TreeCache, TreeError, TreeLibrary, TreeMaterialKind, TreeOrigin, bark_material_text,
-    branch_of, branch_sway, build_impostor, build_mesh, build_model, builtin_species_by_id, classic_species,
-    classic_species_for_model, classic_tree_text, export_e3d, grow, is_tree, model_sway_reach, parse_species,
-    parse_variant, read_forest_answer, replace_classic_model, resolve_tree_model, season_name, variant_of,
-    write_t3d,
+    branch_of, branch_sway, build_impostor, build_mesh, build_model, builtin_species_by_id,
+    classic_model_tree, classic_species, classic_species_for_model, classic_tree_text, export_e3d, grow,
+    is_tree, model_sway_reach, parse_species, parse_variant, read_forest_answer, replace_classic_model,
+    resolve_tree_model, season_name, variant_of, write_t3d,
 };
 use rsz_vfs::UserDir;
 
@@ -580,5 +580,44 @@ proptest! {
         let params: Vec<String> = input.split_whitespace().map(str::to_owned).collect();
         let _ = classic_tree_text(&input, &params, &rsz_trees::PoolSettings::default());
         let _ = resolve_tree_model(&input, MadeAs::default(), None, None);
+    }
+}
+
+/// As tall as the crossed pictures of the two models were, with a variant picked by the place.
+#[test]
+fn a_flat_tree_placed_as_a_model_is_grown_as_tall_as_it_was() {
+    let pool = rsz_trees::PoolSettings::default();
+    let tree =
+        |model: &str, texture: &str, scale: f32, at| classic_model_tree(model, texture, scale, at, &pool);
+    let birch = "L61_plants\\drzewo1024a.dds";
+    for (model, scale, height) in [
+        ("tree.t3d", 1.0, 14.9054_f32),
+        ("models/tree", 0.5, 7.4527),
+        ("Tree_small.t3d", 2.0, 10.08984),
+    ] {
+        let placed = tree(model, birch, scale, [10.0, -20.0]).expect("a tree");
+        assert_eq!(placed.model.species, "brzoza_brodawkowata");
+        let tall = placed.model.height as f32 * placed.scale.y;
+        assert!((tall - height).abs() < 0.01, "{model}: {tall} for {height}");
+    }
+    assert_eq!(
+        tree("tree.t3d", birch, 1.0, [10.001, -20.0]),
+        tree("tree.t3d", birch, 1.0, [10.0, -20.001])
+    );
+    let places = (0..20).map(|at| {
+        tree("tree.t3d", birch, 1.0, [f64::from(at), 0.0])
+            .expect("a tree")
+            .yaw
+            .to_bits()
+    });
+    assert!(places.collect::<std::collections::HashSet<_>>().len() > 10);
+    for (model, texture, scale) in [
+        ("tree2.t3d", birch, 1.0),
+        ("drzewa/tree.t3d", birch, 1.0),
+        ("tree.t3d", "plants/trava3", 1.0),
+        ("tree.t3d", birch, 0.0),
+        ("tree.t3d", birch, f32::NAN),
+    ] {
+        assert_eq!(tree(model, texture, scale, [0.0, 0.0]), None, "{model} {texture}");
     }
 }

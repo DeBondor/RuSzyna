@@ -13,7 +13,7 @@ use crate::ui::canvas::{Align, Rect, colour};
 use crate::ui::motion::{GLIDE, MOVE};
 use crate::ui::{Id, Role, Ui, palette};
 use crate::world::running::facts::steps::{Mark, StepFact};
-use crate::world::scene::{AdviceScene, DrivingScene};
+use crate::world::scene::{AdviceScene, DrivingScene, LessonScene};
 
 /// A step which is done stays, with its tick, seconds.
 const TICKED: f64 = 0.9;
@@ -35,6 +35,8 @@ pub struct State {
 /// What is to be done now.
 #[derive(Clone, Copy, Debug)]
 pub enum Now<'s> {
+    /// The lesson of the scenery does: nobody else says anything then.
+    Lesson(&'s LessonScene),
     /// The assistant says so.
     Advice(&'s AdviceScene),
     /// These steps wait.
@@ -62,6 +64,7 @@ impl Now<'_> {
     /// The control to be marked in the cab.
     pub fn mark(&self) -> Option<Mark> {
         match self {
+            Now::Lesson(lesson) => lesson.mark,
             Now::Advice(advice) => advice.mark,
             Now::Steps(steps) => steps.iter().find_map(|step| step.mark),
             Now::Wipers | Now::Nothing => None,
@@ -71,6 +74,7 @@ impl Now<'_> {
     /// What is to be done with the marked control.
     pub fn marked(&self) -> Option<Message> {
         match self {
+            Now::Lesson(lesson) => lesson.mark.map(|_| lesson.words.clone()),
             Now::Advice(advice) => Some(advice.name.clone()),
             Now::Steps(steps) => {
                 let marked = steps.iter().find(|step| step.mark.is_some());
@@ -89,7 +93,8 @@ impl Now<'_> {
                 done.map(|step| step.name.clone()).collect()
             }
             Now::Wipers => vec![say("hint.wipers")],
-            Now::Nothing => Vec::new(),
+            // it has ticks of its own
+            Now::Lesson(_) | Now::Nothing => Vec::new(),
         }
     }
 }
@@ -138,6 +143,8 @@ pub struct Shown<'s> {
     pub now: Now<'s>,
     /// The keys for it, in the order of the steps; the advice has only one.
     pub keys: Vec<Option<String>>,
+    /// How to turn to the marked control of a lesson, as long as it isn't in the picture.
+    pub turn: Option<&'static str>,
 }
 
 /// The words for one thing to do.
@@ -160,6 +167,24 @@ fn words(ui: &Ui, shown: &Shown<'_>) -> Option<Words> {
     let key = shown.keys.first().cloned().flatten();
     Some(match shown.now {
         Now::Nothing => return None,
+        Now::Lesson(lesson) => {
+            let [step, of] = lesson.step;
+            let told = ui.say(&lesson.words);
+            let (name, why) = if lesson.is_over() {
+                (say("lesson.over"), (!told.is_empty()).then(|| told.to_owned()))
+            } else {
+                let name = Message::plain(format!("{}/{of}  {told}", step + 1));
+                (name, shown.turn.map(|key| ui.tr(key)))
+            };
+            Words {
+                name,
+                why,
+                obstacles: Vec::new(),
+                key,
+                how: None,
+                click: false,
+            }
+        }
         Now::Wipers => Words {
             name: say("hint.wipers"),
             why: None,
@@ -207,8 +232,16 @@ pub fn show(ui: &mut Ui, state: &State, shown: &Shown<'_>, top: f32, width: f32)
     let left = ui.px(MARGIN);
     let role = Role::CONTROL.strong();
     let line = ui.px(role.line);
-    if let Some((name, rest)) = &state.done {
-        let part = (rest / f64::from(MOVE)).clamp(0.0, 1.0) as f32;
+    let lesson = match shown.now {
+        Now::Lesson(lesson) => Some(lesson),
+        _ => None,
+    };
+    let of_lesson = lesson.filter(|lesson| lesson.is_done);
+    let ticked = of_lesson.map(|lesson| (&lesson.words, 1.0)).or_else(|| {
+        let done = state.done.as_ref()?;
+        Some((&done.0, (done.1 / f64::from(MOVE)).clamp(0.0, 1.0) as f32))
+    });
+    if let Some((name, part)) = ticked {
         let mut row = Rect::new(left, top, width, line);
         let sign = row.cut_left(ui.px(22.0));
         ui.tick(
@@ -264,7 +297,7 @@ pub fn show(ui: &mut Ui, state: &State, shown: &Shown<'_>, top: f32, width: f32)
         }
     }
     // who doesn't get on with it wants to know why, or what is in the way
-    if state.waits >= ASKED {
+    if state.waits >= ASKED || lesson.is_some() {
         let part = ui.motion.appeared(Id::of(("why", &name)), GLIDE);
         let click = words.click.then(|| ui.tr("drive.click"));
         for (text, code) in click
@@ -404,6 +437,7 @@ mod tests {
             let shown = Shown {
                 now,
                 keys: vec![Some("Shift + B".into())],
+                turn: None,
             };
             let end = show(&mut ui, state, &shown, 28.0, 228.0);
             ui.end();
@@ -429,5 +463,45 @@ mod tests {
         assert_eq!(draw(&state, Now::Steps(&steps)), Role::CONTROL.line);
         state.forget();
         assert_eq!(draw(&state, Now::Nothing), 0.0);
+    }
+
+    #[test]
+    fn a_lesson_speaks_with_its_number_and_says_at_once_how_to_look_there() {
+        let mut lesson = LessonScene {
+            step: [1, 3],
+            words: plain("Switch the battery on"),
+            command: Some(Command::BatteryToggle),
+            ..LessonScene::default()
+        };
+        // what does it is marked in the cab, with the words of the step
+        let battery = Mark {
+            vehicle: rsz_core::VehicleId(3),
+            place: rsz_core::glam::Vec3::X,
+        };
+        lesson.mark = Some(battery);
+        assert_eq!(Now::Lesson(&lesson).mark(), Some(battery));
+        assert_eq!(Now::Lesson(&lesson).marked(), Some(lesson.words.clone()));
+        let mut ui = Ui::default();
+        ui.set_look(rsz_launcher_core::text::Language::English, 1.0, 0.65);
+        let told = |ui: &Ui, lesson: &LessonScene, turn| {
+            let shown = Shown {
+                now: Now::Lesson(lesson),
+                keys: vec![Some("B".into())],
+                turn,
+            };
+            let words = words(ui, &shown).expect("words");
+            (ui.say(&words.name).to_owned(), words.why, words.key)
+        };
+        let (name, why, key) = told(&ui, &lesson, Some("lesson.look"));
+        assert_eq!(name, "2/3  Switch the battery on");
+        assert_eq!(why.as_deref(), Some("Move the mouse to look around"));
+        assert_eq!(key.as_deref(), Some("B"));
+        assert_eq!(told(&ui, &lesson, None).1, None);
+        (lesson.step, lesson.words) = ([3, 3], plain("Stop with B"));
+        let (name, why, _) = told(&ui, &lesson, None);
+        assert_eq!(
+            (&*name, why.as_deref()),
+            ("Lesson completed", Some("Stop with B"))
+        );
     }
 }

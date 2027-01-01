@@ -13,6 +13,7 @@ use super::{Game, Meter, State};
 use crate::camera::View;
 use crate::devices::{screen, tooltip};
 use crate::play::Play;
+use crate::play::Seen;
 use crate::screens::{
     Ask, Menu, conductor, credits, debug, drive, hands, hud, keys, loading, map, pause, realism, settings,
     steps, task, timetable, trains, vehicle, weather,
@@ -117,10 +118,13 @@ impl Game {
                 .filter(|usable| view.walks() && !scene.drives && *usable != Usable::StandUp);
             let speaks = self.wants_steps() && (scene.drives || scene.stands);
             let steps = scene.facts.steps.as_ref().map(|steps| steps.as_slice());
-            let now = match scene.driving.as_deref().filter(|_| speaks) {
-                Some(driving) => steps::now(driving, steps, wants_wipers(&scene)),
-                None => steps::Now::Nothing,
+            let lesson = scene.lesson.as_deref().map(|lesson| self.with_keys(lesson));
+            let now = match (&lesson, scene.driving.as_deref().filter(|_| speaks)) {
+                (Some(lesson), _) => steps::Now::Lesson(lesson),
+                (None, Some(driving)) => steps::now(driving, steps, wants_wipers(&scene)),
+                (None, None) => steps::Now::Nothing,
             };
+            let mark = self.mark_of(play, &now, size);
             let aboard = scene.player.is_some_and(|player| player.frame != Frame::World);
             let marked = play.marked().filter(|_| menu.is_none());
             // who drives looks at the line and not for something to do
@@ -155,7 +159,15 @@ impl Game {
                     facts: &scene.facts,
                     steps: &self.windows.steps,
                     // one thing after another: the step comes where the name of the duty was
-                    shown: (speaks && !has_duty).then(|| steps::Shown {
+                    shown: ((speaks || lesson.is_some()) && !has_duty).then(|| steps::Shown {
+                        // a mouse which points at the controls turns the head only with its right button held
+                        turn: (lesson.is_some() && matches!(mark, Some(Seen::Towards(_)))).then_some(
+                            if self.input.is_cursor_shown() {
+                                "lesson.hold_to_look"
+                            } else {
+                                "lesson.look"
+                            },
+                        ),
                         keys: self.keys_for(&now),
                         now,
                     }),
@@ -167,7 +179,7 @@ impl Game {
                         .filter(|service| service.at != AtStation::Coming)
                         .and_then(|_| key(PlayerAction::Conductor.into())),
                     moment: scene.moment,
-                    mark: self.mark_of(play, &now, size),
+                    mark,
                     moved: &self.windows.moved,
                     duty: has_duty.then_some((duty_name.as_str(), duty_line.as_str(), self.windows.duty)),
                     now: scene.weather.seconds,
@@ -259,6 +271,7 @@ impl Game {
                 let more = pause::More {
                     drives: self.ways.saves.is_some(),
                     session: scene.session.is_some(),
+                    lesson: scene.lesson.is_some(),
                     left_out: self.renderer.left_out(),
                     task: scene
                         .facts

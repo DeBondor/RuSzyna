@@ -22,6 +22,8 @@ use crate::content::places::camera_view;
 use crate::devices::programs::Board;
 use crate::devices::window_view::through;
 use crate::displays::{Displays, Round};
+use crate::fireworks::Show;
+use crate::lesson::glide::{Aim as Sight, Lead};
 use crate::loader::Loaded;
 use crate::session::screens::Label;
 use crate::session::steps::Steps;
@@ -33,7 +35,7 @@ use crate::stage::pick::{Picked, into_box};
 use crate::stage::{Reach, Stage, globe, people, sky};
 use crate::world::runner::{Happened, Order, Runner};
 use crate::world::running::facts::steps::Mark;
-use crate::world::scene::{Looked, PlayerScene, Scene, Usable};
+use crate::world::scene::{LessonScene, Looked, PlayerScene, Scene, Usable};
 use crate::world::thread::WorldThread;
 use crate::world::walking::Controls;
 use crate::world::{Act, News, Pace, Thing, WorldSound};
@@ -135,6 +137,10 @@ pub struct Play {
     steps: Steps,
     /// The screens and signs.
     displays: Displays,
+    /// The fireworks of the New Year's Eve, unless the player wants none.
+    fireworks: Option<Show>,
+    /// The head, led by a lesson.
+    lead: Lead,
     cache: Option<UserDir>,
 }
 
@@ -206,6 +212,8 @@ impl Play {
             walked: Vec::new(),
             voices: Voices::default(),
             steps: Steps::default(),
+            fireworks: None,
+            lead: Lead::default(),
         }
     }
 
@@ -253,6 +261,13 @@ impl Play {
         self.displays.forget_card();
         self.stage = Stage::new(Arc::clone(self.stage.content()), renderer, reach, form_cache);
         self.cut = true;
+    }
+
+    /// Whether there are fireworks in the night of the New Year's Eve.
+    pub fn set_fireworks(&mut self, wanted: bool) {
+        if wanted != self.fireworks.is_some() {
+            self.fireworks = wanted.then(|| Show::new(self.stage.content().seed));
+        }
     }
 
     /// Lets the time go, on a thread of its own if `threaded`.
@@ -764,9 +779,35 @@ impl Play {
         self.cut |= self
             .leaning
             .lean(&scene, &mut self.shot, &self.steering, shake, seconds);
+        if let Some(lesson) = &scene.lesson {
+            self.follow_lesson(&scene, lesson, seconds);
+        }
         self.shot.position += self.shot.rotation * self.head.offset;
         self.shot.rotation *= DQuat::from_mat3(&self.head.rotation());
+        if let Some(show) = &mut self.fireworks {
+            show.go_on(&scene, self.shot.position, passed);
+        }
         passed
+    }
+
+    /// Turns the head of who drives to what a lesson is about, and brings the eye to where it is seen from.
+    fn follow_lesson(&mut self, scene: &Scene, lesson: &LessonScene, seconds: f64) {
+        let frame = scene.player.as_ref().map(|player| player.frame);
+        let sits = scene.drives && self.shot.view == View::Eyes && !self.leaning.is_out();
+        let Some(pose) = frame.filter(|_| sits).and_then(|frame| scene.pose(frame)) else {
+            return;
+        };
+        let back = pose.rotation.inverse();
+        let sight = Sight {
+            step: lesson.step[0],
+            view: lesson.view,
+        };
+        let (eye, look) = (
+            back * (self.shot.position - pose.position),
+            back * self.shot.ahead(),
+        );
+        self.turn += self.lead.follow(sight, eye, look, seconds);
+        self.shot.position += pose.rotation * self.lead.offset();
     }
 
     /// Goes on by some seconds of the clock on the wall. `patient` is for what is hidden behind a loading screen, or has no window.
@@ -889,6 +930,9 @@ impl Play {
                     stage.floor(feet)
                 });
         }
+        if let Some(show) = &mut self.fireworks {
+            sound.of_fireworks(&show.take_heard());
+        }
         let shared = self.scene.session.is_some();
         let dt = if self.scene.pace.paused && !shared {
             0.0
@@ -997,6 +1041,7 @@ impl Play {
             wires: self.stage.wires(),
             nature: self.stage.nature(),
             line_dust: self.stage.line_dust(),
+            fireworks: self.fireworks.as_ref().map_or(&[], Show::shells),
             lamps: &self.lamps,
             avatars: &self.avatars,
             overlay,

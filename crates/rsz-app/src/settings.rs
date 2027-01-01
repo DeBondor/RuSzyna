@@ -254,6 +254,7 @@ pub fn trees(settings: &Settings) -> TreeOptions {
         wind: own.tree_wind,
         translucency: own.tree_translucency,
         classic: own.trees_for_flat,
+        classic_models: own.trees_for_models,
         shadow_lod: own.tree_simple_shadows,
         lod_fade: own.tree_fade,
     }
@@ -539,6 +540,7 @@ mod tests {
             "graphics.headset",
             "graphics.headset_height",
             "graphics.monitor",
+            "graphics.fireworks",
             "sound.captions",
             "sound.in_background",
             "sound.microphone",

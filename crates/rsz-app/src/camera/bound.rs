@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): application/drivermode.cpp (driver_mode::ExternalView: consistfront, consistrear, bogie)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): application/drivermode.cpp (driver_mode::ExternalView: consistfront, consistrear, bogie),
+// vehicle/cameraviews.cpp (outside_body)
 //! The views fastened to the first or the last vehicle of a train: along it ahead, along it back, and beside the wheels.
 
 use rsz_core::VehicleId;
@@ -13,6 +14,35 @@ const SPEED: f64 = 2.0;
 const REACH: f64 = 40.0;
 /// How far one looks up and down, radians.
 const STEEPEST: f64 = 1.5;
+
+/// The camera keeps so far from the body, metres (`body_clearance`).
+const CLEARANCE: f64 = 0.2;
+
+/// A place against the middle of a vehicle at the height of the rails, brought out through the nearest side, end or the roof if it is in
+/// the body. Never through the floor.
+fn outside_body(offset: DVec3, pose: &VehiclePose) -> DVec3 {
+    let limits = DVec3::new(
+        0.5 * pose.width + CLEARANCE,
+        pose.height + CLEARANCE,
+        0.5 * pose.length + CLEARANCE,
+    );
+    // how deep it is under each of them; the height is measured from the top alone
+    let depth = DVec3::new(
+        limits.x - offset.x.abs(),
+        limits.y - offset.y,
+        limits.z - offset.z.abs(),
+    );
+    let nearest = depth.min_element();
+    if nearest.is_nan() || nearest <= 0.0 {
+        offset
+    } else if nearest == depth.x {
+        offset.with_x(limits.x.copysign(offset.x))
+    } else if nearest == depth.y {
+        offset.with_y(limits.y)
+    } else {
+        offset.with_z(limits.z.copysign(offset.z))
+    }
+}
 
 /// Where such a view begins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,6 +98,7 @@ impl Bound {
         };
         now.offset += DVec3::new(-keys.x, keys.y, -keys.z) * SPEED * seconds;
         now.offset = now.offset.clamp(DVec3::splat(-REACH), DVec3::splat(REACH));
+        now.offset = outside_body(now.offset, pose);
         now.turn += turn;
         now.turn.y = now.turn.y.clamp(-STEEPEST, STEEPEST);
         now
@@ -115,6 +146,33 @@ mod tests {
         // (-0.65 W, 0.9, 0.15 L)
         let (eye, _) = at(Place::Bogie, false);
         assert!(eye.distance(DVec3::new(-1.95, 0.9, 3.0)) < 1e-9);
+    }
+
+    #[test]
+    fn the_camera_stays_out_of_the_body_and_slides_along_it() {
+        // the sides 1.7 m from the middle, the roof at 4.4, the ends at 10.2
+        for (place, expected) in [
+            (DVec3::new(1.5, 2.0, 3.0), DVec3::new(1.7, 2.0, 3.0)),
+            (DVec3::new(-1.5, 2.0, 3.0), DVec3::new(-1.7, 2.0, 3.0)),
+            (DVec3::new(0.2, 4.0, 3.0), DVec3::new(0.2, 4.4, 3.0)),
+            (DVec3::new(0.1, 1.0, -9.9), DVec3::new(0.1, 1.0, -10.2)),
+            // under the rails it is still the nearest side it comes out by, never the floor
+            (DVec3::new(1.0, -1.0, 0.0), DVec3::new(1.7, -1.0, 0.0)),
+            (DVec3::new(1.8, 1.0, 0.0), DVec3::new(1.8, 1.0, 0.0)),
+            (DVec3::new(0.0, 5.0, 0.0), DVec3::new(0.0, 5.0, 0.0)),
+        ] {
+            assert_eq!(outside_body(place, &POSE), expected, "{place}");
+        }
+        // from the wheels into the coach and ahead: along its side
+        let keys = (DVec3::new(-1.0, 0.0, -1.0), DVec2::ZERO);
+        let mut view = Bound::default();
+        for _ in 0..20 {
+            view = view.moved(Place::Bogie, VehicleId(1), &POSE, keys, 0.1);
+        }
+        assert!(
+            view.offset.distance(DVec3::new(-1.7, 0.9, 7.0)) < 1e-9,
+            "{view:?}"
+        );
     }
 
     #[test]

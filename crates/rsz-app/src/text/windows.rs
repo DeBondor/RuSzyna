@@ -5,6 +5,18 @@
 pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     // panel
     ("pause.map", "Map", "Mapa"),
+    ("lesson.stop", "Stop the lesson", "Przerwij lekcję"),
+    ("lesson.over", "Lesson completed", "Lekcja ukończona"),
+    (
+        "lesson.look",
+        "Move the mouse to look around",
+        "Porusz myszą, żeby się rozejrzeć",
+    ),
+    (
+        "lesson.hold_to_look",
+        "Hold the right mouse button to look around",
+        "Przytrzymaj prawy przycisk myszy, żeby się rozejrzeć",
+    ),
     ("pause.drive", "The drive so far", "Przebieg jazdy"),
     ("pause.phone", "Phone / tablet", "Telefon / tablet"),
     ("pause.realism", "Difficulty", "Poziom trudności"),

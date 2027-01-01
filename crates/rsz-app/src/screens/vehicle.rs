@@ -94,8 +94,15 @@ impl Writer<'_> {
     }
 }
 
-fn motion(ui: &Ui, now: &MotionState) -> Group {
+fn motion(ui: &Ui, now: &MotionState, along: bool) -> Group {
     let mut to = Writer { ui, rows: Vec::new() };
+    // the arrow of the original between the powers of its two ends
+    let word = if along {
+        "inspect.front_first"
+    } else {
+        "inspect.rear_first"
+    };
+    to.word("inspect.turned", word, palette::INK);
     to.number("inspect.speed", now.speed, 2, "km/h");
     to.number("inspect.acceleration", now.acceleration, 2, "m/s²");
     to.number("inspect.lateral", now.lateral, 2, "m/s²");
@@ -414,7 +421,7 @@ fn condition(ui: &Ui, now: &Inspection) -> Group {
 
 fn groups(ui: &Ui, facts: &VehicleFacts, now: &Inspection) -> Vec<Group> {
     let mut all = vec![
-        motion(ui, &now.motion),
+        motion(ui, &now.motion, now.along),
         forces(ui, &now.motion),
         condition(ui, now),
         brakes(ui, &now.air),
@@ -759,6 +766,22 @@ mod tests {
         assert!(press(&facts, of("inspect.radio_stop")).is_some());
         facts.may_stop = false;
         assert_eq!(press(&facts, of("inspect.radio_stop")), None);
+    }
+
+    /// As the arrow of the original, which turned with the vehicle (#1358 there).
+    #[test]
+    fn it_says_which_end_goes_first() {
+        let ui = Ui::default();
+        let facts = example();
+        let mut seen = facts.seen.clone().expect("it is given");
+        let mut told = |along| {
+            seen.along = along;
+            let all = groups(&ui, &facts, &seen);
+            let row = all[0].rows.iter().find(|row| row.name == ui.tr("inspect.turned"));
+            row.expect("it is there").value.clone()
+        };
+        assert_eq!(told(true), ui.tr("inspect.front_first"));
+        assert_eq!(told(false), ui.tr("inspect.rear_first"));
     }
 
     #[test]

@@ -70,12 +70,21 @@ impl Game {
         }
     }
 
-    /// Another program is in front, and the player wants the time to stand still then. In a session it belongs to all who are in it.
+    /// Another program is in front, and the player wants the time to stand still then. In a session it belongs to all who are in it. The
+    /// time goes on with [`Game::come_back`].
     pub(super) fn pause_in_background(&mut self) {
         let wants = self.settings.interface.pause_in_background && !self.focused && !self.is_worn();
         let stands = self.menus.iter().any(|menu| menu.pauses());
         if wants && !stands && self.play().is_some() && self.session().is_none() {
             self.open(Menu::Pause);
+            self.left_alone = true;
+        }
+    }
+
+    /// The player is back at the window: the pause made when they left ends. One they made themselves stays (`inactivepause`, #1460).
+    pub(super) fn come_back(&mut self) {
+        if std::mem::take(&mut self.left_alone) && self.menus.last() == Some(&Menu::Pause) {
+            self.close_menu();
         }
     }
 

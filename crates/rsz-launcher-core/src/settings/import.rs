@@ -283,7 +283,9 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     );
     take("graphics.reflections", switch("gfx.envmap.enabled"));
     take("graphics.ray_tracing", switch("gfx.raytracing"));
+    take("graphics.fireworks", switch("fireworks"));
     take("graphics.trees_for_flat", switch("treegenx.classic"));
+    take("graphics.trees_for_models", switch("treegenx.classicmodels"));
     take("graphics.far_terrain", switch("gfx.terrain.far"));
     take("graphics.globe", switch("world.planet"));
     take("graphics.winter_textures", switch("seasons.wintertextures"));

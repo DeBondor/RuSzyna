@@ -18,6 +18,8 @@ pub struct More<'a> {
     pub session: bool,
     /// Effects left out after an earlier crash of the graphics driver.
     pub left_out: &'a [&'static str],
+    /// The lesson of driving which runs.
+    pub lesson: bool,
     /// What the author of the scenery wrote about the drive.
     pub task: Option<&'a Message>,
 }
@@ -41,6 +43,7 @@ pub fn show(ui: &mut Ui, name: &str, parts: &[String], more: More<'_>) -> Option
     let groups: [Vec<(&str, Ask)>; 3] = [
         vec![("pause.resume", Ask::Resume)],
         [
+            more.lesson.then_some(("lesson.stop", Ask::StopLesson)),
             more.task.map(|_| ("task.title", Ask::Open(Menu::Task))),
             Some(("pause.map", Ask::Open(Menu::Map))),
             Some(("pause.drive", Ask::Open(Menu::Drive))),

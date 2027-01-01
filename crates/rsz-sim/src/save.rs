@@ -49,8 +49,9 @@ use crate::sim::wildlife::WildlifeState;
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
 /// Raised with every change of what a state has. Only its own version is read: 8 has more values of the vehicles in the middle of
-/// a state (the physics of MaSzyna a53a875), which those of 7 and before would be read wrong without.
-const VERSION: u32 = 8;
+/// a state (the physics of MaSzyna a53a875), which those of 7 and before would be read wrong without, and 9 the joints of switches the
+/// axles are at.
+const VERSION: u32 = 9;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
 

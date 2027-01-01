@@ -12,7 +12,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 macro_rules! hints {
-    ($($(#[$doc:meta])* $name:ident $key:literal,)*) => {
+    ($($(#[$doc:meta])* $name:ident $key:literal $original:literal,)*) => {
         /// A step (`driver_hint`).
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
         pub enum Hint {
@@ -29,231 +29,243 @@ macro_rules! hints {
                     $(Self::$name => concat!("ai.hint.", $key),)*
                 }
             }
+
+            /// The one with that name in the original (`driver_hint`), as the lessons of sceneries have it.
+            pub fn from_original(name: &str) -> Option<Self> {
+                if name.is_empty() {
+                    // those the original has none of
+                    return None;
+                }
+                match name {
+                    $($original => Some(Self::$name),)*
+                    _ => None,
+                }
+            }
         }
     };
 }
 
 hints! {
     /// Switch on battery (`batteryon`).
-    BatteryOn "battery_on",
+    BatteryOn "battery_on" "batteryon",
     /// Switch off battery (`batteryoff`).
-    BatteryOff "battery_off",
+    BatteryOff "battery_off" "batteryoff",
     /// Switch on radio (`radioon`).
-    RadioOn "radio_on",
+    RadioOn "radio_on" "radioon",
     /// Switch off radio (`radiooff`).
-    RadioOff "radio_off",
+    RadioOff "radio_off" "radiooff",
     /// Close radio fuse (`radiofuseon`).
-    RadioFuseOn "radio_fuse_on",
+    RadioFuseOn "radio_fuse_on" "radiofuseon",
     /// Tune into channel `{0}` (`radiochannel`).
-    RadioChannel "radio_channel",
+    RadioChannel "radio_channel" "radiochannel",
     /// Switch on oil pump (`oilpumpon`).
-    OilPumpOn "oil_pump_on",
+    OilPumpOn "oil_pump_on" "oilpumpon",
     /// Switch off oil pump (`oilpumpoff`).
-    OilPumpOff "oil_pump_off",
+    OilPumpOff "oil_pump_off" "oilpumpoff",
     /// Switch on fuel pump (`fuelpumpon`).
-    FuelPumpOn "fuel_pump_on",
+    FuelPumpOn "fuel_pump_on" "fuelpumpon",
     /// Switch off fuel pump (`fuelpumpoff`).
-    FuelPumpOff "fuel_pump_off",
+    FuelPumpOff "fuel_pump_off" "fuelpumpoff",
     /// Switch pantograph 3-way valve to primary air source (`pantographairsourcesetmain`).
-    PantographAirFromMain "pantograph_air_from_main",
+    PantographAirFromMain "pantograph_air_from_main" "pantographairsourcesetmain",
     /// Switch pantograph 3-way valve to auxiliary air source (`pantographairsourcesetauxiliary`).
-    PantographAirFromCompressor "pantograph_air_from_compressor",
+    PantographAirFromCompressor "pantograph_air_from_compressor" "pantographairsourcesetauxiliary",
     /// Switch on pantograph compressor (`pantographcompressoron`).
-    PantographCompressorOn "pantograph_compressor_on",
+    PantographCompressorOn "pantograph_compressor_on" "pantographcompressoron",
     /// Switch off pantograph compressor (`pantographcompressoroff`).
-    PantographCompressorOff "pantograph_compressor_off",
+    PantographCompressorOff "pantograph_compressor_off" "pantographcompressoroff",
     /// Enable pantographs valve (`pantographsvalveon`).
-    PantographsValveOn "pantographs_valve_on",
+    PantographsValveOn "pantographs_valve_on" "pantographsvalveon",
     /// Disable pantographs valve (`pantographsvalveoff`).
-    PantographsValveOff "pantographs_valve_off",
+    PantographsValveOff "pantographs_valve_off" "pantographsvalveoff",
     /// Raise pantograph A (`frontpantographvalveon`).
-    FrontPantographUp "front_pantograph_up",
+    FrontPantographUp "front_pantograph_up" "frontpantographvalveon",
     /// Lower pantograph A (`frontpantographvalveoff`).
-    FrontPantographDown "front_pantograph_down",
+    FrontPantographDown "front_pantograph_down" "frontpantographvalveoff",
     /// Raise pantograph B (`rearpantographvalveon`).
-    RearPantographUp "rear_pantograph_up",
+    RearPantographUp "rear_pantograph_up" "rearpantographvalveon",
     /// Lower pantograph B (`rearpantographvalveoff`).
-    RearPantographDown "rear_pantograph_down",
+    RearPantographDown "rear_pantograph_down" "rearpantographvalveoff",
     /// Switch on converter (`converteron`).
-    ConverterOn "converter_on",
+    ConverterOn "converter_on" "converteron",
     /// Switch off converter (`converteroff`).
-    ConverterOff "converter_off",
+    ConverterOff "converter_off" "converteroff",
     /// Reset converter overload relay (`primaryconverteroverloadreset`).
-    ConverterRelayReset "converter_relay_reset",
+    ConverterRelayReset "converter_relay_reset" "primaryconverteroverloadreset",
     /// Reset main circuit ground relay (`maincircuitgroundreset`).
-    GroundRelayReset "ground_relay_reset",
+    GroundRelayReset "ground_relay_reset" "maincircuitgroundreset",
     /// Reset traction motors overload relay (`tractionnmotoroverloadreset`).
-    MotorRelayReset "motor_relay_reset",
+    MotorRelayReset "motor_relay_reset" "tractionnmotoroverloadreset",
     /// Close line breaker (`linebreakerclose`).
-    LineBreakerClose "line_breaker_close",
+    LineBreakerClose "line_breaker_close" "linebreakerclose",
     /// Open line breaker (`linebreakeropen`).
-    LineBreakerOpen "line_breaker_open",
+    LineBreakerOpen "line_breaker_open" "linebreakeropen",
     /// Switch on compressor (`compressoron`).
-    CompressorOn "compressor_on",
+    CompressorOn "compressor_on" "compressoron",
     /// Switch off compressor (`compressoroff`).
-    CompressorOff "compressor_off",
+    CompressorOff "compressor_off" "compressoroff",
     /// Switch on front motor blowers (`frontmotorblowerson`).
-    FrontBlowersOn "front_blowers_on",
+    FrontBlowersOn "front_blowers_on" "frontmotorblowerson",
     /// Switch off front motor blowers (`frontmotorblowersoff`).
-    FrontBlowersOff "front_blowers_off",
+    FrontBlowersOff "front_blowers_off" "frontmotorblowersoff",
     /// Switch on rear motor blowers (`rearmotorblowerson`).
-    RearBlowersOn "rear_blowers_on",
+    RearBlowersOn "rear_blowers_on" "rearmotorblowerson",
     /// Switch off rear motor blowers (`rearmotorblowersoff`).
-    RearBlowersOff "rear_blowers_off",
+    RearBlowersOff "rear_blowers_off" "rearmotorblowersoff",
     /// Apply spring brake (`springbrakeon`).
-    SpringBrakeOn "spring_brake_on",
+    SpringBrakeOn "spring_brake_on" "springbrakeon",
     /// Release spring brake (`springbrakeoff`).
-    SpringBrakeOff "spring_brake_off",
+    SpringBrakeOff "spring_brake_off" "springbrakeoff",
     /// Apply manual brake (`manualbrakon`).
-    HandBrakeOn "hand_brake_on",
+    HandBrakeOn "hand_brake_on" "manualbrakon",
     /// Release manual brake (`manualbrakoff`).
-    HandBrakeOff "hand_brake_off",
+    HandBrakeOff "hand_brake_off" "manualbrakoff",
     /// Set engine to idle (`mastercontrollersetidle`).
-    ControllerToIdle "controller_to_idle",
+    ControllerToIdle "controller_to_idle" "mastercontrollersetidle",
     /// Set master controller to series mode (`mastercontrollersetseriesmode`).
-    ControllerToSeries "controller_to_series",
+    ControllerToSeries "controller_to_series" "mastercontrollersetseriesmode",
     /// Switch on water heater (`waterheateron`).
-    WaterHeaterOn "water_heater_on",
+    WaterHeaterOn "water_heater_on" "waterheateron",
     /// Switch off water heater (`waterheateroff`).
-    WaterHeaterOff "water_heater_off",
+    WaterHeaterOff "water_heater_off" "waterheateroff",
     /// Switch on water heater breaker (`waterheaterbreakeron`).
-    WaterHeaterBreakerOn "water_heater_breaker_on",
+    WaterHeaterBreakerOn "water_heater_breaker_on" "waterheaterbreakeron",
     /// Switch off water heater breaker (`waterheaterbreakeroff`).
-    WaterHeaterBreakerOff "water_heater_breaker_off",
+    WaterHeaterBreakerOff "water_heater_breaker_off" "waterheaterbreakeroff",
     /// Switch on water pump (`waterpumpon`).
-    WaterPumpOn "water_pump_on",
+    WaterPumpOn "water_pump_on" "waterpumpon",
     /// Switch off water pump (`waterpumpoff`).
-    WaterPumpOff "water_pump_off",
+    WaterPumpOff "water_pump_off" "waterpumpoff",
     /// Switch on water pump breaker (`waterpumpbreakeron`).
-    WaterPumpBreakerOn "water_pump_breaker_on",
+    WaterPumpBreakerOn "water_pump_breaker_on" "waterpumpbreakeron",
     /// Switch off water pump breaker (`waterpumpbreakeroff`).
-    WaterPumpBreakerOff "water_pump_breaker_off",
+    WaterPumpBreakerOff "water_pump_breaker_off" "waterpumpbreakeroff",
     /// Link water circuits (`watercircuitslinkon`).
-    WaterCircuitsLinkOn "water_circuits_link_on",
+    WaterCircuitsLinkOn "water_circuits_link_on" "watercircuitslinkon",
     /// Unlink water circuits (`watercircuitslinkoff`).
-    WaterCircuitsLinkOff "water_circuits_link_off",
+    WaterCircuitsLinkOff "water_circuits_link_off" "watercircuitslinkoff",
     /// Wait for warm up to complete (`waittemperaturetoolow`).
-    WaitTemperature "wait_temperature",
+    WaitTemperature "wait_temperature" "waittemperaturetoolow",
     /// Set master controller to neutral (`mastercontrollersetzerospeed`).
-    ControllerToZero "controller_to_zero",
+    ControllerToZero "controller_to_zero" "mastercontrollersetzerospeed",
     /// Set master controller to position `{0}` (`mastercontrollersetreverserunlock`).
-    ControllerUnlockReverser "controller_unlock_reverser",
+    ControllerUnlockReverser "controller_unlock_reverser" "mastercontrollersetreverserunlock",
     /// Set brake controller to pipe filling mode (`trainbrakesetpipeunlock`).
-    TrainBrakeUnlockPipe "train_brake_unlock_pipe",
+    TrainBrakeUnlockPipe "train_brake_unlock_pipe" "trainbrakesetpipeunlock",
     /// Release train brake (`trainbrakerelease`).
-    TrainBrakeRelease "train_brake_release",
+    TrainBrakeRelease "train_brake_release" "trainbrakerelease",
     /// Apply train brake (`trainbrakeapply`).
-    TrainBrakeApply "train_brake_apply",
+    TrainBrakeApply "train_brake_apply" "trainbrakeapply",
     /// Set reverser to forward (`directionforward`).
-    DirectionForward "direction_forward",
+    DirectionForward "direction_forward" "directionforward",
     /// Set reverser to reverse (`directionbackward`).
-    DirectionBackward "direction_backward",
+    DirectionBackward "direction_backward" "directionbackward",
     /// Switch reverser to opposite direction (`directionother`).
-    DirectionOther "direction_other",
+    DirectionOther "direction_other" "directionother",
     /// Set reverser to neutral (`directionnone`).
-    DirectionNone "direction_none",
+    DirectionNone "direction_none" "directionnone",
     /// Wait for main reservoir to fill (`waitpressuretoolow`).
-    WaitPressure "wait_pressure",
+    WaitPressure "wait_pressure" "waitpressuretoolow",
     /// Wait for sufficient air pressure in pantograph subsystem (`waitpantographpressuretoolow`).
-    WaitPantographPressure "wait_pantograph_pressure",
+    WaitPantographPressure "wait_pantograph_pressure" "waitpantographpressuretoolow",
     /// Wait for the train brakes to charge (`waitbrakecharge`).
-    WaitBrakeCharge "wait_brake_charge",
+    WaitBrakeCharge "wait_brake_charge" "waitbrakecharge",
     /// Switch on sanding (`sandingon`).
-    SandOn "sand_on",
+    SandOn "sand_on" "sandingon",
     /// Switch off sanding (`sandingoff`).
-    SandOff "sand_off",
+    SandOff "sand_off" "sandingoff",
     /// Switch on door locks (`consistdoorlockson`).
-    DoorLocksOn "door_locks_on",
+    DoorLocksOn "door_locks_on" "consistdoorlockson",
     /// Switch on departure signal (`departuresignalon`).
-    DepartureSignalOn "departure_signal_on",
+    DepartureSignalOn "departure_signal_on" "departuresignalon",
     /// Switch off departure signal (`departuresignaloff`).
-    DepartureSignalOff "departure_signal_off",
+    DepartureSignalOff "departure_signal_off" "departuresignaloff",
     /// Open doors (`doorrightopen`).
-    RightDoorsOpen "right_doors_open",
+    RightDoorsOpen "right_doors_open" "doorrightopen",
     /// Close doors (`doorrightclose`).
-    RightDoorsClose "right_doors_close",
+    RightDoorsClose "right_doors_close" "doorrightclose",
     /// Open doors (`doorleftopen`).
-    LeftDoorsOpen "left_doors_open",
+    LeftDoorsOpen "left_doors_open" "doorleftopen",
     /// Close doors (`doorleftclose`).
-    LeftDoorsClose "left_doors_close",
+    LeftDoorsClose "left_doors_close" "doorleftclose",
     /// Grant permit to open doors (`doorrightpermiton`).
-    RightDoorsPermit "right_doors_permit",
+    RightDoorsPermit "right_doors_permit" "doorrightpermiton",
     /// Revoke permit to open doors (`doorrightpermitoff`).
-    RightDoorsForbid "right_doors_forbid",
+    RightDoorsForbid "right_doors_forbid" "doorrightpermitoff",
     /// Grant permit to open doors (`doorleftpermiton`).
-    LeftDoorsPermit "left_doors_permit",
+    LeftDoorsPermit "left_doors_permit" "doorleftpermiton",
     /// Revoke permit to open doors (`doorleftpermitoff`).
-    LeftDoorsForbid "left_doors_forbid",
+    LeftDoorsForbid "left_doors_forbid" "doorleftpermitoff",
     /// Switch on doorsteps (`doorstepon`).
-    DoorStepsOn "door_steps_on",
+    DoorStepsOn "door_steps_on" "doorstepon",
     /// Switch off doorsteps (`doorstepoff`).
-    DoorStepsOff "door_steps_off",
+    DoorStepsOff "door_steps_off" "doorstepoff",
     /// Sound the horn (`hornon`).
-    HornOn "horn_on",
+    HornOn "horn_on" "hornon",
     /// Switch off horn (`hornoff`).
-    HornOff "horn_off",
+    HornOff "horn_off" "hornoff",
     /// Switch on consist lights (`consistlightson`).
-    TrainLightsOn "train_lights_on",
+    TrainLightsOn "train_lights_on" "consistlightson",
     /// Switch off consist lights (`consistlightsoff`).
-    TrainLightsOff "train_lights_off",
+    TrainLightsOff "train_lights_off" "consistlightsoff",
     /// Switch on consist heating (`consistheatingon`).
-    TrainHeatingOn "train_heating_on",
+    TrainHeatingOn "train_heating_on" "consistheatingon",
     /// Switch off consist heating (`consistheatingoff`).
-    TrainHeatingOff "train_heating_off",
+    TrainHeatingOff "train_heating_off" "consistheatingoff",
     /// Acknowledge alerter (`securitysystemreset`).
-    AcknowledgeAlerter "acknowledge_alerter",
+    AcknowledgeAlerter "acknowledge_alerter" "securitysystemreset",
     /// Acknowledge SHP (`shpsystemreset`).
-    AcknowledgeCabSignal "acknowledge_cab_signal",
+    AcknowledgeCabSignal "acknowledge_cab_signal" "shpsystemreset",
     /// Attach coupling adapter (`couplingadapterattach`).
-    AdapterAttach "adapter_attach",
+    AdapterAttach "adapter_attach" "couplingadapterattach",
     /// Remove coupling adapter (`couplingadapterremove`).
-    AdapterRemove "adapter_remove",
+    AdapterRemove "adapter_remove" "couplingadapterremove",
     /// Switch off field shunting (`secondcontrollersetzero`).
-    SecondControllerToZero "second_controller_to_zero",
+    SecondControllerToZero "second_controller_to_zero" "secondcontrollersetzero",
     /// Reduce tractive force (`tractiveforcedecrease`).
-    PowerLess "power_less",
+    PowerLess "power_less" "tractiveforcedecrease",
     /// Increase tractive force (`tractiveforceincrease`).
-    PowerMore "power_more",
+    PowerMore "power_more" "tractiveforceincrease",
     /// Reduce braking force (`brakingforcedecrease`).
-    BrakeLess "brake_less",
+    BrakeLess "brake_less" "brakingforcedecrease",
     /// Increase braking force (`brakingforceincrease`).
-    BrakeMore "brake_more",
+    BrakeMore "brake_more" "brakingforceincrease",
     /// Release train brakes (`brakingforcesetzero`).
-    BrakesRelease "brakes_release",
+    BrakesRelease "brakes_release" "brakingforcesetzero",
     /// Lap train brake (`brakingforcelap`).
-    BrakeLap "brake_lap",
+    BrakeLap "brake_lap" "brakingforcelap",
     /// Apply independent brake (`independentbrakeapply`).
-    IndependentBrakeApply "independent_brake_apply",
+    IndependentBrakeApply "independent_brake_apply" "independentbrakeapply",
     /// Release independent brake (`independentbrakerelease`).
-    IndependentBrakeRelease "independent_brake_release",
+    IndependentBrakeRelease "independent_brake_release" "independentbrakerelease",
     /// Apply anti slip brake (`antislip`).
-    AntiSlip "anti_slip",
+    AntiSlip "anti_slip" "antislip",
     /// Wait for passenger exchange to complete (`waitloadexchange`).
-    WaitLoadExchange "wait_load_exchange",
+    WaitLoadExchange "wait_load_exchange" "waitloadexchange",
     /// Wait for departure time (`waitdeparturetime`).
-    WaitDepartureTime "wait_departure_time",
+    WaitDepartureTime "wait_departure_time" "waitdeparturetime",
     /// Switch on Pc 1 head lamp code (`headcodepc1`).
-    HeadLampsPc1 "head_lamps_pc1",
+    HeadLampsPc1 "head_lamps_pc1" "headcodepc1",
     /// Switch on Pc 2 head lamp code (`headcodepc2`).
-    HeadLampsPc2 "head_lamps_pc2",
+    HeadLampsPc2 "head_lamps_pc2" "headcodepc2",
     /// Switch on Pc 5 tail lamp code (`headcodepc5`).
-    TailLampsPc5 "tail_lamps_pc5",
+    TailLampsPc5 "tail_lamps_pc5" "headcodepc5",
     /// Switch on Tb 1 head lamp code (`headcodetb1`).
-    ShuntLampsTb1 "shunt_lamps_tb1",
+    ShuntLampsTb1 "shunt_lamps_tb1" "headcodetb1",
     /// Switch off lights (`lightsoff`).
-    LampsOff "lamps_off",
+    LampsOff "lamps_off" "lightsoff",
     /// Actuate (`releaseron`).
-    ReleaserOn "releaser_on",
+    ReleaserOn "releaser_on" "releaseron",
     /// Stop actuating (`releaseroff`).
-    ReleaserOff "releaser_off",
+    ReleaserOff "releaser_off" "releaseroff",
     /// Apply tractive force to compress buffers (`bufferscompress`).
-    BuffersCompress "buffers_compress",
+    BuffersCompress "buffers_compress" "bufferscompress",
     /// Activate cabin (`cabactivation`).
-    CabActivate "cab_activate",
+    CabActivate "cab_activate" "cabactivation",
     /// Deactivate cabin (`cabdeactivation`).
-    CabDeactivate "cab_deactivate",
+    CabDeactivate "cab_deactivate" "cabdeactivation",
     /// Wait for the signal of the person who is the conductor, at the stop `{0}` of the timetable. The original has none.
-    WaitConductor "wait_conductor",
+    WaitConductor "wait_conductor" "",
 }
 
 /// A step waiting to be done, with its number: a channel, a position, a force...

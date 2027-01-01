@@ -310,3 +310,33 @@ fn stand(model: &mut Model, pool: &PoolSettings) -> Option<()> {
     model.scale *= placed.scale;
     Some(())
 }
+
+/// The old flat trees a scenery places as models (`tree.t3d`, `tree_small.t3d`), as the generated ones drawn in their place: the number of each
+/// among the models of the entries with the model it becomes. The entries stay as they are, for the events and the other players go by them.
+///
+/// One with a name isn't taken, as an event may ask for it, and neither is a terrain.
+pub fn stand_ins(entries: &[Entry]) -> HashMap<usize, Model> {
+    let pool = PoolSettings::default();
+    let models = entries.iter().filter_map(|entry| match &entry.item {
+        Item::Model(model) => Some(model),
+        _ => None,
+    });
+    let stand_in = |model: &Model| {
+        if model.node.name.is_some() || model.terrain {
+            return None;
+        }
+        let at = [model.position.x, model.position.z];
+        let skin = model.skin.as_deref()?;
+        let placed = rsz_trees::classic_model_tree(&model.model, skin, model.scale.y, at, &pool)?;
+        let mut tree = model.clone();
+        tree.model = placed.model.model().into();
+        tree.skin = None;
+        tree.angles.y += placed.yaw;
+        tree.scale = placed.scale;
+        Some(tree)
+    };
+    models
+        .enumerate()
+        .filter_map(|(number, model)| Some((number, stand_in(model)?)))
+        .collect()
+}

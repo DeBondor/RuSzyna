@@ -33,7 +33,7 @@ fn on(side: Side, state: &BySide<bool>) -> bool {
 
 impl Driver {
     /// The number a step waits with, from the one it was asked for with.
-    pub(super) fn kept_parameter(&self, scene: &Scene<'_, '_>, hint: Hint, parameter: f32) -> f32 {
+    pub(crate) fn kept_parameter(&self, scene: &Scene<'_, '_>, hint: Hint, parameter: f32) -> f32 {
         let Some((own, motors)) = scene.body(self.vehicle).zip(scene.body(self.controlling)) else {
             return 0.0;
         };

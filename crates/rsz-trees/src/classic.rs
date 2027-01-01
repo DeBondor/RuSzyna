@@ -314,6 +314,34 @@ pub fn classic_tree_text(file: &str, parameters: &[String], settings: &PoolSetti
     ))
 }
 
+/// The generated tree drawn in place of an old flat one placed as a model: `tree.t3d` or `tree_small.t3d`, which are crossed pictures too.
+/// `texture` is the skin of the node, `height_scale` the vertical scale in effect for it; its place `x`, `z` picks the variant. The turn of the
+/// placement goes on top of that of the node. `None` for another model and for a texture which shows no tree.
+#[must_use]
+pub fn classic_model_tree(
+    model: &str,
+    texture: &str,
+    height_scale: f32,
+    [x, z]: [f64; 2],
+    settings: &PoolSettings,
+) -> Option<Placement> {
+    let key = texture_key(model);
+    // the heights of the pictures of the two models, metres
+    let pictures = match key.strip_prefix("models/").unwrap_or(&key) {
+        "tree" => 14.9054_f32,
+        "tree_small" => 5.04492,
+        _ => return None,
+    };
+    let height = pictures * height_scale;
+    if !height.is_finite() || height <= 0.0 {
+        return None;
+    }
+    let species = classic_species(texture)?;
+    // to a centimetre: the same tree gets the same variant however its place was read
+    let seed = text_hash(&format!("{x:.2} {z:.2}"), 2_166_136_261);
+    Some(place(species, height, Form::Open, seed, settings))
+}
+
 /// The species a model of a scenery shows on flat pictures, by its name and materials; `None` for a model which isn't such a tree.
 ///
 /// The original replaces only the three includes ([`classic_tree_node`]), where everything is a plant and a word in the name of the

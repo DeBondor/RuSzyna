@@ -250,15 +250,19 @@ fn the_pause_in_the_background_stops_the_world_of_who_plays_alone_and_never_a_se
                 "hosts {hosts}, map {map}: {went} s of the world in 5 s"
             );
             fixture.game.event(Event::Focus(true));
-            if !hosts {
-                // the menu is still there for who comes back
-                for pressed in [true, false] {
-                    fixture.game.event(Event::Key(Key::Escape, pressed));
-                    fixture.frames(1);
-                }
-            }
             fixture.frames(5);
-            assert!(!fixture.game.play().expect("it is played").pace().paused);
+            let paused = fixture.game.play().expect("it is played").pace().paused;
+            assert!(!paused, "map {map}: it goes on when the player is back");
+        }
+        if !hosts {
+            // a pause the player made stays
+            fixture.game.open(Menu::Pause);
+            fixture.frames(2);
+            for focused in [false, true] {
+                fixture.game.event(Event::Focus(focused));
+                fixture.unseen(0.2);
+                assert!(fixture.game.play().expect("it is played").pace().paused);
+            }
         }
     }
 }

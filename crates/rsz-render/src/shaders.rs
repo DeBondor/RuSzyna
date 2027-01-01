@@ -161,6 +161,7 @@ pub(crate) const ALL: &[&[Program]] = &[
     crate::windscreen::PROGRAMS,
     crate::rays::PROGRAMS,
     crate::between::PROGRAMS,
+    crate::fireworks::PROGRAMS,
 ];
 
 /// The program as naga reads it.

@@ -193,6 +193,8 @@ pub struct Game {
     pointer: Option<Vec2>,
     modifiers: rsz_input::Modifiers,
     focused: bool,
+    /// The game stands still since the player went to another program, and goes on when they return.
+    left_alone: bool,
     wants: Wants,
     numbers: bool,
     meter: Meter,
@@ -314,6 +316,7 @@ impl Game {
             pointer: None,
             modifiers: rsz_input::Modifiers::NONE,
             focused: true,
+            left_alone: false,
             wants: Wants::default(),
             numbers: false,
             meter: Meter::default(),
@@ -550,6 +553,7 @@ impl Game {
 
     /// Opens a screen, as the player would.
     pub fn open(&mut self, menu: Menu) {
+        self.left_alone = false;
         if self.menus.is_empty() && menu.is_window() {
             // the train is driven on beside it, only the mouse is needed
             self.windows.hides_cursor = !self.input.is_cursor_shown();
@@ -675,6 +679,7 @@ impl Game {
             play.stage.set_reach(&mut self.renderer, reach);
             play.act(Act::Own(own));
             play.set_cab_shake(self.settings.general.cab_shake);
+            play.set_fireworks(self.settings.graphics.fireworks);
         }
     }
 
@@ -771,6 +776,8 @@ impl Game {
                         play.let_go();
                     }
                     self.pause_in_background();
+                } else {
+                    self.come_back();
                 }
             }
             Event::Close => {
@@ -989,6 +996,7 @@ impl Game {
                 let reach = crate::settings::reach(&self.settings);
                 let mut play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
                 play.set_cab_shake(self.settings.general.cab_shake);
+                play.set_fireworks(self.settings.graphics.fireworks);
                 play.act(Act::Own(crate::settings::own(&self.settings)));
                 let own = self.setup.settings_dir.as_ref();
                 let kept = own.and_then(|own| own.subfolder("screens").ok());
@@ -1109,6 +1117,12 @@ impl Game {
                 self.leave_windows();
             }
             Ask::Open(menu) => self.open(menu),
+            Ask::StopLesson => {
+                if let State::Playing(play) = &mut self.state {
+                    play.act(Act::StopLesson);
+                }
+                self.answer(Ask::Resume);
+            }
             Ask::Turn(menu) => {
                 match menu {
                     Menu::Keys => self.keys_state = Some(keys::State::new(self.input.config().clone())),

@@ -129,7 +129,13 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
             "graphics.winter_textures",
             json!(false),
         ),
+        ("fireworks no", "graphics.fireworks", json!(false)),
         ("treegenx.classic yes", "graphics.trees_for_flat", json!(true)),
+        (
+            "treegenx.classicmodels yes",
+            "graphics.trees_for_models",
+            json!(true),
+        ),
         ("treegenx.season summer", "graphics.tree_season", json!("summer")),
         ("treegenx.share 0.5", "graphics.tree_leaves", json!(0.5)),
         ("gfx.ssr high", "graphics.fine", json!("gfx.ssr high")),
@@ -283,7 +289,7 @@ fn the_finer_ones_are_taken_by_their_keys() {
 #[test]
 fn what_stays_behind_is_told_with_its_reason() {
     let (settings, said) = taken(
-        "gfx.shading 2\nuart2 yes\nlua.fulllibraries yes\nfireworks yes\nfullscreenmonitor ABC\nnonsense 7\nvsync perhaps\nlang cz\n\
+        "gfx.shading 2\nuart2 yes\nlua.fulllibraries yes\nextraviewport yes\nfullscreenmonitor ABC\nnonsense 7\nvsync perhaps\nlang cz\n\
          mousescale 2 2\nsound.railsinging.range 5\n",
     );
     assert_eq!(settings, Settings::default());
@@ -297,7 +303,7 @@ fn what_stays_behind_is_told_with_its_reason() {
     told("settings.left.renderer", "gfx.shading");
     told("settings.left.gone", "uart2");
     told("settings.left.gone", "lua.fulllibraries");
-    told("settings.left.missing", "fireworks");
+    told("settings.left.missing", "extraviewport");
     told("settings.left.monitor", "fullscreenmonitor");
     told("settings.left.unknown", "nonsense");
     told("settings.left.wrong", "vsync");

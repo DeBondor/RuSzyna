@@ -112,6 +112,7 @@ the same name in `src/shaders`; its pictures are checked in a test file of the s
 | H | `contact` | small shadows where things touch, by a ray through the depth of the picture | `contact` | `tests/contact.rs` |
 | | `dust` | dust on the parts of the overhead lines and snow on them in winter; off unless asked for | `line_dust` | `src/dust/tests.rs`, `rsz-app/tests/along` |
 | I | [`rays`](src/rays/README.md) | reflections by ray tracing: what is behind the camera and beside the picture, on cards which can; off at every level | `rays` | `tests/rays.rs` |
+| | `fireworks` | the shells of fireworks in the air; nothing is made before the first one | none: an empty `Frame::fireworks` is off | `tests/fireworks.rs` |
 
 `tests/together.rs` draws one yard in six weathers with all of them at each level and with each kind of anti-aliasing, and looks for light
 taken or given twice.
@@ -121,7 +122,7 @@ Everything else in `src` is the core. A change there which only one effect needs
 ### The places
 
 A frame goes through this list. At each place the effects are visited in the order picture, ground, nature, lamps, sky volume,
-particles, windscreen, upscaling, contact, dust, rays; one whose `on` says no is not visited at all.
+particles, windscreen, upscaling, contact, dust, rays, fireworks; one whose `on` says no is not visited at all.
 
 | Step of the frame | Function of `Effect` | What is there for it |
 | --- | --- | --- |

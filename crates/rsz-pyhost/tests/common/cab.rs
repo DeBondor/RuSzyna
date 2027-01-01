@@ -236,6 +236,10 @@ pub fn values(train: Train, seconds: u32) -> Values {
             fuel_capacity: 1200.0,
             ..Genset::default()
         },
+        supply: Supply {
+            current_limit: 600.0,
+            nominal_voltage: 3000.0,
+        },
         cars: (0..train.shape().0).map(|index| car(train, index)).collect(),
         driver: Driver {
             wanted_speed: 90.0,

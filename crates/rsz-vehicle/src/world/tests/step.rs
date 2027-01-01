@@ -290,6 +290,43 @@ fn the_wheels_are_louder_over_the_gaps_of_a_cold_day() {
     );
 }
 
+/// The joints of switches are at their ends and behind their blades, and the gaps are heard by how warm the rails are (tests and
+/// `vehicle/dynamic/visual.cpp` of the newer original, `gfx.railjoints`).
+#[test]
+fn the_wheels_clatter_where_the_joints_of_a_switch_are() {
+    let mut layout = Layout::default();
+    layout.plain("line", at(0.0, 0.0), at(0.0, 100.0)).joint_distance = 25.0;
+    layout.switch("points", at(0.0, 100.0)).joint_distance = 15.0;
+    layout
+        .plain("after", at(0.0, 130.0), at(0.0, 400.0))
+        .joint_distance = -1.0;
+    let heard = |heat: f64| {
+        let mut scene = Scene::new(&layout);
+        let points = scene.network.find("points").expect("there");
+        scene.network.set_blade_lengths([(points, [10.0, 10.0])]);
+        scene.network.set_rail_temperature(heat);
+        let mut kind = (*stock()).clone();
+        kind.mmd.sounds.wheel_clatter = vec![rsz_vehicle_def::mmd::WheelClatter::default()];
+        let id = scene.put_with("wagon", "line", 40.0, |placing| placing.stock = kind.into());
+        scene.push(&[id], 10.0);
+        let mut heard = Vec::new();
+        for _ in 0..1500 {
+            for (_, sign) in scene.frame().signs {
+                if let Sign::Clatter(clatter) = sign {
+                    heard.push((scene.place(id).z, clatter.volume));
+                }
+            }
+        }
+        heard
+    };
+    let warm = heard(20.0);
+    let places: Vec<f64> = warm.iter().map(|(z, _)| z.round()).collect();
+    // one at each end, one behind the blades and one a rail farther on, none along the blades
+    assert_eq!(places, [50.0, 75.0, 100.0, 110.0, 125.0, 130.0]);
+    let closed = heard(50.0);
+    assert!(closed[0].1 < 0.55 * warm[0].1, "{closed:?} {warm:?}");
+}
+
 #[test]
 fn coupling_and_parting_keep_the_ids() {
     let mut scene = Scene::line(500.0);

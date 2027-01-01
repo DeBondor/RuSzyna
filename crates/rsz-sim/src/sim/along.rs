@@ -392,18 +392,18 @@ mod tests {
         }
     }
 
-    /// The vehicles have more values since the version 8, in the middle of a state: read as one of now, an older one would give
+    /// The vehicles have more values since the versions 8 and 9, in the middle of a state: read as one of now, an older one would give
     /// them those of others.
     #[test]
     fn drives_saved_by_versions_before_are_refused() {
         let (simulation, engine) = driven();
         let bytes = simulation.save().expect("saved").to_bytes().expect("written");
-        assert_eq!(bytes[8..12], 8_u32.to_le_bytes(), "another version");
+        assert_eq!(bytes[8..12], 9_u32.to_le_bytes(), "another version");
         let saved = crate::save::Saved::from_bytes(&bytes).expect("read");
         let content = simulation.content().clone();
         let again = Simulation::restore(&content, &saved).expect("and gone on from");
         assert!(again.driver(engine).is_some_and(|driver| driver.person));
-        for version in 0..8_u32 {
+        for version in 0..9_u32 {
             let mut older = bytes.clone();
             older[8..12].copy_from_slice(&version.to_le_bytes());
             let refused = crate::save::Saved::from_bytes(&older);
@@ -444,7 +444,7 @@ mod tests {
         let state = simulation.state(false).expect("saved");
         let bytes = state.to_bytes().expect("written");
         // whoever has the game of another version doesn't get as far: the channels have another one too (`net::parcel::VERSION`)
-        assert_eq!(bytes[8..12], 8_u32.to_le_bytes());
+        assert_eq!(bytes[8..12], 9_u32.to_le_bytes());
         let read = crate::save::Saved::from_bytes(&bytes).expect("read");
         assert!(
             read.conductors.is_empty(),

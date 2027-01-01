@@ -842,6 +842,16 @@ pub(super) const TEXTS: super::Table = &[
         "Źdźbła trawy rosną też w starszych sceneriach, tam gdzie tekstura ziemi pokazuje trawę. Kosztuje trochę klatek.",
     ),
     (
+        "setting.graphics.fireworks",
+        "Fireworks at New Year",
+        "Fajerwerki w sylwestra",
+    ),
+    (
+        "setting.graphics.fireworks.help",
+        "On the 31st of December of the scenery fireworks go up from 23:45 to 00:07, the most at midnight. They cost nothing at any other time.",
+        "31 grudnia według daty scenerii od 23:45 do 00:07 widać fajerwerki, najwięcej o północy. W innym czasie nic nie kosztują.",
+    ),
+    (
         "setting.graphics.trees_for_flat",
         "Grown trees for flat ones",
         "Drzewa 3D zamiast płaskich",
@@ -850,6 +860,16 @@ pub(super) const TEXTS: super::Table = &[
         "setting.graphics.trees_for_flat.help",
         "Old trees made of two crossed pictures are replaced by generated ones, which have branches and leaves. It costs frames in a forest. It counts from the next loading of a scenery.",
         "Stare drzewa z dwóch skrzyżowanych obrazków zastępują drzewa generowane, z gałęziami i liśćmi. W lesie kosztuje to klatki. Działa od następnego wczytania scenerii.",
+    ),
+    (
+        "setting.graphics.trees_for_models",
+        "Grown trees for models of trees",
+        "Drzewa 3D zamiast modeli drzew",
+    ),
+    (
+        "setting.graphics.trees_for_models.help",
+        "Old flat trees which a scenery places one by one as models are replaced by generated ones of the same height. A scenery with very many of them takes more memory and costs frames. It counts from the next loading of a scenery.",
+        "Stare płaskie drzewa, które sceneria stawia pojedynczo jako modele, zastępują drzewa generowane tej samej wysokości. Sceneria z bardzo wieloma takimi drzewami zajmuje więcej pamięci i kosztuje klatki. Działa od następnego wczytania scenerii.",
     ),
     (
         "setting.graphics.winter_textures",
@@ -1206,8 +1226,8 @@ pub(super) const TEXTS: super::Table = &[
     ),
     (
         "setting.interface.pause_in_background.help",
-        "The game stops when another program is in front. Not in a common session.",
-        "Gra się zatrzymuje, gdy na wierzchu jest inny program. Nie dotyczy wspólnej sesji.",
+        "The game stops when another program is in front, and goes on when you return. Not in a common session.",
+        "Gra się zatrzymuje, gdy na wierzchu jest inny program, a rusza dalej, gdy wrócisz. Nie dotyczy wspólnej sesji.",
     ),
     // realism
     (

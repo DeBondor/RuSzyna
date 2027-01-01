@@ -12,6 +12,7 @@ use rsz_render::{MaterialId, ModelId, PreparedModel};
 use rsz_scenery::{Name, TrackKind, Way};
 use rsz_sim::objects::Shown;
 use rsz_track::Blades;
+use rsz_track::catenary::powerline::span_reach;
 use rsz_track::look::{ChunkId, Look};
 use rsz_track::mesh::{Mesher, Part, Piece, RailProfile};
 
@@ -19,7 +20,7 @@ use crate::content::Content;
 use crate::content::ground::Square;
 use crate::stage::line::rails::{Materials, is_drawn, plain};
 use crate::stage::line::swept::USUAL;
-use crate::stage::line::wires::{Strand, StrandId};
+use crate::stage::line::wires::{Strand, StrandId, distance_to as span_distance};
 
 /// The side of the squares of tracks, wires and models, metres.
 pub const CELL: f64 = 400.0;
@@ -102,6 +103,10 @@ pub struct Lines {
     pub tracks: HashMap<Cell, Vec<TrackId>>,
     /// The wires.
     pub wires: HashMap<Cell, Vec<StrandId>>,
+    /// Those of power lines over 100 m long with their supports, and how much farther away than others they are still seen from the
+    /// square of their middle ([`span_reach`]).
+    long: Vec<(StrandId, [DVec3; 2])>,
+    farther: HashMap<Cell, f64>,
 }
 
 impl Lines {
@@ -129,6 +134,7 @@ impl Lines {
                 hang(StrandId::Typed(number as u32), span.traction.contact);
             }
         }
+        let mut spans = Vec::new();
         for (line, span) in content.structures.power_spans() {
             let points = content
                 .structures
@@ -139,13 +145,46 @@ impl Lines {
             let end = |point: usize| points.and_then(|points| Some(points.get(point)?.at));
             if let (Some(from), Some(to)) = (end(span), end(span + 1)) {
                 hang(StrandId::Power(line as u32, span as u32), [from, to]);
+                spans.push((StrandId::Power(line as u32, span as u32), [from, to]));
             }
+        }
+        for (id, ends) in spans {
+            lines.keep_long(id, ends);
         }
         lines
     }
 
-    /// The wires of the squares some metres around a place. Spans are at most some hundred metres long.
+    fn keep_long(&mut self, id: StrandId, ends: [DVec3; 2]) {
+        let (middle, reach) = (ends[0].midpoint(ends[1]), span_reach(ends[0].distance(ends[1])));
+        if reach > 0.0 && middle.is_finite() {
+            self.long.push((id, ends));
+            let farther = self.farther.entry(cell_of(middle)).or_default();
+            *farther = farther.max(reach);
+        }
+    }
+
+    /// How much farther away than others the lines of a square are seen: it has the middle of a long span, whose ends are near first.
+    pub fn farther(&self, cell: Cell) -> f64 {
+        self.farther.get(&cell).copied().unwrap_or_default()
+    }
+
+    /// The wires of the squares some metres around a place, and those long spans which come as near.
     pub fn wires_near(&self, place: DVec3, reach: f64) -> Vec<StrandId> {
+        let mut found = self.wires_around(place, reach);
+        let near = self
+            .long
+            .iter()
+            .filter(|(_, ends)| span_distance(*ends, place) <= reach);
+        for (id, _) in near {
+            if !found.contains(id) {
+                found.push(*id);
+            }
+        }
+        found
+    }
+
+    /// Spans are mostly at most some hundred metres long.
+    fn wires_around(&self, place: DVec3, reach: f64) -> Vec<StrandId> {
         let reach = DVec3::splat(reach + 60.0);
         let (low, high) = (cell_of(place - reach), cell_of(place + reach));
         (low.0..=high.0)
@@ -415,6 +454,26 @@ pub fn turned(track: &rsz_track::Track, turn: Option<rsz_track::Turn>) -> DMat4 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A span of a high voltage line is counted from its middle, but its wires are near at its poles first (`SpanReach`, entry 206).
+    #[test]
+    fn a_long_span_is_found_at_its_pole_and_seen_from_farther() {
+        let mut lines = Lines::default();
+        let (long, short) = (StrandId::Power(0, 0), StrandId::Power(0, 1));
+        let pole = DVec3::new(390.0, 0.0, 200.0);
+        for (id, end) in [(long, 1290.0), (short, 470.0)] {
+            let ends = [pole, pole.with_x(end)];
+            let middle = cell_of(ends[0].midpoint(ends[1]));
+            lines.wires.entry(middle).or_default().push(id);
+            lines.keep_long(id, ends);
+        }
+        // 900 m: its middle is two squares away
+        let mut found = lines.wires_near(pole - DVec3::X * 80.0, 130.0);
+        found.sort_by_key(|id| *id == short);
+        assert_eq!(found, [long, short]);
+        assert!(!lines.wires_near(pole - DVec3::X * 200.0, 130.0).contains(&long));
+        assert_eq!((lines.farther((2, 0)), lines.farther((1, 0))), (400.0, 0.0));
+    }
 
     #[test]
     fn distances_to_a_square() {

@@ -187,6 +187,7 @@ impl Cab {
                 odometer: state.cab.odometer.km,
             },
             genset: screen_genset(controlled),
+            supply: screen_supply(controlled),
             cars: self.screen_cars(fleet, &facts.door_counts),
             driver,
             journey: facts.journey.clone(),
@@ -406,6 +407,15 @@ fn screen_genset(controlled: &Vehicle) -> state::Genset {
         fuel_capacity: definition.map_or(0.0, |definition| definition.fuel_capacity),
         fault: genset.fault as i32,
         is_selected: genset_selected(&controlled.state),
+    }
+}
+
+fn screen_supply(controlled: &Vehicle) -> state::Supply {
+    let traction = &controlled.state.traction;
+    let system = controlled.definition().supply_system(traction.supply_system);
+    state::Supply {
+        current_limit: traction.line_current_limit,
+        nominal_voltage: system.map_or(0.0, |system| system.nominal_voltage),
     }
 }
 

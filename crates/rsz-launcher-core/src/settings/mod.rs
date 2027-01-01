@@ -422,8 +422,12 @@ sections! {
         line_dust: LineDust = LineDust::Off,
         /// Grass grows also on sceneries which know nothing of it, by the names of their textures.
         grass_everywhere: bool = false,
+        /// Fireworks in the night of the New Year's Eve, from 23:45 to 00:07.
+        fireworks: bool = true,
         /// Old flat trees are drawn as generated ones.
         trees_for_flat: bool = false,
+        /// And so are those a scenery places as models.
+        trees_for_models: bool = false,
         /// The ground goes on beyond the near one up to the horizon, coarser the farther it is.
         far_terrain: bool = false,
         /// The scenery lies on a globe: far things sink behind the horizon, and the sun stands as it does where the camera is.

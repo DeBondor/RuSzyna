@@ -88,6 +88,9 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     ("inspect.straight", "straight", "prosta"),
     ("inspect.travelled", "Travelled", "Przejechane"),
     ("inspect.mass", "Mass", "Masa"),
+    ("inspect.turned", "Goes first", "Z przodu"),
+    ("inspect.front_first", "the front", "przód pojazdu"),
+    ("inspect.rear_first", "the rear", "tył pojazdu"),
     ("inspect.position", "Position", "Pozycja"),
     // forces
     ("inspect.forces", "Forces", "Siły"),

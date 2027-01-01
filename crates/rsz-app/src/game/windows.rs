@@ -22,6 +22,7 @@ use crate::text::plain;
 use crate::world::running::facts::Wanted;
 use crate::world::running::facts::vehicle::PanelOf;
 use crate::world::running::panels::{PanelAct, PictureNow, Shown, needs_picture};
+use crate::world::scene::LessonScene;
 use crate::world::{Act, Scene};
 
 /// What the panels and the windows remember.
@@ -257,7 +258,11 @@ impl Game {
             let picture = Box::new(self.picture_now(play, seconds));
             play.act(Act::Panels(PanelAct::Picture(picture)));
         }
-        match scene.driving.as_deref().filter(|_| hints) {
+        match scene
+            .driving
+            .as_deref()
+            .filter(|_| hints && scene.lesson.is_none())
+        {
             Some(driving) => {
                 let steps = scene.facts.steps.as_ref().map(|steps| steps.as_slice());
                 let now = steps::now(driving, steps, wants_wipers(&scene));
@@ -422,6 +427,22 @@ impl Game {
         chords.first().map(|chord| chord.label(self.input_language()))
     }
 
+    /// A lesson whose closing words have the keys of the player.
+    pub(super) fn with_keys(&self, lesson: &LessonScene) -> LessonScene {
+        let mut lesson = lesson.clone();
+        if lesson.is_over() {
+            let key = |name: &str| {
+                let command = Command::from_name(name);
+                command
+                    .and_then(|command| self.key_of(command.into()))
+                    .unwrap_or_default()
+            };
+            lesson.words.pl = crate::lesson::with_keys(&lesson.words.pl, key);
+            lesson.words.en = crate::lesson::with_keys(&lesson.words.en, key);
+        }
+        lesson
+    }
+
     /// The language of the names of keys.
     pub(super) fn input_language(&self) -> rsz_input::Language {
         match self.language() {
@@ -434,6 +455,9 @@ impl Game {
     pub(super) fn keys_for(&self, now: &steps::Now<'_>) -> Vec<Option<String>> {
         let first = |commands: &[Command]| commands.iter().find_map(|command| self.key_of((*command).into()));
         match now {
+            steps::Now::Lesson(lesson) => {
+                vec![lesson.command.and_then(|command| self.key_of(command.into()))]
+            }
             steps::Now::Advice(advice) => {
                 vec![
                     advice

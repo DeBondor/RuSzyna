@@ -26,14 +26,14 @@ use std::sync::Arc;
 use rsz_ai::{Clock, Driver, Drivers, PhysicsLog, Told};
 use rsz_cab::guide::{Advice, Goal};
 use rsz_core::glam::DVec3;
-use rsz_core::{Frame, MemCellId, PHYSICS_DT, PlayerId, Pose, VehicleId, WalkerId};
+use rsz_core::{Frame, MemCellId, PHYSICS_DT, PlayerId, Pose, TrackId, VehicleId, WalkerId};
 use rsz_events::{Events, Observer, Passage, TrainPlace};
 use rsz_physics::FrameTime;
 use rsz_script::ladder::vehicle::Ladders;
 use rsz_text::Diagnostics;
 use rsz_track::buckle::rail_temperature;
 use rsz_track::catenary::{Supply, Weather as LineWeather, WireShape};
-use rsz_track::{Network, Turn, Wires};
+use rsz_track::{Buckling, Network, Turn, Wires};
 use rsz_vehicle::world::{Surroundings, VehicleWorld};
 use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
 use rsz_walk::{WalkInput, WalkState};
@@ -394,8 +394,10 @@ impl Simulation {
         let physics = self.rail.vehicles.fleet_mut().settings_mut();
         physics.air_temperature = world.temperature();
         let network = &mut self.rail.network;
-        // a rail in the sun takes its time to warm up: once in a while is enough, for the heat which buckles them and the gaps at the joints
-        if self.frame.is_multiple_of(HEAT_EVERY) {
+        // a rail in the sun takes its time to warm up: once in a while is enough
+        if (network.settings().buckling == Buckling::Automatic || network.settings().rail_joints)
+            && self.frame.is_multiple_of(HEAT_EVERY)
+        {
             let heat = rail_temperature(
                 world.temperature().into(),
                 world.view().sun.height.into(),
@@ -681,6 +683,11 @@ impl Simulation {
         &self.rail.network
     }
 
+    /// Tells how long the blades of the switches are, as [`rsz_track::look::Look::blade_lengths`] has them: there the wheels clatter.
+    pub fn set_blade_lengths(&mut self, lengths: impl IntoIterator<Item = (TrackId, [f64; 2])>) {
+        self.rail.network.set_blade_lengths(lengths);
+    }
+
     /// The overhead wires.
     pub fn wires(&self) -> &Wires {
         &self.rail.wires
@@ -907,6 +914,28 @@ impl Simulation {
         let vehicle = self.desks.of_player(player)?;
         let desk = self.desks.get_mut(vehicle)?;
         desk.cab.advise(goal, self.rail.vehicles.fleet_mut())
+    }
+
+    /// Whether a step of the driver in a vehicle is done, whoever he is and whether it was asked of him or not. None is without a driver.
+    pub fn is_step_done(&mut self, vehicle: VehicleId, hint: rsz_ai::Hint, parameter: f32) -> bool {
+        self.rail.with_drivers(&mut self.events, |drivers, around| {
+            drivers.is_step_done(around, vehicle, hint, parameter)
+        })
+    }
+
+    /// The high voltage of a vehicle, from its pantographs or from the other vehicles of its train \[V\].
+    pub fn high_voltage(&mut self, vehicle: VehicleId) -> Option<f64> {
+        let fleet = self.rail.vehicles.fleet_mut();
+        let of_train = fleet.with_turn(vehicle, |turn| {
+            rsz_physics::electrics::trainset_high_voltage(turn)
+        })?;
+        let own = fleet
+            .vehicle(vehicle)?
+            .state
+            .electrics
+            .pantograph_circuit
+            .supply_voltage;
+        Some(own.max(of_train))
     }
 
     /// Puts a person down at the desk of a cab at once, without a question. They still have to take it.

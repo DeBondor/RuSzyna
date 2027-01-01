@@ -4,10 +4,11 @@
 
 mod details;
 mod scenery;
+mod track;
 
 /// All messages: those of `rsz-text`, `rsz-vehicle-def` and `rsz-model` are here, the others in the files of the folder.
 pub(super) fn messages() -> impl Iterator<Item = &'static Said> {
-    [MESSAGES, scenery::MESSAGES, details::MESSAGES]
+    [MESSAGES, scenery::MESSAGES, track::MESSAGES, details::MESSAGES]
         .into_iter()
         .flatten()
 }

@@ -68,7 +68,8 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
         ..Rules::default()
     };
     rules.physics.weather.enabled = false;
-    // and nobody is near: every train would go without its forces, which is what the tests are about; off by default in the original
+    // and nobody is near: every train would go without its forces, which is what the tests are about. The
+    // newer original has 5000 m by default, and its harness writes `physics.lod 0` into the settings of each test for the same reason
     rules.vehicles.kinematic_radius = 0.0;
 
     let mut test = TestSettings::default();

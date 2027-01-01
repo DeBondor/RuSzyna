@@ -201,6 +201,7 @@ impl WorldMaker for RunningMaker {
         };
         let ears = Arc::new(noises::Ears::default());
         let mut world = RunningWorld::new(content, party, kinds, saver, &ears, in_force);
+        world.simulation.set_blade_lengths(content.look.blade_lengths());
         world.driven = driven;
         world.data = self.folders.as_ref().map(|folders| folders.data.clone());
         world.prepare_forms(self.cache.as_ref());

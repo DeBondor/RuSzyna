@@ -63,6 +63,7 @@ pub mod contact;
 pub mod dust;
 mod effects;
 mod eyes;
+pub mod fireworks;
 mod font;
 pub mod frame;
 mod geometry;

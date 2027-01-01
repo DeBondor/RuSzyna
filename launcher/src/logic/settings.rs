@@ -120,6 +120,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.snow_and_water",
                     "graphics.windscreen",
                     "graphics.particles",
+                    "graphics.fireworks",
                     "graphics.line_dust",
                     "graphics.air_kind",
                     "graphics.altitude",
@@ -144,6 +145,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                 Some("settings.group.trees"),
                 &[
                     "graphics.trees_for_flat",
+                    "graphics.trees_for_models",
                     "graphics.far_terrain",
                     "graphics.globe",
                     "graphics.tree_season",

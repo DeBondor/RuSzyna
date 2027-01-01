@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use rsz_input::Command as C;
+use rsz_pyhost::Value;
 use rsz_vehicle_def::cab::CabPlace;
+use rsz_vehicle_def::fiz::{EngineKind, SupplySystem};
 
 use super::*;
 use crate::bench::Bench;
@@ -90,6 +92,33 @@ fn the_scripts_are_told_the_state_of_the_vehicle() {
             "the scripts look for {name}"
         );
     }
+}
+
+#[test]
+fn the_scripts_are_told_what_the_supply_is_set_to() {
+    let mut bench = Bench::changed(|fiz, _| {
+        fiz.engine.kind = EngineKind::ElectricInductionMotor;
+        fiz.induction.supply_systems = vec![SupplySystem {
+            number: 2,
+            nominal_voltage: 15_000.0,
+            min_voltage: 11_000.0,
+            max_voltage: 17_250.0,
+            ..SupplySystem::default()
+        }];
+    });
+    let told = |bench: &Bench| {
+        let values = bench
+            .cab
+            .screen_state(&bench.rig.fleet, &ScreenFacts::default())
+            .values();
+        ["line_current_limit", "supply_voltage_nominal"].map(|name| values.get(name).cloned())
+    };
+    let numbers = |of: [f64; 2]| of.map(|value| Some(Value::Float(value)));
+    // none is in use yet, and no limit is set
+    assert_eq!(told(&bench), numbers([0.0, 0.0]));
+    let traction = &mut bench.rig.vehicle_mut(bench.vehicles[0]).state.traction;
+    (traction.supply_system, traction.line_current_limit) = (2, 600.0);
+    assert_eq!(told(&bench), numbers([600.0, 15_000.0]));
 }
 
 #[test]

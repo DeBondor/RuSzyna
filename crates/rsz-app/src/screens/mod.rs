@@ -108,6 +108,8 @@ impl Menu {
 /// What the player asked for on a screen.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
+    /// No more of the lesson of driving.
+    StopLesson,
     /// Back to the game.
     Resume,
     /// Another screen on top.
@@ -391,6 +393,7 @@ mod tests {
                                 let more = pause::More {
                                     drives: true,
                                     session: true,
+                                    lesson: true,
                                     left_out: &[],
                                     task: Some(&task),
                                 };

@@ -380,6 +380,11 @@ impl Content {
         let land = Land::read(&files, &wish.scenery, &Diagnostics::default());
         let begins = Settings::read(&entries);
         let weather = setup(wish, &begins, &land, &header, &entries);
+        let stand_ins = if tree_options.classic_models {
+            trees::stand_ins(&entries)
+        } else {
+            HashMap::new()
+        };
         let planet = Planet::new(&wish.planet, &header);
         let named = entries
             .iter()
@@ -387,12 +392,13 @@ impl Content {
             .filter_map(|entry| match &entry.item {
                 Item::Model(model) => Some(&*model.model),
                 _ => None,
-            });
+            })
+            .chain(stand_ins.values().map(|tree| &*tree.model));
         let year_day = weather.date.year_day();
         let kept = wish.kept.as_ref();
         let trees = Trees::grow(&files, named, tree_options, year_day, kept, watch);
         stop(watch)?;
-        let mut places = Places::find(&files, &entries, trees.as_ref(), &wish.making);
+        let mut places = Places::find_with(&files, &entries, &stand_ins, trees.as_ref(), &wish.making);
         let point_models = add_point_models(
             &files,
             &wish.scenery,

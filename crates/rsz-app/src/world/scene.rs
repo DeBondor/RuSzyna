@@ -74,6 +74,8 @@ pub struct Scene {
     pub cab: Option<Arc<CabScene>>,
     /// The numbers a driver goes by, and what to do next.
     pub driving: Option<Arc<DrivingScene>>,
+    /// The lesson of driving, if the scenery has one and it isn't over.
+    pub lesson: Option<Arc<LessonScene>>,
     /// The player's own person; the runner fills it in.
     pub player: Option<PlayerScene>,
     /// The session with others. Nothing alone.
@@ -148,6 +150,30 @@ pub struct AdviceScene {
     pub obstacles: Vec<Message>,
     /// The control which does it.
     pub mark: Option<Mark>,
+}
+
+/// What the lesson of driving has to say now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LessonScene {
+    /// The number of the step, from 0, and how many there are. After the last one both are the same.
+    pub step: [usize; 2],
+    /// What to do. At the end the words its author wrote for it, with the names of commands in braces; empty without any.
+    pub words: Message,
+    /// The command which does it.
+    pub command: Option<rsz_input::Command>,
+    /// What does it in the cab, or the flap over it.
+    pub mark: Option<Mark>,
+    /// Where its control is and the way of the eye to where that is seen from, in the axes of the vehicle.
+    pub view: Option<(DVec3, DVec3)>,
+    /// It is done: the next step comes in a moment.
+    pub is_done: bool,
+}
+
+impl LessonScene {
+    /// All steps are done.
+    pub fn is_over(&self) -> bool {
+        self.step[0] >= self.step[1]
+    }
 }
 
 /// How much the head of somebody inside a vehicle is shaken from its rest place at a moment.

@@ -142,6 +142,51 @@ fn a_scenery_gets_the_trees_it_names_and_those_for_flat_ones_when_asked() {
     assert!(!folder.path().join("models").exists(), "nothing goes to the game");
 }
 
+/// `tree.t3d` and `tree_small.t3d` with the picture of a tree, and beside them what has to stay: grass on the same model, one with a name, and
+/// another model with such a picture.
+#[test]
+fn flat_trees_placed_as_models_are_grown_when_asked() {
+    let folder = tempfile::tempdir().expect("a folder");
+    meadow(folder.path());
+    let text = "FirstInit\n\
+        node -1 0 none model 5 0 7 20 tree.t3d l61_plants/drzewo1024a endmodel\n\
+        node 400 0 none model 9 0 7 0 tree_small.t3d l61_plants/drzewo1024o endmodel\n\
+        node -1 0 none model 15 0 7 0 tree.t3d plants/trava3 endmodel\n\
+        node -1 0 asked model 20 0 7 0 tree.t3d l61_plants/drzewo1024a endmodel\n\
+        node -1 0 none model 25 0 7 0 dom.t3d l61_plants/drzewo1024a endmodel\n";
+    std::fs::write(folder.path().join("scenery").join(SCENERY), text).expect("a file");
+    let plain = load(folder.path(), None, options(true));
+    assert_eq!(
+        paths(&plain),
+        [None; 5],
+        "the flat trees of includes alone are another setting"
+    );
+    let wanted = TreeOptions {
+        classic_models: true,
+        ..options(false)
+    };
+    let with = load(folder.path(), None, wanted);
+    let found = paths(&with);
+    assert!(
+        found[0].is_some_and(|path| path.contains("brzoza_brodawkowata")),
+        "{found:?}"
+    );
+    assert!(
+        found[1].is_some_and(|path| path.contains("swierk_pospolity")),
+        "{found:?}"
+    );
+    assert_eq!(found[2..], [None; 3]);
+    assert_eq!(
+        with.entries, plain.entries,
+        "what the scenery says stays as it is"
+    );
+    let tree = &with.places.models[1];
+    assert_eq!(
+        (tree.farthest, tree.transform.w_axis.truncate()),
+        (400.0, DVec3::new(9.0, 0.0, 7.0))
+    );
+}
+
 struct Seat {
     gpu: Gpu,
     game: Game,

@@ -98,6 +98,7 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | --- | --- | --- |
 | driving aid | `screens/aid.rs`, `line.rs`, `levers.rs` | in the lower right corner: speed and limit, over them the next signal or limit in words, what is wrong, and the handle moved last for 2.5 s. When it is full (F1), slim rows besides: up to three things ahead, levers, pressures, gradient, and the engine for who wants it. Each part can be switched off |
 | next step | `screens/steps.rs` | the assistant of `rsz-cab` until the train moves, the steps of `rsz-ai` afterwards, for who has "first time" as their experience: one line with the key, why after 12 s, and a ring on the control, or an arrow towards it when it is out of sight; ticked off when done |
+| lesson | `lesson`, `world/running/lesson.rs` | a file `name.lesson.json` beside the scenery teaches driving one thing at a time: it stands where the next step does, whatever the experience of the player, with its number, its key and the ring. Done things get a tick, undone ones come back. A step with a `view` turns the head there and brings the eye to it. "Stop the lesson" is in the pause; a file with a mistake goes to the log, and there is no lesson |
 | timetable | `screens/timetable.rs` | in the upper right corner the time and the next stop; as a column (F2) planned and real times, delay, mass, length, radio; or the card of a SKSRJ timetable |
 | task | `screens/task.rs` | a page of the pause: the assignment, the orders, what was said last |
 | conductor | `screens/conductor.rs` | going on duty, the doors by their sides with the platform marked, the signal to go with the time until it may be given, the next stops |
@@ -134,6 +135,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `phone` | local-network HTTP/SSE server and QR panel (`Menu::Phone`) for the live/paper/SKSRJ timetable and interactive cab screens on a phone or tablet (`general.phone_view`, `general.phone_port`, off by default). Splits dual displays sharing one texture (`taps`) and routes taps to overlaid cab buttons (by the mouse bindings of the player) or screen scripts. It listens only while a drive is played, and each has its own code. **Meant for a network one trusts**: data, pictures and taps are encrypted, but the page itself comes over plain HTTP, as no certificate is trusted for a local address, so whoever can change the traffic there (not only record it) can give the phone another page and take the key. |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Instrument Sans, with Sofia Sans for letters it lacks, both SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, all of them recordings, and the running scenery (see [Sounds](#sounds)). |
+| `fireworks` | the night of the New Year's Eve: shells from 23:45 to 00:07 by the clock of the scenery, drawn by `rsz_render::fireworks`, heard by `sound/fireworks.rs` as late as sound needs. `graphics.fireworks`, on as in the original (`fireworks`), takes them away; outside of these minutes one comparison is made. |
 | `discord` | what friends see in Discord: `words` makes the lines and pictures of a moment, `game::friends` finds the moment and answers who asks to come. The line itself is `rsz-discord`. |
 | `game::hours` | the time at Steam, counted by `rsz-playtime` in a process of its own (`--playtime`). |
 | `live` | the weather of now at the place of the train, from Open-Meteo, with the date and the clock of now, which can't be set then. Nothing is asked before the player agrees. |
@@ -155,7 +157,7 @@ recordings) and `tests/scenery_events.rs` (what events do to models; `--ignored`
 
 - **Folded up or covered.** The window calls `Game::frame_unseen` ten times a second in the place of `Game::frame`: all goes on but the drawing. What was
   held is let go with the focus, the sound and the pause are as `sound.in_background` and `interface.pause_in_background` say. That pause stops
-  the world of who plays alone; in a session there is none, whoever leads it (`tests/unseen.rs`).
+  the world of who plays alone until they return, and one they made themselves stays; in a session there is none, whoever leads it (`tests/unseen.rs`).
 - **A lost card** is asked for at once, and again after 1, 2, 4 and 8 seconds (`shell::recovery`); after a minute of pictures the count begins anew.
   Until then `Game::frame_without_card` lets the world of who plays alone stand still, and a session go on. When all tries fail the drive is
   saved as it is by itself from time to time, and the game ends with a fault, which the launcher shows.
@@ -230,7 +232,8 @@ still; in the original they shake as well. The setting `general.cab_shake` goes 
   them there on its own threads, and bodies bump into the trunk. `graphics.trees_for_flat`, off by default as in the original, puts one in the
   place of each old tree of two crossed pictures (`tree.inc`, `treesmall.inc`, `treebig.inc`): `ClassicFiles` gives these three files another text, and
   the scenery is kept apart for it, in `cache/sceneries-trees`. The trees so made come behind all models of the scenery itself, whose numbers
-  events and other players know. `graphics.tree_*` say how they are made (season, leaves, detail, wind, light through leaves), from the next loading
+  events and other players know. `graphics.trees_for_models`, off as well (`treegenx.classicmodels`), does the same for
+  `tree.t3d` and `tree_small.t3d` placed as models with the picture of a tree: each is as tall as it was, and the entries of the scenery stay as they are. `graphics.tree_*` say how they are made (season, leaves, detail, wind, light through leaves), from the next loading
   on, and which level casts the shadow and how the levels change, at once.
 - **Ahead.** Along the route of the player's train, as the switches lie, squares are loaded for the next minute though they are out of reach.
 

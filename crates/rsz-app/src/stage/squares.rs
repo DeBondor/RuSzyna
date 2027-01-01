@@ -79,7 +79,11 @@ impl Stage {
     pub(super) fn keep_tracks(&mut self, renderer: &mut Renderer, eye: DVec3) {
         let reach = self.reach.tracks;
         let ahead = std::mem::take(&mut self.ahead);
-        let away = |cell: Cell| ahead.away(eye, reach, |place| cell_distance(cell, place));
+        let lines = Arc::clone(&self.lines);
+        let away = |cell: Cell| {
+            let away = ahead.away(eye, reach, |place| cell_distance(cell, place));
+            (away - lines.farther(cell)).max(0.0)
+        };
         let mut gone = Vec::new();
         self.tracks.retain(|cell, kept| {
             let stays = away(*cell) < reach * SLACK;

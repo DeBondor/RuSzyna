@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::driver::Driver;
 use crate::handover;
+use crate::hints::Hint;
 use crate::orders::Orders;
 use crate::scene::{Around, Scene};
 use crate::service::{Conductor, Duty};
@@ -145,6 +146,28 @@ impl Drivers {
         }
         self.by_vehicle.insert(driver.vehicle, driver);
         Some(result)
+    }
+
+    /// Whether a step is done, for the driver in a vehicle (`IsHintMet`). One which nobody has to wait for is; without a driver none is.
+    pub fn is_step_done(
+        &mut self,
+        around: &mut Around<'_>,
+        vehicle: VehicleId,
+        hint: Hint,
+        parameter: f32,
+    ) -> bool {
+        let Some(driver) = self.by_vehicle.remove(&vehicle) else {
+            return false;
+        };
+        let scene = Scene {
+            around,
+            others: &mut self.by_vehicle,
+            told: &mut self.told,
+        };
+        let parameter = driver.kept_parameter(&scene, hint, parameter);
+        let done = driver.is_done(&scene, hint, parameter);
+        self.by_vehicle.insert(vehicle, driver);
+        done.unwrap_or(true)
     }
 
     /// The turn of the driver in a vehicle, after [`rsz_vehicle::world::VehicleWorld::prepare`] of it. `dt` is the time of the

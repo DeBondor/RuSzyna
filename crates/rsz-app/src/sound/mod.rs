@@ -5,6 +5,7 @@
 
 pub mod cab;
 pub(crate) mod ears;
+mod fireworks;
 pub mod footfalls;
 pub mod made_world;
 mod rain;
@@ -213,6 +214,7 @@ pub struct Sound {
     ending: Vec<SourceId>,
     press: Option<SourceId>,
     shutter: Option<SourceId>,
+    bangs: fireworks::Bangs,
     silent: bool,
     /// What was wrong is told once.
     told: HashSet<String>,
@@ -259,6 +261,7 @@ impl Sound {
             ending: Vec::new(),
             press,
             shutter,
+            bangs: fireworks::Bangs::default(),
             silent: false,
             told: HashSet::new(),
         }
@@ -350,6 +353,11 @@ impl Sound {
         {
             self.audio.play(press, Play::ONCE);
         }
+    }
+
+    /// Bangs of the fireworks which have come to the ears.
+    pub fn of_fireworks(&mut self, heard: &[crate::fireworks::Heard]) {
+        self.bangs.play(&mut self.audio, heard);
     }
 
     /// A picture was taken.

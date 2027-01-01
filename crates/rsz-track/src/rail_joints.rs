@@ -144,7 +144,7 @@ impl Network {
             })
     }
 
-    /// Whether a switch has joints at its ends and behind its blades: with [`Settings::switch_joints`](crate::Settings) only.
+    /// Whether a switch has joints at its ends and behind its blades: not without [`Settings::switch_joints`](crate::Settings).
     pub fn has_switch_joints(&self, track: TrackId) -> bool {
         self.settings.rail_joints
             && self.settings.switch_joints

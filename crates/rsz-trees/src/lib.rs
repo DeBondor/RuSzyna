@@ -36,8 +36,8 @@ pub mod texture;
 pub use builtin::{builtin_species_ids, builtin_species_text};
 pub use cache::{CacheError, DEFAULT_MAX_BYTES, TreeCache, UserDirFiles};
 pub use classic::{
-    ClassicReplacement, ClassicTreeOptions, classic_placement, classic_range, classic_species,
-    classic_species_for_model, classic_tree_node, classic_tree_text, is_classic_include,
+    ClassicReplacement, ClassicTreeOptions, classic_model_tree, classic_placement, classic_range,
+    classic_species, classic_species_for_model, classic_tree_node, classic_tree_text, is_classic_include,
     replace_classic_model,
 };
 pub use export::{

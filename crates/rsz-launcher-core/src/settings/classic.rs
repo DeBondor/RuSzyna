@@ -58,7 +58,7 @@ const LEFT: &[(&str, &str)] = &[
          sleepers3dplain smoothtraction snapshotsdir sound.asyncload sound.hrtf.profile sound.railsinging.decay sound.railsinging.full \
          sound.railsinging.nearboost sound.railsinging.range sound.railsinging.volume test.fail_if_stop_overran \
          test.fail_on_derailment test.no_movement_before_pass test.noassets test.pass_on_standstill test.roadtraffic \
-         test.standstill test.step test.timeout test.vehicle test.wall_timeout treegenx.classicmodels treegenx.generate uartdebug \
+         test.standstill test.step test.timeout test.vehicle test.wall_timeout treegenx.generate uartdebug \
          wasm.enabled world.binary world.binary.standalone world.chunks world.load.records world.load.tiles \
          world.planet.ecef world.planet.radius world.prefab.records world.regions world.regions.release world.source \
          world.source.read world.streaming world.terrain world.terrain.heights world.terrain.prefabs",
@@ -82,7 +82,7 @@ const LEFT: &[(&str, &str)] = &[
     ),
     (
         "settings.left.missing",
-        "extraviewport fireworks isolatedtrainnumber \
+        "extraviewport isolatedtrainnumber \
          python.displaywindows python.viewport rendercab screens.display ui.viewports wireframe",
     ),
     ("settings.left.monitor", "fullscreenmonitor"),

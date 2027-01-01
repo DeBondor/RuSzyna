@@ -219,6 +219,15 @@ pub struct Genset {
     pub is_selected: bool,
 }
 
+/// What the supply of a locomotive with induction motors is set to.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Supply {
+    /// The limit of the line current which is set, A; 0 for none.
+    pub current_limit: f64,
+    /// The nominal voltage of the supply system in use, V; 0 for a vehicle with one system only.
+    pub nominal_voltage: f64,
+}
+
 /// What the driver knows: the player's own, or the one who would drive.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Driver {
@@ -297,6 +306,8 @@ pub struct CabState {
     pub motion: Motion,
     /// The engine with a generator.
     pub genset: Genset,
+    /// What its supply is set to.
+    pub supply: Supply,
     /// The vehicles coupled with the line for multiple control, from that at the end where the driver is.
     pub cars: Vec<Car>,
     /// What the driver knows.
@@ -471,6 +482,7 @@ impl CabState {
         let Self {
             motion,
             genset,
+            supply,
             driver,
             ..
         } = self;
@@ -504,6 +516,8 @@ impl CabState {
                 ("genset_power", genset.power),
                 ("genset_fuel", genset.fuel),
                 ("genset_fuel_capacity", genset.fuel_capacity),
+                ("line_current_limit", supply.current_limit),
+                ("supply_voltage_nominal", supply.nominal_voltage),
                 ("velocity_desired", driver.wanted_speed),
                 ("velroad", driver.road_speed),
                 ("vellimitlast", driver.last_limit),

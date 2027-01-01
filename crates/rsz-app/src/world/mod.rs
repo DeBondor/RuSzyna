@@ -151,6 +151,8 @@ pub enum Act {
     Own(Own),
     /// The player chose other rules for the drive which runs. In a session only the host can.
     Rules(Box<rsz_launcher_core::settings::Rules>),
+    /// The player wants no more of the lesson of driving.
+    StopLesson,
     /// The drive is over: the recording ends, and [`News::Ended`] has the driving log.
     EndDrive,
 }
