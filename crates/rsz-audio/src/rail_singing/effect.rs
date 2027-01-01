@@ -389,6 +389,13 @@ impl RailSinging {
         nearest: &dyn Fn(TrackId, DVec3) -> Option<RailPoint>,
         dt: f64,
     ) {
+        if !audio.has_rail_singing() {
+            // once is enough
+            if self.voices.iter().any(|voice| voice.track.is_some()) {
+                self.stop(audio);
+            }
+            return;
+        }
         self.prepare(audio);
         if let Some(lines) = lines {
             self.assign(lines);
@@ -798,6 +805,15 @@ mod tests {
             ..Listener::default()
         };
         audio.set_listener(listener);
+        assert!(run(&mut singing, &mut audio, &world, 100) > 0.005);
+        // the player doesn't want it, and changes their mind
+        audio.set_options(&AudioOptions {
+            rail_singing: false,
+            ..AudioOptions::default()
+        });
+        assert!(run(&mut singing, &mut audio, &world, 100) < 1e-5);
+        assert_eq!(singing.loudness(), 0.0);
+        audio.set_options(&AudioOptions::default());
         assert!(run(&mut singing, &mut audio, &world, 100) > 0.005);
     }
 }

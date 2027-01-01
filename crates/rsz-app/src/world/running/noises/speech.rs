@@ -6,12 +6,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use rsz_audio::EXTENSIONS;
 use rsz_vfs::Vfs;
 
-/// The endings of recordings, in the order they are looked for.
-pub const ENDINGS: [&str; 3] = ["ogg", "flac", "wav"];
-/// The language of the texts. The recordings are in Polish, and so are nearly all the files beside them.
-const LANGUAGE: &str = "pl";
+/// The language of the recordings, and of nearly all the files beside them. Whoever reads another one gets the texts in it as far as
+/// there are any, and these instead of the others: the original shows nothing then.
+const SPOKEN: &str = "pl";
 /// Seconds of a unit of the times of a file, for the beginning of a line and for its end.
 const UNIT: [f64; 2] = [0.10, 0.12];
 /// More lines than one recording ever has, and than wait at a time.
@@ -73,13 +73,38 @@ fn push(lines: &mut Vec<Line>, at: f64, until: f64, text: &str) {
 }
 
 /// The texts of recordings, and those which are to be shown soon.
-#[derive(Default)]
 pub(super) struct Speech {
+    language: Arc<str>,
     known: HashMap<String, Arc<[Line]>>,
     waiting: Vec<(f64, String)>,
 }
 
+impl Default for Speech {
+    fn default() -> Self {
+        Self {
+            language: SPOKEN.into(),
+            known: HashMap::new(),
+            waiting: Vec::new(),
+        }
+    }
+}
+
 impl Speech {
+    /// The language of the texts from now on, if it is told.
+    pub fn speak(&mut self, language: Option<Arc<str>>) {
+        if let Some(language) = language.filter(|language| *language != self.language) {
+            self.language = language;
+            self.known.clear();
+        }
+    }
+
+    /// A recording with this text begins now.
+    pub fn say(&mut self, text: &str, now: f64) {
+        let room = MOST_WAITING.saturating_sub(self.waiting.len());
+        let lines = read(text).into_iter().take(room);
+        self.waiting.extend(lines.map(|line| (now + line.at, line.text)));
+    }
+
     fn lines(&mut self, files: &Vfs, recording: &str) -> Arc<[Line]> {
         if let Some(known) = self.known.get(recording) {
             return Arc::clone(known);
@@ -89,8 +114,9 @@ impl Speech {
             Some(dot) => &recording[..folder_end + dot],
             None => recording,
         };
-        let read: Arc<[Line]> = files
-            .find(&format!("{stem}-{LANGUAGE}.txt"))
+        let read: Arc<[Line]> = [&*self.language, SPOKEN]
+            .iter()
+            .find_map(|language| files.find(&format!("{stem}-{language}.txt")))
             .and_then(|file| file.read().ok())
             .map(|bytes| read(rsz_text::decode(&bytes).trim_start_matches('\u{feff}')))
             .unwrap_or_default()
@@ -145,7 +171,7 @@ pub fn recording(files: &Vfs, folders: &[&str], name: &str) -> Option<String> {
     };
     folders
         .iter()
-        .flat_map(|folder| ENDINGS.map(|ending| format!("{folder}{stem}.{ending}")))
+        .flat_map(|folder| EXTENSIONS.map(|ending| format!("{folder}{stem}.{ending}")))
         .find(|path| files.find(path).is_some())
 }
 
@@ -192,6 +218,48 @@ mod tests {
         // the second one begins as the first has spoken: 3.6 s
         assert_eq!(speech.take(13.7), ["third"]);
         assert!(!speech.begin(&files, &["sounds/none.ogg".to_owned()], 0.0));
+    }
+
+    #[test]
+    fn every_recording_the_mixer_plays_has_its_text_in_the_language_of_the_player() {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(folder.path().join("sounds")).expect("a folder");
+        let write = |name: &str, text: &str| {
+            std::fs::write(folder.path().join("sounds").join(name), text).expect("a file");
+        };
+        for ending in EXTENSIONS {
+            write(&format!("of_{ending}.{ending}"), "");
+            write(&format!("of_{ending}-pl.txt"), "[0][10]po polsku");
+        }
+        write("of_mp3-en.txt", "[0][10]in English");
+        let files = crate::content::files::mount(folder.path(), None, None, false).expect("a view");
+        let mut speech = Speech::default();
+        let mut said = |language: &str, ending: &str| {
+            speech.speak(Some(language.into()));
+            let own = recording(&files, &["sounds/"], &format!("of_{ending}.wav")).expect("the recording");
+            assert!(own.ends_with(ending));
+            speech.begin(&files, &[own], 0.0);
+            speech.take(0.0)
+        };
+        for ending in EXTENSIONS {
+            assert_eq!(said("pl", ending), ["po polsku"], "{ending}");
+        }
+        assert_eq!(said("en", "mp3"), ["in English"]);
+        assert_eq!(said("en", "opus"), ["po polsku"], "there is no other");
+        assert_eq!(said("pl", "mp3"), ["po polsku"]);
+    }
+
+    #[test]
+    fn what_a_device_says_comes_in_its_time() {
+        let mut speech = Speech::default();
+        speech.say("[0][10]Stop!\n[20][30]Now", 5.0);
+        assert_eq!(speech.take(5.0), ["Stop!"]);
+        assert_eq!(speech.take(6.9), Vec::<String>::new());
+        assert_eq!(speech.take(7.1), ["Now"]);
+        for _ in 0..1000 {
+            speech.say("again", 0.0);
+        }
+        assert_eq!(speech.take(0.0).len(), MOST_WAITING);
     }
 
     proptest! {

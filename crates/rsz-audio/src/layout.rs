@@ -17,6 +17,8 @@ pub enum OutputMode {
     Stereo,
     /// Headphones: the sound reaches the two ears as around a head, see the crate's README.
     Headphones,
+    /// Two channels which hold all the sides, for a decoder of UHJ. Not in [`OutputMode::ALL`]: only by its name.
+    Uhj,
     /// Four speakers in the corners.
     Quad,
     /// Three in front, two beside and a little behind.
@@ -48,7 +50,20 @@ const SURROUND_71: &[Speaker] = &[
 ];
 
 impl OutputMode {
-    /// All the modes, in the order for a list in the settings.
+    /// All the modes there are; the mixer knows them by their places here.
+    pub(crate) const KNOWN: [Self; 9] = [
+        Self::Auto,
+        Self::Mono,
+        Self::Stereo,
+        Self::Headphones,
+        Self::Uhj,
+        Self::Quad,
+        Self::Surround51,
+        Self::Surround61,
+        Self::Surround71,
+    ];
+
+    /// The modes in the order for a list in the settings.
     pub const ALL: [Self; 8] = [
         Self::Auto,
         Self::Mono,
@@ -67,6 +82,7 @@ impl OutputMode {
             Self::Mono => "mono",
             Self::Stereo => "stereo",
             Self::Headphones => "headphones",
+            Self::Uhj => "uhj",
             Self::Quad => "quad",
             Self::Surround51 => "5.1",
             Self::Surround61 => "6.1",
@@ -74,16 +90,17 @@ impl OutputMode {
         }
     }
 
-    /// The mode of a name in the settings. The original knows two more, `stereo-basic` and `uhj`, which aren't here.
+    /// The mode of a name in the settings, any the original knows. Its `stereo-basic`, by volume alone, is the stereo here.
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|mode| mode.name() == name)
+        let name = if name == "stereo-basic" { "stereo" } else { name };
+        Self::KNOWN.into_iter().find(|mode| mode.name() == name)
     }
 
     /// How many channels it is mixed into. The fourth of the modes from 5.1 on is that for low tones; it stays silent,
     /// since a receiver takes these out of the others by itself.
     pub(crate) fn channels(self) -> usize {
         match self {
-            Self::Auto | Self::Mono | Self::Stereo | Self::Headphones => 2,
+            Self::Auto | Self::Mono | Self::Stereo | Self::Headphones | Self::Uhj => 2,
             Self::Quad => 4,
             Self::Surround51 => 6,
             Self::Surround61 => 7,
@@ -121,7 +138,7 @@ impl OutputMode {
             Self::Surround51 => SURROUND_51,
             Self::Surround61 => SURROUND_61,
             Self::Surround71 => SURROUND_71,
-            Self::Auto | Self::Mono | Self::Stereo | Self::Headphones => &[],
+            Self::Auto | Self::Mono | Self::Stereo | Self::Headphones | Self::Uhj => &[],
         }
     }
 
@@ -132,7 +149,7 @@ impl OutputMode {
             Self::Surround51 => &[[0, 1], [4, 5]],
             Self::Surround61 => &[[0, 1], [5, 6]],
             Self::Surround71 => &[[0, 1], [4, 5], [6, 7]],
-            Self::Auto | Self::Mono | Self::Stereo | Self::Headphones => &[[0, 1]],
+            Self::Auto | Self::Mono | Self::Stereo | Self::Headphones | Self::Uhj => &[[0, 1]],
         }
     }
 
@@ -240,10 +257,17 @@ mod tests {
 
     #[test]
     fn names() {
-        for mode in OutputMode::ALL {
+        for mode in OutputMode::KNOWN {
             assert_eq!(OutputMode::from_name(mode.name()), Some(mode));
         }
-        assert_eq!(OutputMode::from_name("uhj"), None);
+        assert!(
+            OutputMode::ALL
+                .iter()
+                .all(|mode| OutputMode::KNOWN.contains(mode))
+        );
+        assert_eq!(OutputMode::from_name("uhj"), Some(OutputMode::Uhj));
+        assert_eq!(OutputMode::from_name("stereo-basic"), Some(OutputMode::Stereo));
+        assert_eq!(OutputMode::from_name("ambisonics"), None);
     }
 
     #[test]

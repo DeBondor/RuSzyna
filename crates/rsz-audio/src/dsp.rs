@@ -223,8 +223,9 @@ impl Limiter {
         }
     }
 
-    /// Takes the next block and gives back the one before it, limited.
-    pub fn process(&mut self, block: &mut Channels) {
+    /// Takes the next block and gives back the one before it, limited. Switched off it only cuts what goes over the end of
+    /// the scale.
+    pub fn process(&mut self, block: &mut Channels, is_on: bool) {
         let mut peak = 0.0_f32;
         for sample in block.as_flattened_mut() {
             if !sample.is_finite() {
@@ -232,7 +233,11 @@ impl Limiter {
             }
             peak = peak.max(sample.abs());
         }
-        let needed = if peak > CEILING { CEILING / peak } else { 1.0 };
+        let needed = if is_on && peak > CEILING {
+            CEILING / peak
+        } else {
+            1.0
+        };
         let recovering = self.gain + (1.0 - self.gain) * self.release;
         // the gain never goes over what either of the blocks it runs between needs
         let end = recovering.min(self.held_gain).min(needed);
@@ -334,7 +339,7 @@ mod tests {
                 *sample = level * (t * 0.02).sin();
             }
             samples[1].fill(f32::NAN);
-            limiter.process(&mut samples);
+            limiter.process(&mut samples, true);
             out.extend(samples[0]);
             assert!(samples[1].iter().all(|s| *s == 0.0));
         }
@@ -344,5 +349,22 @@ mod tests {
         // and comes back
         let end = out[out.len() - 400..].iter().fold(0.0_f32, |m, s| m.max(s.abs()));
         assert!(end > 0.15, "{end}");
+    }
+
+    #[test]
+    fn the_limiter_can_be_switched_off() {
+        let peak = |is_on: bool| {
+            let mut limiter = Limiter::new(48_000.0);
+            let mut out = [[0.0; BLOCK]; MAX_CHANNELS];
+            for _ in 0..3 {
+                out[0].fill(0.5);
+                out[1].fill(2.0);
+                limiter.process(&mut out, is_on);
+            }
+            [out[0][BLOCK - 1], out[1][BLOCK - 1], limiter.gain()]
+        };
+        assert_eq!(peak(false), [0.5, 1.0, 1.0]);
+        let [quiet, loud, gain] = peak(true);
+        assert!(quiet < 0.25 && loud <= CEILING + 1e-4 && gain < 0.5);
     }
 }

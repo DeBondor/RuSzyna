@@ -8,7 +8,8 @@
 use crate::dsp::{BLOCK, settle};
 use crate::head::{HEAD_RADIUS, Head, Unit, length};
 use crate::layout::{MAX_CHANNELS, OutputMode};
-use crate::voice::{FADE, MIXER_TAIL, Sound, Voice};
+use crate::uhj;
+use crate::voice::{Bus, FADE, MIXER_TAIL, Sound, Voice};
 
 /// A block of all the channels.
 pub(crate) type Channels = [[f32; BLOCK]; MAX_CHANNELS];
@@ -80,6 +81,7 @@ pub(crate) struct Stage {
     units: Vec<(Unit, [f32; 3])>,
     bed: Vec<(Unit, [f32; 3])>,
     turning: f32,
+    uhj: uhj::Encoder,
 }
 
 /// The volumes of the directions of the bed: along the circle and between the circles in proportion. The parts of a sound
@@ -154,6 +156,7 @@ impl Stage {
             units: units(UNITS, |_| [0.0; 3]),
             bed: units(BED, bed_way),
             turning: 1.0 - (-(BLOCK as f32) / (TURNING * rate)).exp(),
+            uhj: uhj::Encoder::default(),
         }
     }
 
@@ -171,6 +174,7 @@ impl Stage {
         self.mode = mode;
         self.tails.fill(0.0);
         self.planes.as_flattened_mut().fill(0.0);
+        self.uhj = uhj::Encoder::default();
         for (unit, _) in self.units.iter_mut().chain(&mut self.bed) {
             unit.reset();
             unit.held = false;
@@ -235,6 +239,11 @@ impl Stage {
                     placing.share = if placing.fresh { 1.0 } else { 0.0 };
                 }
             }
+        } else if self.mode == OutputMode::Uhj {
+            // the interface stays in front
+            let ahead = voice.bus == Bus::Interface;
+            let way = if ahead { [0.0, 0.0, 1.0] } else { placing.way };
+            gains[..3].copy_from_slice(&uhj::volumes(way));
         } else {
             self.mode.pan(placing.way, voice.bus, &mut gains[..MAX_CHANNELS]);
         }
@@ -286,6 +295,9 @@ impl Stage {
             for (unit, way) in self.units.iter_mut().chain(&mut self.bed) {
                 unit.process(&self.head, *way, MIXER_TAIL, &mut out);
             }
+        } else if self.mode == OutputMode::Uhj {
+            let [w, x, y, ..] = &self.planes;
+            self.uhj.process([w, x, y], &mut out);
         } else {
             out.copy_from_slice(&self.planes[..MAX_CHANNELS]);
         }

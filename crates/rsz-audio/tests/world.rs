@@ -485,6 +485,30 @@ fn a_player_speaks_through_a_radio() {
 }
 
 #[test]
+fn who_speaks_by_radio_is_known_as_long_as_they_do() {
+    let mut audio = world(Files::default());
+    let setup = |bus: Bus, speaker: Speaker| SourceSetup {
+        range: -1.0,
+        bus: Some(bus),
+        speaker: Some(speaker),
+        ..SourceSetup::default()
+    };
+    assert!(!audio.is_radio_spoken());
+    // neither a neighbour nor the broadcast receiver is the radiotelephone
+    let _near = audio.add_live(LiveSetup::default(), setup(Bus::Voice, Speaker::RadioPhone));
+    let _music = audio.add_live(LiveSetup::default(), setup(Bus::Radio, Speaker::Wooden));
+    assert!(!audio.is_radio_spoken());
+    let (one, _feed) = audio.add_live(LiveSetup::default(), setup(Bus::Radio, Speaker::RadioPhone));
+    let (_two, feed) = audio.add_live(LiveSetup::default(), setup(Bus::Radio, Speaker::RadioPhone));
+    assert!(audio.is_radio_spoken());
+    audio.remove(one);
+    assert!(audio.is_radio_spoken(), "the other one goes on");
+    drop(feed);
+    Tape::default().run(&mut audio, 60, |_, _| ());
+    assert!(!audio.is_radio_spoken());
+}
+
+#[test]
 fn long_sounds_are_streamed() {
     let mut options = options();
     options.bank.long = 0.5;

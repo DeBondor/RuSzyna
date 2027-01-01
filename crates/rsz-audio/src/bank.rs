@@ -116,6 +116,8 @@ fn stem(path: &str) -> &str {
 
 /// The extensions looked for, in this order; the one in the definition doesn't matter.
 pub const EXTENSIONS: [&str; 5] = ["ogg", "flac", "wav", "opus", "mp3"];
+/// The language of the recordings, and of the texts nearly all of them have.
+const SPOKEN: &str = "pl";
 /// The folder of the shared sounds.
 pub const SOUNDS_FOLDER: &str = "sounds/";
 
@@ -132,7 +134,8 @@ pub struct BankOptions {
     pub long: f64,
     /// Threads which decode; 0 for as many as suit the processor.
     pub threads: usize,
-    /// The language of the captions of the spoken sounds, as in the names of their files (`-pl.txt`).
+    /// The language of the captions of the spoken sounds, as in the names of their files (`-pl.txt`), until
+    /// [`SoundBank::set_language`]. One which has no text in it is told in Polish, the language nearly all of them have.
     pub language: String,
 }
 
@@ -142,7 +145,7 @@ impl Default for BankOptions {
             memory_limit: 512 << 20,
             long: 30.0,
             threads: 0,
-            language: "pl".into(),
+            language: SPOKEN.into(),
         }
     }
 }
@@ -190,6 +193,9 @@ enum Recipe {
 struct Inner {
     entries: Vec<Entry>,
     queue: VecDeque<u32>,
+    /// Decoded, but with the text in another language than the one asked for by now.
+    outdated: VecDeque<u32>,
+    language: Arc<str>,
     working: usize,
     bytes: usize,
     clock: u64,
@@ -214,21 +220,37 @@ impl Shared {
         let mut inner = self.lock();
         while !inner.stop {
             let Some(index) = inner.queue.pop_front() else {
+                if let Some(index) = inner.outdated.pop_front() {
+                    inner.working += 1;
+                    let path = inner.entries[index as usize].path.clone();
+                    let language = inner.language.clone();
+                    drop(inner);
+                    let caption = self.caption(&path, &language);
+                    inner = self.lock();
+                    inner.working -= 1;
+                    inner.entries[index as usize].caption = caption;
+                    self.decoded.notify_all();
+                    continue;
+                }
                 inner = self.queued.wait(inner).unwrap_or_else(PoisonError::into_inner);
                 continue;
             };
             inner.working += 1;
             let entry = &inner.entries[index as usize];
             let (path, recipe) = (entry.path.clone(), entry.recipe);
+            let language = inner.language.clone();
             drop(inner);
             let result = match recipe {
                 Some(Recipe::Made(make, rate)) => Ok(Sample::Pcm(Arc::new(Pcm::new(make(), rate)))),
                 Some(Recipe::Given(file, extension)) => decode(file.to_vec(), extension, self.options.long),
                 None => self.load(&path),
             };
-            let caption = self.caption(&path);
+            let caption = self.caption(&path, &language);
             inner = self.lock();
             inner.working -= 1;
+            if inner.language != language {
+                inner.outdated.push_back(index);
+            }
             inner.finish(index, result, caption, self.options.memory_limit);
             self.decoded.notify_all();
         }
@@ -244,9 +266,11 @@ impl Shared {
     }
 
     /// The text spoken in a sound, from the file next to it.
-    fn caption(&self, path: &str) -> Option<Arc<str>> {
-        let file = format!("{}-{}.txt", stem(path), self.options.language);
-        let bytes = self.files.read(&self.files.find(&file)?).ok()?;
+    fn caption(&self, path: &str, language: &str) -> Option<Arc<str>> {
+        let file = [language, SPOKEN]
+            .iter()
+            .find_map(|language| self.files.find(&format!("{}-{language}.txt", stem(path))))?;
+        let bytes = self.files.read(&file).ok()?;
         let text = match std::str::from_utf8(&bytes) {
             Ok(text) => text.trim_start_matches('\u{feff}').to_owned(),
             Err(_) => encoding_rs::WINDOWS_1250.decode(&bytes).0.into_owned(),
@@ -330,8 +354,11 @@ impl SoundBank {
         };
         let shared = Arc::new(Shared {
             files: Box::new(files),
+            inner: Mutex::new(Inner {
+                language: options.language.as_str().into(),
+                ..Inner::default()
+            }),
             options,
-            inner: Mutex::default(),
             queued: Condvar::new(),
             decoded: Condvar::new(),
         });
@@ -510,13 +537,36 @@ impl SoundBank {
         Some(inner.entries.get(id.0 as usize)?.path.clone())
     }
 
+    /// The language of the captions.
+    pub fn language(&self) -> Arc<str> {
+        Arc::clone(&self.shared.lock().language)
+    }
+
+    /// The language of the captions from now on, `pl` or `en`. Those of the sounds which are decoded are read anew on the threads.
+    pub fn set_language(&self, language: &str) {
+        let mut inner = self.shared.lock();
+        if *inner.language == *language {
+            return;
+        }
+        inner.language = language.into();
+        let has_text = |entry: &Entry| matches!(entry.state, State::Ready(_) | State::Evicted);
+        let known = inner
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| has_text(entry));
+        inner.outdated = known.map(|(index, _)| index as u32).collect();
+        drop(inner);
+        self.shared.queued.notify_all();
+    }
+
     /// Waits until everything asked for is decoded, such as at the end of the loading of a scenery.
     pub fn wait(&self) {
         if self.threads.is_empty() {
             return;
         }
         let mut inner = self.shared.lock();
-        while !inner.queue.is_empty() || inner.working > 0 {
+        while !inner.queue.is_empty() || !inner.outdated.is_empty() || inner.working > 0 {
             inner = self
                 .shared
                 .decoded
@@ -703,6 +753,34 @@ pub(crate) mod tests {
         assert_eq!(bank.caption(departure).as_deref(), Some("Odjazd, żegnam"));
         assert!(matches!(bank.get(bad), Fetch::Failed(SoundError::Format(_))));
         assert!(bank.take_warnings()[0].contains("sounds/bad.ogg"));
+    }
+
+    #[test]
+    fn the_captions_are_in_the_language_of_the_player_or_else_in_polish() {
+        let mut files = MemoryFiles::default()
+            .with("sounds/departure.wav", &[1; 10], 8000)
+            .with("sounds/arrival.wav", &[1; 10], 8000);
+        for (name, text) in [
+            ("departure-pl", "Odjazd"),
+            ("departure-en", "Departure"),
+            ("arrival-pl", "Przyjazd"),
+        ] {
+            files.0.insert(format!("sounds/{name}.txt"), text.into());
+        }
+        let options = BankOptions {
+            language: "en".into(),
+            ..BankOptions::default()
+        };
+        let mut bank = SoundBank::new(files, options);
+        let all = ["departure", "arrival"].map(|name| bank.fetch(name, None).unwrap());
+        let texts = |bank: &SoundBank| {
+            bank.wait();
+            all.map(|id| bank.caption(id).unwrap().to_string())
+        };
+        assert_eq!(texts(&bank), ["Departure", "Przyjazd"]);
+        // the player changes it while the sounds are there
+        bank.set_language("pl");
+        assert_eq!(texts(&bank), ["Odjazd", "Przyjazd"]);
     }
 
     #[test]

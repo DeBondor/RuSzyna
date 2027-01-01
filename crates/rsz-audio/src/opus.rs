@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Opus: the sound files in it, and the voices of the players on their way over the network.
 
-use ropus::{Application, Bitrate, Channels, DecodeMode, Decoder, Encoder};
+use ropus::{Application, Bitrate, Channels, DecodeMode, Decoder, Encoder, OpusMSDecoder};
 
 use crate::decode::{SoundError, guarded};
 use crate::dsp::Biquad;
@@ -16,10 +16,85 @@ fn failed(error: impl std::fmt::Display) -> SoundError {
     SoundError::Decoder(error.to_string())
 }
 
+/// The decoder of a file, by how its channels are packed.
+enum FileDecoder {
+    /// One stream of one or two channels.
+    Single(Box<Decoder>),
+    /// More channels, in streams beside each other.
+    Many(Box<OpusMSDecoder>),
+}
+
+/// How the channels of a file are packed, by its head.
+#[derive(Clone)]
+enum Packing {
+    Single(Channels),
+    /// The channels, the streams, how many of these have two channels, and the place of each channel among them.
+    Many {
+        channels: u8,
+        streams: u8,
+        coupled: u8,
+        places: Vec<u8>,
+    },
+}
+
+impl Packing {
+    fn read(head: &[u8]) -> Result<Self, SoundError> {
+        let byte = |at: usize| head.get(at).copied().unwrap_or(0);
+        let channels = byte(9);
+        // the family 0 is for one stream only, and tells nothing more
+        match (byte(18), channels) {
+            (0, 1) => return Ok(Self::Single(Channels::Mono)),
+            (0, 2) => return Ok(Self::Single(Channels::Stereo)),
+            (0, _) | (_, 0) => {
+                return Err(SoundError::Format(format!(
+                    "expected one or two channels of opus, or a table of more, found {channels}"
+                )));
+            }
+            _ => {}
+        }
+        let places = head.get(21..21 + usize::from(channels)).ok_or_else(|| {
+            SoundError::Format("the table of the channels of the opus track is cut short".into())
+        })?;
+        Ok(Self::Many {
+            channels,
+            streams: byte(19),
+            coupled: byte(20),
+            places: places.to_vec(),
+        })
+    }
+
+    fn count(&self) -> usize {
+        match self {
+            Self::Single(channels) => channels.count(),
+            Self::Many { channels, .. } => usize::from(*channels),
+        }
+    }
+
+    fn decoder(&self) -> Result<FileDecoder, SoundError> {
+        Ok(match self {
+            Self::Single(channels) => {
+                FileDecoder::Single(Box::new(Decoder::new(RATE, *channels).map_err(failed)?))
+            }
+            Self::Many {
+                channels,
+                streams,
+                coupled,
+                places,
+            } => {
+                let [channels, streams, coupled] = [channels, streams, coupled].map(|n| i32::from(*n));
+                let decoder = OpusMSDecoder::new(RATE as i32, channels, streams, coupled, places);
+                FileDecoder::Many(Box::new(decoder.map_err(failed)?))
+            }
+        })
+    }
+}
+
 /// The packets of a file, decoded to mono.
 pub(crate) struct OpusTrack {
-    decoder: Decoder,
-    channels: usize,
+    decoder: FileDecoder,
+    packing: Packing,
+    /// The samples of more than two channels as their decoder gives them.
+    whole: Vec<i16>,
     /// Samples of the start still to be left out: the encoder needs them to get going.
     skip: usize,
     /// The volume the file asks for.
@@ -37,22 +112,20 @@ impl OpusTrack {
             )),
         };
         let (skip, gain) = (word(10)?, word(16)? as i16);
-        let channels = match head.get(9) {
-            Some(1) => Channels::Mono,
-            Some(2) => Channels::Stereo,
-            other => {
-                return Err(SoundError::Format(format!(
-                    "expected one or two channels of opus, found {}",
-                    other.copied().unwrap_or(0)
-                )));
-            }
+        let packing = Packing::read(head)?;
+        let count = packing.count();
+        let whole = if matches!(packing, Packing::Many { .. }) {
+            vec![0; LONGEST * count]
+        } else {
+            Vec::new()
         };
         Ok(Self {
-            decoder: Decoder::new(RATE, channels).map_err(failed)?,
-            channels: channels.count(),
+            decoder: packing.decoder()?,
+            packing,
+            whole,
             skip: skip.into(),
             gain: crate::dsp::db(f32::from(gain) / 256.0),
-            samples: vec![0.0; LONGEST * channels.count()],
+            samples: vec![0.0; LONGEST * count],
         })
     }
 
@@ -62,12 +135,7 @@ impl OpusTrack {
 
     /// Begins anew somewhere else in the file.
     pub fn reset(&mut self, from_start: bool) -> Result<(), SoundError> {
-        let channels = if self.channels == 1 {
-            Channels::Mono
-        } else {
-            Channels::Stereo
-        };
-        self.decoder = Decoder::new(RATE, channels).map_err(failed)?;
+        self.decoder = self.packing.decoder()?;
         if !from_start {
             self.skip = 0;
         }
@@ -79,14 +147,26 @@ impl OpusTrack {
         if packet.is_empty() {
             return Ok(());
         }
-        let count = self
-            .decoder
-            .decode_float(packet, &mut self.samples, DecodeMode::Normal)
-            .map_err(failed)?;
+        let count = match &mut self.decoder {
+            FileDecoder::Single(decoder) => decoder
+                .decode_float(packet, &mut self.samples, DecodeMode::Normal)
+                .map_err(failed)?,
+            FileDecoder::Many(decoder) => {
+                let length = i32::try_from(packet.len()).map_err(failed)?;
+                let count = decoder
+                    .decode(Some(packet), length, &mut self.whole, LONGEST as i32, false)
+                    .map_err(failed)?;
+                for (sample, whole) in self.samples.iter_mut().zip(&self.whole) {
+                    *sample = f32::from(*whole) / 32768.0;
+                }
+                usize::try_from(count).unwrap_or(0)
+            }
+        };
+        let channels = self.packing.count();
         let skipped = self.skip.min(count);
         self.skip -= skipped;
-        let gain = self.gain / self.channels as f32;
-        let frames = self.samples.chunks_exact(self.channels).take(count).skip(skipped);
+        let gain = self.gain / channels as f32;
+        let frames = self.samples.chunks_exact(channels).take(count).skip(skipped);
         out.extend(frames.map(|frame| {
             let value = frame.iter().sum::<f32>() * gain;
             if value.is_finite() { value } else { 0.0 }
@@ -307,6 +387,14 @@ pub(crate) mod tests {
 
     /// A tone of 440 Hz as an `.opus` file.
     pub(crate) fn opus_file(frames: usize) -> Vec<u8> {
+        let mut head = b"OpusHead\x01\x01".to_vec();
+        head.extend(312_u16.to_le_bytes());
+        head.extend(48_000_u32.to_le_bytes());
+        head.extend([0, 0, 0]);
+        file_of(head, tone_packets(frames))
+    }
+
+    fn tone_packets(frames: usize) -> Vec<Vec<u8>> {
         let mut packets = Vec::new();
         let mut encoder = SpeechEncoder::new(SpeechSetup {
             bitrate: 64_000,
@@ -317,10 +405,11 @@ pub(crate) mod tests {
         encoder
             .push(&samples, RATE, |packet| packets.push(packet.to_vec()))
             .unwrap();
-        let mut head = b"OpusHead\x01\x01".to_vec();
-        head.extend(312_u16.to_le_bytes());
-        head.extend(48_000_u32.to_le_bytes());
-        head.extend([0, 0, 0]);
+        packets
+    }
+
+    fn file_of(head: Vec<u8>, packets: Vec<Vec<u8>>) -> Vec<u8> {
+        let frames = packets.len();
         let mut tags = b"OpusTags".to_vec();
         tags.extend([0; 8]);
         let mut file = page(2, 0, 0, &[head]);
@@ -345,6 +434,45 @@ pub(crate) mod tests {
             decode(opus_file(100), "opus", 1.0).unwrap(),
             Sample::Long(_)
         ));
+    }
+
+    #[test]
+    fn an_opus_file_of_six_channels_is_mixed_down() {
+        // six streams of one channel each, all but the last of them delimited by themselves: a packet whose frame is as long as
+        // the byte after its first one, or two, tell
+        let packets = tone_packets(50).into_iter().map(|packet| {
+            let length = packet.len() - 1;
+            assert_eq!(packet[0] & 3, 0, "one frame in a packet");
+            let mut own = vec![packet[0]];
+            if length < 252 {
+                own.push(length as u8);
+            } else {
+                let first = 252 + (length & 3);
+                own.extend([first as u8, ((length - first) / 4) as u8]);
+            }
+            own.extend(&packet[1..]);
+            let mut whole = own.repeat(5);
+            whole.extend(packet);
+            whole
+        });
+        let mut head = b"OpusHead\x01\x06".to_vec();
+        head.extend(312_u16.to_le_bytes());
+        head.extend(48_000_u32.to_le_bytes());
+        head.extend([0, 0, 1, 6, 0, 0, 1, 2, 3, 4, 5]);
+        let file = file_of(head.clone(), packets.collect());
+        let Sample::Pcm(pcm) = decode(file, "opus", 30.0).unwrap() else {
+            panic!("expected a short sound")
+        };
+        assert_eq!(pcm.samples.len(), 50 * 960 - 312);
+        let samples: Vec<f32> = pcm.samples.iter().map(|s| f32::from(*s) / 32768.0).collect();
+        assert!((level(&samples[4800..43_200]) - 0.5).abs() < 0.02);
+        // a table which doesn't hold together is refused
+        for (at, value) in [(9, 0), (19, 0), (20, 9), (21, 200)] {
+            let mut broken = head.clone();
+            broken[at] = value;
+            assert!(OpusTrack::new(&broken).is_err(), "{at}");
+        }
+        assert!(OpusTrack::new(&head[..24]).is_err());
     }
 
     #[test]

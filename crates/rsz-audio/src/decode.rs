@@ -204,6 +204,25 @@ impl Decoder {
         .ok()
     }
 
+    /// Seconds, by what the packets left tell of themselves: for a file whose head doesn't tell its length. Reads the file to its
+    /// end without decoding it.
+    pub fn measure(&mut self) -> Option<f64> {
+        guarded(|| {
+            let base = self.time_base.ok_or(SoundError::Empty)?;
+            let mut end = 0.0_f64;
+            // a file cut short lasts as far as it goes
+            while let Ok(Some(packet)) = self.format.next_packet() {
+                if packet.track_id == self.track {
+                    let last = packet.pts.saturating_add(packet.dur);
+                    end = end.max(base.calc_time_saturating(last).as_secs_f64());
+                }
+            }
+            Ok(end)
+        })
+        .ok()
+        .filter(|end| *end > 0.0)
+    }
+
     /// Decodes the next piece onto the end of `out`. False at the end of the file.
     pub fn next(&mut self, out: &mut Vec<f32>) -> Result<bool, SoundError> {
         guarded(|| self.decode(out))
@@ -290,7 +309,7 @@ pub struct LongSound {
     pub rate: u32,
     /// As [`Pcm::loudness`], of the part decoded to find out how long the sound is.
     pub loudness: f32,
-    /// Seconds, as far as the file tells.
+    /// Seconds; None if neither the head nor the packets of the file tell.
     pub(crate) duration: Option<f64>,
 }
 
@@ -341,12 +360,15 @@ pub fn decode(bytes: Vec<u8>, extension: &str, long: f64) -> Result<Sample, Soun
                 .map(|v| (v * 32767.0).round().clamp(-32767.0, 32767.0) as i16),
         );
         if samples.len() as f64 > long.max(0.0) * f64::from(decoder.rate()) {
+            let rate = decoder.rate();
+            // where such a sound starts is a share of the whole of it, which the original always knows
+            let duration = decoder.duration().or_else(|| decoder.measure());
             return Ok(Sample::Long(Arc::new(LongSound {
                 bytes,
                 extension: extension.to_owned(),
-                rate: decoder.rate(),
-                loudness: loudness(&samples, decoder.rate()),
-                duration: decoder.duration(),
+                rate,
+                loudness: loudness(&samples, rate),
+                duration,
             })));
         }
     }
@@ -411,6 +433,50 @@ mod tests {
         assert!(decode(wav.clone(), "ogg", 10.0).is_ok());
         let long = decode(wav, "wav", 0.01).unwrap();
         assert!(matches!(long, Sample::Long(ref l) if l.rate == 22_050));
+    }
+
+    /// A flac file of silence, whose head doesn't say how long it is, as one written by a pipe.
+    fn endless_flac(blocks: u8) -> Vec<u8> {
+        let mut file = b"fLaC\x80\0\0\x22".to_vec();
+        // blocks of 4096, 8000 Hz, one channel, 16 bits, no count of the samples, no checksum
+        file.extend([0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0]);
+        file.extend([0x01, 0xf4, 0x00, 0xf0, 0, 0, 0, 0]);
+        file.extend([0; 16]);
+        let sum = |bytes: &[u8], width: u32, polynomial: u32| {
+            let top = 1 << (width - 1);
+            bytes.iter().fold(0_u32, |mut sum, byte| {
+                sum ^= u32::from(*byte) << (width - 8);
+                for _ in 0..8 {
+                    let carry = sum & top != 0;
+                    sum = (sum << 1) & (top * 2 - 1);
+                    if carry {
+                        sum ^= polynomial;
+                    }
+                }
+                sum
+            })
+        };
+        for number in 0..blocks {
+            let mut frame = vec![0xff, 0xf8, 0xc4, 0x08, number];
+            frame.push(sum(&frame, 8, 0x07) as u8);
+            // a constant 0
+            frame.extend([0, 0, 0]);
+            let check = sum(&frame, 16, 0x8005) as u16;
+            frame.extend(check.to_be_bytes());
+            file.extend(frame);
+        }
+        file
+    }
+
+    #[test]
+    fn a_long_file_which_does_not_tell_its_length_is_measured() {
+        let file = endless_flac(100);
+        let decoder = Decoder::new(file.clone().into(), "flac").unwrap();
+        assert_eq!(decoder.duration(), None, "its head tells nothing");
+        let Sample::Long(long) = decode(file, "flac", 5.0).unwrap() else {
+            panic!("expected a long sound")
+        };
+        assert_eq!(long.duration, Some(100.0 * 4096.0 / 8000.0));
     }
 
     #[test]

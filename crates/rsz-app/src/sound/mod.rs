@@ -17,12 +17,13 @@ pub mod voice;
 use std::collections::{HashMap, HashSet};
 
 use rsz_audio::{
-    Audio, AudioOptions, BankOptions, Bus, Output, OutputMode, OutputNews, Play, SoundDef, SourceId,
-    SourceSetup,
+    Audio, AudioOptions, Bus, Output, OutputBackend, OutputMode, OutputNews, Play, ReceiverOptions,
+    Resampler, SoundDef, SourceId, SourceSetup, SystemBackend,
 };
 use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
 use rsz_launcher_core::settings::Settings;
+use rsz_launcher_core::text::Language;
 use rsz_vehicle_def::cab::CabSound;
 use rsz_vfs::Vfs;
 use rsz_walk::WalkEvent;
@@ -115,12 +116,64 @@ impl Mixing {
     /// By the settings.
     pub fn of(settings: &Settings) -> Self {
         let sound = &settings.sound;
-        let word = sound.output.word();
-        let output = OutputMode::ALL.into_iter().find(|mode| mode.name() == word);
+        let output = OutputMode::from_name(sound.output.word());
         Self {
             output: output.unwrap_or(OutputMode::Auto),
             head_radius: (sound.head_radius / 1000.0) as f32,
             voices: sound.voices,
+        }
+    }
+}
+
+/// What else the player chooses of the sound, as the settings of the original have it. All of it changes while it plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Details {
+    /// The language of the texts of what is spoken.
+    pub language: Language,
+    /// The name of the device it plays on; none for the default one of the system.
+    pub device: Option<String>,
+    /// The strength of the Doppler effect, 1 as in nature.
+    pub doppler: f32,
+    /// Whether the walls take the high tones, and not the volume alone.
+    pub muffling: bool,
+    /// How fast the air takes the high tones, from 0 to 10.
+    pub air_absorption: f32,
+    /// Whether the peaks are turned down before they come.
+    pub limiter: bool,
+    /// How a sound is read at another pitch than its own.
+    pub resampler: Resampler,
+    /// The rate it is mixed at \[Hz\]; 0 for that of the device.
+    pub mixing_rate: u32,
+    /// The broadcast receivers of the cabs, and the file with their stations.
+    pub receiver: ReceiverOptions,
+    /// Whether the rails sing before a train.
+    pub rail_singing: bool,
+}
+
+impl Default for Details {
+    fn default() -> Self {
+        let own = AudioOptions::default();
+        Self {
+            language: Language::default(),
+            device: None,
+            doppler: own.doppler,
+            muffling: own.muffling,
+            air_absorption: own.air_absorption,
+            limiter: own.limiter,
+            resampler: own.resampler,
+            mixing_rate: own.mixing_rate,
+            receiver: own.receiver,
+            rail_singing: own.rail_singing,
+        }
+    }
+}
+
+impl Details {
+    /// By the settings, for a player who reads this language.
+    pub fn of(_settings: &Settings, language: Language) -> Self {
+        Self {
+            language,
+            ..Self::default()
         }
     }
 }
@@ -130,6 +183,9 @@ pub struct Sound {
     /// The mixer and its sources.
     pub audio: Audio,
     output: Option<Output>,
+    /// The device chosen by its name.
+    device: Option<String>,
+    options: AudioOptions,
     /// The wind outside, that inside and the rain on a roof, as far as the installation has them.
     around: [Option<SourceId>; 3],
     /// How loud they are now.
@@ -152,11 +208,8 @@ pub struct Sound {
 impl Sound {
     /// Finds the recordings. Nothing is heard until [`Sound::open`].
     pub fn new(files: Option<Vfs>) -> Self {
-        let options = AudioOptions {
-            bank: BankOptions::default(),
-            ..AudioOptions::default()
-        };
-        let mut audio = Audio::new(GameFiles(files.clone()), options);
+        let options = AudioOptions::default();
+        let mut audio = Audio::new(GameFiles(files.clone()), options.clone());
         let rain = files.and_then(|files| rain::rain(&mut audio, &files));
         let around = [WIND, WIND_INSIDE, ROOF].map(|(name, _)| {
             let setup = SourceSetup {
@@ -181,6 +234,8 @@ impl Sound {
         Self {
             audio,
             output: None,
+            device: None,
+            options,
             around,
             levels: [0.0; 3],
             rain,
@@ -196,10 +251,16 @@ impl Sound {
         }
     }
 
-    /// Plays on the device of the system from now on.
+    /// Plays on the device of the player, or that of the system, from now on.
     pub fn open(&mut self) {
+        self.open_with(SystemBackend::new());
+    }
+
+    /// The same on devices given by somebody else.
+    pub fn open_with(&mut self, backend: impl OutputBackend) {
         if self.output.is_none() {
-            self.output = Some(Output::open(self.audio.mixer(), None));
+            let output = Output::with_backend(backend, self.audio.mixer(), self.device.clone());
+            self.output = Some(output);
         }
     }
 
@@ -210,12 +271,31 @@ impl Sound {
 
     /// Mixes it as the player wants it.
     pub fn set_mixing(&mut self, mixing: &Mixing) {
-        self.audio.set_options(&AudioOptions {
-            output: mixing.output,
-            head_radius: mixing.head_radius,
-            max_voices: mixing.voices,
-            ..AudioOptions::default()
-        });
+        self.options.output = mixing.output;
+        self.options.head_radius = mixing.head_radius;
+        self.options.max_voices = mixing.voices;
+        self.audio.set_options(&self.options);
+    }
+
+    /// Takes over what else the player chose. Another device is gone over to at once.
+    pub fn set_details(&mut self, details: &Details) {
+        let options = &mut self.options;
+        options.doppler = details.doppler;
+        options.muffling = details.muffling;
+        options.air_absorption = details.air_absorption;
+        options.limiter = details.limiter;
+        options.resampler = details.resampler;
+        options.mixing_rate = details.mixing_rate;
+        options.receiver = details.receiver.clone();
+        options.rail_singing = details.rail_singing;
+        self.audio.set_options(&self.options);
+        self.audio.bank().set_language(details.language.code());
+        if self.device != details.device {
+            self.device.clone_from(&details.device);
+            if let Some(output) = &self.output {
+                output.choose(self.device.clone());
+            }
+        }
     }
 
     /// Takes over the volumes.
@@ -312,8 +392,10 @@ impl Sound {
         if scene.noises.is_none() {
             self.doors_of(scene);
         }
-        if let Some(world) = world {
-            world.update(&mut self.audio, scene, dt);
+        match world {
+            // it takes the texts of what began with the picture before
+            Some(world) => world.update(&mut self.audio, scene, dt),
+            None => drop(self.audio.take_captions()),
         }
         self.audio.update(dt);
         self.tell();
@@ -322,6 +404,7 @@ impl Sound {
     /// Goes on without a world: in a menu before there is one.
     pub fn idle(&mut self) {
         self.audio.update(0.0);
+        self.audio.take_captions();
         self.tell();
     }
 
@@ -386,8 +469,6 @@ impl Sound {
                 self.told.insert(warning);
             }
         }
-        // the world tells what is spoken in it, also to who plays without sound
-        self.audio.take_captions();
     }
 }
 
@@ -486,6 +567,97 @@ mod tests {
             assert_eq!(mixing.voices, 48);
             Sound::new(None).set_mixing(&mixing);
         }
+    }
+
+    /// Two devices which play nothing, and those which were opened.
+    #[derive(Clone, Default)]
+    struct Devices(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+
+    impl OutputBackend for Devices {
+        fn devices(&mut self) -> Vec<String> {
+            ["speakers", "headset"].map(str::to_owned).to_vec()
+        }
+
+        fn open(
+            &mut self,
+            device: Option<&str>,
+            link: rsz_audio::StreamLink,
+        ) -> Result<rsz_audio::OpenStream, rsz_audio::OutputError> {
+            let device = device.unwrap_or("speakers").to_owned();
+            link.set_format(48_000, 2, rsz_audio::ChannelOrder::Wave);
+            self.0.lock().expect("the list").push(device.clone());
+            Ok(rsz_audio::OpenStream {
+                device,
+                channels: 2,
+                headphones: false,
+                keep: Box::new(link),
+            })
+        }
+    }
+
+    #[test]
+    fn the_sound_goes_to_the_device_of_the_player() {
+        let devices = Devices::default();
+        let of = |device: Option<&str>| Details {
+            device: device.map(str::to_owned),
+            ..Details::default()
+        };
+        let mut sound = Sound::new(None);
+        sound.set_details(&of(Some("headset")));
+        sound.open_with(devices.clone());
+        let wait = |sound: &Sound, device: &str| {
+            for _ in 0..500 {
+                let status = sound.output.as_ref().map(Output::status).unwrap_or_default();
+                if status.device.as_deref() == Some(device) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("it never came to the {device}");
+        };
+        wait(&sound, "headset");
+        assert_eq!(*devices.0.lock().expect("the list"), ["headset"]);
+        sound.set_details(&of(None));
+        wait(&sound, "speakers");
+        // other choices leave the device alone
+        sound.set_details(&of(None));
+        sound.set_mixing(&Mixing::of(&Settings::default()));
+        assert_eq!(devices.0.lock().expect("the list").len(), 2);
+    }
+
+    #[test]
+    fn what_the_player_chooses_reaches_the_mixer_and_stays_there() {
+        let mut sound = Sound::new(None);
+        let details = Details {
+            language: Language::English,
+            doppler: 1.0,
+            muffling: false,
+            air_absorption: 2.0,
+            limiter: false,
+            resampler: Resampler::Sinc,
+            mixing_rate: 96_000,
+            receiver: ReceiverOptions {
+                enabled: false,
+                clean: true,
+                stations: "mine.txt".into(),
+            },
+            rail_singing: false,
+            ..Details::default()
+        };
+        sound.set_details(&details);
+        sound.set_mixing(&Mixing::of(&Settings::default()));
+        assert_eq!(sound.audio.doppler(), 1.0);
+        assert_eq!(&*sound.audio.bank().language(), "en");
+        assert_eq!(*sound.audio.receiver(), details.receiver);
+        assert!(!sound.audio.has_rail_singing());
+        assert_eq!(sound.audio.mixer().lock().expect("the mixer").rate(), 96_000);
+        let options = &sound.options;
+        assert!(!options.limiter && !options.muffling && options.air_absorption == 2.0);
+        assert_eq!(options.resampler, Resampler::Sinc);
+        assert_eq!(
+            Details::of(&Settings::default(), Language::English).language,
+            Language::English
+        );
     }
 
     #[test]

@@ -5,13 +5,15 @@
 //! Nothing is played here: [`crate::sound::running`] does it on the thread of the game, and tells through [`Ears`] where one listens
 //! from. Without anybody who listens only the texts are worked out.
 
+mod accelerator;
 mod cab;
+mod ears;
 mod facts;
 mod rails;
 pub mod speech;
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use rsz_ai::Told;
 use rsz_cab::{CabInput, SoundCue};
@@ -35,6 +37,7 @@ use rsz_walk::vehicle::OpeningKind;
 use crate::content::loudspeakers;
 
 pub use cab::{BookedSound, CabBook, CabNoise, ReceiverNoise};
+pub use ears::{Ear, Ears};
 pub use facts::{Brakes, Devices, Doors, Genset, Power, Run, VehicleNoise};
 pub use rails::{RailNoise, nearest_on};
 use speech::{Speech, recording};
@@ -66,33 +69,6 @@ const CAB_EARSHOT: f64 = 40.0;
 const IN_CAB: f64 = 3.0;
 /// The folders of the recordings of a scenery.
 const FOLDERS: [&str; 2] = ["scenery/", "sounds/"];
-
-/// Where one listens from.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Ear {
-    /// In the world.
-    pub place: DVec3,
-    /// The first station of the list of the broadcast receiver \[MHz\].
-    pub first_station: Option<f32>,
-    /// Somebody is heard on the radio of the cab, so its lamp is lit.
-    pub radio_speaks: bool,
-}
-
-/// Tells the world where one listens from. Shared by the two threads.
-#[derive(Debug, Default)]
-pub struct Ears(Mutex<Option<Ear>>);
-
-impl Ears {
-    /// Somebody listens from there from now on, or nobody.
-    pub fn set(&self, ear: Option<Ear>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = ear;
-    }
-
-    /// Where from.
-    pub fn get(&self) -> Option<Ear> {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
 
 /// A recording of an announcement.
 #[derive(Clone, Debug, PartialEq)]
@@ -184,8 +160,7 @@ pub(super) struct Around {
 /// What is kept of a vehicle between two frames.
 #[derive(Clone, Copy, Debug, Default)]
 struct Before {
-    /// The brake holds, for the accelerator.
-    holds: bool,
+    accelerator: accelerator::Watched,
     /// The wipers have sounded on their way out, and on their way back.
     wipers: [bool; 2],
     /// Air moves them.
@@ -597,17 +572,19 @@ impl Noises {
         let mut before = self.before.get(&id).copied().unwrap_or_default();
         let brakes = &state.air.brakes;
         let holds = simulation.vehicles().heard(id).is_some_and(|heard| heard.holds);
-        if holds && !before.holds && !is_new && brakes.cylinder_pressure < 0.25 {
-            // the main valve moves for a braking which begins, and the accelerator with it
-            self.device(now, id, SoundSlot::BrakeAccelerator, None, 1.0);
-        }
-        before.holds = holds;
-        let derailed = facts::is_derailed(simulation, id);
-        let is_told = simulation
+        let stands = simulation
             .vehicles()
             .vehicle(id)
             .is_some_and(|own| own.is_replica());
-        if derailed && !before.derailed && !is_new && is_told {
+        let valve = &brakes.distributor;
+        let worked = before
+            .accelerator
+            .look(valve, holds, brakes.cylinder_pressure, stands);
+        if worked && !is_new {
+            self.device(now, id, SoundSlot::BrakeAccelerator, None, 1.0);
+        }
+        let derailed = facts::is_derailed(simulation, id);
+        if derailed && !before.derailed && !is_new && stands {
             // of one which moves here its physics tells
             self.device(now, id, SoundSlot::Derailment, None, 1.0);
         }
@@ -769,6 +746,10 @@ impl Noises {
         let now = simulation.time();
         let cab_of = simulation.desks().of_player(around.me);
         let ear = self.ears.get();
+        self.speech.speak(self.ears.language());
+        for text in self.ears.take_said() {
+            self.speech.say(&text, now);
+        }
         simulation.desks_mut().is_radio_speaking = ear.is_some_and(|ear| ear.radio_speaks);
         let Some(ear) = ear else {
             // nobody listens: nothing is kept

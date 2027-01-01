@@ -65,6 +65,22 @@ impl CabSounds {
         }
     }
 
+    /// With another list from now on. The receivers there are begin anew.
+    pub fn set_stations(&mut self, audio: &mut Audio, stations: Vec<Station>) {
+        self.stations = stations;
+        for desk in &mut self.desks {
+            if let Some(mut receiver) = desk.receiver.take() {
+                receiver.update(audio, &FmState::default(), 0.0);
+            }
+        }
+    }
+
+    /// Whether a source is a sound of a cab itself, and not what its radio plays on.
+    pub fn owns(&self, source: SourceId) -> bool {
+        let mut voices = self.desks.iter().flat_map(|desk| desk.voices.values());
+        voices.any(|voice| voice.id == source)
+    }
+
     /// The frequency of the first station of the list \[MHz\].
     pub fn first_station(&self) -> Option<f32> {
         self.stations.first().map(|station| station.frequency)

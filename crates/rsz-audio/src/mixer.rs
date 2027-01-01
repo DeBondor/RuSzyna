@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use crate::dsp::{BLOCK, Limiter, settle};
 use crate::head::{HEAD_RADIUS, length};
 use crate::layout::{ChannelOrder, MAX_CHANNELS, OutputMode};
+use crate::resampler::{self, Converter, Moment, Resampler};
 use crate::reverb::{Echo, Reverb, Space};
 use crate::stage::{Channels, OWN, Placing, Stage};
 use crate::voice::{Shared32, Voice};
@@ -34,9 +35,13 @@ pub(crate) struct Controls {
     pub echo_decay: Shared32,
     pub echo_damping: Shared32,
     pub max_voices: AtomicU32,
-    /// The sampling rate of the output, Hz.
+    /// The sampling rate it is mixed at, Hz.
     pub rate: AtomicU32,
-    /// The mode asked for, by its place in [`OutputMode::ALL`], and the one in use.
+    /// Whether the peaks are taken down before they come.
+    pub limits: AtomicBool,
+    /// By its place in [`Resampler::ALL`].
+    resampler: AtomicU32,
+    /// The mode asked for, by its place in [`OutputMode::KNOWN`], and the one in use.
     mode: AtomicU32,
     playing: AtomicU32,
     /// The radius of the head for headphones, metres.
@@ -59,6 +64,8 @@ impl Controls {
             echo_damping: Shared32::new(echo.damping),
             max_voices: AtomicU32::new(96),
             rate: AtomicU32::new(rate as u32),
+            limits: AtomicBool::new(true),
+            resampler: AtomicU32::new(Resampler::default() as u32),
             mode: AtomicU32::new(0),
             playing: AtomicU32::new(number_of(OutputMode::Stereo)),
             head: Shared32::new(HEAD_RADIUS),
@@ -79,6 +86,13 @@ impl Controls {
         self.mode.store(number_of(mode), Relaxed);
     }
 
+    pub fn set_resampler(&self, resampler: Resampler) {
+        if resampler == Resampler::Sinc {
+            resampler::prepare();
+        }
+        self.resampler.store(resampler as u32, Relaxed);
+    }
+
     pub fn meters(&self) -> Meters {
         Meters {
             mode: mode_of(self.playing.load(Relaxed)),
@@ -91,11 +105,14 @@ impl Controls {
 }
 
 fn number_of(mode: OutputMode) -> u32 {
-    OutputMode::ALL.iter().position(|m| *m == mode).unwrap_or(0) as u32
+    OutputMode::KNOWN.iter().position(|m| *m == mode).unwrap_or(0) as u32
 }
 
 fn mode_of(number: u32) -> OutputMode {
-    OutputMode::ALL.get(number as usize).copied().unwrap_or_default()
+    OutputMode::KNOWN
+        .get(number as usize)
+        .copied()
+        .unwrap_or_default()
 }
 
 /// What the mixer is doing, for a panel of the interface.
@@ -149,7 +166,12 @@ pub struct Mixer {
     ranking: Vec<(f32, u32)>,
     /// Of those heard, the ones which have a side, for headphones.
     near: Vec<(f32, u32)>,
+    /// The rate it is mixed at.
     rate: f32,
+    /// That of the device, the one the player asked for, 0 for the same, and what goes between them if they differ.
+    device: f32,
+    asked: u32,
+    converter: Option<Converter>,
     /// The channels of the device, and the order they are in.
     channels: usize,
     order: ChannelOrder,
@@ -184,6 +206,9 @@ impl Mixer {
             ranking: Vec::with_capacity(MAX_HELD),
             near: Vec::with_capacity(MAX_HELD),
             rate,
+            device: rate,
+            asked: 0,
+            converter: None,
             channels: 2,
             order: ChannelOrder::Wave,
             stage: Stage::new(rate, OutputMode::Stereo),
@@ -205,14 +230,32 @@ impl Mixer {
         (mixer, port)
     }
 
-    /// The sampling rate of the output, Hz.
+    /// The sampling rate the sound is mixed at, Hz: that of the output unless told otherwise by [`Mixer::mix_at`].
     pub fn rate(&self) -> u32 {
         self.rate as u32
     }
 
     /// Changes the sampling rate, as another output may want. Not for the thread which plays: it allocates.
     pub fn set_rate(&mut self, rate: u32) {
-        let rate = checked_rate(rate);
+        self.device = checked_rate(rate);
+        self.fit();
+    }
+
+    /// Mixes at a rate of its own, Hz, whatever the device has; 0 for that of the device. Not for the thread which plays: it
+    /// allocates.
+    pub fn mix_at(&mut self, rate: u32) {
+        if rate != self.asked {
+            self.asked = rate;
+            self.fit();
+        }
+    }
+
+    fn fit(&mut self) {
+        let rate = match self.asked {
+            0 => self.device,
+            asked => checked_rate(asked),
+        };
+        self.converter = (rate != self.device).then(|| Converter::new(rate, self.device));
         if rate == self.rate {
             return;
         }
@@ -264,16 +307,16 @@ impl Mixer {
     pub fn render(&mut self, out: &mut [f32]) {
         let channels = self.channels;
         let mut frames = out.chunks_exact_mut(channels);
+        // taken out for the loop, since it asks the mixer for more
+        let mut converter = self.converter.take();
         for frame in &mut frames {
-            if self.taken == BLOCK {
-                self.ready = self.block();
-                self.taken = 0;
-            }
+            let sound = match &mut converter {
+                Some(converter) => converter.next(|| self.moment()),
+                None => self.moment(),
+            };
             let mode = self.stage.mode();
-            let at = self.taken;
-            self.taken += 1;
             if mode == OutputMode::Mono {
-                let middle = (self.ready[0][at] + self.ready[1][at]) * 0.5;
+                let middle = (sound[0] + sound[1]) * 0.5;
                 for (channel, sample) in frame.iter_mut().enumerate() {
                     *sample = if channel < 2 { middle } else { 0.0 };
                 }
@@ -281,13 +324,25 @@ impl Mixer {
             }
             frame.fill(0.0);
             let seats = self.order.seats(mode, channels);
-            for (sound, seat) in self.ready[..mode.channels()].iter().zip(seats) {
+            for (sound, seat) in sound[..mode.channels()].iter().zip(seats) {
                 if let Some(sample) = frame.get_mut(seat) {
-                    *sample = sound[at];
+                    *sample = *sound;
                 }
             }
         }
+        self.converter = converter;
         frames.into_remainder().fill(0.0);
+    }
+
+    /// The next frame of all that is mixed.
+    fn moment(&mut self) -> Moment {
+        if self.taken == BLOCK {
+            self.ready = self.block();
+            self.taken = 0;
+        }
+        let at = self.taken;
+        self.taken += 1;
+        self.ready.each_ref().map(|channel| channel[at])
     }
 
     /// Lets the time of the sounds pass without computing them, for when there is no output to hear them on.
@@ -429,6 +484,7 @@ impl Mixer {
             settle(volume);
         }
 
+        let resampler = Resampler::numbered(self.controls.resampler.load(Relaxed));
         let mut echo = [0.0; BLOCK];
         let mut heard = 0;
         let mut index = 0;
@@ -453,6 +509,7 @@ impl Mixer {
                 heard += 1;
                 let bus = voice.bus as usize;
                 let bus = [volumes[bus] * gates[0], self.volumes[bus] * gates[1]];
+                voice.resampler = resampler;
                 let sound = voice.mix(&mut echo, bus, smoothing, self.rate);
                 self.stage.place(voice, &sound);
             } else {
@@ -493,7 +550,7 @@ impl Mixer {
                 *sample *= from + step * (index + 1) as f32;
             }
         }
-        self.limiter.process(out);
+        self.limiter.process(out, self.controls.limits.load(Relaxed));
         // falls to a tenth in about half a second
         self.peak *= 1.0 - smoothing * 0.05;
         settle(&mut self.peak);
@@ -553,6 +610,80 @@ mod tests {
 
     fn steepest(samples: &[f32]) -> f32 {
         samples.windows(2).fold(0.0, |m, w| m.max((w[1] - w[0]).abs()))
+    }
+
+    #[test]
+    fn it_can_be_mixed_at_another_rate_than_the_device_has() {
+        for (asked, device) in [
+            (24_000, 48_000),
+            (96_000, 48_000),
+            (44_100, 48_000),
+            (48_000, 44_100),
+        ] {
+            let (mut mixer, port) = Mixer::new(48_000);
+            mixer.set_rate(device);
+            mixer.mix_at(asked);
+            assert_eq!((mixer.rate(), port.controls.rate.load(Relaxed)), (asked, asked));
+            // 480 Hz
+            start(&port, tone(100), 0.8, Bus::Vehicle, true);
+            let out = render(&mut mixer, device as usize);
+            let second_half = &out[device as usize / 2..];
+            let ups = second_half
+                .windows(2)
+                .filter(|two| two[0] < 0.0 && two[1] >= 0.0)
+                .count();
+            assert!(ups.abs_diff(240) <= 1, "{asked} on {device}: {ups}");
+            assert!((peak(second_half) - 0.4).abs() < 0.01, "{}", peak(second_half));
+            mixer.mix_at(0);
+            assert_eq!(mixer.rate(), device);
+        }
+    }
+
+    #[test]
+    fn the_resampler_and_the_limiter_are_taken_over_while_it_plays() {
+        // a tone near the end of the band, at another rate: the rougher the reading, the farther from a pure tone it is
+        let rough = |resampler: Resampler| {
+            let (mut mixer, port) = Mixer::new(48_000);
+            port.controls.set_resampler(resampler);
+            let samples = (0..44_100)
+                .map(|i| ((i as f32 * 1.4).sin() * 16_384.0) as i16)
+                .collect();
+            let pcm = Arc::new(Pcm::new(samples, 44_100));
+            let control = Arc::new(VoiceControl::default());
+            control.left.set(1.0);
+            control.right.set(1.0);
+            let start = VoiceStart {
+                control,
+                loudness: 1.0,
+                inputs: vec![Input::Pcm(pcm)],
+                looping: false,
+                start: 0,
+                bus: Bus::Vehicle,
+                speaker: None,
+            };
+            assert!(port.start(Voice::new(start, 48_000.0)));
+            let out = render(&mut mixer, 24_000);
+            // a pure tone obeys x[n+1] + x[n-1] = 2 cos(w) x[n]
+            let twice = 2.0 * (1.4_f32 * 44_100.0 / 48_000.0).cos();
+            let off = out[9600..]
+                .windows(3)
+                .map(|w| (w[0] + w[2] - twice * w[1]).powi(2));
+            off.sum::<f32>().sqrt()
+        };
+        let all = Resampler::ALL.map(rough);
+        assert!(all.windows(2).all(|two| two[1] < 0.8 * two[0]), "{all:?}");
+
+        let loudest = |limits: bool| {
+            let (mut mixer, port) = Mixer::new(48_000);
+            port.controls.limits.store(limits, Relaxed);
+            for _ in 0..4 {
+                start(&port, tone(100), 1.0, Bus::Vehicle, true);
+            }
+            render(&mut mixer, 9600);
+            peak(&render(&mut mixer, 9600))
+        };
+        assert!((loudest(true) - crate::dsp::CEILING).abs() < 0.02);
+        assert_eq!(loudest(false), 1.0);
     }
 
     #[test]

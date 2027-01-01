@@ -11,18 +11,41 @@ use rsz_core::{Pose, Rng, VehicleId};
 
 use crate::bank::{BankOptions, SampleId, SoundBank, SoundFiles};
 use crate::definition::{Formula, SoundDef};
+use crate::dsp::Speaker;
 use crate::emitter::Emitter;
 use crate::head::HEAD_RADIUS;
 use crate::layout::{ChannelOrder, OutputMode};
 use crate::live::{LiveFeed, LiveSetup, live_input};
 use crate::mixer::{Meters, Mixer, MixerHandle, MixerPort};
 use crate::placement::{ProofingTable, hears_inside_variant};
+use crate::resampler::Resampler;
 use crate::reverb::Echo;
 use crate::scene::{Carrier, Listener, Scene, Source, SourceSetup};
 use crate::source::{Definition, Play, Sequence, combined_point, default_variation};
 use crate::spatial::{START_CUTOFF, velocity_between};
 use crate::streaming::Streamer;
 use crate::voice::Bus;
+
+/// What the player wants of the broadcast receivers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReceiverOptions {
+    /// Whether they work at all. Off, nothing is asked of the network.
+    pub enabled: bool,
+    /// The stations as they are sent, without the loudspeaker of the set.
+    pub clean: bool,
+    /// The file with the list of the stations, for whoever makes the receivers: [`crate::Station::read_list`] reads it.
+    pub stations: Arc<str>,
+}
+
+impl Default for ReceiverOptions {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            clean: false,
+            stations: "fmradio.txt".into(),
+        }
+    }
+}
 
 /// How the sound works. All of it can be changed while it plays, but for the ones said otherwise.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +72,17 @@ pub struct AudioOptions {
     /// The radius of the head for [`OutputMode::Headphones`], metres: the larger, the later a sound comes to the far ear.
     /// From 0.06 to 0.12.
     pub head_radius: f32,
+    /// Whether the peaks are turned down before they come. Off, what is too loud is cut.
+    pub limiter: bool,
+    /// How a sound is read at another pitch or rate than its own.
+    pub resampler: Resampler,
+    /// The rate the sound is mixed at, Hz, whatever the device has; 0 for that of the device. Changing it silences the output for a
+    /// moment.
+    pub mixing_rate: u32,
+    /// How the broadcast receivers work.
+    pub receiver: ReceiverOptions,
+    /// Whether the rails sing before a train.
+    pub rail_singing: bool,
 }
 
 impl Default for AudioOptions {
@@ -64,6 +98,11 @@ impl Default for AudioOptions {
             air_absorption: 0.0,
             output: OutputMode::Auto,
             head_radius: HEAD_RADIUS,
+            limiter: true,
+            resampler: Resampler::default(),
+            mixing_rate: 0,
+            receiver: ReceiverOptions::default(),
+            rail_singing: true,
         }
     }
 }
@@ -104,6 +143,11 @@ pub struct Audio {
     mixer: MixerHandle,
     rng: Rng,
     captions: Vec<Caption>,
+    receiver: ReceiverOptions,
+    rail_singing: bool,
+    mixing_rate: u32,
+    /// Those who speak by radio as it comes.
+    speakers: Vec<SourceId>,
     enabled: bool,
     trimmed: f64,
 }
@@ -141,6 +185,10 @@ impl Audio {
             mixer: Arc::new(Mutex::new(mixer)),
             rng: Rng::named(options.seed, "audio"),
             captions: Vec::new(),
+            receiver: ReceiverOptions::default(),
+            rail_singing: true,
+            mixing_rate: 0,
+            speakers: Vec::new(),
             enabled: true,
             trimmed: 0.0,
         };
@@ -157,6 +205,24 @@ impl Audio {
         self.port.controls.max_voices.store(voices, Relaxed);
         self.port.controls.set_mode(options.output);
         self.port.controls.head.set(options.head_radius);
+        self.port.controls.limits.store(options.limiter, Relaxed);
+        self.port.controls.set_resampler(options.resampler);
+        self.receiver.clone_from(&options.receiver);
+        self.rail_singing = options.rail_singing;
+        if options.mixing_rate != self.mixing_rate {
+            self.mixing_rate = options.mixing_rate;
+            self.lock_mixer().mix_at(options.mixing_rate);
+        }
+    }
+
+    /// What the player wants of the broadcast receivers.
+    pub fn receiver(&self) -> &ReceiverOptions {
+        &self.receiver
+    }
+
+    /// Whether the rails are to sing.
+    pub fn has_rail_singing(&self) -> bool {
+        self.rail_singing
     }
 
     /// The mixer, for an output to play.
@@ -554,7 +620,13 @@ impl Audio {
     pub fn add_live(&mut self, live: LiveSetup, setup: SourceSetup) -> (SourceId, LiveFeed) {
         let mut setup = setup;
         setup.bus = setup.bus.or(Some(Bus::Voice));
+        let is_radio = setup.bus == Some(Bus::Radio) && setup.speaker == Some(Speaker::RadioPhone);
         let id = self.insert(Definition::of_sample(None), None, setup);
+        if is_radio {
+            let slots = &mut self.slots;
+            self.speakers.retain(|id| lookup_mut(slots, *id).is_some());
+            self.speakers.push(id);
+        }
         let (input, feed) = live_input(live);
         if let Some(source) = lookup_mut(&mut self.slots, id) {
             // a voice is not to be shifted by the lot
@@ -563,6 +635,11 @@ impl Audio {
             self.emitters.push(emitter);
         }
         (id, feed)
+    }
+
+    /// Whether somebody speaks by radio as it comes, one of those of [`Audio::add_live`] through the loudspeaker of a radiotelephone.
+    pub fn is_radio_spoken(&self) -> bool {
+        self.speakers.iter().any(|id| self.is_playing(*id))
     }
 
     /// Lets `dt` seconds pass: moves the sources, starts and ends their samples. With 0 the simulation is paused, and

@@ -19,6 +19,9 @@ const LIST_EVERY: Duration = Duration::from_secs(5);
 /// The most messages kept for the log.
 const MAX_NEWS: usize = 1000;
 
+/// What the library of the original puts before the name of a device, in its settings too (`bare_output_name`).
+const PREFIX: &str = "OpenAL Soft on ";
+
 /// Why an output can't be opened.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum OutputError {
@@ -200,7 +203,11 @@ impl<B: OutputBackend> Keeper<B> {
 
     /// Takes the player's choice of the device, None for the default one of the system.
     fn choose(&mut self, device: Option<String>) {
-        self.chosen = device.filter(|d| !d.is_empty());
+        let bare = |device: String| match device.strip_prefix(PREFIX) {
+            Some(name) => name.to_owned(),
+            None => device,
+        };
+        self.chosen = device.map(bare).filter(|d| !d.is_empty());
         self.follower.start(self.chosen.is_some(), false, self.now);
         self.reopen();
     }
@@ -637,7 +644,8 @@ pub(crate) mod tests {
             panic!("{:?}", output.status());
         };
         wait(&|s| s.device.as_deref() == Some("speakers") && s.devices.len() == 2);
-        output.choose(Some("headset".into()));
+        // as the settings of the original have it
+        output.choose(Some("OpenAL Soft on headset".into()));
         wait(&|s| s.device.as_deref() == Some("headset"));
         output.list_devices();
         assert!(!output.take_news().is_empty());

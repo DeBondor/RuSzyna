@@ -2,6 +2,8 @@
 //! The running scenery as it is heard: its vehicles, the cabs near the player, what stands beside the line, the rails. The world says in
 //! [`NoiseScene`] what there is to hear, and is told where one listens from.
 
+use std::io::Read;
+use std::path::Path;
 use std::sync::Arc;
 
 use rsz_audio::rail_singing::{RailPoint, RailSinging, Tuning};
@@ -12,15 +14,14 @@ use rsz_vehicle_def::cab::CabSound;
 
 use super::cab::CabSounds;
 use super::scenery::ScenerySounds;
-use super::trains::{self, Tick, Trains};
+use super::trains::{self, ArcStruck, Tick, Trains};
 use crate::content::Content;
 use crate::world::running::noises::{CabNoise, Ear, Ears, Noise, NoiseScene, nearest_on};
 use crate::world::scene::Scene;
 use crate::world::{Heard, WorldSound};
 
-/// The list of the stations of the broadcast receiver, which the player writes into the folder of the game or an add-on. Without it
-/// the receiver only hisses, and the network is never asked for anything.
-const STATIONS: &str = "fmradio.txt";
+/// The most bytes of the list of the stations of the broadcast receiver.
+const LONGEST_LIST: u64 = 1 << 20;
 /// The most seconds the rules go on by at a time.
 const LONGEST: f64 = 0.5;
 
@@ -38,21 +39,34 @@ pub struct RunningSound {
     last: Option<u64>,
     time: f64,
     in_tunnel: bool,
+    /// The file with the stations as it was read.
+    list: Option<Arc<str>>,
 }
 
-fn stations(content: &Content) -> Vec<Station> {
-    let Some(file) = content.files.find(STATIONS) else {
-        return Vec::new();
+/// The stations of the broadcast receiver, from the list the player writes into the folder of the game, into an add-on, or anywhere
+/// else by its whole path. Without it the receiver only hisses, and the network is never asked for anything.
+fn stations(content: &Content, path: &str) -> Vec<Station> {
+    let bytes = match content.files.find(path) {
+        Some(file) => file.read_limited(LONGEST_LIST).ok(),
+        None if Path::new(path).is_absolute() => read_own(Path::new(path)),
+        None => None,
     };
-    let Ok(bytes) = file.read_limited(1 << 20) else {
+    let Some(bytes) = bytes else {
         return Vec::new();
     };
     let mut warnings = Vec::new();
     let list = Station::read_list(&rsz_text::decode(&bytes), &mut warnings);
     for warning in warnings {
-        tracing::warn!("{STATIONS}: {warning}");
+        tracing::warn!("{path}: {warning}");
     }
     list
+}
+
+fn read_own(path: &Path) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path).ok()?;
+    file.take(LONGEST_LIST).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
 }
 
 impl RunningSound {
@@ -60,7 +74,7 @@ impl RunningSound {
     pub fn new(content: &Arc<Content>, ears: Arc<Ears>) -> Self {
         Self {
             trains: Trains::default(),
-            cab: CabSounds::new(stations(content)),
+            cab: CabSounds::default(),
             scenery: ScenerySounds::new(content),
             content: Arc::clone(content),
             ears,
@@ -69,6 +83,34 @@ impl RunningSound {
             last: None,
             time: 0.0,
             in_tunnel: false,
+            list: None,
+        }
+    }
+
+    /// The arcs which struck in the last picture. To be called with every picture, also when there were none: from the first call on
+    /// the arcs of the simulation, which are among them, aren't played by themselves.
+    pub fn arcs(&mut self, audio: &mut Audio, struck: impl IntoIterator<Item = ArcStruck>) {
+        self.trains.arcs(audio, struck);
+    }
+
+    /// Takes over what the player chose, and tells the world what was said by the devices.
+    fn follow(&mut self, audio: &mut Audio) {
+        let language = audio.bank().language();
+        if self.ears.language().is_none_or(|before| *before != *language) {
+            self.ears.set_language(language);
+        }
+        for caption in audio.take_captions() {
+            // the world tells by itself what is said in the scenery, at the doors and by radio
+            if self.trains.owns(caption.source) || self.cab.owns(caption.source) {
+                self.ears.say(caption.text);
+            }
+        }
+        let list = &audio.receiver().stations;
+        if self.list.as_ref() != Some(list) {
+            let list = Arc::clone(list);
+            let stations = stations(&self.content, &list);
+            self.cab.set_stations(audio, stations);
+            self.list = Some(list);
         }
     }
 
@@ -181,14 +223,16 @@ impl RunningSound {
 
 impl WorldSound for RunningSound {
     fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64) {
+        self.follow(audio);
         if !audio.is_enabled() {
             self.ears.set(None);
             return;
         }
         self.ears.set(Some(Ear {
             place: audio.listener().position,
-            first_station: self.cab.first_station(),
-            radio_speaks: self.cab.speaks(),
+            first_station: self.cab.first_station().filter(|_| audio.receiver().enabled),
+            // a message of the scenery, or another player who speaks into the radio
+            radio_speaks: self.cab.speaks() || audio.is_radio_spoken(),
         }));
         let Some(noises) = &scene.noises else { return };
         self.trains.place(audio, scene, noises);

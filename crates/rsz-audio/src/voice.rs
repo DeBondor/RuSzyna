@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::*};
 
 use crate::decode::Pcm;
 use crate::dsp::{BLOCK, Speaker, SpeakerFilter, muffle_coefficient, settle};
+use crate::resampler::{Resampler, TAPS, sinc};
 use crate::ring::Ring;
 use crate::stage::Placing;
 
@@ -193,6 +194,8 @@ pub(crate) struct Voice {
     /// Where in the block being read the samples jump, to be bridged over.
     bridge: Option<usize>,
     pub audible: bool,
+    /// How it is read between its samples.
+    pub resampler: Resampler,
     /// The sampling rate of the output its filters are made for.
     rate: f32,
     pub placing: Placing,
@@ -234,6 +237,7 @@ fn read_pcm(
     at: &mut u64,
     step: u64,
     out: &mut [f32],
+    resampler: Resampler,
     around: impl Fn(isize) -> f32,
 ) -> usize {
     const SCALE: f32 = 1.0 / 32768.0;
@@ -242,6 +246,23 @@ fn read_pcm(
         let (index, t) = split(*at);
         if index >= end {
             return count;
+        }
+        if resampler == Resampler::Sinc {
+            const BEFORE: usize = TAPS / 2 - 1;
+            let own = index
+                .checked_sub(BEFORE)
+                .and_then(|first| samples.get(first..first + TAPS));
+            let near = std::array::from_fn(|tap| match own {
+                Some(own) => f32::from(own[tap]) * SCALE,
+                None => {
+                    let k = index as isize + tap as isize - BEFORE as isize;
+                    let own = usize::try_from(k).ok().and_then(|k| samples.get(k));
+                    own.map_or_else(|| around(k), |sample| f32::from(*sample) * SCALE)
+                }
+            });
+            *out = sinc(&near, t);
+            *at += step;
+            continue;
         }
         let y = match index.checked_sub(1).and_then(|i| samples.get(i..i + 4)) {
             Some(&[a, b, c, d]) => [a, b, c, d].map(|s| f32::from(s) * SCALE),
@@ -253,7 +274,7 @@ fn read_pcm(
                 }
             }),
         };
-        *out = cubic(y, t);
+        *out = resampler.between(y, t);
         *at += step;
     }
     out.len()
@@ -287,6 +308,7 @@ impl Voice {
             // one which starts in the middle of the sample begins softly, one at its start has the attack it was recorded with
             bridge: (single && start.start > 0).then_some(0),
             audible: false,
+            resampler: Resampler::default(),
             rate,
             placing: Placing::default(),
         }
@@ -391,7 +413,14 @@ impl Voice {
                         };
                         sample.map_or(0.0, |s| f32::from(*s) / 32768.0)
                     };
-                    filled += read_pcm(samples, &mut self.at, step, &mut out[filled..], around);
+                    filled += read_pcm(
+                        samples,
+                        &mut self.at,
+                        step,
+                        &mut out[filled..],
+                        self.resampler,
+                        around,
+                    );
                 }
                 Input::Stream(stream) => {
                     if !self.primed {
@@ -430,7 +459,7 @@ impl Voice {
                                 }
                             }
                         }
-                        out[filled] = cubic(self.window, split(self.at).1);
+                        out[filled] = self.resampler.between(self.window, split(self.at).1);
                         filled += 1;
                         self.at += step;
                     }

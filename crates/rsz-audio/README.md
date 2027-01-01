@@ -10,18 +10,19 @@ output. A port of the behaviour of `audio/` of MaSzyna without OpenAL.
   tuned with them; panning, cones, and the soundproofing between the cabs, the engine compartment and the outside, which
   also takes the high tones.
 - **Headphones and speakers around** beside the stereo, chosen by `AudioOptions::output`: see below.
-- **Mixer.** 32-bit float, cubic resampling, buses with volumes, the loudest voices mixed and the rest counted along,
-  everything smoothed so that nothing clicks, an echo for tunnels and halls, a limiter. The thread which plays allocates
+- **Mixer.** 32-bit float, resampling by one of four curves (`Resampler`), a rate of its own if one is asked for, buses with volumes, the loudest voices mixed and the rest counted along,
+  everything smoothed so that nothing clicks, an echo for tunnels and halls, a limiter which can be switched off. The thread which plays allocates
   nothing and waits for nobody.
 - **Samples.** ogg, flac, wav and mp3 decoded by symphonia, opus by ropus, on threads of their own and kept up to a memory
-  limit; those longer than 30 s are decoded as they play. Captions from the `-pl.txt` files next to the samples.
+  limit; those longer than 30 s are decoded as they play. Captions from the `-pl.txt` or `-en.txt` files next to the samples, by
+  `SoundBank::set_language`.
 - **Radio and voices.** The radiotelephone of a cab with its channels, the filter of its loudspeaker, and a stream input
   for the voices of the other players.
 - **Speech.** `Microphone` hears for as long as it is kept, `SpeechEncoder` makes Opus frames of 20 ms of it (24 kbit/s, some
   60 bytes each), `SpeechDecoder` turns those of another player into samples for an `Audio::add_live` of 48 kHz.
 - **Broadcast receiver.** `FmRadio` stands in a cab: noise and crackle between the stations, their streams over plain http,
   the loudspeaker of a cheap or a wooden set. No list of stations comes with the game; without one the network is never
-  used. The rights to a stream are the matter of whoever writes it into the list.
+  used. `AudioOptions::receiver` switches the sets off, or their loudspeakers. The rights to a stream are the matter of whoever writes it into the list.
 - **Singing of the rails** before a train, with the tracks supplied through the `Rails` trait. `listen` and `RailSinging::follow`
   are its two halves, for a simulation on another thread than the sound.
 - **Definitions written back:** `SoundDef` displays itself as the block it is read from.
@@ -51,13 +52,16 @@ variant, and brings a sound back once the listener is near. `Audio::render` fill
 
 ## Headphones and speakers around
 
-`OutputMode` has the names of the original (`auto`, `mono`, `stereo`, `headphones`, `quad`, `5.1`, `6.1`, `7.1`) and is changed
+`OutputMode` has the names of the original (`auto`, `mono`, `stereo`, `headphones`, `uhj`, `quad`, `5.1`, `6.1`, `7.1`; its `stereo-basic` is the `stereo` here) and is changed
 while the sound plays, with a fade of some 50 ms. `Auto` is stereo on two channels and the speakers around on a device with
 more. Headphones are never guessed: `OutputStatus::headphones` says when the system knows the device to be some, so that the
 settings can offer them. `Meters::mode` tells what is in use.
 
 **Speakers:** equal power between the two nearest ones. The channel for low tones stays silent; a receiver fills it by itself.
 Sounds without a place come from all sides, the interface from the front, the echo from all sides with a different one on each.
+
+**UHJ** folds all the sides into two channels by the matrix of Gerzon (`uhj.rs`), for a receiver which unfolds them. It isn't in
+`OutputMode::ALL`, the list for the settings.
 
 **Headphones** hear a computed head, not a measured one (`head.rs`): the delay between the ears by Woodworth's formula, the
 shadow of a ball by the filter of Brown and Duda, their five echoes of the outer ear for the height at 0.6 of their strength,
@@ -104,19 +108,21 @@ stations of the receiver are tested with a server within the test itself, on 127
 - Sounds are never dropped for want of sources: the quiet ones go on unheard. All clicks of a cut are faded over 10 ms.
 - A sound which ended by itself in the very frame it was stopped no longer has its next start cut off.
 - A sound played once whose sample isn't decoded within 3 s is left out.
+- A caption without a text in the language of the player is told in Polish; the C++ shows none.
+- The names of the resamplers are those of `Resampler`; the long ones of OpenAL Soft are taken for the nearest of them.
 - Closing bookends, tables and variants behave as in the C++, also where it is surprising: see `source.rs`.
 
 ## Missing
 
-- Measured ears (HRTF data sets), and the modes `uhj` and `stereo-basic` of the original.
+- Measured ears: the original has them from the data sets of OpenAL Soft, which are no part of it. So its choice of a profile
+  (`sound.hrtf`) has nothing to choose from.
 - Nobody has listened to the headphones or the speakers: everything is measured on buffers. How well a height or front and
   back can be told apart by ear is not known.
-- The choice of the resampler and of the mixing rate: it is always cubic, at the rate of the device. The limiter is always on.
-- Opus files of more than two channels. Stations over https, which the original doesn't have either. The knobs of the receiver
+- Streams are read by the cubic curve also where the sinc is asked for.
+- Stations over https, which the original doesn't have either. The knobs of the receiver
   are in `rsz-cab`, and `rsz-app` joins them with `FmRadio`.
-- The start offset of a streamed sound (longer than 30 s) whose file doesn't tell its length: it starts at its beginning.
 - Repairing a lost frame of a voice from the next one (the in-band correction of Opus), and cleaning the microphone of
-  noise and echo.
+  noise and echo. The original has neither.
 - What the vehicles do with their sounds (`vehicle/dynamic/sounds.cpp`, `vehicle/cab/sounds.cpp`) is in `rsz-app`.
 - `Output::open`, `Microphone::open` and `SystemBackend` have never been run on a real device: the tests may not open one. Everything above
   the backend is tested with a made up one.

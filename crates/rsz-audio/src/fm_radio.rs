@@ -302,7 +302,7 @@ impl Receiver {
     }
 
     /// The next piece of what the set gives.
-    fn piece(&mut self, frequency: f32) -> [f32; PIECE] {
+    fn piece(&mut self, frequency: f32, clean: bool) -> [f32; PIECE] {
         let mut out = [0.0; PIECE];
         let carrier = self.signal(frequency);
         let reception = self.station(carrier, &mut out);
@@ -336,7 +336,7 @@ impl Receiver {
         }
         self.reception = reception;
         self.carrier = carrier;
-        if let Some(speaker) = &mut self.speaker {
+        if let Some(speaker) = self.speaker.as_mut().filter(|_| !clean) {
             speaker.process(&mut out);
         }
         for sample in &mut out {
@@ -419,7 +419,8 @@ impl FmRadio {
             .place
             .owner
             .is_some_and(|owner| audio.carrier_position(owner).is_some());
-        if !state.power || !here || !audio.is_enabled() {
+        let (enabled, clean) = (audio.receiver().enabled, audio.receiver().clean);
+        if !state.power || !enabled || !here || !audio.is_enabled() {
             self.receiver.switch_off();
             if let Some((source, _)) = self.playing.take() {
                 audio.remove(source);
@@ -446,7 +447,10 @@ impl FmRadio {
         // squared, as the knobs of such sets go
         audio.set_gain(*source, state.volume.clamp(0.0, 1.0).powi(2));
         while feed.waiting() < PIECES * PIECE {
-            let piece = self.receiver.piece(frequency).map(|sample| sample * LOUDNESS);
+            let piece = self
+                .receiver
+                .piece(frequency, clean)
+                .map(|sample| sample * LOUDNESS);
             if feed.push(&piece) < PIECE {
                 break;
             }
@@ -528,7 +532,7 @@ mod tests {
         let mut out = Vec::new();
         for _ in 0..(seconds * 40.0) as usize {
             receiver.tune(frequency, 0.025);
-            out.extend(receiver.piece(frequency));
+            out.extend(receiver.piece(frequency, false));
         }
         out
     }
@@ -589,6 +593,26 @@ mod tests {
     }
 
     #[test]
+    fn the_clean_sound_goes_past_the_loudspeaker() {
+        let on_the_tone = |speaker: Option<Speaker>, clean: bool| {
+            let (mut receiver, _) = rig(speaker);
+            let mut out = Vec::new();
+            for _ in 0..40 {
+                receiver.tune(90.5, 0.025);
+                out.extend(receiver.piece(90.5, clean));
+            }
+            level(&out[22_050..], 1000.0)
+        };
+        let [bare, clean, through] = [
+            on_the_tone(None, false),
+            on_the_tone(Some(Speaker::Wooden), true),
+            on_the_tone(Some(Speaker::Wooden), false),
+        ];
+        assert_eq!(clean, bare);
+        assert!((through - bare).abs() > 0.05, "{through} {bare}");
+    }
+
+    #[test]
     fn a_set_in_the_cab() {
         let mut audio = Audio::new(
             MemoryFiles::default(),
@@ -634,6 +658,14 @@ mod tests {
         state.volume = 1.0;
         let full = play(&mut audio, &mut radio, &state, 100);
         assert!((full / half - 4.0).abs() < 0.3, "{half} {full}");
+        // the player wants no receivers: the stream is let go of as if it were switched off, and comes back with them
+        let mut options = AudioOptions::default();
+        options.receiver.enabled = false;
+        audio.set_options(&options);
+        assert_eq!(play(&mut audio, &mut radio, &state, 60), 0.0);
+        assert!(radio.station().is_none() && !radio.is_playing());
+        audio.set_options(&AudioOptions::default());
+        assert!(play(&mut audio, &mut radio, &state, 100) > 0.0);
         state.power = false;
         assert_eq!(play(&mut audio, &mut radio, &state, 60), 0.0);
         assert_eq!(audio.counts(), (0, 0));

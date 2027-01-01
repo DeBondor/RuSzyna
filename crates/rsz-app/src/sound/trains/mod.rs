@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use rsz_audio::{Audio, Play, ProofingTable, SourceId, SourceSetup};
-use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
+use rsz_core::{Rng, VehicleId};
 use rsz_physics::types::Side;
 use rsz_vehicle::destination::Announcement;
 use rsz_vehicle::world::Stock;
@@ -40,6 +40,9 @@ const WIPER_FILES: [&str; 2] = ["8522_motorak_wiper_from_park", "8522_motorak_wi
 const WIPER_RANGE: f32 = 8.0;
 /// The arcs of a pantograph are heard so far, metres.
 const ARC_RANGE: f32 = 250.0;
+/// The pitch of an arc, and how much of it is by chance; its volume, and how much of that is by its strength (`pantograph_arcing`).
+const ARC_PITCH: [f64; 2] = [0.85, 0.3];
+const ARC_GAIN: [f64; 2] = [0.4, 0.6];
 
 fn lerp(from: f64, to: f64, share: f64) -> f64 {
     from + (to - from) * share
@@ -357,8 +360,6 @@ impl Rig {
                     voice.set_gain(audio, f64::from(*gain));
                     if goes_on {
                         voice.hold(audio);
-                    } else if *slot == SoundSlot::PantographArc {
-                        voice.once(audio);
                     } else {
                         voice.exclusive(audio);
                     }
@@ -371,6 +372,14 @@ impl Rig {
             Noise::HandDoor(_, place, opens) => self.own_door(audio, *place, *opens),
             Noise::Announcement(_, said) => self.said.extend(said.iter().cloned()),
             _ => {}
+        }
+    }
+
+    /// An arc strikes at a pantograph, each with a pitch of its own and over the one before.
+    fn arc(&mut self, audio: &mut Audio, at: usize, gain: f64, chance: f64) {
+        if let Some(voice) = self.of(SoundSlot::PantographArc).get_mut(at) {
+            voice.set(audio, gain, ARC_PITCH[0] + ARC_PITCH[1] * chance);
+            voice.once(audio);
         }
     }
 
@@ -427,10 +436,34 @@ fn vehicle_of(noise: &Noise) -> Option<VehicleId> {
     }
 }
 
+/// An arc which struck at a pantograph.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArcStruck {
+    /// The vehicle.
+    pub vehicle: VehicleId,
+    /// Which of its pantographs.
+    pub pantograph: usize,
+    /// From 0 to 1.
+    pub strength: f32,
+}
+
 /// All vehicles in earshot.
-#[derive(Default)]
 pub struct Trains {
     rigs: BTreeMap<VehicleId, Rig>,
+    chance: Rng,
+    /// The pictures tell of the arcs, so those of the simulation are the same ones once more.
+    is_told_arcs: bool,
+}
+
+impl Default for Trains {
+    fn default() -> Self {
+        Self {
+            rigs: BTreeMap::new(),
+            // by chance only for the ear: nothing depends on it
+            chance: Rng::named(0, "arcs"),
+            is_told_arcs: false,
+        }
+    }
 }
 
 impl Trains {
@@ -485,8 +518,41 @@ impl Trains {
         }
     }
 
+    /// The arcs which struck since the last picture. From the first call on, also one without any, the arcs are told in this way only.
+    pub fn arcs(&mut self, audio: &mut Audio, struck: impl IntoIterator<Item = ArcStruck>) {
+        self.is_told_arcs = true;
+        for own in struck {
+            let gain = ARC_GAIN[0] + ARC_GAIN[1] * f64::from(own.strength.clamp(0.0, 1.0));
+            if let Some(rig) = self.rigs.get_mut(&own.vehicle) {
+                rig.arc(audio, own.pantograph, gain, self.chance.unit());
+            }
+        }
+    }
+
+    /// Whether a source is a device or a wheel of a vehicle, and not what is said at its doors.
+    pub fn owns(&self, source: SourceId) -> bool {
+        self.rigs.values().any(|rig| {
+            let wheels = rig.wheels.iter().flatten();
+            let mut own = rig.voices.iter().flatten().chain(wheels);
+            own.any(|voice| voice.id == source)
+        })
+    }
+
     /// Something happened to a vehicle.
     pub fn hear(&mut self, audio: &mut Audio, noises: &NoiseScene, noise: &Noise) {
+        if let Noise::Device {
+            vehicle,
+            slot: SoundSlot::PantographArc,
+            at: Some(at),
+            gain,
+            ends: false,
+        } = noise
+        {
+            if let Some(rig) = self.rigs.get_mut(vehicle).filter(|_| !self.is_told_arcs) {
+                rig.arc(audio, *at, f64::from(*gain), self.chance.unit());
+            }
+            return;
+        }
         let Some(id) = vehicle_of(noise) else { return };
         let now = noises.vehicles.binary_search_by_key(&id, |(own, _)| *own);
         if let (Some(rig), Ok(at)) = (self.rigs.get_mut(&id), now) {

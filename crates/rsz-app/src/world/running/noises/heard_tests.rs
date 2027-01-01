@@ -31,6 +31,8 @@ use crate::world::running::kinds::Kinds;
 use crate::world::running::{making, panel};
 use crate::world::scene::{Scene, VehicleScene, VehicleShake};
 
+mod told;
+
 /// Of the host.
 const HOST: PlayerId = PlayerId(0);
 /// Somebody without a desk.
