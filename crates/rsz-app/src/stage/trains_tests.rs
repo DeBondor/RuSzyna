@@ -127,7 +127,15 @@ fn the_first_of_two_submodels_of_one_name_is_shown() {
         ..PartState::default()
     };
     let scene = scene(kind(), vec![lamp], Works::default());
-    let (_, states) = look_of(&info, VehicleModel::Main, &scene.vehicles[0], &scene, false, None);
+    let (_, states) = look_of(
+        &info,
+        VehicleModel::Main,
+        &scene.vehicles[0],
+        &scene,
+        false,
+        None,
+        &mut Default::default(),
+    );
     let shown: Vec<_> = states
         .iter()
         .map(|state| (state.submodel, state.visible))
@@ -141,7 +149,18 @@ fn snow_lies_on_a_vehicle_only_in_winter() {
     let mut scene = scene(kind(), Vec::new(), Works::default());
     for (season, lies) in [(Season::Winter, true), (Season::Summer, false)] {
         scene.weather.season = season;
-        let look = |which| look_of(&info, which, &scene.vehicles[0], &scene, false, None).1;
+        let look = |which| {
+            look_of(
+                &info,
+                which,
+                &scene.vehicles[0],
+                &scene,
+                false,
+                None,
+                &mut Default::default(),
+            )
+            .1
+        };
         assert_eq!(look(VehicleModel::Main)[0].visible, Some(lies));
         assert!(look(VehicleModel::Attachment(0)).is_empty());
     }
@@ -237,4 +256,39 @@ fn the_lamps_of_an_end_shine_as_one_by_their_picture() {
     // two of them: once the light of the bulb, as `renderlight.factor`
     assert!((lamps[1].colour.x - 1.0).abs() < 1e-3, "{}", lamps[1].colour);
     assert!(lamps[1].position.x == 0.0 && right.position.x < 0.0);
+}
+
+#[test]
+fn the_variants_of_a_model_of_a_vehicle_are_in_its_picture() {
+    use rsz_model::eu07m::{Attached, Component, Rigged, Target, Variants};
+
+    let mut rigged = Rigged {
+        model: model(&["new", "old", "wall"]),
+        ..Rigged::default()
+    };
+    let find = |name: &str| rigged.model.find(name).expect("it");
+    let (new, old) = ([find("new")], [find("old")]);
+    let variants = Variants::new("age", 1, [("new", &new[..]), ("old", &old[..])]);
+    rigged.components.push(Attached {
+        target: Target::Model,
+        component: Component::Variants(variants),
+    });
+    let info = ModelInfo::rigged(&rigged);
+    let scene = scene(kind(), Vec::new(), Works::default());
+    let vehicle = &scene.vehicles[0];
+    let (pose, states) = look_of(
+        &info,
+        VehicleModel::Main,
+        vehicle,
+        &scene,
+        false,
+        [],
+        &mut Hang::default(),
+    );
+    assert!(pose.is_none(), "nothing of it moves");
+    let seen: Vec<_> = states
+        .iter()
+        .map(|state| (state.submodel, state.visible))
+        .collect();
+    assert_eq!(seen, [(0, Some(false)), (1, Some(true))]);
 }

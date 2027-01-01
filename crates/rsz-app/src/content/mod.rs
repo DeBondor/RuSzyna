@@ -4,6 +4,7 @@
 //! [`Content::load`] does it in one go on a thread of its own. The files of models and textures aren't read there but when they are
 //! first seen, by the [`stage`](crate::stage).
 
+pub mod behaviour;
 pub mod files;
 pub mod footing;
 pub mod ground;
@@ -24,7 +25,7 @@ pub mod watch;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -56,7 +57,7 @@ use crate::content::reading::{Platforms, Reading};
 use crate::content::structures::Structures;
 use crate::content::trees::Trees;
 use crate::content::vehicle::{Kinds, VehicleKind, key_of};
-use crate::stage::line::swept::{self, Found};
+use crate::stage::line::swept::{self, Found, Swept};
 pub use watch::{Progress, Stage, Watch};
 
 /// The most faults of each kind written to the log.
@@ -276,6 +277,8 @@ pub struct Content {
     pub simulated_wish: rsz_sim::load::Wish,
     /// The scenery as the simulation has it, for the first who asks.
     simulation: Mutex<Option<Simulated>>,
+    /// As in [`Content::swept`].
+    swept: OnceLock<Vec<Arc<Swept>>>,
 }
 
 /// Why there is nothing to play.
@@ -491,6 +494,7 @@ impl Content {
             report: Report::default(),
             simulated_wish: wish.of_simulation(),
             simulation: Mutex::new(simulation),
+            swept: OnceLock::new(),
             files,
         };
         content.report.seconds = clock.parts;
@@ -679,6 +683,20 @@ impl Content {
     /// models of the entries; here it follows those of our own too, which have taken these numbers.
     pub fn pole_number(&self, pole: usize) -> InstanceId {
         InstanceId::from(self.places.models.len() + pole)
+    }
+
+    /// What the scenery lays along curves, by squares, to be seen and to be stood on. The first who asks waits until it is made, a second or
+    /// so for a large station; a scenery without any costs a look at each of its entries.
+    pub fn swept(&self) -> &[Arc<Swept>] {
+        self.swept.get_or_init(|| {
+            let raise_cant = rsz_track::Settings::default().raise_cant;
+            let faults = Diagnostics::default();
+            let squares = swept::swept(&self.files, &self.entries, raise_cant, &faults);
+            for fault in faults.take() {
+                tracing::warn!(at = %format!("{}:{}", fault.at.file, fault.at.line), "{}", fault.message);
+            }
+            squares.into_values().map(Arc::new).collect()
+        })
     }
 }
 

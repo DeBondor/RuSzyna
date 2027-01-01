@@ -46,6 +46,9 @@ pub fn gap(rail: f64, temperature: f64) -> f64 {
     (EXPANSION * rail * (CLOSING_TEMPERATURE - temperature)).clamp(0.0, MOST_GAP)
 }
 
+/// By how much a gap has to open or close before it is laid again, metres.
+pub const GAP_STEP: f64 = 0.000_25;
+
 /// How loud a wheel goes over a gap, as a factor of the volume.
 pub fn clatter(gap: f64) -> f64 {
     CLOSED_CLATTER + (1.0 - CLOSED_CLATTER) * gap.clamp(0.0, MOST_GAP) / USUAL_GAP

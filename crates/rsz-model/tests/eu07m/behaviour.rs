@@ -43,7 +43,7 @@ fn channel(maker: &mut Maker, name: &str, kind: u32, component: u32) {
     maker.component(component::CHANNEL, target::MODEL, 0, &data);
 }
 
-const DAY: &dyn Fn(f32) -> bool = &|state| state == 1.0;
+const DAY: &dyn Fn(u16, f32) -> bool = &|_, state| state == 1.0;
 
 #[test]
 fn one_state_of_the_variants_is_shown_at_a_time() {

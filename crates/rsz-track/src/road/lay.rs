@@ -11,10 +11,11 @@ use rsz_scenery::{Entry, Path, Stretch, Surroundings, TrackKind, Way};
 use rsz_text::Diagnostics;
 
 use super::axis::{Axis, bezier, plan};
+use super::bay_lanes::bay_lane_paths;
 use super::definition::{RoadDefinition, as_laid};
 use super::junction::{JunctionDefinition, WayKind, flat, kinds_of, turn_angle};
 use super::point::RoadPointDefinition;
-use super::{Gate, GateWay, Junction, Lane, Road, Roads};
+use super::{Gate, GateWay, Junction, Lane, OrderId, Road, Roads};
 use crate::connect::Over;
 use crate::network::Network;
 use crate::settings::{Names, Settings};
@@ -92,7 +93,7 @@ impl RoadPlan {
 }
 
 /// What all the paths of a road or a junction have.
-struct Surface {
+pub(super) struct Surface {
     friction: f32,
     sound_distance: f32,
     quality: i32,
@@ -100,7 +101,7 @@ struct Surface {
 }
 
 impl Surface {
-    fn of_road(road: &RoadDefinition) -> Self {
+    pub(super) fn of_road(road: &RoadDefinition) -> Self {
         Self {
             friction: road.friction,
             sound_distance: road.sound_distance,
@@ -110,7 +111,13 @@ impl Surface {
     }
 
     /// An invisible road for the traffic of one lane: a plain one, or a crossing of two paths.
-    fn track(&self, name: String, paths: Vec<Stretch>, width: f32, velocity: f32) -> rsz_scenery::Track {
+    pub(super) fn track(
+        &self,
+        name: String,
+        paths: Vec<Stretch>,
+        width: f32,
+        velocity: f32,
+    ) -> rsz_scenery::Track {
         let mut track = rsz_scenery::Track {
             way: Way::Road,
             kind: if paths.len() > 1 {
@@ -139,7 +146,7 @@ impl Surface {
 }
 
 /// The name of a path of something with a name; nothing without one.
-fn named(name: &str, part: &str) -> String {
+pub(super) fn named(name: &str, part: &str) -> String {
     if name.is_empty() {
         String::new()
     } else {
@@ -148,12 +155,12 @@ fn named(name: &str, part: &str) -> String {
 }
 
 /// A path of a lane, before it is in the network.
-struct LanePath {
-    road: usize,
-    lane: usize,
+pub(super) struct LanePath {
+    pub(super) road: usize,
+    pub(super) lane: usize,
     /// The ends of the axis it is at: both for a lane which is there all along.
-    ends: [bool; 2],
-    track: rsz_scenery::Track,
+    pub(super) ends: [bool; 2],
+    pub(super) track: rsz_scenery::Track,
 }
 
 /// The paths of the lanes of a piece of a road.
@@ -163,6 +170,9 @@ fn lane_paths(index: usize, name: &str, road: &RoadDefinition, raised: bool, pat
     for (lane, data) in road.lanes.iter().enumerate() {
         let along = road.is_along(lane);
         let own = named(name, &road.lane_name(lane));
+        if bay_lane_paths((index, road, &surface), (lane, &own), raised, paths) {
+            continue;
+        }
         let direction = usize::from(!along);
         let mut add = |name: String, path: Stretch, ends: [bool; 2]| {
             paths.push(LanePath {
@@ -243,7 +253,16 @@ impl Network {
             diagnostics,
             owners: BTreeMap::new(),
         };
+        let mut bus_stops = Vec::new();
         for (index, road) in roads.iter_mut().enumerate() {
+            if !road.definition.busbays.is_empty() {
+                let own = paths.iter().filter(|path| path.road == index);
+                let lanes: Vec<_> = own
+                    .map(|path| path.lane)
+                    .zip(road.tracks.iter().copied())
+                    .collect();
+                bus_stops.extend(layer.lead_bays(index, road, &lanes));
+            }
             layer.lead_lanes(road);
             for track in road.tracks.iter().chain(&road.links) {
                 layer.owners.insert(*track, index);
@@ -273,21 +292,26 @@ impl Network {
             owners,
             ..Roads::default()
         };
+        for (bay, stop) in bus_stops.iter().enumerate() {
+            laid.orders.insert(stop.stand, vec![OrderId::BusStand(bay)]);
+            laid.orders.insert(stop.beside, vec![OrderId::BusLane(bay)]);
+        }
+        laid.bus_stops = bus_stops;
         laid.bind_points(&network, &described.points, names, diagnostics);
         (network, laid)
     }
 }
 
 /// Lays what leads from lane to lane, once the lanes themselves are joined by their ends.
-struct Layer<'a> {
-    network: &'a mut Network,
+pub(super) struct Layer<'a> {
+    pub(super) network: &'a mut Network,
     diagnostics: &'a Diagnostics,
     /// The road of each path of a road, but for those which turn back.
     owners: BTreeMap<TrackId, usize>,
 }
 
 /// The start of a plain track.
-fn start_of(track: TrackId) -> Link {
+pub(super) fn start_of(track: TrackId) -> Link {
     Link {
         track,
         path: 0,
@@ -296,7 +320,7 @@ fn start_of(track: TrackId) -> Link {
 }
 
 impl Layer<'_> {
-    fn add(&mut self, track: &rsz_scenery::Track, at: Option<&rsz_text::Location>) -> TrackId {
+    pub(super) fn add(&mut self, track: &rsz_scenery::Track, at: Option<&rsz_text::Location>) -> TrackId {
         let at = at.cloned().unwrap_or_else(|| rsz_text::Location::new("", 0));
         self.network
             .add_track(track, at, &mut HashMap::new(), self.diagnostics);
@@ -315,7 +339,7 @@ impl Layer<'_> {
     /// Ties a path to the lane it goes on from and to those it leads to, by hand: lanes which come together share the one they lead
     /// to, which is more than joining ends can express. A path with more ways is a crossing, whose points are numbered: the start, the
     /// end of the first way, then of three roads the end of the second one, and of four those of the third and the second one.
-    fn tie(&mut self, link: TrackId, from: TrackId, to: &[TrackId]) {
+    pub(super) fn tie(&mut self, link: TrackId, from: TrackId, to: &[TrackId]) {
         const PLAIN: [(u8, u8); 1] = [(0, 1)];
         const THREE: [(u8, u8); 2] = [(0, 1), (1, 0)];
         const FOUR: [(u8, u8); 3] = [(0, 1), (1, 1), (1, 0)];
@@ -396,18 +420,7 @@ impl Layer<'_> {
                 let paths = if ways.len() == 1 {
                     ways.clone()
                 } else {
-                    // a crossing is level across and isn't raised as a rolled path is
-                    let level = |path: &Stretch| {
-                        let lift = |point, roll| if raised { as_laid(point, roll) } else { point };
-                        Stretch {
-                            start: lift(path.start, path.roll[0]),
-                            end: lift(path.end, path.roll[1]),
-                            roll: [0.0; 2],
-                            radius: 0.0,
-                            ..*path
-                        }
-                    };
-                    crossing(&ways.iter().map(level).collect::<Vec<_>>())
+                    crossing(&ways.iter().map(|path| levelled(path, raised)).collect::<Vec<_>>())
                 };
                 let link = self.add(&surface.track(name, paths, data.width, data.velocity), None);
                 self.tie(link, head, &tails);
@@ -764,9 +777,21 @@ struct ArmLanes {
     weight: f32,
 }
 
+/// A path as one of a crossing, which is level across and isn't raised as a rolled path is.
+pub(super) fn levelled(path: &Stretch, raised: bool) -> Stretch {
+    let lift = |point, roll| if raised { as_laid(point, roll) } else { point };
+    Stretch {
+        start: lift(path.start, path.roll[0]),
+        end: lift(path.end, path.roll[1]),
+        roll: [0.0; 2],
+        radius: 0.0,
+        ..*path
+    }
+}
+
 /// The two paths of a crossing which has these ways from one point: with two of them, the second path starts where the first one does;
 /// with three, it goes between its third and its fourth point.
-fn crossing(ways: &[Stretch]) -> Vec<Stretch> {
+pub(super) fn crossing(ways: &[Stretch]) -> Vec<Stretch> {
     match ways {
         [first, second, third] => vec![
             *first,

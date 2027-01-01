@@ -16,14 +16,15 @@ use rsz_model::{
 };
 use rsz_scenery::Name;
 use rsz_text::Diagnostics;
-use rsz_track::Network;
 use rsz_track::mesh::{Mesher, RailProfile, TextureInfo};
+use rsz_track::sweep::{Sweep, Sweeps};
+use rsz_track::{Described, Network};
 use rsz_vfs::Vfs;
 use rsz_walk::ground::GroundChunk;
 use rsz_walk::mesh::{Surface, Triangle};
 
 use super::ground::GroundStore;
-use super::places::{Models, Places};
+use super::places::{Models, Places, material_folder, model_file};
 use crate::objects::{ObjectState, PartPose};
 
 /// The side of a square \[m\].
@@ -36,6 +37,10 @@ const SORT: f64 = 100.0;
 const MOST_TRIANGLES: usize = 600_000;
 /// Triangles of models kept for the next square, by how many there are.
 const KEPT: usize = 2_000_000;
+/// What is laid along a curve farther from a square than this isn't looked at \[m\].
+const SWEEP_REACH: f64 = 40.0;
+/// Triangles of what is laid along curves kept for the next square.
+const KEPT_SWEPT: usize = 300_000;
 /// The side of the small picture holes are looked for in, pixels.
 const SMALL: u32 = 32;
 
@@ -74,6 +79,8 @@ pub fn cells_near(place: DVec3, distance: f64) -> impl Iterator<Item = Cell> {
 /// The triangles of a model, in its frame.
 type Solid = Arc<Vec<[Vec3; 3]>>;
 type SolidKey = (Arc<str>, Option<Name>);
+/// The triangles of something laid along a curve, in the world.
+type Laid = Arc<Vec<[DVec3; 3]>>;
 
 #[derive(Default)]
 struct Shelf {
@@ -131,6 +138,11 @@ pub struct Footing {
     holes: Mutex<HashMap<String, bool>>,
     /// The textures of the ballast of all tracks, found once: that looks at every track.
     ballast: OnceLock<Arc<[Option<Name>]>>,
+    /// What is laid along curves.
+    sweeps: Sweeps,
+    /// The triangles of some of these, by their numbers, the last used last, and the models they are made of.
+    swept: Mutex<Vec<(usize, Laid)>>,
+    laid: Mutex<HashMap<String, Option<Arc<Model>>>>,
 }
 
 impl std::fmt::Debug for Footing {
@@ -209,7 +221,16 @@ impl Footing {
             shelf: Mutex::default(),
             holes: Mutex::default(),
             ballast: OnceLock::new(),
+            sweeps: Sweeps::default(),
+            swept: Mutex::default(),
+            laid: Mutex::default(),
         }
+    }
+
+    /// With what the scenery lays along curves: platforms, walls.
+    pub fn with_swept(mut self, sweeps: Sweeps) -> Self {
+        self.sweeps = sweeps;
+        self
     }
 
     /// The models which events hide or move: they are in no square.
@@ -304,6 +325,20 @@ impl Footing {
         };
         ground.near(low, high, |_, triangle| builder.add(triangle));
         add_tracks(network, self.ballast_of(network), &mut builder);
+        for (number, sweep) in self.sweeps.all.iter().enumerate() {
+            let Some((least, most)) = sweep.what.bounds() else {
+                continue;
+            };
+            let is_apart = most.x + SWEEP_REACH < low.x
+                || least.x - SWEEP_REACH > high.x
+                || most.z + SWEEP_REACH < low.y
+                || least.z - SWEEP_REACH > high.y;
+            if !is_apart {
+                self.swept_of(number, sweep)
+                    .iter()
+                    .for_each(|triangle| builder.add(*triangle));
+            }
+        }
         for id in near(&self.grid, low, high) {
             let Some(place) = models.get(id.index()) else {
                 continue;
@@ -314,6 +349,62 @@ impl Footing {
             }
         }
         GroundChunk::new(origin, builder.triangles)
+    }
+
+    /// The triangles of what is laid along a curve one can't see through. A long platform is a part of many squares, so the last ones are kept.
+    fn swept_of(&self, number: usize, sweep: &Described<Sweep>) -> Laid {
+        {
+            let mut kept = lock(&self.swept);
+            if let Some(at) = kept.iter().position(|(own, _)| *own == number) {
+                let own = kept.remove(at);
+                let triangles = Arc::clone(&own.1);
+                kept.push(own);
+                return triangles;
+            }
+        }
+        let find = |name: &str| {
+            if let Some(known) = lock(&self.laid).get(name) {
+                return known.clone();
+            }
+            let model = model_file(&self.files, name).and_then(|path| self.read(&path));
+            let model = model.map(|mut model| {
+                // a template may lay models of several folders
+                let folder = material_folder(name);
+                let ids: Vec<SubmodelId> = model.iter().map(|(id, _)| id).collect();
+                for id in ids {
+                    if let rsz_model::Surface::Material(name) = &mut model[id].surface {
+                        *name = format!("{folder}|{name}");
+                    }
+                }
+                Arc::new(model)
+            });
+            lock(&self.laid).insert(name.to_owned(), model.clone());
+            model
+        };
+        // who draws the scenery tells of its faults
+        let shapes = sweep.shapes(&find, &self.files, &Diagnostics::default());
+        let solid = shapes.iter().filter(|shape| match &shape.look.surface {
+            rsz_model::Surface::Material(whole) => {
+                let (folder, name) = whole.split_once('|').unwrap_or(("textures/", whole));
+                !self.has_holes(folder, name)
+            }
+            rsz_model::Surface::Skin(_) => {
+                let skin = shape.look.skin.as_deref();
+                !skin.is_some_and(|name| self.has_holes("textures/", name))
+            }
+            rsz_model::Surface::Colour => true,
+        });
+        let triangles = solid.flat_map(|shape| {
+            let corners = shape.vertices.as_chunks::<3>().0.iter();
+            corners.map(|corners| corners.map(|corner| corner.position))
+        });
+        let triangles: Laid = Arc::new(triangles.collect());
+        let mut kept = lock(&self.swept);
+        kept.push((number, Arc::clone(&triangles)));
+        while kept.len() > 1 && kept.iter().map(|(_, own)| own.len()).sum::<usize>() > KEPT_SWEPT {
+            kept.remove(0);
+        }
+        triangles
     }
 
     /// The textures of the ballast of all tracks as the scenery has them.

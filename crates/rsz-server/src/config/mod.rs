@@ -61,6 +61,8 @@ pub struct ServerSection {
     pub weather: Option<String>,
     /// Optional initial air temperature in degrees Celsius.
     pub temperature: Option<f32>,
+    /// Keep the logic of the scenery ready only near trains and players, and the rest packed in memory.
+    pub regions: bool,
 }
 
 impl Default for ServerSection {
@@ -78,6 +80,7 @@ impl Default for ServerSection {
             date: None,
             weather: None,
             temperature: None,
+            regions: false,
         }
     }
 }
@@ -470,6 +473,10 @@ impl ServerConfig {
             // No rendering on a dedicated server: skip eager vehicle submodel mesh scanning.
             vehicle_models: false,
             now: Some(now()),
+            regions: rsz_sim::regions::Settings {
+                on: self.server.regions,
+                ..Default::default()
+            },
             ..Wish::default()
         })
     }

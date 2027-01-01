@@ -105,7 +105,7 @@ pub fn transform_of(model: &rsz_scenery::Model) -> DMat4 {
 
 /// Where the file of a model of the scenery is, without its extension: that of the format EU07M goes first, then the binary one,
 /// wherever they are.
-fn model_file(files: &Vfs, name: &str) -> Option<String> {
+pub(super) fn model_file(files: &Vfs, name: &str) -> Option<String> {
     let name = name.replace('\\', "/").to_lowercase();
     let name = name.trim_start_matches(['/', '#']);
     let stem = name
@@ -124,7 +124,7 @@ fn model_file(files: &Vfs, name: &str) -> Option<String> {
         .map(|(_, path)| path)
 }
 
-fn material_folder(name: &str) -> String {
+pub(super) fn material_folder(name: &str) -> String {
     let name = name.replace('\\', "/").to_lowercase();
     match name.trim_start_matches('/').rsplit_once('/') {
         Some((folder, _)) => format!("textures/{folder}/"),

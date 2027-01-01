@@ -148,8 +148,8 @@ RSZ_MODEL_REFERENCE=.../model.exe cargo test -p rsz-model --test eu07m -- --incl
 
 ## Missing
 
-- Drawing bent meshes, the vertices of lamps (`Rigged::light_vertices`) and the coarser levels of detail is of the renderer. No program
-  calls `Rigged::shown` or `apply_springs` yet. Chains, sockets, collisions and emitters are given, and nothing here acts by them.
+- Drawing bent meshes, the vertices of lamps (`Rigged::light_vertices`) and the coarser levels of detail is of the renderer. `rsz-app` calls
+  `Rigged::shown`, `apply_springs` and `Details::shapes_of` where it draws models; the original reads all three and does nothing by them. Chains, sockets, collisions and emitters are given, and nothing here acts by them.
 - Making `.ng3d` files (`eu07m_convert.cpp`, `eu07m_pack.cpp`). The writer of the tests is for tests.
 - `convertmodels`: transforms worked into the vertices, the extra root ("banana") for vehicles, saving the `.e3d` made of a `.t3d`
   as the game runs. By default the original does the first two for no model.

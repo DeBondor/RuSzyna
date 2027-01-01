@@ -6,8 +6,10 @@ use std::sync::Arc;
 
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_model::Kind;
+use rsz_model::rig::Animator;
 use rsz_render::frame::SubmodelState;
 
+use crate::content::behaviour::Behaviour;
 use crate::content::models::{LIGHTS, ModelInfo};
 
 /// A lamp which goes on in the dark does so below this brightness, unless the scenery says another.
@@ -256,6 +258,42 @@ impl Lights {
                 visible: Some((self.level(usize::from(*slot)) >= 0.5) == *lit),
                 ..SubmodelState::default()
             });
+        }
+    }
+}
+
+impl Lights {
+    /// What the variants and the lamps of its components come to, after all else that was said of the submodels. Only for a model which has them.
+    pub fn components(
+        &self,
+        info: &ModelInfo,
+        behaviour: &Behaviour,
+        animator: &Animator,
+        colours: &[Option<[f32; 3]>],
+        states: &mut Vec<SubmodelState>,
+    ) {
+        let level = |slot: u16, state: f32| match usize::from(slot) {
+            slot if slot < LIGHTS => self.level(slot),
+            _ => f32::from(u8::from(mode(state).0 == Mode::On)),
+        };
+        let lamps = behaviour.show(animator, &|slot, state| level(slot, state) > 0.0, states);
+        for (lamp, parts) in lamps.into_iter().filter(|(lamp, _)| lamp.lit) {
+            let given = colours.get(usize::from(lamp.slot)).copied().flatten();
+            let colour = given.map(Vec3::from).or(lamp.colour);
+            let named = info.lights.get(usize::from(lamp.slot)).and_then(|[on, _]| *on);
+            for part in parts.into_iter().filter(|part| Some(*part) != named) {
+                let mut own = Vec::new();
+                shine(info, part, level(lamp.slot, lamp.state), colour, &mut own);
+                for new in own {
+                    match states.iter_mut().find(|state| state.submodel == new.submodel) {
+                        Some(state) => {
+                            (state.emission, state.colour, state.opacity) =
+                                (new.emission, new.colour, new.opacity);
+                        }
+                        None => states.push(new),
+                    }
+                }
+            }
         }
     }
 }

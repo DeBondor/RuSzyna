@@ -20,6 +20,7 @@ use rsz_vehicle::world::{Stock, StockModels};
 use rsz_vfs::Vfs;
 use rsz_walk::VehicleMotion;
 
+use crate::content::behaviour::Hang;
 use crate::content::materials::Materials;
 use crate::content::models::{LoadedModel, ModelInfo, ModelShelf};
 use crate::content::vehicle::VehicleKind;
@@ -157,7 +158,15 @@ impl Sitter {
         which: VehicleModel,
         info: &ModelInfo,
     ) -> (Option<Arc<[rsz_core::glam::Mat4]>>, Vec<SubmodelState>) {
-        look_of(info, which, &self.scene, &Scene::default(), false, [])
+        look_of(
+            info,
+            which,
+            &self.scene,
+            &Scene::default(),
+            false,
+            [],
+            &mut Hang::default(),
+        )
     }
 
     /// How far the load is over its place in the file, metres.

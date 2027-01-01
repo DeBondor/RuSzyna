@@ -3,7 +3,7 @@
 //! A model of the scenery which can change: its lights, its clock, its displays, its season, and what events and clips move of it.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use rsz_core::InstanceId;
 use rsz_core::glam::{DMat4, DVec3, Mat4};
@@ -15,6 +15,7 @@ use rsz_sim::movement::Movement;
 use rsz_weather::Season;
 
 use super::{Skins, View, surroundings};
+use crate::content::behaviour::Hang;
 use crate::content::models::ModelInfo;
 use crate::content::places::ModelPlace;
 use crate::stage::ids;
@@ -45,6 +46,9 @@ pub(super) struct Lively {
     change: Option<ModelChange>,
     /// What its clips and channels do, and the moment its pose is of.
     animator: Option<(Animator, f64)>,
+    /// What swings in it, and that it has come to rest.
+    hang: Hang,
+    hangs_still: bool,
     /// The parts of lamps its states were made of.
     shared_lamps: usize,
     letters: Vec<Instance>,
@@ -79,6 +83,8 @@ impl Lively {
             season: None,
             change: None,
             animator: None,
+            hang: Hang::default(),
+            hangs_still: false,
             shared_lamps: 0,
             letters: Vec::new(),
             text: None,
@@ -105,7 +111,8 @@ impl Lively {
         // the letters of a display come and go with the distance, and the pictures an event gave are laid on what is drawn by itself.
         // What was moved may reach out of its section
         let given = &view.scene.displays.skins;
-        let is_moved = info.rig.is_some() || change.is_some_and(|change| !change.motions.is_empty());
+        let hangs = info.behaviour.as_ref().is_some_and(|own| own.has_springs());
+        let is_moved = info.rig.is_some() || hangs || change.is_some_and(|change| !change.motions.is_empty());
         let is_own =
             !self.letters.is_empty() || is_moved || given.contains_key(&InstanceId::from(self.place));
         if self.calm < CALM || is_own {
@@ -145,9 +152,21 @@ impl Lively {
         let mut anew = self.season != Some(season);
         self.season = Some(season);
         anew |= std::mem::replace(&mut self.shared_lamps, info.shared_lamps.len()) != info.shared_lamps.len();
-        let states = change
+        let moved = self.change.as_ref() != change;
+        if moved {
+            self.change = change.cloned();
+        }
+        let by_rig = self.animate(view.scene.moment, place, info, away, moved);
+        let mut states = change
             .and_then(|change| change.lights.as_deref())
             .unwrap_or(&place.lights);
+        let of_components;
+        if let Some(behaviour) = &info.behaviour {
+            of_components = behaviour.lamp_states(self.animator(), states);
+            states = &of_components;
+            // a channel may choose another variant
+            anew |= moved;
+        }
         if let Some(since) = change.and_then(|change| change.flash_since.as_deref()) {
             self.lights.switched(since);
         }
@@ -169,6 +188,10 @@ impl Lively {
             for display in &info.displays {
                 states.extend(children(info, *display).map(|child| hidden(child, true)));
             }
+            if let Some(behaviour) = &info.behaviour {
+                self.lights
+                    .components(info, behaviour, self.animator(), &place.colours, &mut states);
+            }
             self.states = states.into();
             let row = letters(place, info, self.text.as_deref());
             let letter = |(number, (transform, states)): (usize, (DMat4, Vec<SubmodelState>))| {
@@ -181,17 +204,15 @@ impl Lively {
             };
             self.letters = row.into_iter().enumerate().map(letter).collect();
         }
-        let moved = self.change.as_ref() != change;
-        if moved {
-            self.change = change.cloned();
-        }
-        let by_rig = self.animate(view.scene.moment, place, info, away, moved);
         let now = surroundings(view.scene);
         let ticks = info.has_clock && away < CLOCKS && self.clock != Some(now);
         if ticks {
             self.clock = Some(now);
         }
-        let posed = moved || by_rig || ticks;
+        let hangs = info.behaviour.as_ref().filter(|own| own.has_springs());
+        let is_first = hangs.is_some() && self.pose.is_none();
+        let swings = hangs.is_some_and(|own| own.swings() && away < CLOCKS) && !self.hangs_still;
+        let posed = moved || by_rig || ticks || is_first || swings;
         if posed {
             // the clips first, then the channels; what an event turned or shifted goes over both
             let mut rigged = Pose::default();
@@ -205,12 +226,27 @@ impl Lively {
                 // the first of the name moves, as in the original
                 by_id.extend(info.tree.find(name).map(|id| (id, *motion)));
             }
-            let pose = info.tree.pose(&now, |id| {
-                by_id.get(&id).copied().unwrap_or_else(|| rigged.motion(id))
-            });
+            let motion = |id| by_id.get(&id).copied().unwrap_or_else(|| rigged.motion(id));
+            let pose = match hangs {
+                Some(behaviour) => {
+                    let before = self.hang.clone();
+                    self.hang.pass(&place.transform, DVec3::ZERO, view.dt);
+                    let pose = behaviour.pose(&info.tree, &now, motion, &mut self.hang);
+                    self.hangs_still =
+                        !(moved || by_rig || is_first) && behaviour.is_calm(&before, &self.hang);
+                    pose
+                }
+                None => info.tree.pose(&now, motion),
+            };
             self.pose = Some(pose.into());
         }
         anew || posed
+    }
+
+    /// What its clips and channels do, for its components.
+    fn animator(&self) -> &Animator {
+        static STILL: LazyLock<Animator> = LazyLock::new(Animator::default);
+        self.animator.as_ref().map_or(&STILL, |(animator, _)| animator)
     }
 
     /// Follows the clips and channels of the model. Whether it has to be put into another pose.

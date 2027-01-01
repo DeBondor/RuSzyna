@@ -258,6 +258,28 @@ pub struct Variants {
 }
 
 impl Variants {
+    /// Of these states, each with its name and the submodels it shows. `initial`: the one shown first.
+    pub fn new<'a>(
+        name: &str,
+        initial: usize,
+        states: impl IntoIterator<Item = (&'a str, &'a [SubmodelId])>,
+    ) -> Self {
+        let mut variants = Self {
+            name: name.to_owned(),
+            initial,
+            states: Vec::new(),
+            nodes: Vec::new(),
+        };
+        for (name, nodes) in states {
+            let from = variants.nodes.len();
+            variants.nodes.extend_from_slice(nodes);
+            variants
+                .states
+                .push((name.to_owned(), from..variants.nodes.len()));
+        }
+        variants
+    }
+
     /// The names of the states and the nodes shown in each.
     pub fn states(&self) -> impl ExactSizeIterator<Item = (&str, &[SubmodelId])> + '_ {
         let states = self.states.iter();

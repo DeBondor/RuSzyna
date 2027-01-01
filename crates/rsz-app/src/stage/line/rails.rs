@@ -429,6 +429,16 @@ impl Rails {
         round
     }
 
+    /// Those of the chunks which are there, or on their way, with the joints of their rails.
+    pub fn with_joints(&self, mut chunks: Vec<ChunkId>) -> Vec<ChunkId> {
+        chunks.retain(|chunk| {
+            let piece = self.pieces.get(chunk);
+            piece
+                .is_some_and(|piece| piece.asked.map(|(level, _)| level).or(piece.level) == Some(Level::Near))
+        });
+        chunks
+    }
+
     /// These have another shape now.
     pub fn outdated(&mut self, look: Arc<Look>, chunks: &[ChunkId]) -> Vec<(ChunkId, Level, u32)> {
         self.look = look;

@@ -138,6 +138,7 @@ fn cars_of_a_spawn_point_are_put_on_the_road_by_turns() {
                     removed += 1;
                 }
                 RoadEffect::Cell { .. } => panic!("there is no crossing"),
+                RoadEffect::HoldBus { .. } | RoadEffect::BusDoors { .. } => panic!("there is no bay"),
             }
         }
         // nobody drives them here

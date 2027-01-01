@@ -2,14 +2,17 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): scene/scenenodegroups.cpp (update_map), widgets/map_objects.h, widgets/map.cpp (semaphore_window)
 //! The signals of a scenery, what they show, and the events which set them.
 
+use std::collections::HashSet;
+
 use rsz_core::glam::{DQuat, DVec3};
 use rsz_core::{EventId, InstanceId, MemCellId};
-use rsz_events::Contents;
+use rsz_events::signalling::{FoundSignals, PolishSignals};
+use rsz_events::{Contents, Program};
 use rsz_scenery::{Action, Name};
 use serde::{Deserialize, Serialize};
 
 use crate::besides::Place;
-use crate::scan::{Scan, ScanCell, ScanEvent};
+use crate::scan::{Scan, ScanCell, ScanEvent, ScanSignal};
 use crate::text::Label;
 
 /// The ends of the names of the memory cells of signals. The original knows only the first one.
@@ -156,7 +159,7 @@ impl Signal {
 
 /// The signals, in the order of the scenery. Those which drivers read from the tracks (`is_read`) are found whatever the name of
 /// their cell is.
-pub(crate) fn find(scan: &Scan<'_>, is_read: impl Fn(MemCellId) -> bool) -> Vec<Signal> {
+pub(crate) fn find(scan: &Scan<'_>, program: &Program, is_read: impl Fn(MemCellId) -> bool) -> Vec<Signal> {
     let signal = |cell: &ScanCell<'_>| {
         let written = cell.cell.node.name.as_ref()?;
         let named = CELL_ENDS
@@ -174,10 +177,8 @@ pub(crate) fn find(scan: &Scan<'_>, is_read: impl Fn(MemCellId) -> bool) -> Vec<
         let models: Vec<_> = models
             .filter(|model| !continues(&model.model.node.name, name))
             .collect();
-        // the templates have a signal which isn't turned for trains to -z: so do 338 of 339 read signals of two sceneries
-        let turned = |angle: f32| DQuat::from_rotation_y(f64::from(angle).to_radians()) * DVec3::NEG_Z;
         Some(Signal {
-            facing: models.first().map(|model| turned(model.model.angles.y)),
+            facing: models.first().map(|model| turned(model.model.angles.y.into())),
             stands: None,
             name: name.into(),
             position: cell.cell.position,
@@ -187,7 +188,66 @@ pub(crate) fn find(scan: &Scan<'_>, is_read: impl Fn(MemCellId) -> bool) -> Vec<
             places: Vec::new(),
         })
     };
-    scan.cells.iter().filter_map(signal).collect()
+    let mut all: Vec<Signal> = scan.cells.iter().filter_map(signal).collect();
+    if !scan.signals.is_empty() {
+        all.extend(written(scan, program, is_read));
+        // the cells are numbered where they, or the signals they are of, stand in the scenery
+        all.sort_by_key(|signal| signal.cell);
+    }
+    all
+}
+
+/// The way of the trains a signal is for, by how it is turned, degrees: the templates have one which isn't turned for trains to -z. So do
+/// 338 of 339 read signals of two sceneries.
+fn turned(angle: f64) -> DVec3 {
+    DQuat::from_rotation_y(angle.to_radians()) * DVec3::NEG_Z
+}
+
+/// The signals written as statements. As in the original a warning disc isn't among them, whose cell has another name, but for one
+/// which drivers read from a track, and a repeater never is: it has no cell.
+fn written(scan: &Scan<'_>, program: &Program, is_read: impl Fn(MemCellId) -> bool) -> Vec<Signal> {
+    let found = FoundSignals::of(program, &PolishSignals);
+    let signal = |written: &ScanSignal<'_>| {
+        let name = written.signal.node.name.as_ref()?;
+        let known = &found.all()[found.find(name)?];
+        let cell = known.cell?;
+        let is_main = program.cell_name(cell)?.ends_with(CELL_ENDS[0]);
+        if !(is_main || is_read(cell)) {
+            return None;
+        }
+        let mut models = scan.models_of(written, name);
+        models.retain(|model| !continues(&model.model.node.name, name));
+        let angle = (models.first()).map_or(written.signal.heading, |model| model.model.angles.y.into());
+        let events = known.events.iter().map(|event| {
+            let (text, [first, second]) = (&event.outcome.text, event.outcome.values);
+            let mut letters = event.alias.chars();
+            let first_letter = letters.next().into_iter().flat_map(char::to_uppercase);
+            SignalEvent {
+                event: event.event,
+                name: first_letter.chain(letters).collect(),
+                // where the next signal counts as well this is what it shows alone
+                shows: (text.as_ref().zip(first))
+                    .map(|(text, first)| Aspect::of(text, [first, second.unwrap_or(-1.0)])),
+            }
+        });
+        Some(Signal {
+            name: name.clone(),
+            position: written.signal.position,
+            cell,
+            models: models.iter().map(|model| model.id).collect(),
+            events: events.collect(),
+            places: Vec::new(),
+            stands: None,
+            facing: Some(turned(angle)),
+        })
+    };
+    // a second one of a name is left out by the program too
+    let mut seen = HashSet::new();
+    let first = scan
+        .signals
+        .iter()
+        .filter(|written| seen.insert(written.signal.node.name.clone()));
+    first.filter_map(signal).collect()
 }
 
 /// Whether a name is that of another signal: `a10` starts with `a1`.
@@ -273,7 +333,8 @@ mod tests {
 
     fn signals(text: &str) -> Vec<Signal> {
         let world = World::read(text);
-        find(&Scan::new(&world.entries, world.events.program()), |_| true)
+        let program = world.events.program();
+        find(&Scan::new(&world.entries, program), program, |_| true)
     }
 
     /// A signal as the templates of the sceneries write them, in a group as their includes make one.
@@ -356,8 +417,76 @@ mod tests {
             .collect();
         assert_eq!(names, ["b", "old", "disc", "_sem"]);
         let world = World::read(text);
-        let unread = find(&Scan::new(&world.entries, world.events.program()), |_| false);
+        let program = world.events.program();
+        let unread = find(&Scan::new(&world.entries, program), program, |_| false);
         assert_eq!(unread.len(), 2);
+    }
+
+    /// Two main signals, a disc and a repeater written as statements, beside one of a template.
+    const WRITTEN: &str = "
+        node -1 0 disc signal 4 0 10 0 kind distant lamps zp refersto a model lamps disc_model endsignal
+        node -1 0 again signal 4 0 20 0 kind repeater lamps zpb refersto a model lamps again_model endsignal
+        node -1 0 a signal 4 0 30 90 kind main lamps zpcpb traits shunting refersto b model lamps head endsignal
+        node -1 0 old_sem_mem memcell 0 0 40 SetVelocity 0 0 none endmemcell
+        node -1 0 b signal 4 0 50 0 kind main lamps zpcpb endsignal
+        node -1 0 disc_model model 4 0 10 0 a.t3d none endmodel
+        node -1 0 again_model model 4 0 20 0 a.t3d none endmodel
+        node -1 0 a_mast model 4 0 30 0 a.t3d none endmodel
+        node -1 0 head model 4 0 30 0 a.t3d none endmodel
+        node -1 0 a1_mast model 4 0 30 0 a.t3d none endmodel";
+
+    #[test]
+    fn signals_written_as_statements_are_there_too() {
+        let world = World::read(WRITTEN);
+        let program = world.events.program();
+        let scan = Scan::new(&world.entries, program);
+        let names = |found: &[Signal]| -> Vec<String> {
+            found.iter().map(|signal| signal.name.to_string()).collect()
+        };
+        let all = find(&scan, program, |_| false);
+        assert_eq!(names(&all), ["a", "old", "b"]);
+        let [a, _, b] = &all[..] else { unreachable!() };
+        assert_eq!(a.position, DVec3::new(4.0, 0.0, 30.0));
+        assert_eq!(Some(a.cell), program.cell("a_sem_mem"));
+        // what belongs together with it by its name, and what it lights
+        let models: Vec<_> = a.models.iter().map(|model| model.0).collect();
+        assert_eq!(models, [2, 3]);
+        assert!(b.models.is_empty() && b.facing.is_some_and(|facing| facing.z < -0.99));
+
+        let shows = |name: &str| {
+            let event = a.events.iter().find(|event| event.name == name);
+            let event = event.unwrap_or_else(|| panic!("{name} of {:?}", a.events));
+            assert!(
+                program
+                    .event_name(event.event)
+                    .is_some_and(|own| own.starts_with("a_"))
+            );
+            event.shows
+        };
+        assert!(shows("S1").is_some_and(Aspect::is_stop));
+        assert!(matches!(shows("S2"), Some(Aspect::Go { speed: None, .. })));
+        assert_eq!(shows("Ms2"), Some(Aspect::Shunting));
+
+        // a disc drivers read is shown like one of a template
+        let read = find(&scan, program, |_| true);
+        assert_eq!(names(&read), ["disc", "a", "old", "b"]);
+    }
+
+    #[test]
+    fn the_map_shows_what_a_written_signal_shows_now() {
+        let world = World::read(&format!(
+            "{}{WRITTEN}",
+            crate::testing::track("way", [0.0, 100.0], [0.0, -100.0], "event1 a_sem_info")
+        ));
+        let map = world.map();
+        let signal = map
+            .signals()
+            .iter()
+            .find(|signal| &*signal.name == "a")
+            .expect("it is there");
+        assert!(signal.place().is_some(), "it stands at the track it is read from");
+        let held = world.events.cell(signal.cell).expect("its cell");
+        assert!(Aspect::of_cell(held).is_stop());
     }
 
     #[test]

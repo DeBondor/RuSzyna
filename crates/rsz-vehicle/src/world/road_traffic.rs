@@ -5,11 +5,12 @@
 
 use rsz_core::{End, MemCellId, TrackId, VehicleId};
 use rsz_physics::VehicleCommand;
-use rsz_track::road::{RoadVehicle, Vehicles};
+use rsz_track::road::{LaneUser, RoadVehicle, Vehicles};
 use rsz_track::{Network, Over};
 use rsz_vehicle_def::fiz::Couplings;
 
 use super::VehicleWorld;
+use super::crew::Crew;
 
 /// The bit of road vehicles in the categories of the original. What runs on rails as well isn't one here.
 const ROAD: i32 = 2;
@@ -38,7 +39,45 @@ impl Vehicles for RoadUsers<'_> {
     }
 
     fn way_over(&self, id: VehicleId, crossing: TrackId) -> Option<Over> {
-        self.world.vehicle(id)?.state.crew.as_ref()?.way_over(crossing)
+        let vehicle = self.world.vehicle(id)?;
+        let crew = vehicle.state.crew.as_ref();
+        // one without a driver of its own follows the one who leads it, which matters at the bays for the buses only
+        crew.or_else(|| self.world.guide_of(vehicle))
+            .and_then(|crew: &Crew| crew.way_over(crossing))
+    }
+
+    fn on_lane(&self, id: VehicleId) -> Option<LaneUser> {
+        let vehicle = self.world.vehicle(id)?;
+        let (axle, length) = (vehicle.axle(), vehicle.stock.definition.length());
+        // on the move it is counted by its rear axle, one which was just put on the road by the front one
+        let between = if vehicle.state.active_axle & 1 == 1 {
+            vehicle.state.axle_distance
+        } else {
+            -vehicle.state.axle_distance
+        };
+        let crew = vehicle.state.crew.as_ref();
+        Some(LaneUser {
+            driven: crew.is_some_and(|crew| !crew.person) && !vehicle.is_replica(),
+            path: axle.path(),
+            along: axle.distance(),
+            overhang: 0.5 * (length + between),
+            speed: self.world.fleet.vehicle(id)?.state.body.velocity.abs(),
+            length,
+        })
+    }
+
+    fn train_length(&self, id: VehicleId) -> f64 {
+        let mut train = vec![id];
+        while let Some(next) = (train.last()).and_then(|last| self.world.next(*last, Couplings(!0))) {
+            if train.contains(&next) {
+                break;
+            }
+            train.push(next);
+        }
+        (train.into_iter())
+            .filter_map(|id| self.world.vehicle(id))
+            .map(|vehicle| vehicle.stock.definition.length())
+            .sum()
     }
 
     fn cell(&self, cell: MemCellId) -> f64 {

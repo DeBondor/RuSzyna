@@ -228,6 +228,15 @@ impl Sweep {
         [from, if to < 0.0 { self.length() } else { to.max(from) }]
     }
 
+    /// The box around the curve, in the world. What is laid may stand some way beside it.
+    pub fn bounds(&self) -> Option<(DVec3, DVec3)> {
+        let points = self
+            .samples
+            .iter()
+            .map(|sample| (sample.position, sample.position));
+        points.reduce(|(low, high), (point, _)| (low.min(point), high.max(point)))
+    }
+
     pub(super) fn has_curve(&self) -> bool {
         self.samples.len() > 1
     }

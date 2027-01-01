@@ -3,7 +3,8 @@
 //! Carrying out what players do, after a check of what each may do and can reach.
 
 use rsz_cab::CabInput;
-use rsz_core::{End, PlayerId, VehicleId, WalkerId};
+use rsz_core::glam::DVec3;
+use rsz_core::{End, InstanceId, PlayerId, VehicleId, WalkerId};
 use rsz_events::{Contents, World as _};
 use rsz_input::{Command, Phase};
 use rsz_physics::VehicleCommand;
@@ -28,6 +29,9 @@ const STANDING: f64 = 0.1;
 const MOST_KEYS: usize = 16;
 /// More notches of a hand brake at once than anybody turns.
 const MOST_NOTCHES: i8 = 20;
+
+/// A camera outside clicks as far as this \[m\]: half of `BaseDrawRange`.
+const CLICK_FROM_AFAR: f64 = 1250.0;
 
 /// The clock is moved on by so much at once at the most \[s\]: a week.
 const LONGEST_JUMP: f64 = 7.0 * 86_400.0;
@@ -138,6 +142,18 @@ impl Simulation {
             // the seat is asked about when it is taken, and orders go by the right alone; a disconnector is clicked from any view outside
             _ => Ok(()),
         }
+    }
+
+    /// Whether a camera outside which looks at a vehicle or a person could click a model: whether any of them is as near as such a click goes.
+    /// For the clicks of guests, whose cameras only their own machines know.
+    pub fn is_near_anybody(&self, model: InstanceId) -> Result<(), Refusal> {
+        let place = self.content.model(model).ok_or(Refusal::NoSuchThing)?.position();
+        let near = |other: DVec3| other.distance(place) <= CLICK_FROM_AFAR;
+        let people = self.folk.players().map(|player| walker_of(player.id));
+        let vehicles = self.rail.vehicles.vehicles();
+        let is_near = people.filter_map(|who| self.folk.feet(who)).any(near)
+            || vehicles.map(|vehicle| vehicle.state.frame.position).any(near);
+        if is_near { Ok(()) } else { Err(Refusal::TooFar) }
     }
 
     /// Whether a player who has a desk is still in its cab, on the seat or standing.

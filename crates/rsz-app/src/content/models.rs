@@ -16,6 +16,7 @@ use rsz_text::Diagnostics;
 use rsz_vfs::Vfs;
 
 use crate::content::Making;
+use crate::content::behaviour::{self, Behaviour};
 use crate::content::knob::Seat;
 use crate::content::materials::{MaterialSpec, Materials};
 use crate::content::trees::{self, Look};
@@ -93,6 +94,8 @@ pub struct ModelInfo {
     pub knobs: Vec<(SubmodelId, (SubmodelId, Seat))>,
     /// The buttons whose definition would push them out of sight, and how far they go in instead, in their own frame.
     pub buttons: Vec<(SubmodelId, f32)>,
+    /// What its components do, if it has any which do something.
+    pub behaviour: Option<Arc<Behaviour>>,
 }
 
 fn moves_by_time(animation: Animation) -> bool {
@@ -147,6 +150,7 @@ impl ModelInfo {
             shared_lamps: Vec::new(),
             knobs: Vec::new(),
             buttons: Vec::new(),
+            behaviour: None,
         }
     }
 
@@ -167,6 +171,10 @@ impl ModelInfo {
         });
         let count = last.filter(|count| *count <= LIGHTS).max().unwrap_or(0);
         info.light_count = info.light_count.max(count);
+        if let Some(behaviour) = Behaviour::of(rigged, &info.tree) {
+            info.light_count = info.light_count.max(behaviour.lamp_count().min(LIGHTS));
+            info.behaviour = Some(Arc::new(behaviour));
+        }
         info
     }
 
@@ -223,6 +231,7 @@ impl ModelInfo {
             && self.displays.is_empty()
             && !self.has_clock
             && !self.moves_by_itself()
+            && self.behaviour.is_none()
             && self.seasons.iter().all(Option::is_none)
     }
 
@@ -230,6 +239,7 @@ impl ModelInfo {
     fn alone(&self) -> HashSet<u32> {
         let mut alone: HashSet<u32> = self.lights.iter().flatten().flatten().copied().collect();
         alone.extend(self.seasons.iter().flatten());
+        alone.extend(self.behaviour.iter().flat_map(|behaviour| behaviour.alone()));
         for display in &self.displays {
             alone.extend(self.tree.branch(*display).map(|id| id.index() as u32));
         }
@@ -332,10 +342,13 @@ impl LoadedModel {
             return;
         }
         let model = self.model.to_change();
-        let tree = &mut Arc::make_mut(&mut self.info).tree;
+        let info = Arc::make_mut(&mut self.info);
         for id in found {
             model[id].animated = true;
-            tree[id].animated = true;
+            info.tree[id].animated = true;
+            if let Some(behaviour) = &mut info.behaviour {
+                Arc::make_mut(behaviour).let_move(id);
+            }
         }
     }
 }
@@ -371,7 +384,9 @@ pub fn load(
             ..LoadOptions::vehicle(moves)
         },
     };
-    let model = SharedModel(Arc::new(Rigged::load(files, path, &options, diagnostics)?));
+    let mut rigged = Rigged::load(files, path, &options, diagnostics)?;
+    behaviour::make_ready(&mut rigged);
+    let model = SharedModel(Arc::new(rigged));
     let mut seen = HashSet::new();
     let names = model.iter().filter_map(|(_, submodel)| match &submodel.surface {
         Surface::Material(name) => Some(name),

@@ -267,4 +267,4 @@ What was found, and why:
 - The black box and the log of the drivers' tables are for who gets the tellings.
 - The lines of the log about a bank engine coming to a train and going off it, and about the change between the wire and the
   generator set, aren't told.
-- Buses have a word for standing in a bay (`Driver::hold_at_bus_stop`); the ways into the bays belong to the roads.
+- Buses have a word for standing in a bay (`Driver::hold_at_bus_stop`); the ways into the bays belong to the roads (`rsz_track::road`).

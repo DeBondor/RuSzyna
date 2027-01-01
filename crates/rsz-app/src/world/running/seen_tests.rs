@@ -153,7 +153,15 @@ pub(super) fn look_at(trial: &mut Trial) -> Findings {
         let own = apart(&kind, &loaded.model, kind.is_load(path));
         let alone = |id: u32, _: &str| own.contains(&id);
         let ready = prepare(&loaded, &ModelMaterials::default(), &alone);
-        let (_, states) = look_of(&loaded.info, *which, vehicle, &scene, true, None);
+        let (_, states) = look_of(
+            &loaded.info,
+            *which,
+            vehicle,
+            &scene,
+            true,
+            None,
+            &mut Default::default(),
+        );
         // the light of a room shines on all in it: what is joined within the room gets it too
         let lit: HashSet<u32> = states.iter().map(|state| state.submodel).collect();
         let within = |id: u32| {

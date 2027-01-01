@@ -15,6 +15,7 @@ use crate::content::Content;
 use crate::content::ground::height_in;
 use crate::content::models::{LoadedModel, Purpose, load, solid_triangles};
 use crate::content::places::ModelPlace;
+use crate::stage::line::swept::spec_of;
 
 /// The side of a square, metres.
 pub const SIDE: f64 = 80.0;
@@ -331,6 +332,7 @@ pub fn build_without(
         }
     });
     add_tracks(content, &mut builder);
+    add_swept(content, &mut builder);
     type SolidKey = (Arc<str>, Option<rsz_scenery::Name>);
     type SolidTriangles = Vec<([DVec3; 3], Floor)>;
     let mut solids: HashMap<SolidKey, SolidTriangles> = HashMap::new();
@@ -358,12 +360,7 @@ pub fn build_without(
                 return Vec::new();
             }
             let floor_of = |spec: &Option<Arc<crate::content::materials::MaterialSpec>>| {
-                spec.as_ref()
-                    .map_or(Floor::Stone, |spec| match Floor::of_material(&spec.name) {
-                        // things made by people which tell nothing are of stone
-                        Floor::Earth => Floor::Stone,
-                        floor => floor,
-                    })
+                spec.as_ref().map_or(Floor::Stone, |spec| floor_made(&spec.name))
             };
             triangles
                 .iter()
@@ -384,6 +381,36 @@ pub fn build_without(
         cell,
         chunk: Arc::new(GroundChunk::new(origin, builder.triangles)),
         footing: Arc::new(builder.footing),
+    }
+}
+
+/// What is laid along curves: platforms, walls. As with the models, what has holes lets everybody through.
+fn add_swept(content: &Content, builder: &mut Builder) {
+    let mut covers: HashMap<String, Option<Floor>> = HashMap::new();
+    let (low, high) = (builder.low, builder.high);
+    for square in content.swept() {
+        square.triangles_near(low, high, |look, triangle| {
+            let key = || format!("{:?} {:?}", look.surface, look.skin);
+            let floor = *covers.entry(key()).or_insert_with(|| {
+                let spec = spec_of(look, &content.materials);
+                match spec {
+                    Some(spec) if content.materials.has_holes(&spec) => None,
+                    Some(spec) => Some(floor_made(&spec.name)),
+                    None => Some(Floor::Stone),
+                }
+            });
+            if let Some(floor) = floor {
+                builder.add(triangle, floor);
+            }
+        });
+    }
+}
+
+/// The floor of something people made, by the name of its material: what tells nothing is of stone.
+fn floor_made(material: &str) -> Floor {
+    match Floor::of_material(material) {
+        Floor::Earth => Floor::Stone,
+        floor => floor,
     }
 }
 
@@ -462,6 +489,75 @@ mod tests {
         assert_eq!(at(-3.0), None);
         assert_eq!(footing.floor(DVec3::new(100.0, 1.0, -33.0)), None);
     }
+
+    #[test]
+    fn a_platform_laid_along_a_curve_is_stood_on() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let write = |name: &str, text: &str| {
+            let path = folder.path().join(name);
+            std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder in it");
+            std::fs::write(path, text).expect("a file");
+        };
+        write("models/slab.t3d", &SLAB.replace('\n', "\r\n"));
+        write(
+            "scenery/halt.scn",
+            "node -1 0 none sweep slab.t3d none offset -3 0.5 piece 0 0 0 0  0 0 0  0 0 0  0 0 40 0  0 endsweep
+             FirstInit",
+        );
+        let files = crate::content::files::mount(folder.path(), None, None, false).expect("its files");
+        let wish = crate::content::Wish {
+            scenery: "halt.scn".into(),
+            ..Default::default()
+        };
+        let watch = crate::content::Watch::default();
+        let content = Content::load(files, &wish, &watch).expect("it can be read");
+        let grid = ModelGrid::new(&content.places.models);
+        let piece = build(&content, &grid, cell_of(DVec3::new(3.0, 0.0, 20.0)));
+        for x in [2.5, 3.5] {
+            let height = piece.footing.height(DVec3::new(x, 1.5, 20.5));
+            assert!(
+                height.is_some_and(|height| (height - 0.7).abs() < 0.01),
+                "{height:?}"
+            );
+        }
+        assert!(!piece.chunk.mesh().is_empty());
+        assert_eq!(
+            piece.footing.floor(DVec3::new(3.5, 1.5, 20.5)),
+            Some(Floor::Stone)
+        );
+        assert_eq!(piece.footing.height(DVec3::new(6.5, 1.5, 20.5)), None);
+    }
+
+    /// A plate of 2 by 2 m, 20 cm over its origin.
+    const SLAB: &str = "parent: none
+type: mesh
+name: slab
+anim: false
+ambient: 255 255 255
+diffuse: 255 255 255
+specular: 0 0 0
+selfillum: false
+wire: false
+wiresize: 1
+opacity: 100
+map: -1
+maxdistance: -1
+mindistance: 0
+transform:
+1 0 0 0
+0 1 0 0
+0 0 1 0
+0 0 0 1
+numverts: 6
+0
+-1 -1 0.2 0 0
+1 -1 0.2 0 0
+1 1 0.2 0 0
+0
+-1 -1 0.2 0 0
+1 1 0.2 0 0
+-1 1 0.2 0 0
+";
 
     #[test]
     fn walls_are_no_floor() {

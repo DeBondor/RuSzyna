@@ -27,7 +27,8 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
   `Roads::orders` is what a driver sees on a lane.
 - `Network::outlook` is another number whenever tracks look otherwise, and `Network::seen` has only those: for who draws them.
 - `Roads::road_shape` and `junction_shape` give surfaces, kerbs, sidewalks, banks, islands, markings, barriers, bays for the buses
-  (`road::busbay`) and the bridges under a road (`road::bridge`) as triangles, `road::crosswalk` and `road::stop_lines` what is painted at crossings.
+  (`road::busbay`) and the bridges under a road (`road::bridge`) as triangles; the lanes have ways into the bays (`road::bay_lanes`), on which
+  buses stop (`road::busstop`); `road::crosswalk` and `road::stop_lines` what is painted at crossings.
 - `rail_joints`: where the joints of the rails are, running on through joined tracks: `Follower::joint_phase` how far an axle is past the last one,
   `Follower::joint_of_switch` the joints of the blades and the frog, `gap` and `clatter` how wide they are and how loud by the heat of the rails.
   `Settings::rail_joints` turns the joints running on off, `Settings::switch_joints` those of the switches. The wheels are heard by them;
@@ -191,7 +192,8 @@ The ETCS was not run beside the original on a scenery.
 - Loading and dropping parts of a world on the way: all tracks are joined at once.
 - Of the shapes of roads (`road::road_shape`, `Roads::junction_shape`): barriers of concrete and those with rails on both sides, as in the original.
 - Traffic lights at junctions of roads: the original has none, only priorities.
-- The buses don't drive into the bays for them: the lanes have no way in. The shelter of a bay is a model of the scenery.
+- A bus of a guest's own machine passes the bays: the traffic of the roads is the host's. What only the editor of the original does with bays
+  (shortening them, keeping them within a road) isn't here. The shelter of a bay is a model of the scenery.
 - What the editor of the original does with roads and points: laying them out, writing them back as text. Points of the train
   protection, balise groups and barriers can be written.
 - The picture of the way over a crossing a driver picks, and the signs of the map (signals, switches, launchers).

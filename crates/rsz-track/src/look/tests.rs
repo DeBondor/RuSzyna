@@ -435,6 +435,32 @@ fn the_gap_between_two_rails_goes_by_the_heat() {
     assert!((gap(-30.0) - 20.0).abs() < 0.02, "{}", gap(-30.0));
 }
 
+#[test]
+fn only_chunks_with_joints_are_laid_again_as_the_heat_changes() {
+    let mut layout = Layout::default();
+    shown(layout.plain("jointed", at(0.0, 0.0), at(0.0, 60.0))).joint_distance = 25.0;
+    shown(layout.plain("whole", at(900.0, 0.0), at(900.0, 60.0)));
+    let look = look(&layout);
+    assert!(look.has_rail_joints());
+    assert!((look.rail_temperature() - 20.0).abs() < 1e-9);
+    // 25 m of rail open by 0.29 mm a kelvin
+    assert!(look.opened_by(20.5).is_empty());
+    let opened = look.opened_by(10.0);
+    assert!(!opened.is_empty());
+    for chunk in &opened {
+        assert!(look.chunks()[chunk.0 as usize].centre.x < 400.0);
+    }
+    // beyond where they are shut, or as wide open as they get, nothing changes any more
+    let mut cold = look;
+    cold.set_rail_temperature(-40.0);
+    assert!(cold.opened_by(-50.0).is_empty());
+
+    let mut layout = Layout::default();
+    shown(layout.plain("whole", at(0.0, 0.0), at(0.0, 60.0)));
+    let look = self::look(&layout);
+    assert!(!look.has_rail_joints() && look.opened_by(-20.0).is_empty());
+}
+
 use super::lay::Stretch as Stretch0;
 
 #[test]

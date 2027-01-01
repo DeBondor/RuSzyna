@@ -10,6 +10,7 @@ use rsz_scenery::{Surroundings, TrackKind};
 use rsz_track::{Effect, Follower, Network, Run, Train, fork};
 
 use super::VehicleWorld;
+use super::crew::{Crew, wished};
 use super::frame::Frame;
 use super::report::Notice;
 use super::vehicle::WorldVehicle;
@@ -89,6 +90,8 @@ impl VehicleWorld {
             self.ways_beside(id, network)
         };
 
+        let guide = self.guide_of(vehicle).cloned();
+
         let Some(vehicle) = self.vehicle_mut(id) else {
             return;
         };
@@ -98,7 +101,7 @@ impl VehicleWorld {
         state.unread += distance;
         let first_effect = effects.len();
         let crew = state.crew.as_ref();
-        let mut wish = |_: &Network, crossing: TrackId| crew.and_then(|crew| crew.way_over(crossing));
+        let mut wish = |network: &Network, crossing: TrackId| wished(crew, guide.as_ref(), network, crossing);
         // the axle ahead goes first
         for axle in if distance > 0.0 { [0, 1] } else { [1, 0] } {
             let mut others = beside.clone();
@@ -127,6 +130,14 @@ impl VehicleWorld {
             let caused: Vec<Effect> = effects[first_effect..].to_vec();
             self.suffer(id, &caused, network);
         }
+    }
+
+    /// The driver a road vehicle without one of its own follows into the bays for the buses.
+    pub(super) fn guide_of(&self, vehicle: &WorldVehicle) -> Option<&Crew> {
+        if vehicle.is_rail() || vehicle.state.crew.is_some() {
+            return None;
+        }
+        self.vehicle(vehicle.state.owner?)?.state.crew.as_ref()
     }
 
     /// Which way the driver of the train means a vehicle of it to go: positive to its front. None without one.

@@ -213,6 +213,11 @@ still; in the original they shake as well. The setting `general.cab_shake` goes 
   submodels `light_on` and `light_off`; one without a model is a plain housing. They go on at dusk, blink or stay off as the pole says (`stage::lights`).
 - **Laid** (`line::swept`, `line::laid`). What a scenery bends along a track or a road (bridges, buildings, platforms, walls: `sweep`), and the models of sleepers and
   timbers a track names, in squares with three details by distance. `graphics.laid_models` says how far each goes; "off" draws no sweeps.
+  One stands and walks on the sweeps (`content::footing`), whatever that setting says.
+- **The joints of the rails** (`line::warmth`) open and close with the heat of them. Once a gap differs by 0.25 mm the tracks are laid again on a
+  thread of the jobs, and the chunks with joints near the camera are made anew.
+- **Models of the format EU07M** (`content::behaviour`): the variants, the lamps, the springs and the pendulums of their components are in the
+  picture, and the coarser shapes of the file are drawn from afar. A model without any has no `Behaviour`, and costs nothing.
   A track without a rail profile of its own takes `railprofile_default` of the installation where there is one, as in the original.
 - **Obstacles** an instructor put onto a track are drawn from `Scene::obstacles` with the model given (`stage::objects::obstacles`).
 - **Disconnectors** of an overhead line (`stage::line::levers`) have a blade each, drawn apart from the pole: it goes over in 1.5 s. One points at it

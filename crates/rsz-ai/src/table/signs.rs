@@ -186,7 +186,7 @@ impl Driver {
             self.read_automatic_block(scene, state, point, reading);
         } else if point.is_signal_for(self.assignment.list.current()) {
             if point.distance < 0.0 {
-                return self.read_signal_passed(scene, point, index);
+                return self.read_signal_passed(scene, point, reading, index);
             }
             self.read_signal_ahead(scene, state, point);
         } else if point.flags.any(F::ROAD_SPEED) {
@@ -242,7 +242,23 @@ impl Driver {
     }
 
     /// A signal behind the head (`tableUpdateSignalPassed`).
-    fn read_signal_passed(&mut self, scene: &Scene<'_, '_>, point: &mut SpeedPoint, index: usize) -> Then {
+    fn read_signal_passed(
+        &mut self,
+        scene: &Scene<'_, '_>,
+        point: &mut SpeedPoint,
+        reading: &Reading,
+        index: usize,
+    ) -> Then {
+        // the speed a road asks for before a place (a bus coming back from its bay) ends there: nothing farther on would end it, as a
+        // signal does, and the car would keep to it for as long as there is a junction ahead
+        if point.velocity > 0.0 && reading.of_road {
+            if self.speeds.signal_last == 0.0 {
+                // it told the car to stop before that
+                self.speeds.signal_last = -1.0;
+            }
+            point.clear();
+            return Then::Leave;
+        }
         if self.person && point.distance < -self.left_behind() {
             self.speeds.signal = -1.0;
             point.clear();

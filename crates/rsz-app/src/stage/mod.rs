@@ -40,18 +40,18 @@ use rsz_scenery::Lines as SceneryLines;
 use rsz_texture::Image;
 use rsz_track::Blades;
 use rsz_track::catenary::Detail;
-use rsz_track::look::{ChunkId, Level, Look};
+use rsz_track::look::{ChunkId, Level};
 use rsz_vehicle::own_wipers::has_own;
 use rsz_vfs::UserDir;
 use rsz_walk::VehicleWalk;
 use rsz_walk::ground::GroundChunk;
 
+use crate::content::Content;
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
 use crate::content::materials::MaterialSpec;
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
 use crate::content::stones;
 use crate::content::vehicle::VehicleKind;
-use crate::content::{Content, look_of};
 use crate::displays::Asked;
 use crate::world::runner::Order;
 use crate::world::scene::{ModelChange, Scene, VehicleModel};
@@ -73,6 +73,7 @@ use line::laid::{self, Laid};
 use line::lamps;
 use line::levers::Levers;
 use line::rails::{self, Rails};
+use line::warmth;
 use line::wires::Wires;
 use objects::{Objects, SkinKey};
 use trains::Trains;
@@ -204,7 +205,7 @@ enum Answer {
     /// A tile of the far ground.
     Far(Box<far::Made>),
     /// The tracks were bent: how they look now, and which chunks are others.
-    Bent(u32, Arc<Look>, Vec<ChunkId>),
+    Bent(u32, Box<warmth::Laid>),
     Skins(Vec<FoundSkin>),
     /// The materials of the livery of a kind of vehicles.
     Livery(Arc<VehicleKind>, [Option<Arc<MaterialSpec>>; 4]),
@@ -301,8 +302,11 @@ pub struct Stage {
     ahead: Ahead,
     passings: Vec<TrackPassing>,
     tables: Vec<Table>,
-    /// How often the tracks were bent.
+    /// How often the tracks were bent, or laid again for the heat of the rails.
     bent: u32,
+    /// The tracks of what was asked for and isn't there yet.
+    bending: Vec<TrackId>,
+    warmth: warmth::Warmth,
     track_state: Option<Arc<rsz_track::State>>,
     /// The tracks and wires events have hidden or shown.
     shown: Arc<rsz_sim::objects::Shown>,
@@ -369,6 +373,7 @@ impl Stage {
             .collect();
         let materials = rails::Materials::new(&content, &mut book, resources, grey);
         let rails = Rails::new(Arc::clone(&content.look), materials);
+        let warmth = warmth::Warmth::of(&content.look);
         let mut stage = Self {
             reach,
             jobs: Jobs::new(Jobs::<Answer>::usual_count()),
@@ -411,6 +416,8 @@ impl Stage {
                 })
                 .collect(),
             bent: 0,
+            bending: Vec::new(),
+            warmth,
             track_state: None,
             shown: Arc::default(),
             switches: HashMap::new(),
@@ -1009,18 +1016,14 @@ impl Stage {
     /// The heat bent tracks or they were laid straight again, or an event hid or showed them: these.
     fn ask_bent(&mut self, tracks: Vec<TrackId>) {
         self.bent += 1;
+        self.bending.extend(tracks);
         let (content, version) = (Arc::clone(&self.content), self.bent);
         let (state, shown) = (self.track_state.clone(), Arc::clone(&self.shown));
+        let (before, tracks) = (Arc::clone(&self.rails.look), self.bending.clone());
+        let heat = self.warmth.asked_for(&before);
         self.jobs.give(1.0, move || {
-            let mut network = content.network.clone();
-            if let Some(state) = &state {
-                network.restore(state);
-            }
-            let files = (&content.files, &content.along, &*content.diagnostics);
-            let mut look = look_of(&content.network, &content.entries, &content.track_textures, files);
-            let changed = look.refresh(&network, &tracks);
-            look.leave_out(|track| !land::is_shown(&shown, track));
-            Some(Answer::Bent(version, Arc::new(look), changed))
+            let laid = warmth::lay(&content, &before, state.as_deref(), &shown, &tracks, heat);
+            Some(Answer::Bent(version, Box::new(laid)))
         });
     }
 
@@ -1156,15 +1159,23 @@ impl Stage {
             Answer::Laid(number, detail, version, model) => {
                 self.take_laid(renderer, number, detail, version, *model);
             }
-            Answer::Bent(version, look, chunks) => {
+            Answer::Bent(version, laid) => {
                 if version != self.bent {
                     return;
                 }
+                self.bending.clear();
+                self.warmth.is_laid();
+                let warmth::Laid {
+                    look,
+                    moved: chunks,
+                    opened,
+                } = *laid;
+                let opened = self.rails.with_joints(opened);
                 let cells: HashSet<Cell> = (chunks.iter())
                     .filter_map(|chunk| look.chunks().get(chunk.0 as usize))
                     .map(|plan| land::cell_of(plan.centre))
                     .collect();
-                for (chunk, level, version) in self.rails.outdated(look, &chunks) {
+                for (chunk, level, version) in self.rails.outdated(look, &[chunks, opened].concat()) {
                     self.ask_rails(chunk, level, version, 0.0);
                 }
                 for cell in cells {

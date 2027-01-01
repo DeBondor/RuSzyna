@@ -197,7 +197,9 @@ fn vehicles_appear_and_vanish() {
                     let car = cars.cars.remove(&vehicle).unwrap();
                     network.remove_vehicle(car.follower.track().unwrap(), vehicle);
                 }
-                RoadEffect::Cell { .. } => panic!(),
+                RoadEffect::Cell { .. } | RoadEffect::HoldBus { .. } | RoadEffect::BusDoors { .. } => {
+                    panic!()
+                }
             }
         }
     }

@@ -143,7 +143,7 @@ impl Map {
         let scan = Scan::new(entries, events.program());
         let reads = reads(network, events);
         let read: HashSet<_> = reads.iter().filter_map(|read| read.cell).collect();
-        let mut signals = signals::find(&scan, |cell| read.contains(&cell));
+        let mut signals = signals::find(&scan, events.program(), |cell| read.contains(&cell));
         let mut stations = Stations::gather(&scan, network);
         stations.place(&reads);
         let mut platforms = seen(&scan, options.size_of, options.surfaces);

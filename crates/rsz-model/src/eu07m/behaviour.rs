@@ -97,6 +97,12 @@ impl Default for Swing {
 }
 
 impl Swing {
+    /// Whether it is at rest: it hardly moves, and hangs as it did a picture before.
+    pub fn hardly_differs(&self, before: &Self) -> bool {
+        let still = |swing: &Self| swing.rate.length_squared() < 1e-6;
+        still(self) && still(before) && self.hang.abs_diff_eq(before.hang, 1e-5)
+    }
+
     /// Lets it swing for some seconds. `pull` is what the weight feels in the frame of the model, m/s^2: gravity less how the model is
     /// accelerated. One which doesn't swing sideways stays square to `axis`.
     fn update(&mut self, spring: &Spring, axis: Vec3, pull: Vec3, dt: f32) {
@@ -191,8 +197,9 @@ impl Rigged {
     }
 
     /// What is seen of the model: the variants and the lamps in the states their channels have, or which were chosen, or which they begin
-    /// in, in this order. `is_lit` tells by the state of a lamp whether it shines now; a scenery has `LampState` for it.
-    pub fn shown(&self, animator: &Animator, choices: &Choices, is_lit: &dyn Fn(f32) -> bool) -> Shown {
+    /// in, in this order. `is_lit` tells by the number of a lamp and its state whether it shines now; a scenery
+    /// has `LampState` for it.
+    pub fn shown(&self, animator: &Animator, choices: &Choices, is_lit: &dyn Fn(u16, f32) -> bool) -> Shown {
         let mut submodels: Vec<bool> = self.model.iter().map(|(_, submodel)| submodel.visible).collect();
         let mut set = |id: SubmodelId, shown: bool| {
             if let Some(place) = submodels.get_mut(id.index()) {
@@ -205,7 +212,7 @@ impl Rigged {
             let state = driven
                 .or_else(|| got(&choices.lamps, slot.slot))
                 .unwrap_or(slot.initial);
-            let lit = is_lit(state);
+            let lit = is_lit(slot.slot, state);
             slot.lit.iter().for_each(|id| set(*id, lit));
             slot.dark.iter().for_each(|id| set(*id, !lit));
             for light in &slot.lights {

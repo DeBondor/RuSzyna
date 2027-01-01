@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use rsz_core::{EventId, InstanceId, MemCellId};
 use rsz_events::Program;
+use rsz_scenery::signal::Signal;
 use rsz_scenery::{Action, Entry, Event, Item, Launcher, MemoryCell, Model};
 
 /// The most events followed from one event, so that a ring of them ends.
@@ -62,6 +63,12 @@ pub(crate) struct ScanCell<'e> {
     belongs: [Option<Belongs>; 2],
 }
 
+/// A signal written as a statement.
+pub(crate) struct ScanSignal<'e> {
+    pub signal: &'e Signal,
+    belongs: [Option<Belongs>; 2],
+}
+
 /// A model with its number.
 pub(crate) struct ScanModel<'e> {
     pub model: &'e Model,
@@ -75,6 +82,7 @@ pub(crate) struct Scan<'e> {
     pub events: Vec<ScanEvent<'e>>,
     pub cells: Vec<ScanCell<'e>>,
     pub models: Vec<ScanModel<'e>>,
+    pub signals: Vec<ScanSignal<'e>>,
     pub launchers: Vec<&'e Launcher>,
     names: HashMap<Belongs, Names<'e>>,
     by_name: HashMap<&'e str, usize>,
@@ -138,6 +146,10 @@ impl<'e> Scan<'e> {
                         }
                     }
                 }
+                Item::Signal(signal) => scan.signals.push(ScanSignal {
+                    signal,
+                    belongs: belongs(entry),
+                }),
                 Item::Launcher(launcher) => scan.launchers.push(launcher),
                 _ => {}
             }
@@ -156,7 +168,7 @@ impl<'e> Scan<'e> {
 
     /// The events which belong together with a cell and whose names start so.
     pub fn events_with(&self, cell: &ScanCell<'e>, start: &str) -> Vec<&ScanEvent<'e>> {
-        self.with(cell, start, |names| &names.events)
+        self.with(cell.belongs, start, |names| &names.events)
             .into_iter()
             .map(|place| &self.events[place])
             .collect()
@@ -164,23 +176,32 @@ impl<'e> Scan<'e> {
 
     /// The models which belong together with a cell and whose names start so.
     pub fn models_with(&self, cell: &ScanCell<'e>, start: &str) -> Vec<&ScanModel<'e>> {
-        self.with(cell, start, |names| &names.models)
+        self.with(cell.belongs, start, |names| &names.models)
             .into_iter()
             .map(|place| &self.models[place])
             .collect()
     }
 
+    /// The models a signal written as a statement lights, and those which belong together with it and whose names start with its own.
+    pub fn models_of(&self, signal: &ScanSignal<'e>, name: &str) -> Vec<&ScanModel<'e>> {
+        let mut places = self.with(signal.belongs, name, |names| &names.models);
+        let lit = |model: &ScanModel<'_>| {
+            let own = model.model.node.name.as_deref();
+            own.is_some_and(|own| signal.signal.models.iter().any(|(_, model)| model == own))
+        };
+        places.extend((0..self.models.len()).filter(|place| lit(&self.models[*place])));
+        places.sort_unstable();
+        places.dedup();
+        places.into_iter().map(|place| &self.models[place]).collect()
+    }
+
     fn with(
         &self,
-        cell: &ScanCell<'e>,
+        belongs: [Option<Belongs>; 2],
         start: &str,
         pick: impl for<'n> Fn(&'n Names<'e>) -> &'n [(&'e str, usize)],
     ) -> Vec<usize> {
-        let groups = cell
-            .belongs
-            .iter()
-            .flatten()
-            .filter_map(|key| self.names.get(key));
+        let groups = belongs.iter().flatten().filter_map(|key| self.names.get(key));
         let mut found: Vec<usize> = groups
             .flat_map(|names| starting_with(pick(names), start))
             .collect();

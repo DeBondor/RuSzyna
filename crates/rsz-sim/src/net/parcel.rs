@@ -6,7 +6,7 @@ use rsz_ai::service::{Conductor, Duty};
 use rsz_ai::{Driver, Telling};
 use rsz_cab::Lighting;
 use rsz_core::glam::DVec3;
-use rsz_core::{Frame, MemCellId, TrackId, VehicleId, WalkerId};
+use rsz_core::{Frame, InstanceId, MemCellId, TrackId, VehicleId, WalkerId};
 use rsz_events::{Contents, Effect};
 use rsz_net::bounded::List;
 use rsz_net::channel::{ChannelId, ChannelRule, Senders};
@@ -172,6 +172,9 @@ pub enum ToHost {
     Desk(VehicleId, DeskNews),
     /// What the driver of the player's train says at its doors.
     Said(Box<Telling>),
+    /// The player clicked a model of the scenery from a camera outside. Only their own machine knows where that was, so the host takes its word
+    /// for it, as far as somebody in the session could have been near enough.
+    ClickFromAfar(InstanceId, bool),
 }
 
 /// From the host to a player, on [`ASKING`].

@@ -9,7 +9,7 @@ use rsz_physics::collisions::derailment_state;
 use rsz_physics::settings::DerailmentModel;
 use rsz_scenery::{TrackKind, Way};
 use rsz_track::fork::leaving_path;
-use rsz_track::{Network, Over, Segment, Track};
+use rsz_track::{Network, Over, Segment, Track, Turning};
 
 use super::watch::Watched;
 use super::{PointFlags, Source, SpeedPoint};
@@ -489,13 +489,21 @@ impl Driver {
         point: &mut SpeedPoint,
     ) {
         let network = scene.around.network;
+        // at a bay for the buses those the computer drives turn into it, and nobody else does
+        let stops = !self.person
+            && network.track(id).is_some_and(|track| track.bus_fork)
+            && (scene.body(self.vehicle)).is_some_and(|body| body.definition.fiz.is_public_transport());
         let picked = self.table.last_track.and_then(|last| {
             let route = self.route_at_end(last);
             let end = Over::from_number(route)
                 .filter(|_| is_crossing(network, last))
                 .map_or(trace.forwards, |over| over.forwards);
             let (entry, _) = network.onward(last, self.path_along(scene, last, route), u8::from(end))?;
-            let turning = network.draw_way(id, &mut || self.dice.unit())?;
+            let turning = if stops {
+                Turning::Right
+            } else {
+                network.draw_way(id, &mut || self.dice.unit())?
+            };
             network.way_over(id, entry, turning)
         });
         // a car which starts on a crossing keeps to the way it stands on

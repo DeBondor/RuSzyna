@@ -173,6 +173,16 @@ impl Roads {
                 best = Some((away, (*lane, axis.station(t))));
             }
         }
+        // where the buses turn off into a bay the lane is a fork, which nothing can be put on: that is the end of the lane before it
+        for bay in &self.bus_stops {
+            let axis = Axis::of_path(&network.tracks[bay.fork.index()].design[0].whole);
+            let (t, away) = axis.nearest(point);
+            let level = (axis.point(t).y - point.y).abs() <= LEVEL;
+            if away < best.map_or(LANE_REACH, |(nearest, _)| nearest) && level {
+                let before = Axis::of_path(&network.tracks[bay.before.index()].design[0].whole);
+                best = Some((away, (bay.before, before.length())));
+            }
+        }
         best.map(|(_, found)| found)
     }
 
@@ -186,7 +196,7 @@ impl Roads {
         diagnostics: &Diagnostics,
     ) -> Vec<StopLine> {
         const MOST_PIECES: usize = 16;
-        let Some((index, _)) = self.road_under(point) else {
+        let Some((index, where_on_axis)) = self.road_under(point) else {
             return Vec::new();
         };
         let road = &self.roads[index];
@@ -202,6 +212,19 @@ impl Roads {
             let Some(mut lane) = road.lanes[end][number] else {
                 continue;
             };
+            // past the bays for the buses before the crossing it is the part of the lane there
+            let own = Axis::of_path(&road.definition.axis);
+            for bay in (self.bus_stops.iter()).filter(|bay| bay.road == index && bay.way.lane == number) {
+                for (track, station) in [
+                    (bay.beside, bay.way.stations[1]),
+                    (bay.after, bay.way.stations[3]),
+                ] {
+                    let start = own.parameter(station);
+                    if (bay.way.along && start < where_on_axis) || (!bay.way.along && start > where_on_axis) {
+                        lane = track;
+                    }
+                }
+            }
             let curve = |lane: TrackId| Axis::of_path(&network.tracks[lane.index()].design[0].whole);
             let mut axis = curve(lane);
             let mut station = axis.station(axis.nearest(point).0);
@@ -219,6 +242,13 @@ impl Roads {
                             .is_some_and(|road| road.tracks.contains(before))
                             && network.live[before.index()].links[0][1].map(|link| link.track) == Some(lane)
                     });
+                // where the lane forks into a bay for the buses, the vehicles stop before the fork, whichever way they go
+                let before = before.or_else(|| {
+                    let fork = network.live[lane.index()].links[0][0]?.track;
+                    let bay = self.bus_stops.iter().find(|bay| bay.fork == fork)?;
+                    left = station.max(left - network.tracks[fork.index()].path(0).length());
+                    Some(bay.before)
+                });
                 let Some(before) = before else {
                     station = 0.0;
                     break;
@@ -228,13 +258,27 @@ impl Roads {
                 axis = curve(lane);
                 station = axis.length();
             }
-            let t = axis.parameter(station);
-            stops.push(StopLine {
-                track: lane,
-                position: axis.point(t),
-                direction: axis.direction(t),
-                width: data.width,
-            });
+            let mut add = |track: TrackId, axis: &Axis, station: f64| {
+                let t = axis.parameter(station);
+                stops.push(StopLine {
+                    track,
+                    position: axis.point(t),
+                    direction: axis.direction(t),
+                    width: data.width,
+                });
+                axis.point(t)
+            };
+            let across = add(lane, &axis, station);
+            // the buses in a bay beside that place don't come by it
+            if let Some(bay) = self.bus_stops.iter().find(|bay| bay.beside == lane) {
+                let [stand, out] = [bay.stand, bay.out].map(|track| {
+                    let axis = curve(track);
+                    let station = axis.station(axis.nearest(across).0);
+                    (track, axis, station)
+                });
+                let (track, axis, station) = if out.2 > 0.1 { out } else { stand };
+                add(track, &axis, station);
+            }
         }
         stops
     }

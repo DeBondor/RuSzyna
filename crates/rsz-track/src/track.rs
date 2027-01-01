@@ -174,6 +174,8 @@ pub struct Track {
     pub lane: bool,
     /// How readily the drivers take each way over a crossing: to the left, to the right, straight on. All 0: as readily as any other.
     pub route_weights: [f32; 3],
+    /// Of a lane beside a bay for the buses: its second way leads into the bay, and only the buses take it.
+    pub bus_fork: bool,
     /// It is drawn with another profile at its end: that of the next track.
     pub widens: bool,
     /// The state of the welded rail.
@@ -287,6 +289,7 @@ impl Track {
             made: false,
             lane: false,
             route_weights: [0.0; 3],
+            bus_fork: false,
             widens: false,
             welded: source.welded.unwrap_or_default(),
             is_welded: source.welded.is_some(),
@@ -346,6 +349,7 @@ impl Track {
             made: true,
             lane: false,
             route_weights: [0.0; 3],
+            bus_fork: false,
             widens: false,
             welded: WeldedRail::default(),
             is_welded: false,
@@ -452,6 +456,19 @@ impl Track {
     /// The path a vehicle goes along: of a switch 0 or 1, of a crossing 0 to 5, of any other track 0.
     pub fn path(&self, path: u8) -> &Segment {
         self.paths.get(usize::from(path)).unwrap_or(&self.paths[0])
+    }
+
+    /// Where a place on a way of a [`Track::bus_fork`] is the way the traffic goes: from the start of the fork, the length of that way, both
+    /// in metres, and whether its path is laid against the traffic (`PlaceOnFork`).
+    pub fn on_fork(&self, path: u8, distance: f64) -> (f64, f64, bool) {
+        let way = self.path(path);
+        let (start, length) = (self.path(0).end(0), way.length());
+        let against = way.end(0).distance(start) > way.end(1).distance(start);
+        (
+            if against { length - distance } else { distance },
+            length,
+            against,
+        )
     }
 
     /// How many roads meet at a crossing: 4, or 3.

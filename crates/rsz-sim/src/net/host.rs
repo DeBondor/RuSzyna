@@ -1036,6 +1036,15 @@ impl HostBridge {
                     simulation.put_driver(vehicle, *driver);
                 }
             }
+            ToHost::ClickFromAfar(model, shift) => {
+                let action = Action::Click { model, shift };
+                let done = (simulation.may(by, &action))
+                    .and_then(|()| simulation.is_near_anybody(model))
+                    .and_then(|()| self.pass(simulation, session, by, &action));
+                if let Err(why) = done {
+                    session.tell_player(by, ASKING, write(&ToPlayer::Refused(why)));
+                }
+            }
             ToHost::Hurt => self.put_back(simulation, session, by),
             ToHost::Role(role) => {
                 let known = session.players().into_iter().find(|player| player.id == by);

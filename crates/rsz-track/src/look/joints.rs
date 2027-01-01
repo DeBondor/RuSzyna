@@ -9,9 +9,9 @@ use rsz_core::glam::{DVec2, dvec2};
 use super::blades::Blade;
 use super::knots::mix;
 use super::shape::{Fineness, Point, RailShape};
-use super::world::{World, by_rail};
-use super::{Level, Look};
-use crate::rail_joints::{HALF_PLATE, MOST_GAP, places};
+use super::world::{Rail, World, by_rail};
+use super::{ChunkId, Level, Look};
+use crate::rail_joints::{GAP_STEP, HALF_PLATE, MOST_GAP, gap, places};
 
 /// Half of the room a joint takes of the rail: the widest gap, and what has to be left of the rail beside it, metres.
 const MARGIN: f64 = 0.5 * MOST_GAP + 0.002;
@@ -95,16 +95,22 @@ fn is_by_start(blade: &Blade) -> bool {
     !blade.valid || blade.tip < HALF_PLATE
 }
 
+impl Rail {
+    /// Whether it may have joints.
+    fn is_jointed(&self) -> bool {
+        if self.switch {
+            self.end_joints
+        } else {
+            self.run.is_some()
+        }
+    }
+}
+
 impl World {
     /// The middles of the joints of a rail from its start to its end. None in a rail which is cut for a crossing.
     pub fn joints(&self, track: usize, path: usize, side: f64, level: Level) -> Vec<f64> {
         let rail = &self.rails[track];
-        let has = if rail.switch {
-            rail.end_joints
-        } else {
-            rail.run.is_some()
-        };
-        if level != Level::Near || !has || self.shape(track).plates().is_none() {
+        if level != Level::Near || !rail.is_jointed() || self.shape(track).plates().is_none() {
             return Vec::new();
         }
         if rail.cut && (rail.switch || !by_rail(&self.plan(track).plans, path, side).is_empty()) {
@@ -187,6 +193,40 @@ impl Look {
     pub fn set_rail_temperature(&mut self, temperature: f64) {
         self.options.rail_temperature = temperature;
         self.world.temperature = temperature;
+    }
+
+    /// The temperature of the rails it is built with.
+    pub fn rail_temperature(&self) -> f64 {
+        self.world.temperature
+    }
+
+    /// Whether any of its rails may have a joint. Where none has the heat changes nothing.
+    pub fn has_rail_joints(&self) -> bool {
+        self.world
+            .rails
+            .iter()
+            .any(|rail| rail.visible && rail.is_jointed())
+    }
+
+    /// The chunks whose joints are open by another width with the rails at this temperature. None as long as no gap differs by
+    /// [`GAP_STEP`]. Only those built at [`Level::Near`] look otherwise then.
+    pub fn opened_by(&self, temperature: f64) -> Vec<ChunkId> {
+        let rails = &self.world.rails;
+        let change = |track: usize| {
+            let rail = &rails[track];
+            if rail.visible && rail.is_jointed() {
+                (gap(rail.joints, temperature) - gap(rail.joints, self.world.temperature)).abs()
+            } else {
+                0.0
+            }
+        };
+        if !(0..rails.len()).any(|track| change(track) >= GAP_STEP) {
+            return Vec::new();
+        }
+        (self.chunks.iter().enumerate())
+            .filter(|(_, plan)| plan.stretches.iter().any(|(track, _)| change(*track) > 0.0))
+            .map(|(index, _)| ChunkId(index as u32))
+            .collect()
     }
 
     /// How long the blades of the switches with joints of their own are, for

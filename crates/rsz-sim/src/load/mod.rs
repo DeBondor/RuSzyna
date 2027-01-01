@@ -33,6 +33,7 @@ use rsz_scenery::{
 use rsz_text::{Diagnostic, Diagnostics};
 use rsz_track::catenary::{Catenary, Supply};
 use rsz_track::road::{RoadPlan, RoadPointKind, Roads};
+use rsz_track::sweep::Sweeps;
 use rsz_track::wayside::{TrackPoints, track_points};
 use rsz_track::{Names, Network, Wires};
 use rsz_vfs::Vfs;
@@ -528,7 +529,11 @@ impl Content {
             .map(|line| line::supply(&files, line, &entries, &diagnostics));
         let by_type = line.iter().flat_map(|line| line.entries());
         let wires = Wires::new(entries.iter().chain(by_type), &diagnostics);
-        let footing = Footing::new(files.clone(), &places, &program);
+        let footing = Footing::new(files.clone(), &places, &program).with_swept(Sweeps::read(
+            &entries,
+            track_settings.raise_cant,
+            &diagnostics,
+        ));
         let tables = (0_usize..)
             .zip(network.tracks())
             .filter_map(|(number, track)| Some((TrackId::from(number), track.table.as_ref()?.model?)));

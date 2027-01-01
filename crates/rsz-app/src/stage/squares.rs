@@ -440,6 +440,9 @@ impl Stage {
         if !Arc::ptr_eq(&self.shown, &scene.shown) {
             self.follow_shown(&scene.shown);
         }
+        if self.warmth.calls(&scene.weather, &self.rails.look) {
+            self.ask_bent(Vec::new());
+        }
         let near: Vec<TrackId> = self
             .content
             .network

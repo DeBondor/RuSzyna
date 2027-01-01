@@ -9,6 +9,7 @@ use rsz_core::{MemCellId, Rng, TrackId, VehicleId};
 use serde::{Deserialize, Serialize};
 
 use super::axis::plan;
+use super::busstop::{LaneUser, StopState};
 use super::gates::{GateState, JunctionState};
 use super::{CrossingPoint, RoadPoint, Roads, Spawn};
 use crate::connect::Over;
@@ -54,6 +55,17 @@ pub trait Vehicles {
     /// The way over a crossing of paths its driver has picked. None: not yet.
     fn way_over(&self, vehicle: VehicleId, crossing: TrackId) -> Option<Over>;
 
+    /// Where a vehicle on a road is on its lane, for the bays of the buses. None: it isn't on any, or nobody knows.
+    fn on_lane(&self, vehicle: VehicleId) -> Option<LaneUser> {
+        let _ = vehicle;
+        None
+    }
+
+    /// The length of a vehicle and of all it pulls, metres.
+    fn train_length(&self, vehicle: VehicleId) -> f64 {
+        self.vehicle(vehicle).map_or(0.0, |vehicle| vehicle.length)
+    }
+
     /// The first value of a memory cell. 0 by default.
     fn cell(&self, cell: MemCellId) -> f64 {
         let _ = cell;
@@ -94,6 +106,20 @@ pub enum RoadEffect {
         vehicle: VehicleId,
         /// Why.
         why: Removal,
+    },
+    /// The driver of a bus is told to stand where it is, in a bay or before it. He goes on once he is no longer told.
+    HoldBus {
+        /// The bus.
+        vehicle: VehicleId,
+    },
+    /// The doors of a bus in a bay, and of all it pulls, are opened or closed.
+    BusDoors {
+        /// The bus.
+        vehicle: VehicleId,
+        /// Those to the right of the traffic.
+        right: bool,
+        /// Opened.
+        open: bool,
     },
     /// The second value of the memory cell of a level crossing: 1 while it is closed.
     Cell {
@@ -151,6 +177,9 @@ enum PointState {
     Spawn(SpawnState),
     /// Nothing which has to be remembered.
     Plain,
+    /// A bay the buses stop in, as it is written down: behind all points, so that a scenery without any is written as it was before there
+    /// were these.
+    BusStop(StopState),
 }
 
 /// A vehicle to be made for a spawn point as the scenery is loaded, so that it needn't be later. It waits off the road, and is given to the
@@ -167,9 +196,46 @@ pub struct SpawnedVehicle {
 
 /// What changes on the roads of a scenery. It can be saved, and sent over a network.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Written", into = "Written")]
 pub struct Traffic {
     junctions: Vec<JunctionState>,
     points: Vec<PointState>,
+    bus_stops: Vec<StopState>,
+}
+
+/// The same as it is written down.
+#[derive(Serialize, Deserialize)]
+#[serde(rename = "Traffic")]
+struct Written {
+    junctions: Vec<JunctionState>,
+    points: Vec<PointState>,
+}
+
+impl From<Traffic> for Written {
+    fn from(traffic: Traffic) -> Self {
+        let mut points = traffic.points;
+        points.extend(traffic.bus_stops.into_iter().map(PointState::BusStop));
+        Self {
+            junctions: traffic.junctions,
+            points,
+        }
+    }
+}
+
+impl From<Written> for Traffic {
+    fn from(written: Written) -> Self {
+        let mut traffic = Self {
+            junctions: written.junctions,
+            ..Self::default()
+        };
+        for point in written.points {
+            match point {
+                PointState::BusStop(stop) => traffic.bus_stops.push(stop),
+                point => traffic.points.push(point),
+            }
+        }
+        traffic
+    }
 }
 
 impl Traffic {
@@ -206,7 +272,13 @@ impl Traffic {
         };
         let points = (0..roads.points.len()).map(&mut state).collect();
         let junctions = roads.junctions.iter().map(JunctionState::new).collect();
-        (Self { junctions, points }, wanted)
+        let bus_stops = vec![StopState::default(); roads.bus_stops.len()];
+        let traffic = Self {
+            junctions,
+            points,
+            bus_stops,
+        };
+        (traffic, wanted)
     }
 
     /// Gives a vehicle made for a spawn point to it, with its length in metres. False: there is no such point.
@@ -243,6 +315,11 @@ impl Traffic {
         }
     }
 
+    /// What goes on at a bay the buses stop in.
+    pub fn bus_stop(&self, bay: usize) -> Option<&StopState> {
+        self.bus_stops.get(bay)
+    }
+
     /// What goes on at a point which is a spawn point.
     pub fn spawn(&self, point: usize) -> Option<&SpawnState> {
         match self.points.get(point)? {
@@ -269,6 +346,9 @@ impl Roads {
     ) {
         for (state, junction) in traffic.junctions.iter_mut().zip(&self.junctions) {
             state.update(junction, network, vehicles, dt);
+        }
+        for (state, stop) in traffic.bus_stops.iter_mut().zip(&self.bus_stops) {
+            state.update((self, stop), network, vehicles, dt, effects);
         }
         for (index, point) in self.points.iter().enumerate() {
             match &point.what {
@@ -319,7 +399,7 @@ impl Roads {
             })
     }
 
-    /// Takes the vehicles of a spawn point off the road which got stuck, unless they wait at a level crossing, and those which began to go
+    /// Takes the vehicles of a spawn point off the road which got stuck, unless they wait at a level crossing or for a bus in its bay, and those which began to go
     /// backwards.
     fn watch(
         &self,
@@ -350,7 +430,11 @@ impl Roads {
                         _ => false,
                     })
             };
-            if found.velocity.abs() > STILL || held() {
+            let for_bus = || {
+                (traffic.bus_stops.iter().zip(&self.bus_stops))
+                    .any(|(state, stop)| state.holds(stop, network, entry.vehicle))
+            };
+            if found.velocity.abs() > STILL || held() || for_bus() {
                 entry.standing = 0.0;
             } else {
                 entry.standing += dt;

@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use rsz_core::glam::{DMat4, DVec3, Mat4, Vec3};
 use rsz_core::{Frame, Pose, VehicleId};
+use rsz_model::rig::Animator;
 use rsz_model::{Motion, Submodel, SubmodelId};
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter, SubmodelState, Surrounding};
 use rsz_render::{MaterialId, ModelId, Renderer};
@@ -19,6 +20,7 @@ use rsz_weather::Season;
 use rustc_hash::FxHashMap;
 
 use crate::content::Content;
+use crate::content::behaviour::Hang;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::{ModelInfo, model_file};
 use crate::content::vehicle::VehicleKind;
@@ -45,6 +47,9 @@ const SEASONS: [Season; 4] = [Season::Winter, Season::Spring, Season::Summer, Se
 /// The version of the kept forms: another one makes them anew.
 const FORMS: u32 = 3;
 
+/// What swings goes on by no more than this after it wasn't drawn for a while, s.
+const LONGEST_SWING: f64 = 0.1;
+
 struct Look {
     model: ModelId,
     season: Season,
@@ -58,6 +63,9 @@ struct Look {
     pose: Option<Arc<[Mat4]>>,
     states: Arc<[SubmodelState]>,
     complete: bool,
+    /// What swings in it, and the moment of it.
+    hang: Hang,
+    at: f64,
 }
 
 type Skins = [Option<MaterialId>; 4];
@@ -445,14 +453,26 @@ impl Trains {
             && known.load == works.load.share
             && known.sign == works.sign
             && known.wipers == wipers
+            && (!cabs || !swings(view, model))
         {
             return (known.pose.clone(), Arc::clone(&known.states));
         }
         let info = view.infos.get(&model);
+        let now = view.scene.moment;
+        let mut hang = Hang::default();
+        if swings(view, model) {
+            let mut dt = 0.0;
+            if let Some(old) = self.looks.get_mut(&key).filter(|old| old.model == model) {
+                dt = (now - old.at).clamp(0.0, LONGEST_SWING) as f32;
+                hang = std::mem::take(&mut old.hang);
+            }
+            let motion = &vehicle.motion;
+            hang.pass(&motion.pose.matrix(), motion.acceleration, dt);
+        }
         let (pose, states) = match info {
             Some(info) => {
                 let moved = known.into_iter().flat_map(|known| known.moved(wipers));
-                look_of(info, which, vehicle, view.scene, cabs, moved)
+                look_of(info, which, vehicle, view.scene, cabs, moved, &mut hang)
             }
             None => (None, Vec::new()),
         };
@@ -468,6 +488,8 @@ impl Trains {
             pose,
             states: states.into(),
             complete: info.is_some(),
+            hang,
+            at: now,
         };
         let both = (look.pose.clone(), Arc::clone(&look.states));
         self.looks.insert(key, look);
@@ -475,7 +497,13 @@ impl Trains {
     }
 }
 
-/// The pose of a model of a vehicle and the states of its submodels. `moved`: what moves in it besides the parts of the vehicle.
+/// Whether something swings in a model.
+fn swings(view: &View<'_>, model: ModelId) -> bool {
+    let behaviour = view.infos.get(&model).and_then(|info| info.behaviour.as_ref());
+    behaviour.is_some_and(|behaviour| behaviour.swings())
+}
+
+/// The pose of a model of a vehicle and the states of its submodels. `hang` has what swings in it. `moved`: what moves in it besides the parts of the vehicle.
 pub(crate) fn look_of(
     info: &ModelInfo,
     which: VehicleModel,
@@ -483,6 +511,7 @@ pub(crate) fn look_of(
     scene: &Scene,
     cabs: bool,
     moved: impl IntoIterator<Item = (SubmodelId, Motion)>,
+    hang: &mut Hang,
 ) -> (Option<Arc<[Mat4]>>, Vec<SubmodelState>) {
     let mut motions: HashMap<SubmodelId, Motion> = moved.into_iter().collect();
     let mut states: HashMap<u32, SubmodelState> = HashMap::new();
@@ -547,18 +576,28 @@ pub(crate) fn look_of(
     if which == VehicleModel::Load {
         rooms::fill(info, vehicle, &mut states);
     }
-    let pose = (!motions.is_empty() || clips.is_some()).then(|| {
-        let pose = info.tree.pose(&surroundings(scene), |id| {
+    let hangs = info.behaviour.as_ref().filter(|own| own.has_springs());
+    let pose = (!motions.is_empty() || clips.is_some() || hangs.is_some()).then(|| {
+        let motion = |id| {
             let by_clip = clips.as_ref().map(|clips| clips.motion(id)).unwrap_or_default();
             if by_clip == Motion::None {
                 motions.get(&id).copied().unwrap_or_default()
             } else {
                 by_clip
             }
-        });
+        };
+        let now = surroundings(scene);
+        let pose = match hangs {
+            Some(behaviour) => behaviour.pose(&info.tree, &now, motion, hang),
+            None => info.tree.pose(&now, motion),
+        };
         pose.into()
     });
     let mut states: Vec<_> = states.into_values().collect();
+    if let Some(behaviour) = &info.behaviour {
+        // nothing of a vehicle sets a channel, as in the original
+        behaviour.show(&Animator::default(), &|_, state| state == 1.0, &mut states);
+    }
     states.sort_by_key(|state| state.submodel);
     (pose, states)
 }

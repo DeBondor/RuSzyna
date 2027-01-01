@@ -25,6 +25,7 @@ rsz-server                       # makes it if it isn't there, and starts
 
 In `server.toml`: `server.content_dirs` is the folder of the MaSzyna installation (nothing is written there) with add-ons after it, or
 `content/testowo`; `server.scenery` is a file of its `scenery/`. Relative paths count from where the server is started.
+`server.regions = true` keeps the logic of a very long line ready only near trains and players, which saves memory.
 
 `session.reach` says who gets to it:
 

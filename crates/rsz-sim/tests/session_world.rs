@@ -17,6 +17,7 @@ use rsz_net::roles::Role;
 use rsz_net::virtual_net::LineQuality;
 use rsz_sim::load::ground::GroundDetail;
 use rsz_sim::load::{Content, Watch, Wish};
+use rsz_sim::net::parcel::{ASKING, ToHost, write};
 use rsz_sim::{Action, Refusal, Rules, Simulation, walker_of};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 use rsz_weather::{Choice, Date};
@@ -46,6 +47,10 @@ const CLIMATE: &str = "station Tutaj 50.0 20.0 200\nmonth 6 28 34 40 1 0 0 0 0 0
 const HOST: PlayerId = PlayerId(0);
 
 fn begin(name: &str, wish: Wish) -> Play {
+    begin_on(name, wish, LINE)
+}
+
+fn begin_on(name: &str, wish: Wish, line: &str) -> Play {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("session-world-{name}"));
     let _ = std::fs::remove_dir_all(&root);
     let engine =
@@ -59,7 +64,7 @@ fn begin(name: &str, wish: Wish) -> Play {
             include_str!("script/engine.walk.toml"),
         ),
         ("climate/stations.txt", CLIMATE),
-        ("scenery/line.scn", LINE),
+        ("scenery/line.scn", line),
     ] {
         let path = root.join(file);
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder for tests");
@@ -207,6 +212,59 @@ fn the_clock_stays_that_of_now_for_the_host_and_the_guests() {
     play.simulation.set_clock_free(true);
     assert_eq!(of_host(&mut play, &set), Ok(()));
     assert!(play.run_until(5.0, |play| clock(play.of(index)).0 == 0));
+}
+
+/// Three things to click, each of which counts its clicks: 900 m from the train, 1600 m from it, and one which isn't to be clicked.
+const BELLS: &str = "node -1 0 near model 20 0 1000 0 made/engine.t3d none endmodel
+node -1 0 near eventlauncher 20 0 1000 5 none 0 near_rings end
+node -1 0 near_count memcell 20 0 1000 none 0 0 none endmemcell
+event near_rings addvalues 0 near_count * 1 0 endevent
+node -1 0 far model 20 0 1700 0 made/engine.t3d none endmodel
+node -1 0 far eventlauncher 20 0 1700 5 none 0 far_rings end
+node -1 0 far_count memcell 20 0 1700 none 0 0 none endmemcell
+event far_rings addvalues 0 far_count * 1 0 endevent
+FirstInit
+";
+
+#[test]
+fn a_guest_clicks_from_afar_what_somebody_could_see() {
+    let mut play = begin_on("bells", Wish::default(), &LINE.replace("FirstInit\n", BELLS));
+    let index = play.join(LineQuality::GOOD);
+    assert!(play.run_until(20.0, is_playing(index)));
+    let count = |play: &Play, name: &str| {
+        let events = play.simulation.events();
+        let cell = events.program().cell(name).expect("it is there");
+        events.cell(cell).expect("it is there").values[0]
+    };
+    let click = |play: &Play, name: &str| {
+        let model = play.simulation.events().program().model(name);
+        Action::Click {
+            model: model.expect("it is there"),
+            shift: false,
+        }
+    };
+    // with the hands it is too far; from a camera outside it isn't
+    let near = click(&play, "near");
+    assert_eq!(play.act(index, &near), Err(Refusal::TooFar));
+    let order = |play: &mut Play, action: &Action| {
+        let session = &mut play.net.clients[index].session;
+        play.clients[index].order(session, action)
+    };
+    assert_eq!(order(&mut play, &near), Ok(()));
+    assert!(play.run_until(5.0, |play| count(play, "near_count") == 1.0));
+    play.run(1.0);
+    assert_eq!(count(&play, "near_count"), 1.0, "once");
+    // nobody and nothing is where a camera could see the other one from
+    let far = click(&play, "far");
+    assert_eq!(order(&mut play, &far), Err(Refusal::TooFar));
+    // a machine which asks all the same isn't heard
+    let Action::Click { model, .. } = far else {
+        panic!()
+    };
+    let asked = write(&ToHost::ClickFromAfar(model, false));
+    play.net.clients[index].session.tell(ASKING, asked);
+    play.run(1.0);
+    assert_eq!(count(&play, "far_count"), 0.0);
 }
 
 #[test]

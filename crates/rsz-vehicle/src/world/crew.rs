@@ -4,7 +4,7 @@
 //! with [`super::VehicleWorld::set_crew`].
 
 use rsz_core::TrackId;
-use rsz_track::Over;
+use rsz_track::{Network, Over};
 use serde::{Deserialize, Serialize};
 
 /// The driver in a vehicle.
@@ -32,6 +32,22 @@ impl Crew {
             .iter()
             .find(|(track, _)| *track == crossing)
             .map(|(_, over)| *over)
+    }
+}
+
+/// The way a vehicle takes over a crossing (`RouteWish`): the one its driver picked. Into a bay for the buses a vehicle without a driver
+/// of its own follows the one who leads it.
+pub(super) fn wished(
+    crew: Option<&Crew>,
+    guide: Option<&Crew>,
+    network: &Network,
+    crossing: TrackId,
+) -> Option<Over> {
+    match crew {
+        Some(crew) => crew.way_over(crossing),
+        None => guide
+            .filter(|_| network.track(crossing).is_some_and(|track| track.bus_fork))?
+            .way_over(crossing),
     }
 }
 

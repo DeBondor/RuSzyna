@@ -38,6 +38,9 @@ threads = 4
 # date = "2026-06-21"
 # weather = "fair"
 # temperature = 18.0
+# For very long lines: keep what the scenery says of tracks, wires and models ready only within some kilometres of trains and players,
+# and the rest packed in memory. It saves memory; everything goes the same way as without it, and players notice nothing.
+regions = false
 
 [session]
 # Optional password required to join. Leave commented out for an open server.

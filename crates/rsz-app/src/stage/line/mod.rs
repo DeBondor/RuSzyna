@@ -10,4 +10,5 @@ pub mod lamps;
 pub mod levers;
 pub mod rails;
 pub mod swept;
+pub mod warmth;
 pub mod wires;

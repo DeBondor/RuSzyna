@@ -436,6 +436,14 @@ impl ClientBridge {
             },
             Action::RadioStop(_) => WorldChange::StopAll,
             Action::Remove(vehicle) => WorldChange::Removed { vehicle: *vehicle },
+            Action::Click { model, shift } => {
+                if self.waits {
+                    return Err(Refusal::NoPlayer);
+                }
+                simulation.is_near_anybody(*model)?;
+                session.tell(ASKING, write(&ToHost::ClickFromAfar(*model, *shift)));
+                return Ok(());
+            }
             _ => return self.act_with(simulation, session, action),
         };
         if self.waits || !session.change(change) {

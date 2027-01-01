@@ -621,7 +621,7 @@ fn mix(a: f64, b: f64, t: f64) -> f64 {
 }
 
 /// A line laid along the axis made the path of a lane.
-fn lane_shape(mut path: Stretch, against: bool, raised: bool) -> Stretch {
+pub(super) fn lane_shape(mut path: Stretch, against: bool, raised: bool) -> Stretch {
     if against {
         path = Stretch {
             start: path.end,

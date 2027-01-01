@@ -6,12 +6,11 @@ use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
 use rsz_render::{ModelId, PreparedModel, Resources, SectionId};
-use rsz_text::Diagnostics;
 use rsz_track::catenary::Detail;
 
 use crate::content::Content;
 use crate::stage::book::Book;
-use crate::stage::line::swept::{Cover, Covers, Swept, covers_of, swept};
+use crate::stage::line::swept::{Cover, Covers, Swept, covers_of};
 
 /// So much farther away a square keeps the detail it has.
 const SLACK: f64 = 1.15;
@@ -81,24 +80,20 @@ pub struct Made {
 
 /// Makes it, on any thread. Nothing for a scenery which has none.
 pub fn make(content: &Content) -> Option<Made> {
-    let raise_cant = rsz_track::Settings::default().raise_cant;
     let start = std::time::Instant::now();
-    let faults = Diagnostics::default();
-    let squares = swept(&content.files, &content.entries, raise_cant, &faults);
-    for fault in faults.take() {
-        tracing::warn!(at = %format!("{}:{}", fault.at.file, fault.at.line), "{}", fault.message);
-    }
+    let squares = content.swept();
     if squares.is_empty() {
         return None;
     }
-    let covers = covers_of(squares.values().flat_map(Swept::looks), &content.materials);
+    let looks = squares.iter().flat_map(|square| square.looks());
+    let covers = covers_of(looks, &content.materials);
     tracing::info!(
         squares = squares.len(),
         seconds = start.elapsed().as_secs_f64(),
         "what lies along curves is made"
     );
     Some(Made {
-        squares: squares.into_values().map(Arc::new).collect(),
+        squares: squares.to_vec(),
         covers,
     })
 }

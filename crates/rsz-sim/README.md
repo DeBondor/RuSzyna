@@ -205,7 +205,8 @@ which moves a train is told of the orders and timetables for it. A saved drive k
   Who is lost leaves a train which is braked.
 - The command of a memory cell is taken by a driver on another machine only if a sign near their train reads the cell (`net/commands.rs`).
 - What a player asks of something another machine moves goes to the host, is checked there once more, and is done by the machine
-  which has it.
+  which has it. A click on a model from a view outside is judged by the guest's own machine, which knows where its camera is; the host
+  only looks whether somebody or some vehicle is within 1250 m of the model, as far as such a click reaches.
 
 ## Tests
 

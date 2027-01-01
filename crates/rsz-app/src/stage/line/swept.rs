@@ -103,7 +103,8 @@ fn key(look: &SweepLook) -> String {
     }
 }
 
-fn spec_of(look: &SweepLook, materials: &Materials) -> Option<Arc<MaterialSpec>> {
+/// The material which covers a look, if its file is there.
+pub fn spec_of(look: &SweepLook, materials: &Materials) -> Option<Arc<MaterialSpec>> {
     match &look.surface {
         Surface::Colour => None,
         Surface::Material(whole) => {
@@ -294,6 +295,28 @@ impl Swept {
         let ends = corners.map(|vertex| (vertex.position, vertex.position));
         let (low, high) = ends.reduce(|(low, high), (own, _)| (low.min(own), high.max(own)))?;
         Some((self.origin + low.as_dvec3(), self.origin + high.as_dvec3()))
+    }
+
+    /// Calls `visit` with the cover and the corners of every triangle which may reach into a box seen from above, for who walks on them.
+    pub fn triangles_near(&self, low: DVec3, high: DVec3, mut visit: impl FnMut(&SweepLook, [DVec3; 3])) {
+        let is_apart = |(least, most): (DVec3, DVec3)| {
+            most.x < low.x || least.x > high.x || most.z < low.z || least.z > high.z
+        };
+        if self.bounds().is_none_or(is_apart) {
+            return;
+        }
+        for piece in &self.pieces {
+            for corners in piece.indices.as_chunks::<3>().0 {
+                let corners = corners.map(|corner| {
+                    let vertex = piece.vertices.get(corner as usize);
+                    self.origin + vertex.map_or(DVec3::NAN, |vertex| vertex.position.as_dvec3())
+                });
+                let [a, b, c] = corners;
+                if !is_apart((a.min(b).min(c), a.max(b).max(c))) {
+                    visit(&piece.look, corners);
+                }
+            }
+        }
     }
 
     /// How many triangles it has at a detail.

@@ -10,10 +10,11 @@ use rsz_physics::offtrack::contact::meet;
 use rsz_physics::settings::CollisionModel;
 use rsz_physics::{Neighbour, VehicleState};
 use rsz_scenery::{TrackKind, Way};
-use rsz_track::{Network, Over, Run, Track, Train};
+use rsz_track::{Follower, Network, Over, Run, Track, Train};
 
 use super::VehicleWorld;
 use super::buffer_stops::StopPlace;
+use super::crew::wished;
 use super::cross_ways;
 use super::vehicle::WorldVehicle;
 use crate::flank::{self, Placed};
@@ -111,7 +112,8 @@ impl VehicleWorld {
             return Vec::new();
         }
         let crew = vehicle.state.crew.as_ref();
-        let mut wish = |_: &Network, crossing: TrackId| crew.and_then(|crew| crew.way_over(crossing));
+        let guide = self.guide_of(vehicle);
+        let mut wish = |network: &Network, crossing: TrackId| wished(crew, guide, network, crossing);
         let mut run = Run {
             vehicle: id,
             train: Train::default(),
@@ -186,12 +188,15 @@ impl VehicleWorld {
         in_line: bool,
         network: &Network,
     ) -> Option<Found> {
+        let track = network.track(leg.track)?;
+        if track.bus_fork {
+            return self.find_on_fork(id, end, leg, in_line, network);
+        }
         let standing = &network.state(leg.track).vehicles;
         if standing.is_empty() {
             return None;
         }
         let (vehicle, body) = (self.vehicle(id)?, self.fleet.vehicle(id)?);
-        let track = network.track(leg.track)?;
         let settings = self.fleet.settings();
         // on a switch the vehicles on its other way beside this one are left to the contacts from the side
         let byway = in_line
@@ -351,5 +356,91 @@ impl VehicleWorld {
             .filter(|(distance, ..)| *distance < reach * reach)
             .min_by(|one, other| one.0.total_cmp(&other.0))
             .map(|(_, id, end)| (id, end))
+    }
+}
+
+impl VehicleWorld {
+    /// The same on the fork of a lane beside a bay for the buses, over the way of it into the bay or that of the lane (`FindOnFork`):
+    /// one on the other way is passed by where the two are far enough apart.
+    fn find_on_fork(
+        &self,
+        id: VehicleId,
+        end: End,
+        leg: &Leg,
+        in_line: bool,
+        network: &Network,
+    ) -> Option<Found> {
+        /// Between the sides of the two \[m\].
+        const MARGIN: f64 = 0.2;
+        let (vehicle, body) = (self.vehicle(id)?, self.fleet.vehicle(id)?);
+        let fork = network.track(leg.track)?;
+        let (origin, length, against) = fork.on_fork(leg.path, leg.from);
+        // the way of the traffic, or back along it
+        let onwards = leg.forwards != against;
+        let mut reach = if onwards { length - origin } else { origin };
+        let width = vehicle.stock.definition.fiz.body.width;
+        let mut nearest = None;
+        let mut consider = |other_id: VehicleId, axle: &Follower| {
+            let (Some(other), Some(other_body)) = (self.vehicle(other_id), self.fleet.vehicle(other_id))
+            else {
+                return;
+            };
+            let off_track = body.state.off_track.active || other_body.state.off_track.active;
+            if other_id == id || (in_line && off_track && !vehicle.in_line_with(other)) {
+                return;
+            }
+            let (along, _, turned) = fork.on_fork(axle.path(), axle.distance());
+            let ahead = if onwards { along - origin } else { origin - along };
+            let faces_onwards = axle.forwards() != turned;
+            let facing = if faces_onwards == onwards {
+                End::Rear
+            } else {
+                End::Front
+            };
+            let widths = width + other.stock.definition.fiz.body.width;
+            if ahead <= 0.0
+                || ahead >= reach
+                || pass_on_road(&body.state, &other_body.state, widths, facing != end)
+            {
+                return;
+            }
+            if axle.path() != leg.path {
+                let way = fork.path(leg.path);
+                let corner = other.end(facing);
+                let away = corner - way.point(way.nearest(corner));
+                if away.x.hypot(away.z) > 0.5 * widths + MARGIN {
+                    return;
+                }
+            }
+            reach = ahead;
+            nearest = Some(Found {
+                vehicle: other_id,
+                end: facing,
+                distance: leg.start + ahead,
+            });
+        };
+        for other in &network.state(leg.track).vehicles {
+            if let Some(vehicle) = self.vehicle(*other) {
+                consider(*other, vehicle.axle());
+            }
+        }
+        if onwards {
+            // those which took the other way, but have their rear on the fork still
+            let other_way = 1 - (leg.path & 1);
+            let (_, _, turned) = fork.on_fork(other_way, 0.0);
+            let next = network.onward(leg.track, other_way, u8::from(!turned));
+            for other in next
+                .into_iter()
+                .flat_map(|(link, _)| &network.state(link.track).vehicles)
+            {
+                let trailing = self
+                    .vehicle(*other)
+                    .map(|vehicle| &vehicle.axles()[1 - (vehicle.state.active_axle & 1)]);
+                if let Some(axle) = trailing.filter(|axle| axle.track() == Some(leg.track)) {
+                    consider(*other, axle);
+                }
+            }
+        }
+        nearest
     }
 }

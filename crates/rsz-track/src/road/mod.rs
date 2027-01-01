@@ -9,8 +9,10 @@
 
 mod axis;
 pub mod barrier;
+mod bay_lanes;
 pub mod bridge;
 pub mod busbay;
+mod busstop;
 mod definition;
 mod gates;
 mod hatch;
@@ -32,6 +34,8 @@ use rsz_scenery::Stretch;
 use serde::{Deserialize, Serialize};
 
 pub use axis::{Axis, Frame, rough_lift, rough_step};
+pub use bay_lanes::{BayWay, BusStop};
+pub use busstop::{LaneUser, StopState};
 pub use definition::{
     Bank, LaneChange, Markings, Median, MedianKind, RoadDefinition, Side, SideKind, SurfaceType,
 };
@@ -57,7 +61,8 @@ pub struct Road {
     pub lanes: [Vec<Option<TrackId>>; 2],
     /// The paths of the lanes.
     pub tracks: Vec<TrackId>,
-    /// The paths from the lanes at one end to those at the other, of a piece which gains or loses lanes.
+    /// The paths from the lanes at one end to those at the other, of a piece which gains or loses lanes, and those of the bays the buses
+    /// stop in.
     pub links: Vec<TrackId>,
     /// The paths which turn the vehicles back at an end which leads nowhere.
     pub turns: Vec<TrackId>,
@@ -204,6 +209,10 @@ pub enum OrderId {
     Gate(usize, usize),
     /// A level crossing, by the number of the point and of the stop.
     Stop(usize, usize),
+    /// A bay, by its number, for the bus in it.
+    BusStand(usize),
+    /// The same, for the lane beside it.
+    BusLane(usize),
 }
 
 /// An order for the drivers who go along a lane to its end: to them it is what a signal is to the driver of a train.
@@ -213,8 +222,10 @@ pub struct RoadOrder {
     pub id: OrderId,
     /// Where to stop.
     pub position: DVec3,
-    /// To stop there; otherwise there is no limit.
+    /// To stop there; otherwise there is no limit but `slow`.
     pub stop: bool,
+    /// The speed up to there, km/h.
+    pub slow: Option<f64>,
 }
 
 /// The roads of a scenery in its network. Nothing here changes while the simulation runs.
@@ -229,6 +240,8 @@ pub struct Roads {
     orders: BTreeMap<TrackId, Vec<OrderId>>,
     /// The pieces which have bays for the buses.
     with_bays: Vec<usize>,
+    /// The bays the buses stop in.
+    bus_stops: Vec<BusStop>,
 }
 
 impl Roads {
@@ -247,6 +260,11 @@ impl Roads {
         &self.points
     }
 
+    /// The bays the buses stop in.
+    pub fn bus_stops(&self) -> &[BusStop] {
+        &self.bus_stops
+    }
+
     /// Whether there is nothing here to be moved on.
     pub fn is_empty(&self) -> bool {
         self.roads.is_empty() && self.junctions.is_empty() && self.points.is_empty()
@@ -261,6 +279,7 @@ impl Roads {
     pub fn orders<'a>(&'a self, traffic: &'a Traffic, lane: TrackId) -> impl Iterator<Item = RoadOrder> + 'a {
         let orders = self.orders.get(&lane).map_or(&[][..], Vec::as_slice);
         orders.iter().filter_map(|id| {
+            let mut slow = None;
             let (position, stop) = match *id {
                 OrderId::Gate(junction, gate) => {
                     let line = self.junctions.get(junction)?.gates.get(gate)?.line;
@@ -276,11 +295,21 @@ impl Roads {
                     let closed = traffic.crossing(point).is_some_and(|crossing| crossing.closed);
                     (crossing.stops.get(stop)?.position, closed)
                 }
+                OrderId::BusStand(bay) => {
+                    let held = traffic.bus_stop(bay).is_some_and(StopState::holds_bus);
+                    (self.bus_stops.get(bay)?.bus_place, held)
+                }
+                OrderId::BusLane(bay) => {
+                    let stop;
+                    (stop, slow) = traffic.bus_stop(bay).map_or((false, None), StopState::lane);
+                    (self.bus_stops.get(bay)?.lane_place, stop)
+                }
             };
             Some(RoadOrder {
                 id: *id,
                 position,
                 stop,
+                slow,
             })
         })
     }

@@ -27,6 +27,27 @@ fn first_start_creates_commented_toml() {
 }
 
 #[test]
+fn a_scenery_goes_by_regions_when_it_is_asked_for() {
+    assert!(
+        !ServerConfig::default().wish().unwrap().regions.on,
+        "off by itself"
+    );
+    assert!(
+        !ServerConfig::from_toml("[server]\nseed = 2")
+            .unwrap()
+            .wish()
+            .unwrap()
+            .regions
+            .on
+    );
+    let wish = ServerConfig::from_toml("[server]\nregions = true")
+        .unwrap()
+        .wish()
+        .unwrap();
+    assert!(wish.regions.on && wish.regions.release && wish.regions.after > 0.0);
+}
+
+#[test]
 fn hex_key_roundtrip_and_rejects_bad_input() {
     let raw = [0xab_u8; 32];
     let encoded = encode_hex_key(&raw);

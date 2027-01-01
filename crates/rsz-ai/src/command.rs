@@ -34,7 +34,7 @@ pub enum Command<'a> {
     PrepareEngine,
     /// `Change_direction`.
     ChangeDirection,
-    /// `SetSignal`: show a signal of the train; nothing does it yet.
+    /// `SetSignal`: show a signal of the train, by its number: Pc6 or A1, or none of them.
     SetSignal,
     /// `Obey_train`.
     ObeyTrain,
@@ -161,7 +161,11 @@ impl Reading {
 
     /// Of an order at the end of a lane: to a car it is what a signal is to a train.
     pub fn of_order(order: &RoadOrder) -> Self {
-        let velocity = if order.stop { 0.0 } else { -1.0 };
+        let velocity = if order.stop {
+            0.0
+        } else {
+            order.slow.unwrap_or(-1.0)
+        };
         Self {
             kind: SignKind::SetVelocity,
             text: "SetVelocity".into(),

@@ -92,6 +92,8 @@ ground, on a computer which was building other things. The peak is that of the e
 - The view zooms about the mouse. The original brings the place to the middle and moves the mouse there.
 - Signals are also known by a cell called `<name>_sem`, or because drivers read it from a track. Those no track reads are put at the
   nearest one, the way their model is turned. Their events are listed without the inner ones (`a-s1` behind `a_s1`).
+- Signals written as statements (`node … signal`) are there with the models they light as well as those named after them. As in the
+  original their discs aren't, unless drivers read them from a track.
 - Both ways of working switches are there at once; the original has one or the other by `map.manualswitchcontrol`. Events which
   throw one switch are found whatever they are called.
 - An order of the map warns when a vehicle stands on the switch. It doesn't refuse: that is for the host.

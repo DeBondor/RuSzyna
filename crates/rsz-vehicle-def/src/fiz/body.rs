@@ -72,6 +72,9 @@ data! {
     pub struct Body {
         /// What the vehicle moves on.
         pub category: Category = Category::Train,
+        /// A road vehicle of the public transport, which stops in the bays for the buses. Not given: told by its passengers,
+        /// [`FizDef::is_public_transport`].
+        pub public_transport: Option<bool>,
         /// A vehicle the physics treats apart.
         pub kind: TrainKind,
         /// The mass of the empty vehicle [kg].
@@ -244,6 +247,21 @@ fn idle_axles(arrangement: &str) -> i32 {
     i32::try_from(sum).unwrap_or(i32::MAX)
 }
 
+impl FizDef {
+    /// A bus: a road vehicle which says so, or without a word takes as many passengers as one (`IsPublicTransport`).
+    pub fn is_public_transport(&self) -> bool {
+        /// A car or a van takes fewer.
+        const FEWEST_PASSENGERS: f32 = 15.0;
+        if self.body.category != Category::Road {
+            return false;
+        }
+        self.body.public_transport.unwrap_or_else(|| {
+            let takes_people = |load: &AcceptedLoad| load.name.to_ascii_lowercase().starts_with("passenger");
+            self.load.max >= FEWEST_PASSENGERS && self.load.accepted.iter().any(takes_people)
+        })
+    }
+}
+
 pub(super) fn param(def: &mut FizDef, line: &Line) {
     let body = &mut def.body;
     body.empty_mass = line.or("M", 0.0);
@@ -263,6 +281,7 @@ pub(super) fn param(def: &mut FizDef, line: &Line) {
             "Param. Category={category}: expected one of train, road, unimog, ship"
         ));
     }
+    body.public_transport = line.get("PublicTransport");
     // the numbers of the types the original once had are common, and mean nothing there either
     let kind = line.text("Type").map(str::to_ascii_lowercase).unwrap_or_default();
     body.kind = TrainKind::from_word(&kind).unwrap_or_default();
@@ -415,6 +434,32 @@ pub(super) fn polach(def: &mut FizDef, line: &Line) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The case of `test_fiz.cpp`.
+    #[test]
+    fn a_bus_is_told_by_its_word_or_without_it_by_the_passengers_it_takes() {
+        let is_bus = |param: &str, load: &str| {
+            let text = format!("Param. {param} M=10000 Vmax=80\nLoad: {load}\n");
+            crate::fiz::read_fiz_text(
+                &rsz_text::NoFiles,
+                "",
+                "bus.fiz",
+                &text,
+                &rsz_text::Diagnostics::default(),
+            )
+            .is_public_transport()
+        };
+        let many = "LoadAccepted=Passengers MaxLoad=90";
+        let few = "LoadAccepted=Passengers MaxLoad=4";
+        assert!(is_bus("Category=road", many));
+        assert!(!is_bus("Category=road PublicTransport=No", many));
+        assert!(!is_bus("Category=road", few));
+        assert!(!is_bus("Category=road", "LoadAccepted=Coal MaxLoad=90"));
+        // a minibus which says so
+        assert!(is_bus("Category=road PublicTransport=Yes", few));
+        // a rail vehicle never is one
+        assert!(!is_bus("Category=train PublicTransport=Yes", many));
+    }
 
     #[test]
     fn axles_are_counted_from_the_arrangement() {
