@@ -1,39 +1,39 @@
 # RuSzyna: what MaSzyna has, and what we do about it
 
-As of 26 December 2026. RuSzyna is to have everything the development version of MaSzyna has, as far as it makes sense. This
+As of 1 January 2027, on the branch `port`. RuSzyna is to have everything the development version of MaSzyna has, as far as it makes sense. This
 file lists its features, says for each whether and how we take it, and puts the work in order. The goals are in
 [PLAN.md](PLAN.md). C++ paths are relative to the MaSzyna sources (`$RSZ_CPP_DIR`).
 
 ## 1. Summary
 
 **228 features. We take 150 and build 26 in our own way, 41 come later, and 11 are skipped.** Of those not
-skipped, 190 work in the window of the game or the launcher, 6 are done but not in the game yet or never met there, 9 are done in
-part and 12 are open. The work is split into 52 packages, and 15 more for later.
+skipped, 195 work in the window of the game or the launcher, 5 are done but not in the game yet or never met there, 12 are done in
+part and 5 are open. The work is split into 52 packages, and 15 more for later.
 
 | Area | Features | Take | Own | Later | Works in the window | Done, not joined | Part done | Open |
 |---|---|---|---|---|---|---|---|---|
 | Drawing: the core | 21 | 16 | 4 | 1 | 20 | 1 | 0 | 0 |
 | Drawing: clean picture and upscaling | 10 | 7 | 0 | 3 | 7 | 0 | 1 | 2 |
-| Drawing: light, sky, weather and nature | 25 | 18 | 0 | 7 | 23 | 0 | 0 | 2 |
-| Tracks, roads and overhead line | 17 | 7 | 1 | 9 | 15 | 1 | 1 | 0 |
+| Drawing: light, sky, weather and nature | 25 | 18 | 0 | 7 | 23 | 0 | 2 | 0 |
+| Tracks, roads and overhead line | 17 | 7 | 1 | 9 | 16 | 0 | 1 | 0 |
 | Vehicle physics | 22 | 20 | 0 | 2 | 21 | 0 | 1 | 0 |
 | Vehicles in the world, coupling and accidents | 13 | 11 | 1 | 1 | 12 | 1 | 0 | 0 |
-| Cab | 11 | 9 | 0 | 2 | 8 | 1 | 2 | 0 |
+| Cab | 11 | 9 | 0 | 2 | 10 | 0 | 1 | 0 |
 | Computer driver and crew | 12 | 11 | 1 | 0 | 12 | 0 | 0 | 0 |
-| Scenery and its logic | 21 | 16 | 1 | 4 | 16 | 1 | 1 | 3 |
+| Scenery and its logic | 21 | 16 | 1 | 4 | 18 | 1 | 1 | 1 |
 | Simulation, performance and records | 10 | 5 | 5 | 0 | 10 | 0 | 0 | 0 |
 | Sound | 7 | 6 | 0 | 1 | 7 | 0 | 0 | 0 |
-| Interface and cameras | 26 | 12 | 7 | 7 | 20 | 0 | 3 | 3 |
+| Interface and cameras | 26 | 12 | 7 | 7 | 20 | 0 | 4 | 2 |
 | Keys, mouse and desks | 11 | 7 | 3 | 1 | 10 | 1 | 0 | 0 |
-| Launcher, start and support | 11 | 5 | 3 | 3 | 9 | 0 | 0 | 2 |
+| Launcher, start and support | 11 | 5 | 3 | 3 | 9 | 1 | 1 | 0 |
 | Skipped (own table) | 11 |  |  |  |  |  |  |  |
-| **Together** | **228** | **150** | **26** | **41** | **190** | **6** | **9** | **12** |
+| **Together** | **228** | **150** | **26** | **41** | **195** | **5** | **12** | **5** |
 
 - **What is skipped** is the scenery editor and its tools, the OpenGL renderer, developer tools tied to the C++, and a few
   things for old hardware or training rooms.
 - **What comes later** either has no content that uses it yet, is off or unfinished in the C++, or only adds looks.
-- **The largest gaps** are what was planned for later: generated trees and the terrain to the horizon, signalling by meaning with routes, steam
-  locomotives, extra monitors and headsets, ray tracing. Of the rest, playing together was never tried over a network, and nobody has listened
+- **The largest gaps** are what was planned for later: generated trees and the terrain to the horizon in the picture, what
+  one sees and hears of a steam locomotive, extra monitors, headsets in the game, ray tracing and frame generation. Of the rest, playing together was never tried over a network, and nobody has listened
   to the sounds.
 
 ## 2. How to read the tables
@@ -48,7 +48,7 @@ part and 12 are open. The work is split into 52 packages, and 15 more for later.
 The number after the decision is the package in section 6. (G1) to (G6) are the graphics steps of section 7.1 of the plan.
 "There" means in the C++.
 
-**Status** follows the reports on each part and the joined game, as of the night to 26 December 2026. "Works in the window" means that a
+**Status** follows the reports on each part and the joined game, as of 1 January 2027. "Works in the window" means that a
 player finds it in the game or the launcher today; most was seen in pictures of the whole game without a window, and in tests. "Done, not yet in the game"
 means that it is written and tested, but the game does not use it, or no content was there to try it. The charts in the main `README.md` count
 this column: run `python tools/readme/charts.py` after changing it.
@@ -168,9 +168,9 @@ is strong evidence and not a proof.
 | People and animals animated by textures | Moving people and animals at little cost, each at its own moment of the movement. | `shaders/vk14/mat_vat.{vert,frag}` | **Take**, P46. 20 installed materials use the shader `vat`. Our own characters use bones. | `rsz-render` | done, works in the window (no installed scenery has one) |
 | Deer and wild boars | Now and then an animal stands on the line ahead and runs from the horn or the train. | `world/{deer,animals}.cpp` | **Take**, P46. The deer models are installed; those of the boars (`dzik_ryje` and others) are not. The host decides where they stand. | `rsz-sim` | done, works in the window |
 | Sparrows and ravens | The horn flushes sparrows off the wires, and ravens cross the sky. | `world/{sparrows,ravens}.cpp` | **Take**, P46. Only a picture, each computer does its own. Their models (`wrobel_lot`, `kruk_lot`) are not in the installation looked at. | `rsz-render` | done, works in the window |
-| Far terrain to the horizon | Hills beyond the normal draw range. | `scene/{farterrain,heightlayer}.cpp` | **Later**, L01. Off by default there, and it needs our own terrain cache (P41). | `rsz-render` | open |
+| Far terrain to the horizon | Hills beyond the normal draw range. | `scene/{farterrain,heightlayer}.cpp` | **Later**, L01. Off by default there, and it needs our own terrain cache (P41). | `rsz-render` | part done: heights, levels, seams and their cache (rsz-scenery); not drawn |
 | Grass on old sceneries | Grass on sceneries of plain triangles, and old crossed pictures of grass turned into blades. | `scene/{grassground,grassgroundscene,grassclumps}.cpp` | **Later**, L01. Off by default there. Helps most sceneries, right after P44. | `rsz-render` | done, works in the window |
-| Generated trees (TreeGenX) | 3D trees by species, height and season that move in the wind, also in place of old flat trees. | `world/trees/*.cpp`, `model/TreeGenXModels.cpp`, `shaders/vk14/{tree_sway.glsl,mat_leaves.frag}`, `docs/treegenx-performance.md` | **Later**, L01. No installed scenery names such trees, and replacing old ones is off by default. It adds 28 to 107 % to the frame time (measured there). Models go to our own cache. | `rsz-render` | open |
+| Generated trees (TreeGenX) | 3D trees by species, height and season that move in the wind, also in place of old flat trees. | `world/trees/*.cpp`, `model/TreeGenXModels.cpp`, `shaders/vk14/{tree_sway.glsl,mat_leaves.frag}`, `docs/treegenx-performance.md` | **Later**, L01. No installed scenery names such trees, and replacing old ones is off by default. It adds 28 to 107 % to the frame time (measured there). Models go to our own cache. | `rsz-render` | part done: the trees are grown bit for bit as there (rsz-trees); not drawn yet |
 | Common wind gusts | One gust runs through grass and trees together. | `world/windgust.h`, `shaders/vk14/wind_gust.glsl` | **Later**, L01. Off by default there. | `rsz-render` | done, works in the window |
 | Butterflies, flies and moths | Insects over the grass on warm days and around lamps on warm nights. | `rendering/common/{fieldinsects,moths}.cpp`, `shaders/vk14/insects.vert` | **Later**, L10. | `rsz-render` | done, works in the window |
 | Insects on the windscreen | Insects splat on the glass and the wipers smear them. | `rendering/common/glassinsects.h`, `shaders/vk14/mat_bugs_windscreen.frag` | **Later**, L10. After P37, whose wiper memory it shares. 14 installed materials ask for it. | `rsz-render` | done, works in the window |
@@ -194,7 +194,7 @@ is strong evidence and not a proof.
 | Blended rails and ballast | Two kinds of rails or ballast fade into each other. | `world/{TrackBlend,TrackBlendWeigh}.cpp`, `shaders/vk14/trackblend.glsl` | **Later**, L02. No installed scenery asks for it. rsz-scenery accepts the keywords at once. | `rsz-render` | done, works in the window |
 | New catenary built from real parts | Sagging wires, droppers, cantilevers, poles, weights and disconnectors after the Polish catalogues. | `world/catenary_{scene,cantilever,tensioner,suspension,span,catalog,network,solver}.cpp` | **Later**, L05. No installed scenery uses it. Until then its entries are read and plain wires hang at the right height. The placing and conversion tools stay out. | `rsz-track`, `rsz-render` | done, works in the window (only our own scenery has one) |
 | Direct-current circuit of the new catenary | Feeders with breakers that trip and reclose, short circuits, energy given back by braking trains. | `world/catenary_{power,power_scene}.cpp` | **Later**, L05. Acts only on the new catenary. | `rsz-track` | done, works in the window (only our own scenery has one) |
-| Look of wires and poles | Wires sway and grow thick with ice, poles gather dust and snow. | `world/catenary_dust.cpp`, `rendering/common/wireice.cpp`, `shaders/vk14/{traction.frag,wire_sway.glsl,dust.glsl}` | **Later**, L05. Most of it is off by default there. | `rsz-render` | part done: sway and ice; no dust |
+| Look of wires and poles | Wires sway and grow thick with ice, poles gather dust and snow. | `world/catenary_dust.cpp`, `rendering/common/wireice.cpp`, `shaders/vk14/{traction.frag,wire_sway.glsl,dust.glsl}` | **Later**, L05. Most of it is off by default there. | `rsz-render` | part done: sway and ice in the game; dust and snow are counted (rsz-track), not drawn |
 | Roads, junctions and roundabouts | Roads with lanes, kerbs, markings and right of way, drawn and driven from a short description. | `world/{Road,RoadBarrier,RoadRough}.cpp` | **Later**, L06. No installed scenery has a `road` or `junction` node; their roads are tracks of the type `road` and work with P07. | `rsz-track`, `rsz-render` | done, works in the window (only our own scenery has them) |
 | Power lines beside the railway | Poles and sagging wires as decoration. | `world/powerline_{catalog,model,pole,fit,line,span,node}.cpp`, `data/powerline_catalog.txt` | **Later**, L06. No installed scenery has them. They have no electric function. | `rsz-scenery`, `rsz-render` | done, works in the window (only our own scenery has them) |
 
@@ -223,7 +223,7 @@ is strong evidence and not a proof.
 | Hauling a dead locomotive | A locomotive is prepared to be hauled in a train, also by the scenery. | `vehicle/pulleemode.h`, `physics/components/cab.cpp` | **Take**, P10. | `rsz-physics` | done, works in the window |
 | Ladder logic in vehicles | An author writes the relay logic of a vehicle as a ladder program. | `scripting/ladderlogic.cpp` | **Take**, P49. No installed vehicle has one. | `rsz-script`, `rsz-physics` | done, works in the window (no installed vehicle has one) |
 | Dual-mode vehicles with a generator set | A vehicle switches between the wire and its own diesel generator. | `physics/components/devices.h`, `physics/components/electrics.cpp`, `vehicle/genset.cpp` | **Later**, L11. No installed vehicle has the keys `Genset*`. | `rsz-physics`, `rsz-cab` | done, works in the window |
-| Detailed steam locomotive | Fire, boiler, superheater, valve gear, injectors and tender, after the Pt31. | `physics/steam/*`, `docs/steam_detailed.md` | **Later**, L09. Nothing in the C++ outside of `physics/steam` calls it, there are no cab controls, and no installed vehicle has a steam engine. RuSzyna can be the first to drive one. | `rsz-steam`, `rsz-physics` | part done: the locomotive by itself (rsz-steam) |
+| Detailed steam locomotive | Fire, boiler, superheater, valve gear, injectors and tender, after the Pt31. | `physics/steam/*`, `docs/steam_detailed.md` | **Later**, L09. Nothing in the C++ outside of `physics/steam` calls it, there are no cab controls, and no installed vehicle has a steam engine. RuSzyna can be the first to drive one. | `rsz-steam`, `rsz-physics` | part done: it drives, by a person or the computer; no default keys, sounds of its own, moving rods, colour of the smoke. No installed vehicle has the figures for one |
 
 ### 4.6 Vehicles in the world, coupling and accidents
 
@@ -297,10 +297,10 @@ is strong evidence and not a proof.
 | World packages (`.eu07`) | Sceneries of future MaSzyna releases come as packages without text files. | `world/worldsource{,binary,prefab,patch}.cpp`, `docs/world-format-eu07.md` | **Take**, P50. Reading only. The 135 `.eu07` files of the installation are caches of the C++, not packages. | `rsz-scenery` | done, not yet in the game (the game reads them, none is installed) |
 | Index of a scenario | A launcher lists the trains of a scenario whose files are packed. | `world/scenarioindex.cpp`, `launcher/scenery_scanner.cpp` | **Take**, P50. | `rsz-launcher-core` | done, works in the window |
 | Settings a scenery may not change | A downloaded scenery cannot start programs or open ports through its config block. | `utilities/inionlysettings.{h,cpp}` | **Own**, P27. A short list of allowed keys instead of one of forbidden ones. | `rsz-scenery` | done, works in the window |
-| Signalling by meaning (Ie-1) | A signal works out its aspect from the route and the next signal. | `signalling/{signalcell,signalnetwork,shunting,signallingsystem}.cpp`, `signalling/indication.h`, `signalling/systems/plie1.cpp`, `docs/signalling.md` | **Later**, L03. Nothing in the C++ outside `signalling/` and the tests uses it. For the dispatcher and shunter roles. | `rsz-sim` | part done: speed in force and restrictions (rsz-protection) |
-| Full Lua interface | All event types, launchers, model states and sounds from Lua. | `docs/scenery-lua.md` | **Later**, L03. Only a design there. Its rules (handles, simulation time, seeded random numbers) guide our interface now. | `rsz-script` | open |
+| Signalling by meaning (Ie-1) | A signal works out its aspect from the route and the next signal. | `signalling/{signalcell,signalnetwork,shunting,signallingsystem}.cpp`, `signalling/indication.h`, `signalling/systems/plie1.cpp`, `docs/signalling.md` | **Later**, L03. Nothing in the C++ outside `signalling/` and the tests uses it. For the dispatcher and shunter roles. | `rsz-sim` | done, works in the window (routes are set on the map; no installed scenery describes its signals so) |
+| Full Lua interface | All event types, launchers, model states and sounds from Lua. | `docs/scenery-lua.md` | **Later**, L03. Only a design there. Its rules (handles, simulation time, seeded random numbers) guide our interface now. | `rsz-script` | done, works in the window (see SCENERY-LUA.md; no installed scenery uses it) |
 | Loading the logic by regions | Very long lines keep only the parts near trains in memory. | `simulation/{regionrelease,logicregions}.cpp` | **Later**, L15. Off by default there. Measure on line 107 first. | `rsz-sim` | open |
-| Round planet | A scenery lies on a globe with the sun of its place. | `world/{worldgeometry,worldimport,worldtiles}.cpp` | **Later**, L15. Off by default there. The sun of the place needs no globe and comes with P06. | `rsz-scenery` | open |
+| Round planet | A scenery lies on a globe with the sun of its place. | `world/{worldgeometry,worldimport,worldtiles}.cpp` | **Later**, L15. Off by default there. The sun of the place needs no globe and comes with P06. | `rsz-scenery` | part done: a scenery is placed on the globe (rsz-scenery); not drawn |
 
 ### 4.10 Simulation, performance and records
 
@@ -350,14 +350,14 @@ is strong evidence and not a proof.
 | Difficulty and realism | The player chooses whether engines need the wire, how slippery rails are, and whether couplings and vehicles break. | `utilities/Globals.cpp` | **Take**, P27. `livetraction`, `enabletraction`, `friction`, `couplerphysics`, `crashdamage`. A named preset in place of single keys; the host chooses. | `rsz-sim`, `rsz-app` | done, works in the window |
 | Size of the interface and sharp text | The interface is scaled and its texts stay sharp. | `application/{uilayer,uifonts}.cpp` | **Own**, P27. Panels on a second screen come with L04. | `rsz-app` | done, works in the window |
 | Languages | The interface in the player's language, names of cab controls included. | `utilities/translation.cpp`, `application/uifonts.cpp` | **Own**, P27. Our own keys, Polish and English complete. | `rsz-app`, `rsz-input` | done, works in the window |
-| Map tools of an instructor | Obstacles on the track, end signals and commands to a train. | `widgets/{map,popup}.cpp` | **Later**, L03. `obstaclebank.txt` is in neither the repository nor the installation. | `rsz-app`, `rsz-net` | open |
+| Map tools of an instructor | Obstacles on the track, end signals and commands to a train. | `widgets/{map,popup}.cpp` | **Later**, L03. `obstaclebank.txt` is in neither the repository nor the installation. | `rsz-app`, `rsz-net` | part done: routes, lamps, obstacles, end signals, commands and couplers from the map; the obstacles are not drawn in the world |
 | Vehicle list and vehicle panel | State of any train, with buttons for a stop, repair, refilling and a broken brake pipe. | `widgets/{vehiclelist,vehicleparams}.cpp` | **Later**, L03. For the instructor and the owner of a server. | `rsz-app` | done, works in the window |
 | Training report | A report of a session for a school. | `widgets/trainingcard.cpp` | **Own**, P39. There a form with fixed Polish texts that asks for a date of birth and needs `report_template.html`, which is in neither place. Ours is an export of the driving log without personal data. | `rsz-launcher-core` | done, works in the window |
 | Weather physics panel | How weather acts on the train, for tuning. | `widgets/weatherphysics.cpp` | **Later**, L13. | `rsz-app` | open |
 | Debug panels | Detailed state of vehicle, driver, brakes, couplers, power, events. | `application/driveruipanels.cpp` | **Later**, L13. Authors of vehicles and sceneries live by it. Without the pages of OpenGL. | `rsz-app` | open |
 | Frame times and performance | How long each part of a frame takes. | `widgets/perfgraphs.cpp`, `rendering/vulkan14/vulkan14debug.cpp` | **Own**, P03. A small display of our own renderer's times. | `rsz-app` | part done: numbers on the screen |
 | Extra monitors and screens in windows | Side windows on other monitors, cab screens and panels in windows of their own. | `rendering/vulkan14/vulkan14renderer.cpp`, `scripting/pythonscreenviewer.cpp`, `utilities/Globals.cpp` | **Later**, L04. For builders of real cabs. The Vulkan renderer draws extra viewports (`AddViewport`). P03 allows several views from the start. | `rsz-render`, `rsz-app` | part done: the renderer draws the views, there are no windows |
-| VR headsets | The cab in a headset, with controllers that press its controls. | `vr/openvr_imp.cpp`, `openvrconfig/*`, `rendering/opengl46/opengl46renderer.cpp` | **Later**, L04. OpenXR instead of OpenVR. There only with OpenGL and `WITH_OPENVR`, off by default and an option of the Windows release build. Its table of controller buttons is worth reading. | `rsz-render`, `rsz-input` | part done: the renderer draws both eyes, no headset is asked |
+| VR headsets | The cab in a headset, with controllers that press its controls. | `vr/openvr_imp.cpp`, `openvrconfig/*`, `rendering/opengl46/opengl46renderer.cpp` | **Later**, L04. OpenXR instead of OpenVR. There only with OpenGL and `WITH_OPENVR`, off by default and an option of the Windows release build. Its table of controller buttons is worth reading. | `rsz-render`, `rsz-input` | part done: OpenXR and the controllers (rsz-xr, rsz-input), tried with a stand-in only; never with a headset, and not in the game |
 | Status in Discord | Friends see the scenery, the vehicle and the speed. | `application/application.cpp` | **Later**, L12. Our own application, with pictures of the vehicles, the time, and friends who come from there. Two switches in the settings. | `rsz-discord`, `rsz-app` | done, works in the window |
 
 ### 4.13 Keys, mouse and desks
@@ -389,8 +389,8 @@ is strong evidence and not a proof.
 | Check before the start | A program says in words why the game cannot start. | `starter/eu07_starter.cpp`, `utilities/cpu_preflight.cpp` | **Own**, P51. The launcher checks the graphics driver. | `rsz-launcher-core` | done, works in the window |
 | Protection from driver crashes | An effect during whose preparation the driver crashed is left out next time. | `rendering/common/drivercrashguard.cpp` | **Take**, P51. | `rsz-render`, `rsz-launcher-core` | done, works in the window (never tried with a real crash) |
 | List of bad graphics drivers | Known bad cards and drivers get a warning instead of a crash. | `utilities/gpupolicy.cpp`, `tools/crash/gpupolicy.py` | **Later**, L13. There is only an example of the list, and without a list nothing happens. | `rsz-launcher-core` | done, works in the window |
-| Diagnostic channel | A tool takes pictures, clicks and reads the log of a running game. | `application/{diagnosticserver,diagnosticchannel,scriptedinput}.cpp`, `tools/mcp/maszyna_mcp.py`, `docs/diagnostics.md` | **Later**, L13. Only in our test builds, as there. | `rsz-app` | open |
-| macOS | The game on Apple computers. | `application/macoswindow.mm`, `tools/macos/install_gog.py`, `rendering/vulkan14/vulkan14metalfx.mm`, `docs/macos.md` | **Later**, L12. `wgpu` runs on Metal, so what remains is packaging, signing and testing. MetalFX last. | `rsz-app`, `rsz-render` | open |
+| Diagnostic channel | A tool takes pictures, clicks and reads the log of a running game. | `application/{diagnosticserver,diagnosticchannel,scriptedinput}.cpp`, `tools/mcp/maszyna_mcp.py`, `docs/diagnostics.md` | **Later**, L13. Only in our test builds, as there. | `rsz-app` | done, not yet in the game (rsz-diagnostics) |
+| macOS | The game on Apple computers. | `application/macoswindow.mm`, `tools/macos/install_gog.py`, `rendering/vulkan14/vulkan14metalfx.mm`, `docs/macos.md` | **Later**, L12. `wgpu` runs on Metal, so what remains is packaging, signing and testing. MetalFX last. | `rsz-app`, `rsz-render` | part done: package, signing, notarisation, finding the game of GOG and CrossOver; never run on a Mac |
 
 ## 5. Skipped
 

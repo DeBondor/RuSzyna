@@ -17,14 +17,15 @@ changes. It is an unofficial project, not affiliated with the MaSzyna team.
 
 | | |
 | --- | --- |
-| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
+| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. On the map an instructor sets routes and works single lamps, end signals and couplers. Sceneries may use the whole Lua interface. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
 | **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), a session through the relay of our own between two homes, joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux, macOS. |
-| **Missing** | Generated trees, far terrain, signalling with routes, steam locomotives in the game (their physics is written), ray-traced reflections, frame generation, cab screens in windows of their own. VR has only its beginnings. |
+| **Written in part** | Generated trees, the terrain to the horizon and the round planet are worked out but not drawn. A steam locomotive drives, without sounds of its own, moving rods or default keys. Headsets and their controllers are written and were tried with a stand-in only; the game doesn't use them yet. |
+| **Missing** | Ray-traced reflections, frame generation, cab screens in windows of their own, debug panels, very long lines loaded by regions. |
 | **Known faults** | A train longer than the siding it begins on derails at once; the launcher warns of it. Drives saved before 25 December 2026 don't open. |
 
 ## Coverage
 
-![196 of 217 features of MaSzyna are written, 190 of them work in the game. 9 are written in part and 12 are open.](docs/charts/coverage.svg)
+![200 of 217 features of MaSzyna are written, 195 of them work in the game. 12 are written in part and 5 are open.](docs/charts/coverage.svg)
 
 Counted from [docs/PARITY.md](docs/PARITY.md), which lists every feature of MaSzyna's development version. "Written" means that the
 code is there with tests, not that you can play it. 11 more features are left out on purpose.
@@ -79,12 +80,12 @@ more or less mean nothing. How the renderer got there is in its [README](crates/
 
 ## Cost
 
-![Estimated cost by area of work, about $4,412 for 14,700 calls and 5.2 billion tokens.](docs/charts/cost.svg)
+![Estimated cost by area of work, about $4,829 for 16,396 calls and 6.0 billion tokens.](docs/charts/cost.svg)
 
 What the tokens of the Claude agents who worked on this would cost at [public prices](https://openrouter.ai/api/v1/models). It is an
-estimate from the local logs from 22 to 28 December 2026, not a bill: the work ran on subscriptions. Gemini began five of the tasks,
-which Claude finished; that part isn't counted. Reading from the prompt cache makes up $929 of it; at the full price of input that
-alone would have been $18,589.
+estimate from the local logs from 22 to 30 December 2026, not a bill: the work ran on subscriptions. What Gemini did isn't counted, and
+neither is the work since 31 December, of which there are no such logs. Reading from the prompt cache makes up $1,062 of it; at the full
+price of input that alone would have been $21,247.
 
 ## Build
 
@@ -100,7 +101,7 @@ MSVC build tools. `cargo xtask doctor` tells what is missing on your system.
 
 | Folder | What is in it |
 | --- | --- |
-| [`crates`](crates) | The engine and the game, 36 crates, almost all with a `README.md` of their own |
+| [`crates`](crates) | The engine and the game, 39 crates, almost all with a `README.md` of their own |
 | [`launcher`](launcher) | The launcher |
 | [`content`](content) | What the game tells Discord, and a line for tests |
 | [`tools`](tools) | The C++ reference for the comparisons, and the charts on this page |

@@ -1,7 +1,7 @@
 {
  "from": "2026-12-22",
- "to": "2026-12-28",
- "agents": 123,
+ "to": "2026-12-30",
+ "agents": 145,
  "prices": {
   "claude-opus-5-6": [
    4,
@@ -14,16 +14,16 @@
  "areas": [
   {
    "name": "The game: window, simulation, walking, sound, controls",
-   "calls": 2444,
+   "calls": 2460,
    "tokens": [
-    4943,
-    122957072,
+    4975,
+    123205783,
     2932607,
-    925698980,
-    4967803
+    928495825,
+    5027108
    ],
-   "usd": 922.76,
-   "agents": 24
+   "usd": 925.75,
+   "agents": 25
   },
   {
    "name": "Launcher, add-ons, network",
@@ -40,68 +40,68 @@
   },
   {
    "name": "Vehicle physics",
-   "calls": 2162,
+   "calls": 2272,
    "tokens": [
-    4328,
-    42825948,
+    4568,
+    44828721,
     0,
-    517193326,
-    3949754
+    547457042,
+    4160299
    ],
-   "usd": 396.58,
-   "agents": 20
+   "usd": 416.86,
+   "agents": 22
   },
   {
    "name": "Graphics",
-   "calls": 1226,
+   "calls": 1565,
    "tokens": [
-    2474,
-    98523584,
+    3180,
+    108159489,
     0,
-    375978604,
-    3075526
+    529332645,
+    3634535
    ],
-   "usd": 629.33,
-   "agents": 25
+   "usd": 719.37,
+   "agents": 28
   },
   {
    "name": "Sceneries, tracks, events, weather",
-   "calls": 1744,
+   "calls": 1861,
    "tokens": [
-    3503,
-    99936408,
+    3737,
+    103562441,
     0,
-    578466343,
-    4410980
+    616203938,
+    4875275
    ],
-   "usd": 703.61,
-   "agents": 19
+   "usd": 738.57,
+   "agents": 23
   },
   {
    "name": "Vehicles, cab, computer driver",
-   "calls": 1812,
+   "calls": 1837,
    "tokens": [
-    3638,
-    68832315,
+    3688,
+    69675288,
     0,
-    564171841,
-    3522444
+    571173669,
+    3634188
    ],
-   "usd": 527.46,
-   "agents": 13
+   "usd": 535.31,
+   "agents": 14
   },
   {
    "name": "Planning, checking, joining, repairs",
-   "calls": 3626,
+   "calls": 4731,
    "tokens": [
-    7816,
-    50627000,
+    10206,
+    79015841,
     8391211,
-    1227334946,
-    4649336
+    1660593134,
+    6269515
    ],
-   "usd": 658.75,
-   "agents": 5
+   "usd": 919.76,
+   "agents": 16
   }
  ]
 }
