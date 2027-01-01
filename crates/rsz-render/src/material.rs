@@ -97,7 +97,8 @@ impl Features {
     /// Cut out of its texture: leaves, a wire fence. What one can't see through goes among the solid things too, so that nothing behind it
     /// is drawn over it; the translucent things alone go by how far their middles are. Not for glass.
     pub const CUT_OUT: Self = Self(1 << 19);
-    /// A part of an overhead line, on which dust and snow lie ([`dust`](crate::dust)). In the place of `u` is its height over the rails.
+    /// A part of an overhead line, on which dust and snow lie ([`dust`](crate::dust)). In the place of `u` is its height over the rails if
+    /// it is [`COLOURED`](Self::COLOURED); else the height is that of its [`Instance::rail`](crate::Instance::rail).
     pub const LINE_PART: Self = Self(1 << 20);
     /// A plane of a clump of grass, which gives way to blades near the camera: [`MaterialDesc::beyond_blades`].
     pub const BEYOND_BLADES: Self = Self(1 << 21);
@@ -139,7 +140,7 @@ pub struct MaterialDesc {
     /// the cells of the drops of [`Features::WIPED`]; the speed and the phase of [`Features::VERTEX_ANIMATION`].
     pub special: Vec4,
     /// Three more numbers for the effects, `material.effect_a` to `effect_c` in the shaders: how a tree sways, or the number of a
-    /// track which passes into others, or how murky water is.
+    /// track which passes into others, or how murky water is, or how much dust and snow lie on a part of a line (second; 0: all, less: none).
     pub effects: Vec3,
     /// Pixels below this opacity are left out. `None`: by the texture.
     pub opacity: Option<f32>,
@@ -372,6 +373,18 @@ impl MaterialDesc {
                     3.0 => Features::SHADOWLESS,
                     _ => Features::NONE,
                 };
+        }
+        if name == "normalmap_specgloss" {
+            // `param_dust`: of other things than parts of a line only those which have it get dusty
+            let share = material.params.iter().find_map(|(slot, value)| match slot {
+                Slot::Number(2) => Some(value.x),
+                Slot::Named(name) if name.eq_ignore_ascii_case("dust") => Some(value.x),
+                _ => None,
+            });
+            desc.effects.y = share.unwrap_or(0.0);
+            if desc.effects.y > 0.0 {
+                desc.features = desc.features | Features::LINE_PART;
+            }
         }
         if name == "default_detail" {
             // a scale is all its shader knows of the pattern
@@ -631,6 +644,24 @@ mod tests {
         let mut file = material(None, &["wall"], &[]);
         file.shadow_rank = 4;
         assert_eq!(read(&file).0.shadow_rank, 4);
+    }
+
+    #[test]
+    fn a_share_of_dust_makes_any_model_dusty() {
+        let read = |shader, share: f32| {
+            let share = Vec4::new(share, 0.0, 0.0, 0.0);
+            let file = material(Some(shader), &["d", "n", "s"], &[("dust", share)]);
+            let desc = read(&file).0;
+            (desc.effects.y, desc.features.has(Features::LINE_PART))
+        };
+        assert_eq!(read("normalmap_specgloss", 0.5), (0.5, true));
+        assert_eq!(read("normalmap_specgloss", 0.0), (0.0, false));
+        assert_eq!(read("normalmap_specgloss", -1.0), (-1.0, false));
+        assert_eq!(
+            read("parallax_specgloss", 0.5),
+            (0.0, false),
+            "only one shader has it"
+        );
     }
 
     #[test]

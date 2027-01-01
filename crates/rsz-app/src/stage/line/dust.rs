@@ -79,6 +79,11 @@ fn flat(point: DVec3) -> DVec2 {
     DVec2::new(point.x, point.z)
 }
 
+/// How high the rails are for a part of a thing which is a model of its own.
+pub(super) fn rail_at(line: Option<&TypedLine>, item: Item, at: DVec3) -> Option<f64> {
+    Rails::of(line?, item).at(at)
+}
+
 /// Writes into the place of `u` how high each corner of a thing is over its rails.
 pub(super) fn write_heights(line: Option<&TypedLine>, item: Item, origin: DVec3, shapes: &mut [Shape]) {
     if shapes.is_empty() {

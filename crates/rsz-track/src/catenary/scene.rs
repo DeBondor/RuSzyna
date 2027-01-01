@@ -3,6 +3,7 @@
 //! The lines of a scenery put together: the places its brackets and anchors hold the wires at, and the spans between them.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rsz_core::WireId;
 use rsz_core::glam::DVec3;
@@ -12,6 +13,7 @@ use rsz_text::{Diagnostics, Location, Severity};
 use super::entry::{
     Anchor, Chain, Condition, Disconnector, Earthing, Gantry, Plan, Substation, Suspension, Wreck,
 };
+use super::fitted::{Stock, luck};
 use super::overlap;
 use super::plans::Plans;
 use super::support::Supports;
@@ -124,8 +126,12 @@ pub struct Catenary {
     pub(super) names: HashMap<(usize, String), usize>,
     anchor_names: HashMap<(usize, String), usize>,
     pub(super) chain_names: HashMap<(usize, String), usize>,
+    /// What the brackets are put together from, where an installation has the parts.
+    pub(super) stock: Option<Arc<Stock>>,
     /// The spans which have a span as their [`Span::beside`].
     pub(super) beside_of: HashMap<usize, Vec<usize>>,
+    /// The connections to feeders by their span: the place on the contact wire, and the one on the feeder.
+    pub(super) taps: HashMap<usize, Vec<[DVec3; 2]>>,
     entries: Vec<Entry>,
 }
 
@@ -175,9 +181,7 @@ impl Catenary {
     ) -> Self {
         for (_, plan) in &mut plans.files {
             for entry in &mut plan.suspensions {
-                if entry.skin.is_empty() {
-                    entry.skin.clone_from(&plan.skin);
-                }
+                entry.file_skin.clone_from(&plan.skin);
             }
         }
         let files = &mut plans.files;
@@ -276,11 +280,14 @@ impl Catenary {
             names,
             anchor_names,
             chain_names,
+            stock: None,
             beside_of: HashMap::new(),
+            taps: HashMap::new(),
             entries: Vec::new(),
         };
         line.find_chains();
         line.raise_ropes();
+        line.stock = Stock::new(&line).map(Arc::new);
         for anchor in 0..line.anchors.len() {
             line.moor(anchor, diagnostics);
         }
@@ -292,6 +299,7 @@ impl Catenary {
         }
         line.string(diagnostics);
         overlap::link(&mut line);
+        line.find_taps();
         line.make_entries();
         line
     }
@@ -402,13 +410,33 @@ impl Catenary {
             (Condition::Whole, _) | (_, Some(Wreck::Working)) => None,
             (_, Some(wreck)) => Some(wreck),
             (Condition::NoWires, None) => {
-                let whole = chance(&anchor.entry.head.name, anchor.entry.pole.at) < 0.5;
-                Some(if whole { Wreck::Whole } else { Wreck::Cut })
+                let at = anchor.entry.pole.at;
+                let name = &anchor.entry.head.name;
+                let key = format!("{name}@{} {}", (at.x * 10.0).floor(), (at.z * 10.0).floor());
+                Some(if luck(&key, 6) < 0.5 {
+                    Wreck::Whole
+                } else {
+                    Wreck::Cut
+                })
             }
             (Condition::Looted, None) => Some(Wreck::Looted),
             (Condition::PolesOnly, None) => Some(Wreck::Gone),
             _ => Some(Wreck::Construction),
         }
+    }
+
+    /// Nothing at all is left of an anchor, not even a pole of its own.
+    pub(super) fn is_cleared(&self, anchor: &Moored) -> bool {
+        let condition = anchor
+            .chain
+            .map(|(chain, _)| self.chains[chain].entry.condition)
+            .unwrap_or_default();
+        let stands = matches!(
+            condition,
+            Condition::Whole | Condition::NoWires | Condition::Looted
+        );
+        let is_own = anchor.entry.on.is_empty() && anchor.entry.portal.is_none();
+        self.wreck(anchor) == Some(Wreck::Gone) && !(stands && is_own)
     }
 
     fn make_entries(&mut self) {

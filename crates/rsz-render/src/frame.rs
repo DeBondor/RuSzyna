@@ -232,6 +232,9 @@ pub struct Instance {
     /// Which of the looks of its materials it has, if they have several ([`Resources::vary`](crate::Resources::vary)): this and the number
     /// of the group of the submodel, over and over again.
     pub variant: u32,
+    /// How high the rails are in the world, for a part of an overhead line: dust and snow lie on it ([`dust`](crate::dust)) where its
+    /// material has textures for the normals and the gloss.
+    pub rail: Option<f64>,
 }
 
 /// A moment of a movement kept in textures.
@@ -259,6 +262,7 @@ impl Instance {
             presence: 1.0,
             moment: None,
             variant: 0,
+            rail: None,
         }
     }
 }

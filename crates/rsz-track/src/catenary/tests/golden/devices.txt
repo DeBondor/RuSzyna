@@ -1,0 +1,562 @@
+weight 6321 height 0.056 mass 25 turn 90 model 6321
+weight 6322 height 0.092 mass 40 turn 45 model 6322 offset 4
+weight 6399 height 0.05 mass 20 model 6399 offset 9
+weight plain height 0.05 mass 20
+pulley 4460-1 diameter 0.22 width 0.08 grooves 2 sheave 4460-11
+pulley 4460-2 diameter 0.22 width 0.08 grooves 2
+pulley 4460-3 diameter 0.2 width 0.04 grooves 1
+pulley 4470 diameter 0.12 width 0.04 grooves 1
+lever 6406 hole I 0 0 hole II 0.1 0.02 hole III 0.3 0.02
+lever 6407 hole A 0 0.01 hole B 0.15 0 hole C 0.3 0.01
+part 6402 length 2.5
+table 0011-1 height 6.7 rod 2
+temperatures -30 -10 10 40
+row 0 b 1.75 1.75 1.75 1.75 s 2.25 2.25 2.25 2.25
+row 500 b 2.09 1.92 1.75 1.5 s 3.61 2.93 2.25 1.23
+row 1000 b 2.43 2.09 1.75 1.24 s 4.97 3.61 2.25 0.21
+endtable
+table 0011-6 base 0011-1 shift_b 0.25 shift_s -0.5 height 6.2
+table 0013 formula 1.75 2.25 10 17e-6 height 6.5
+endtable
+
+device 0461 table 0011-1 pulley 4460-1 lever 6406 rod 6401 rope 4490 rope_diameter 0.012
+mount 4450 0.12 4440 0.48
+holder ~4440@90 0.48
+hanger 4420 0.1
+messenger 7150 0.5 4420@90 0.1
+contact 7150 0.5 4420 0.1
+messenger_old ESN 0.6
+contact_old ESN 0.6 4420 0.1
+messenger_clamp 5100 0.3
+contact_clamp 5120 0.25
+contact_clamp_old 5110 0.2
+equalizer 4410 0.15 spread 0.09
+safety 4601 4602 1 0.06
+guide 5070 4.5 mount 0.07 bottom 0.8
+ring 5080 0.2 turn 30 at 1
+brackets 1611 top 5040 5041 bottom 5042 5043 hole 0.04 0.05 bolt 0.2
+pivot 0.1 0.2 rise 0.03
+type 3 stack 6321 10 6322 2 lever III I II
+type 4 stack 6399 3 plain 2 lever I III II rod 6402 clamp 5101
+type 5 stack 6321 2 lever I X II
+type 6 stack 6321 2 lever I I I
+enddevice
+
+device 0421 table 0011-1 pulley 4460-3 lever 6406 rod 6401
+mount 4450 0.12 4440 0.48
+holder 4440-5 0.4
+hanger 4420 0.1
+messenger 7150 0.5
+contact 7150 0.5
+series 4470 0.336 0.703 holder 4440-6
+safety_series 4611 4612 4613 0.46 1.3 0.07
+messenger_clamp 5100 0.3
+contact_clamp 5120 0.25
+guide 5070 4.5
+ring 5080 0.2
+brackets 1611 top 5040 5041 bottom 5042 5043
+type 3 stack 6321 8 lever III I II
+enddevice
+
+device 0480 table 0011-1 pulley 4460-2 lever 6406 lever2 6407 rod 6401
+mount 4450 0.12 4440 0.48
+holder ~4440 0.48
+hanger 4420 0.1
+messenger 7150 0.5
+messenger_old ESN 0.6
+contact 7150 0.5 4420 0.1
+contact_old ESN 0.6
+cascade 7150 0.4 4420 0.1
+messenger2 4420 0.3
+messenger_clamp 5100 0.3
+contact_clamp 5120 0.25
+equalizer 4410 0.15
+type 7 stack 6321 12 lever III I II second C A B
+type 8 stack 6321 12 lever III I II second A C B
+type 9 stack 6321 12 lever III I II second A X B
+type 12 stack 6321 12 lever III I II second III I II
+enddevice
+
+device 0405-1 table 0011-1 pulley 4460-1 rod 6401
+only messenger
+mount 4450 0.12 4440 0.48
+holder ~4440 0.48
+hanger 4420 0.1
+messenger 7150 0.5
+messenger_each 4425 0.2
+messenger_equalizer 6403 0.2 spread 0.1 z
+messenger_clamp 5100 0.3
+frame 5090 1.2 0.15 1 owner
+guide 5070 4.5
+ring 5080 0.2
+brackets 1611 top 5040 5041 bottom 5042 5043
+type 3 stack 6321 6
+type 4 stack 6321 6
+type 10 stack 6321 6
+enddevice
+
+device 0404-1 table 0011-6 pulley 4460-1 rod 6401
+only contact
+mount 4450 0.12 4440 0.48
+holder ~4440 0.48
+hanger 4420 0.1
+contact 7150 0.5
+contact_clamp 5120 0.25
+equalizer 4410 0.15
+frame 5090 1.2 0.15 -1
+guide 5070 4.5
+ring 5080 0.2
+brackets 1611 top 5040 5041 bottom 5042 5043
+type 3 stack 6321 6
+type 9 stack 6321 6
+enddevice
+
+device 0404-4 table 0011-6 pulley 4460-2 rod 6401
+only contact
+mount 4450 0.12 4440 0.48
+holder ~4440 0.48
+contact 7150 0.5
+contact_clamp 5120 0.25
+type 4 stack 6321 4
+enddevice
+
+device 0405-9 table ghost pulley 4460-1
+only messenger
+type 9 stack 6321 1
+enddevice
+
+device 0404-10 table ghost pulley 4460-1
+only contact
+type 10 stack 6321 1
+enddevice
+
+device 0470 kind split
+split 0405 0404
+type 3
+type 4
+type 9
+type 10
+type 11
+enddevice
+
+device 0453 kind fixed
+mount 4430 0.2
+messenger 7150 0.5
+contact 7150 0.5
+messenger_each 4425 0.2
+contact_each 4426 0.25
+messenger_equalizer 4410 0.2
+equalizer 4410 0.15 spread 0.09
+messenger_clamp 5100 0.3
+contact_clamp 5120 0.25
+contact_clamp_old 5110 0.2
+brackets 1611 top 5040 5041 hole 0.04 0.05 bolt 0.2
+pivot 0.1 0.2
+type 3
+type 4 clamp 5101
+enddevice
+
+device 0462 table 0011-1 pulley 4460-1 lever 6406 rod 6401 rope_diameter 0.012
+mount 4450 0.12
+holder ~4440@90 0.48
+hanger 4420 0.1
+messenger 7150 0.5
+contact 7150 0.5
+guide 5070 4.5 mount 0.07 bottom 0.8
+ring 5080 0.2 turn 30 at -1
+old_guide 5060 0.2 rings 3.2 1.1 5.3 rod 5050 -0.1775 0.01 0.03 count 4 turn 45
+ring_brackets 1611 hole 0.04 0.029 low 4550-3 4550-3b high 4550-2 4550-2b
+brackets 1611 top 5040 5041 bottom 5042 5043 hole 0.04 0.05 bolt 0.1
+beam 4590 0.3 4720 0.1
+type 3 stack 6322 10 lever III I II
+enddevice
+====
+== 0461
+solved=1
+figures 1.750000 2.250000 0.744000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.130000 0.000000 6.900000 0.000000 0.000000 0.000000 3.210000 -0.045000 6.600000 3.210000 0.045000 6.600000
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 
+sums 2286.386000 1060.542487
+rope 132 8423.575186
+rope 0 0.000000
+warnings 0
+== 0461 pole 1611-11 depth 0.18 0.004 aim 60 2 7.4 5.5 code 3
+solved=1
+figures 1.750000 2.250000 0.744000 6.700000 0.009725 0.000000 0.000000 0.000000 0.000000 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.131349 0.031139 6.903180 0.000000 0.000000 0.000000 3.209785 -0.010393 6.576589 3.206672 0.079554 6.576589
+hinge * 0.040000 0.000000 6.670000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 ring=5080 guide=5070 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 
+sums 2607.223554 1030.764914
+rope 132 8428.814667
+rope 0 0.000000
+warnings 0
+== 0461 pole 1611-11 depth 0.25 0.004 aim 60 -5 7.4 5.5 turn 0.05 temperature 35 distance 900
+solved=1
+figures 1.368333 0.720000 0.744000 6.700000 0.009661 -6.580460 -13.160920 -3.290230 -9.870690 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 2.746901 -0.077099 6.903135 0.000000 0.000000 0.000000 2.819643 -0.130455 6.576800 2.827351 -0.040786 6.576800
+hinge * 0.039950 0.001999 6.670000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 ring=5080 guide=5070 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 
+sums 2304.212213 942.338270
+rope 132 8330.408510
+rope 0 0.000000
+warnings 1
+== 0461 temperature -30 distance 1000 elongation 0.1 colour zolty top szary_brzydki
+solved=1
+figures 2.330000 4.570000 0.744000 6.700000 0.000000 10.000000 20.000000 5.000000 15.000000 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.710000 0.000000 6.900000 0.000000 0.000000 0.000000 3.790000 -0.045000 6.600000 3.790000 0.045000 6.600000
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-01 weight.2=6321-01 weight.3=6321-01 weight.4=6321-01 weight.5=6321-01 weight.6=6321-01 weight.7=6321-01 weight.8=6321-01 weight.9=6321-01 weight.10=6321-01 weight.11=6322-05 weight.12=6322-08 
+sums 2712.106000 731.300166
+rope 132 8573.215186
+rope 0 0.000000
+warnings 1
+== 0461 temperature 60 distance 1200 pole 1611-2
+solved=1
+figures 1.240000 0.210000 0.744000 6.700000 0.000000 -8.793103 -17.586207 -4.396552 -13.189655 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 2.620000 0.000000 6.900000 0.000000 0.000000 0.000000 2.700000 -0.045000 6.600000 2.700000 0.045000 6.600000
+hinge * 0.040000 0.000000 6.670000
+bracket_top=5040 bracket_bottom=5040 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 ring=5080 guide=5070 bracket_guide_low=5042 bracket_guide_high=5040 
+sums 2056.774272 880.297262
+rope 132 8297.234667
+rope 0 0.000000
+warnings 1
+== 0461 missing 4 stiffness 9000 21000 load 2.5 span 62 contacts 1
+solved=1
+figures 14.435597 52.992389 0.448000 6.700000 0.000000 218.717193 437.434385 109.358596 328.075789 8.000000 784.800000 1294.920000 12.685597 261.600000 523.200000 0.000000
+ends 15.815597 0.000000 6.900000 0.000000 0.000000 0.000000 15.745597 0.000000 6.600000
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 contact_clamp.1=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 
+sums 7679.076632 496.625962
+rope 132 11696.459258
+rope 0 0.000000
+warnings 2
+== 0461 missing 30
+solved=1
+figures 1.750000 2.250000 0.000000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 1294.920000 0.000000 0.000000 0.000000 0.000000
+ends 3.130000 0.000000 6.900000 0.000000 0.000000 0.000000 3.210000 -0.045000 6.600000 3.210000 0.045000 6.600000
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 
+sums 1847.692000 547.341477
+rope 132 8423.575186
+rope 0 0.000000
+warnings 0
+== 0461 aim 0.5 0 7 5 old_fittings old 1 1
+solved=1
+figures 1.750000 2.250000 0.744000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.130000 0.000000 6.900000 0.000000 0.000000 0.000000 3.260000 -0.045000 6.600000 3.260000 0.045000 6.600000
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=ESN messenger_clamp=5100 contact.1=ESN contact.2=4420 equalizer=4410 contact_clamp.1=5110 contact_clamp.2=5110 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 
+sums 2161.060000 1006.370914
+rope 132 8423.575186
+rope 0 0.000000
+warnings 1
+== 0461 aim 30 8 9 3 safety_up
+solved=1
+figures 1.750000 2.250000 0.744000 6.700000 0.059831 0.000000 0.000000 0.000000 0.000000 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.103563 0.248558 6.937090 0.000000 0.000000 0.000000 3.169388 0.231246 6.450090 3.144496 0.317735 6.450090
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 
+sums 2286.003863 837.460390
+rope 132 8423.575186
+rope 0 0.000000
+warnings 0
+== 0461 code 4 height 6.1 shift 0.2 colour 3
+solved=1
+figures 1.750000 1.350000 0.250000 6.300000 0.000000 0.000000 0.000000 0.000000 0.000000 5.000000 392.400000 392.400000 0.000000 261.600000 130.800000 0.000000
+ends 3.110000 0.000000 6.400000 0.000000 0.000000 0.000000 3.230000 -0.045000 6.100000 3.230000 0.045000 6.100000
+hinge * 0.000000 0.000000 6.270000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5101 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6402 weight.1=6399-12 weight.2=6399-12 weight.3=6399-12 weight.4=plain weight.5=plain 
+sums 1858.242000 874.341477
+rope 132 7949.575186
+rope 0 0.000000
+warnings 0
+== 0461 code 5
+solved=0
+end
+== 0461 code 9
+solved=0
+end
+== 0461 slack
+solved=1
+figures 2.599800 2.250000 0.744000 6.700000 0.000000 14.651724 29.303448 7.325862 21.977586 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.979800 0.000000 6.900000 0.000000 0.000000 0.000000 4.059800 -0.045000 6.600000 4.059800 0.045000 6.600000
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 
+sums 2339.073600 614.744943
+rope 132 8612.230786
+rope 0 0.000000
+warnings 0
+== 0461 messenger_only aim 60 1 7.4 5.5
+solved=1
+figures 1.750000 2.250000 0.744000 6.700000 0.009725 0.000000 0.000000 0.000000 0.000000 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.272589 0.015615 6.844188 0.000000 0.000000 0.000000 3.145013 -0.027715 6.619901 3.143458 0.062272 6.619901
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 
+sums 1722.507526 1008.654567
+rope 132 8423.575186
+rope 0 0.000000
+warnings 0
+== 0421
+solved=1
+figures 1.750000 2.250000 0.448000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 8.000000 784.800000 784.800000 0.000000 261.600000 523.200000 0.000000
+ends 2.614000 0.000000 6.900000 0.000000 0.000000 0.000000 2.544000 0.000000 6.600000
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-3 pulley_fixed_small=4470 pulley_moving=4470 pulley_moving_big=4460-3 holder_fixed=4440-6 holder.1=4440-5 safety_a.fixed=4611 safety_a.moving=4612 safety_a.bar=4613 safety_b.fixed=4611 safety_b.moving=4612 safety_b.bar=4613 lever=6406 messenger.1=7150 messenger_clamp=5100 contact.1=7150 contact_clamp.1=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 
+sums 1961.261399 764.116941
+rope 132 8426.094291
+rope 0 0.000000
+warnings 0
+== 0421 pole 1611 depth 0.1 0 aim 50 1 7.5 5.6 temperature 30
+solved=1
+figures 1.514000 1.298000 0.448000 6.700000 0.009554 -7.261538 -8.990476 -3.630769 -6.742857 8.000000 784.800000 784.800000 0.000000 261.600000 523.200000 0.000000
+ends 2.379660 0.016517 6.906143 0.000000 0.000000 0.000000 2.306709 0.015476 6.580955
+hinge * 0.040000 0.000000 6.700000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-3 pulley_fixed_small=4470 pulley_moving=4470 pulley_moving_big=4460-3 holder_fixed=4440-6 holder.1=4440-5 lever=6406 messenger.1=7150 messenger_clamp=5100 contact.1=7150 contact_clamp.1=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 ring=5080 guide=5070 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 
+sums 1806.170034 636.773982
+rope 132 8371.379291
+rope 0 0.000000
+warnings 1
+== 0421 slack safety_up
+solved=1
+figures 3.491908 2.250000 0.448000 6.700000 0.000000 53.597169 66.358400 26.798585 49.768800 8.000000 784.800000 784.800000 0.000000 261.600000 523.200000 0.000000
+ends 4.355908 0.000000 6.900000 0.000000 0.000000 0.000000 4.285908 0.000000 6.600000
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-3 pulley_fixed_small=4470 pulley_moving=4470 pulley_moving_big=4460-3 holder_fixed=4440-6 holder.1=4440-5 safety_a.fixed=4611 safety_a.moving=4612 safety_a.bar=4613 safety_b.fixed=4611 safety_b.moving=4612 safety_b.bar=4613 lever=6406 messenger.1=7150 messenger_clamp=5100 contact.1=7150 contact_clamp.1=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 
+sums 2050.450586 390.086775
+rope 132 8812.797867
+rope 0 0.000000
+warnings 0
+== 0421 temperature -30 distance 1000
+solved=1
+figures 2.430000 4.970000 0.448000 6.700000 0.000000 20.923077 25.904762 10.461538 19.428571 8.000000 784.800000 784.800000 0.000000 261.600000 523.200000 0.000000
+ends 3.294000 0.000000 6.900000 0.000000 0.000000 0.000000 3.224000 0.000000 6.600000
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-3 pulley_fixed_small=4470 pulley_moving=4470 pulley_moving_big=4460-3 holder_fixed=4440-6 holder.1=4440-5 safety_a.fixed=4611 safety_a.moving=4612 safety_a.bar=4613 safety_b.fixed=4611 safety_b.moving=4612 safety_b.bar=4613 lever=6406 messenger.1=7150 messenger_clamp=5100 contact.1=7150 contact_clamp.1=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 
+sums 2300.199223 649.341498
+rope 132 8601.534291
+rope 0 0.000000
+warnings 1
+== 0480 code 7 aim 60 1 7.4 5.5 messengers 2
+solved=1
+figures 1.750000 2.250000 0.672000 6.700000 -0.001145 0.000000 0.000000 0.000000 0.000000 12.000000 1177.200000 1177.200000 0.000000 784.800000 392.400000 0.000000
+ends 3.029621 0.013845 6.907465 3.320378 0.010473 6.755595 3.720131 -0.022541 6.432633 3.718734 0.057447 6.432633
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-2 pulley_moving=4460-2 holder.1=4440 lever=6406 cascade.1=7150 cascade.2=4420 lever2=6407 messenger.1=7150 messenger_clamp=5100 messenger2.1=4420 messenger2_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6321-02 weight.12=6321-02 
+sums 2052.712809 709.180669
+rope 132 8423.445486
+rope 0 0.000000
+warnings 0
+== 0480 code 8 missing 3 stiffness 9000 21000 load 2.5 span 62
+solved=1
+figures 13.406616 48.876465 0.504000 6.700000 0.000000 202.723763 405.447526 101.361882 304.085645 9.000000 882.900000 1177.200000 11.656616 588.600000 294.300000 0.000000
+ends 14.686616 0.000000 6.900000 14.976616 0.000000 6.750000 15.376616 -0.040000 6.450000 15.376616 0.040000 6.450000
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-2 pulley_moving=4460-2 holder.1=4440 lever=6406 cascade.1=7150 cascade.2=4420 lever2=6407 messenger.1=7150 messenger_clamp=5100 messenger2.1=4420 messenger2_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 
+sums 8813.257044 515.368771
+rope 132 11430.852511
+rope 0 0.000000
+warnings 1
+== 0480 code 9
+solved=0
+end
+== 0480 code 12 old 1 1
+solved=0
+end
+== 0405-1 aim 60 1 7.4 5.5 messengers 2 pole 1611 depth 0.2 0.003
+solved=1
+figures 1.750000 2.250000 0.336000 6.700000 -0.012017 0.000000 0.000000 0.000000 0.000000 6.000000 588.600000 588.600000 0.000000 588.600000 0.000000 0.000000
+ends 3.429103 0.020757 6.769744 3.430299 0.020778 6.670276
+hinge * 0.040000 0.000000 6.700000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 messenger.1=7150 messenger_equalizer=6403 messenger_each.1.1=4425 messenger_clamp.1=5100 messenger_each.2.1=4425 messenger_clamp.2=5100 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 ring=5080 guide=5070 frame_low=5090 frame_high=5090 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 
+sums 2010.786205 717.237697
+rope 132 8432.787349
+rope 0 0.000000
+warnings 0
+== 0405-1 code 10
+solved=1
+figures 1.750000 2.250000 0.336000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 6.000000 588.600000 588.600000 0.000000 588.600000 0.000000 0.000000
+ends 3.030000 0.000000 6.700000 0.000000 0.000000 0.000000
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 messenger.1=7150 messenger_clamp=5100 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 
+sums 971.436000 715.000000
+rope 132 8423.445486
+rope 0 0.000000
+warnings 0
+== 0404-1 aim 60 1 7.4 5.5 pole 1611 depth 0.2 0.003 turn 0.03
+solved=1
+figures 2.000000 1.750000 0.336000 6.200000 0.012068 0.000000 0.000000 0.000000 0.000000 6.000000 588.600000 588.600000 0.000000 0.000000 588.600000 0.000000
+ends 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 3.380459 -0.024351 6.183348 3.379068 0.055637 6.183348
+hinge * 0.039982 0.001200 6.200000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 contact.1=7150 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 ring=5080 guide=5070 
+sums 1425.511520 478.158322
+rope 132 7895.188427
+rope 0 0.000000
+warnings 0
+== 0470 pole 1611 depth 0.2 0.003 aim 60 1 7.4 5.5
+solved=1
+figures 1.750000 2.250000 0.336000 6.700000 -0.012017 0.000000 0.000000 0.000000 0.000000 12.000000 1177.200000 1177.200000 0.000000 588.600000 588.600000 0.000000
+ends 3.029788 0.013845 6.715379 0.000000 0.000000 0.000000 3.380459 -0.024351 6.183348 3.379068 0.055637 6.183348
+hinge * 0.040000 0.000000 6.700000
+hinge contact_device.* 0.040000 0.000000 6.200000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 messenger.1=7150 messenger_clamp=5100 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 ring=5080 guide=5070 frame_low=5090 frame_high=5090 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 contact_device.bracket_top=5040 contact_device.bracket_top.back=5041 contact_device.bracket_bottom=5040 contact_device.bracket_bottom.back=5041 contact_device.mount.1=4450 contact_device.mount.2=4440 contact_device.pulley_fixed=4460-1 contact_device.pulley_moving=4460-1 contact_device.sheave_fixed=4460-11 contact_device.sheave_moving=4460-11 contact_device.holder.1=4440 contact_device.contact.1=7150 contact_device.equalizer=4410 contact_device.contact_clamp.1=5120 contact_device.contact_clamp.2=5120 contact_device.hanger.1=4420 contact_device.rod=6401 contact_device.weight.1=6321-02 contact_device.weight.2=6321-02 contact_device.weight.3=6321-02 contact_device.weight.4=6321-02 contact_device.weight.5=6321-02 contact_device.weight.6=6321-02 contact_device.ring=5080 contact_device.guide=5070 
+sums 3073.462173 957.184335
+rope 132 8432.787349
+rope 132 7894.993624
+warnings 0
+== 0470 code 4 height 7 missing 2
+solved=1
+figures 1.750000 2.550000 0.224000 7.000000 0.000000 0.000000 0.000000 0.000000 0.000000 8.000000 784.800000 981.000000 0.000000 392.400000 392.400000 0.000000
+ends 3.030000 0.000000 7.000000 0.000000 0.000000 0.000000 3.230000 0.000000 6.500000
+hinge * 0.000000 0.000000 7.000000
+hinge contact_device.* 0.000000 0.000000 6.500000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 messenger.1=7150 messenger_clamp=5100 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 contact_device.mount.1=4450 contact_device.mount.2=4440 contact_device.pulley_fixed=4460-2 contact_device.pulley_moving=4460-2 contact_device.holder.1=4440 contact_device.contact.1=7150 contact_device.contact_clamp.1=5120 contact_device.rod=6401 contact_device.weight.1=6321-02 contact_device.weight.2=6321-02 contact_device.weight.3=6321-02 contact_device.weight.4=6321-02 
+sums 1727.874000 957.000000
+rope 132 8778.945486
+rope 132 8241.045486
+warnings 0
+== 0470 code 9
+solved=0
+end
+== 0470 code 10
+solved=0
+end
+== 0470 code 11
+solved=0
+end
+== 0453
+solved=1
+figures 0.200000 5.600000 0.000000 5.600000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+ends 1.200000 0.000000 7.300000 0.000000 0.000000 0.000000 1.350000 -0.045000 5.600000 1.350000 0.045000 5.600000
+hinge messenger 0.000000 0.000000 7.300000
+hinge contact 0.000000 0.000000 5.600000
+messenger.1=4430 messenger.2=7150 messenger_each.1.1=4425 messenger_clamp.1=5100 contact.1=4430 contact.2=7150 contact_equalizer=4410 contact_each.1.1=4426 contact_clamp.1=5120 contact_each.2.1=4426 contact_clamp.2=5120 
+sums 801.260000 126.000000
+rope 0 0.000000
+rope 0 0.000000
+warnings 0
+== 0453 aim 60 1 7.4 5.5 pole 1611 depth 0.22 0.004 turn 0.1 messengers 2 old_fittings
+solved=1
+figures 0.240000 5.500000 0.000000 5.500000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+ends 1.439607 0.027246 7.439661 1.439607 0.027246 7.360000 1.340368 -0.019409 5.500000 1.338873 0.070579 5.500000
+hinge messenger 0.039800 0.003993 7.400000
+hinge contact 0.039800 0.003993 5.500000
+bracket_messenger_top=5040 bracket_messenger_top.back=5041 bracket_messenger_bottom=5040 bracket_messenger_bottom.back=5041 messenger.1=4430 messenger.2=7150 messenger_equalizer=4410 messenger_each.1.1=4425 messenger_clamp.1=5100 messenger_each.2.1=4425 messenger_clamp.2=5100 bracket_contact_top=5040 bracket_contact_top.back=5041 bracket_contact_bottom=5040 bracket_contact_bottom.back=5041 contact.1=4430 contact.2=7150 contact_equalizer=4410 contact_each.1.1=4426 contact_clamp.1=5110 contact_each.2.1=4426 contact_clamp.2=5110 
+sums 1693.467565 235.739069
+rope 0 0.000000
+rope 0 0.000000
+warnings 0
+== 0453 code 4 height 5.3 aim 60 1 7.4 5.5 shift 0.3
+solved=1
+figures 0.200000 5.600000 0.000000 5.600000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+ends 1.199832 0.019997 7.498000 0.000000 0.000000 0.000000 1.350561 -0.022497 5.597750 1.349061 0.067491 5.597750
+hinge messenger 0.000000 0.000000 7.500000
+hinge contact 0.000000 0.000000 5.600000
+messenger.1=4430 messenger.2=7150 messenger_each.1.1=4425 messenger_clamp.1=5101 contact.1=4430 contact.2=7150 contact_equalizer=4410 contact_each.1.1=4426 contact_clamp.1=5120 contact_each.2.1=4426 contact_clamp.2=5120 
+sums 810.330670 125.325319
+rope 0 0.000000
+rope 0 0.000000
+warnings 0
+== 0453 rope_height 7.1 aim 0.2 1 7.4 5.5
+solved=1
+figures 0.200000 5.500000 0.000000 5.500000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+ends 1.200000 0.000000 7.100000 0.000000 0.000000 0.000000 1.350000 -0.045000 5.500000 1.350000 0.045000 5.500000
+hinge messenger 0.000000 0.000000 7.100000
+hinge contact 0.000000 0.000000 5.500000
+messenger.1=4430 messenger.2=7150 messenger_each.1.1=4425 messenger_clamp.1=5100 contact.1=4430 contact.2=7150 contact_equalizer=4410 contact_each.1.1=4426 contact_clamp.1=5120 contact_each.2.1=4426 contact_clamp.2=5120 
+sums 784.460000 126.000000
+rope 0 0.000000
+rope 0 0.000000
+warnings 1
+== 0453 beam 0.41 aim 60 1 0.4 -1.3
+solved=1
+figures 0.200000 -1.300000 0.000000 -1.300000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+ends 1.509820 0.018456 0.007383 0.000000 0.000000 0.000000 1.660282 -0.024025 -0.027259 1.658772 0.065962 -0.027259
+hinge messenger 0.410000 0.000000 0.000000
+hinge contact 0.410000 0.000000 0.000000
+bracket_beam=4590-02 messenger.1=4720-01 messenger.2=7150 messenger_each.1.1=4425 messenger_clamp.1=5100 contact.1=4720-01 contact.2=7150 contact_equalizer=4410 contact_each.1.1=4426 contact_clamp.1=5120 contact_each.2.1=4426 contact_clamp.2=5120 
+sums 44.597918 155.271152
+rope 0 0.000000
+rope 0 0.000000
+warnings 0
+== 0453 beam 0
+solved=1
+figures 0.200000 5.600000 0.000000 5.600000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000
+ends 1.485000 0.000000 0.000000 0.000000 0.000000 0.000000 1.635000 -0.045000 0.000000 1.635000 0.045000 0.000000
+hinge messenger 0.385000 0.000000 0.000000
+hinge contact 0.385000 0.000000 0.000000
+bracket_beam=4590-02 messenger.1=4720-01 messenger.2=7150 messenger_each.1.1=4425 messenger_clamp.1=5100 contact.1=4720-01 contact.2=7150 contact_equalizer=4410 contact_each.1.1=4426 contact_clamp.1=5120 contact_each.2.1=4426 contact_clamp.2=5120 
+sums 43.570000 152.000000
+rope 0 0.000000
+rope 0 0.000000
+warnings 0
+== 0462 old_guide
+solved=1
+figures 1.750000 2.250000 0.920000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 10.000000 1569.600000 1569.600000 0.000000 523.200000 1046.400000 0.000000
+ends 2.730000 0.000000 6.900000 0.000000 0.000000 0.000000 2.710000 0.000000 6.600000
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 lever=6406 messenger.1=7150 contact.1=7150 hanger.1=4420 rod=6401 weight.1=6322-06 weight.2=6322-06 weight.3=6322-06 weight.4=6322-06 weight.5=6322-06 weight.6=6322-06 weight.7=6322-06 weight.8=6322-06 weight.9=6322-06 weight.10=6322-06 
+sums 1133.148000 845.941125
+rope 132 8340.535186
+rope 0 0.000000
+warnings 1
+== 0462 old_guide pole 1611 depth 0.2 0.003 turn 0.04
+solved=1
+figures 1.750000 2.250000 0.920000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 10.000000 1569.600000 1569.600000 0.000000 523.200000 1046.400000 0.000000
+ends 2.730000 0.000000 6.900000 0.000000 0.000000 0.000000 2.710000 0.000000 6.600000
+hinge * 0.039968 0.001600 6.700000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 lever=6406 messenger.1=7150 contact.1=7150 hanger.1=4420 rod=6401 weight.1=6322-06 weight.2=6322-06 weight.3=6322-06 weight.4=6322-06 weight.5=6322-06 weight.6=6322-06 weight.7=6322-06 weight.8=6322-06 weight.9=6322-06 weight.10=6322-06 old_ring.1=5060 old_rod.1.1=5050 old_rod.1.2=5050 old_rod.1.3=5050 old_rod.1.4=5050 old_ring_bracket.1=4550-2 old_ring_bracket.1.back=4550-2b old_ring.2=5060 old_rod.2.1=5050 old_rod.2.2=5050 old_rod.2.3=5050 old_rod.2.4=5050 old_ring_bracket.2=4550-3 old_ring_bracket.2.back=4550-3b old_ring.3=5060 old_rod.3.1=5050 old_rod.3.2=5050 old_rod.3.3=5050 old_rod.3.4=5050 old_ring_bracket.3=4550-2 old_ring_bracket.3.back=4550-2b 
+sums 2316.273858 1612.416664
+rope 132 8347.300483
+rope 0 0.000000
+warnings 2
+== 0462 pole 1611 depth 0.2 0.003 temperature 40 distance 1000
+solved=1
+figures 1.240000 0.210000 0.920000 6.700000 0.000000 -8.793103 -17.586207 -4.396552 -13.189655 10.000000 1569.600000 1569.600000 0.000000 523.200000 1046.400000 0.000000
+ends 2.220000 0.000000 6.900000 0.000000 0.000000 0.000000 2.200000 0.000000 6.600000
+hinge * 0.040000 0.000000 6.700000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 lever=6406 messenger.1=7150 contact.1=7150 hanger.1=4420 rod=6401 weight.1=6322-06 weight.2=6322-06 weight.3=6322-06 weight.4=6322-06 weight.5=6322-06 weight.6=6322-06 weight.7=6322-06 weight.8=6322-06 weight.9=6322-06 weight.10=6322-06 ring=5080 guide=5070 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 
+sums 1384.901069 729.243480
+rope 132 8215.634667
+rope 0 0.000000
+warnings 1
+== 0461 old_guide pole 1611 depth 0.2 0.003
+solved=1
+figures 1.750000 2.250000 0.744000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 12.000000 1294.920000 1294.920000 0.000000 431.640000 863.280000 0.000000
+ends 3.130000 0.000000 6.900000 0.000000 0.000000 0.000000 3.210000 -0.045000 6.600000 3.210000 0.045000 6.600000
+hinge * 0.040000 0.000000 6.670000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 lever=6406 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 weight.9=6321-02 weight.10=6321-02 weight.11=6322-06 weight.12=6322-06 ring=5080 guide=5070 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 
+sums 2606.797249 1032.060024
+rope 132 8428.814667
+rope 0 0.000000
+warnings 1
+== 0461-m messengers 2 aim 60 1 7.4 5.5 pole 1611 depth 0.2 0.003
+solved=1
+figures 1.750000 2.250000 0.224000 6.700000 -0.012017 0.000000 0.000000 0.000000 0.000000 4.000000 392.400000 392.400000 0.000000 392.400000 0.000000 0.000000
+ends 3.129766 0.015576 6.716581 0.000000 0.000000 0.000000
+hinge * 0.040000 0.000000 6.670000
+bracket_top=5040 bracket_top.back=5041 bracket_bottom=5040 bracket_bottom.back=5041 mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 messenger.1=7150 messenger.2=4420 messenger_clamp=5100 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 ring=5080 guide=5070 bracket_guide_low=5042 bracket_guide_low.back=5043 bracket_guide_high=5040 bracket_guide_high.back=5041 
+sums 1821.344702 625.765151
+rope 132 8428.814667
+rope 0 0.000000
+warnings 0
+== 0461-c aim 60 1 7.4 5.5
+solved=1
+figures 1.750000 2.250000 0.448000 6.700000 0.020598 0.000000 0.000000 0.000000 0.000000 8.000000 784.800000 784.800000 0.000000 0.000000 784.800000 0.000000
+ends 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 3.230315 -0.027690 6.669520 3.228758 0.062297 6.669520
+hinge * 0.000000 0.000000 6.670000
+mount.1=4450 mount.2=4440 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 safety_a.fixed=4601 safety_a.moving=4602 safety_b.fixed=4601 safety_b.moving=4602 contact.1=7150 contact.2=4420 equalizer=4410 contact_clamp.1=5120 contact_clamp.2=5120 hanger.1=4420 rod=6401 weight.1=6321-02 weight.2=6321-02 weight.3=6321-02 weight.4=6321-02 weight.5=6321-02 weight.6=6321-02 weight.7=6321-02 weight.8=6321-02 
+sums 1680.791846 864.343487
+rope 132 8423.575186
+rope 0 0.000000
+warnings 0
+== 0462-m
+solved=1
+figures 1.750000 2.250000 0.276000 6.700000 0.000000 0.000000 0.000000 0.000000 0.000000 3.000000 470.880000 470.880000 0.000000 470.880000 0.000000 0.000000
+ends 2.730000 0.000000 6.700000 0.000000 0.000000 0.000000
+hinge * 0.000000 0.000000 6.700000
+mount.1=4450 pulley_fixed=4460-1 pulley_moving=4460-1 sheave_fixed=4460-11 sheave_moving=4460-11 holder.1=4440 messenger.1=7150 hanger.1=4420 rod=6401 weight.1=6322-06 weight.2=6322-06 weight.3=6322-06 
+sums 752.272000 526.284271
+rope 132 8340.535186
+rope 0 0.000000
+warnings 0

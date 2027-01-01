@@ -49,7 +49,8 @@ pub fn build_files(files: &MemoryFiles, names: &[&str], temperature: f64) -> (Ca
     for fault in faults {
         diagnostics.report(rsz_text::Severity::Error, at.clone(), fault);
     }
-    let supports = Supports::read(files, "data/");
+    let mut supports = Supports::read(files, "data/");
+    assert_eq!(supports.read_parts(files, "data/"), [""; 0]);
     let line = Catenary::new(plans, types, supports, 0, temperature, &diagnostics);
     (line, diagnostics)
 }

@@ -210,22 +210,15 @@ pub(super) fn guys(builder: &mut Builder, foot: DVec3, guys: &[Guy], fittings: &
     }
 }
 
-/// A portal: its legs, its beam and the stays of its legs, which are as old as the fittings whose texture is given.
-pub(super) fn gantry(
-    builder: &mut Builder,
-    supports: &Supports,
-    gantry: &Gantry,
-    fittings: &str,
-    detail: Detail,
-) {
+/// A portal: its legs and its beam.
+pub(super) fn gantry(builder: &mut Builder, supports: &Supports, gantry: &Gantry, detail: Detail) {
     let ends = supports.beam_ends(gantry);
     let run = (gantry.points[1] - gantry.points[0]).with_y(0.0);
     let along = run.try_normalize().unwrap_or(DVec3::X);
     let across = DVec3::Y.cross(along) * f64::from(gantry.side.signum());
-    let legs = gantry.masts.iter().zip(gantry.points).zip(&gantry.guys);
-    for ((kind, foot), stays) in legs.filter(|((kind, _), _)| !kind.is_empty()) {
+    let legs = gantry.masts.iter().zip(gantry.points);
+    for (kind, foot) in legs.filter(|(kind, _)| !kind.is_empty()) {
         leg(builder, &supports.leg(kind), foot, [along, across], detail);
-        guys(builder, foot, stays, fittings, detail);
     }
     // `beam none` is a leg which stands alone, in NEW since #1050
     if gantry.beam != "none" {

@@ -283,6 +283,17 @@ impl Stage {
                 instances.push(land::placed(id, part.origin(), kind == 0));
             }
         }
+        for stood in part.stood() {
+            let id = resources.model(&stood.path);
+            let source = || Source::Scenery(Arc::clone(&stood.path), Arc::clone(&stood.folder));
+            self.sources.entry(id).or_insert_with(source);
+            let skins = self.built.skins(stood, &mut self.book, resources);
+            instances.extend(stood.at.iter().map(|(transform, rail)| Instance {
+                skins,
+                rail: *rail,
+                ..Instance::new(0, id, *transform)
+            }));
+        }
         let gpu = renderer.gpu.clone();
         let section = renderer.scenery.add(&gpu, instances, &[]);
         let old = self

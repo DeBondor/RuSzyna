@@ -4,6 +4,8 @@
 //!
 //! Both are worked out for each pixel of a material with [`Features::LINE_PART`](crate::material::Features::LINE_PART)
 //! (`shaders/dust/amount.wgsl`). Such a material has no texture: in the place of `u` is the height of the corner over the rails, metres.
+//! The models of parts have theirs, so there the record of the thing has the rails ([`Instance::rail`](crate::Instance::rail)), and
+//! `param_dust` of the `.mat` tells how much lies on them. Any other model has dust when its `.mat` has a `param_dust` over 0.
 //! A part which takes none has [`NO_RAILS`] there. Off by default; then the function is not in the programs of the card, and no buffer is made.
 
 use glam::{DVec3, Vec4};
@@ -15,8 +17,20 @@ use crate::settings::Settings;
 
 /// In the place of the height over the rails: no pole is near, and nothing lies on the part.
 pub const NO_RAILS: f32 = -1e6;
+/// Steps of the height of the rails in the record of a thing, metres, and the number for rails as high as the camera.
+const RAIL_STEP: f64 = 0.01;
+const RAIL_LEVEL: f64 = 32768.0;
 /// The noise of the dust repeats after so many metres in every direction.
 const PERIOD: f64 = 4096.0;
+
+/// The rails of a part of a line in the upper half of the flags of its record. What neither bends nor sways nor is moved by textures has
+/// nothing there.
+pub(crate) fn rail_bits(rail: f64, camera: f64) -> u32 {
+    let steps = ((rail - camera) / RAIL_STEP + RAIL_LEVEL)
+        .round()
+        .clamp(1.0, 65535.0);
+    (steps as u32) << 16
+}
 
 /// Whether dust and snow lie on the lines.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

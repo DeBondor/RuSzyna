@@ -26,6 +26,6 @@ fn glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     return plain_glass(given, spot, alpha);
 }
 
-fn dusty(given: Surface, spot: Spot) -> Surface {
+fn dusty(given: Surface, spot: Spot, flags: u32) -> Surface {
     return given;
 }

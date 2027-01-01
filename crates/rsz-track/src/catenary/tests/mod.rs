@@ -14,11 +14,15 @@
 // tests/unit/test_catenary_tables_characterisation.cpp, tests/unit/test_catenary_tensioner_parse_characterisation.cpp,
 // tests/unit/test_catenary_tensioner_solve_characterisation.cpp, tests/unit/test_catenary_y_low_height.cpp
 mod bypass;
+mod cantilever;
 mod circuit;
 mod demo;
+mod devices;
 mod dust;
 mod entries;
+mod fitted;
 mod installation;
+mod joints;
 mod measure;
 mod newer;
 mod powerline;

@@ -10,12 +10,15 @@ use rsz_core::glam::{DMat4, DQuat, DVec3, Vec3};
 use rsz_render::frame::{Instance, Lamp, LampShape};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::{MaterialId, ModelId, PreparedModel, Resources, SectionId};
-use rsz_track::catenary::Detail;
+use rsz_track::catenary::fitted::{Asked, ScenePart};
 use rsz_track::catenary::powerline::Light;
 use rsz_track::catenary::solid::{Material, Shape};
+use rsz_track::catenary::{Carrier, Detail};
 use rsz_track::road::{Cover, RoadMesh, RoadPoint, StopLine, crosswalk, stop_lines};
 
 use crate::content::Content;
+use crate::content::materials::MaterialSpec;
+use crate::content::models::{material_folder, model_file};
 use crate::stage::book::{Book, Use};
 use crate::stage::lights::Around;
 use crate::stage::line::lamps::{Body, OnPole, PoleLights, SquareLamps};
@@ -27,6 +30,8 @@ use crate::world::scene::ModelChange;
 const SIDE: f64 = 120.0;
 /// So much farther away a square keeps the detail it has.
 const SLACK: f64 = 1.15;
+/// The brackets turn and the weights go up and down when it is so much warmer or colder, degrees.
+const WARMER: f64 = 0.5;
 /// How much stronger than their numbers the lights of models shine, as `rsz_render` has it.
 const POINT_STRENGTH: f32 = 10.0;
 
@@ -68,6 +73,10 @@ struct Square {
     shown: Option<(Detail, Vec<ModelId>, SectionId)>,
     asked: Option<(Detail, u32)>,
     lamps: SquareLamps,
+    /// It has brackets or anchors which follow the temperature.
+    turns: bool,
+    /// The temperature it was made for last, degrees.
+    temperature: f64,
 }
 
 /// The squares. Which there are never changes.
@@ -78,18 +87,43 @@ pub struct Built {
     solids: HashMap<String, MaterialId>,
     colours: HashMap<[u32; 3], MaterialId>,
     lights: PoleLights,
+    /// The textures of the parts, by the folder and the name.
+    skins: HashMap<(Arc<str>, String), [Option<MaterialId>; 4]>,
     /// The player wants dust on the parts of the lines.
     dusty: bool,
+    /// The temperature the brackets are turned by, degrees.
+    temperature: f64,
+    /// Some of the squares may be made for another one.
+    lags: bool,
     /// The poles of power lines events name, by the numbers they have for them.
     named: BTreeMap<InstanceId, usize>,
     /// Those of them which events hide.
     hidden: BTreeSet<usize>,
 }
 
+/// A model of a part of the line with one texture, and where it is.
+pub struct Stood {
+    /// The model, without its extension.
+    pub path: Arc<str>,
+    /// The folder of its materials.
+    pub folder: Arc<str>,
+    /// The name of its texture; empty for its own.
+    pub skin: String,
+    /// What the texture stands for, and whether each is cut out.
+    specs: ([Option<Arc<MaterialSpec>>; 4], [bool; 4]),
+    /// The places in the world, and how high the rails are there if dust lies on them.
+    pub at: Vec<Spot>,
+}
+
+/// Where a part is, and how high the rails are.
+type Spot = (DMat4, Option<f64>);
+
 /// The shapes of a square: with shadows and without.
 pub struct Part {
     origin: DVec3,
     solids: Vec<Shape>,
+    /// What is put together from the parts of an installation.
+    parts: Vec<Stood>,
     roads: Vec<RoadMesh>,
     /// The lamps on the poles.
     lamps: Vec<OnPole>,
@@ -110,9 +144,13 @@ impl Built {
         let mut found: Vec<(Item, Vec<DVec3>)> = Vec::new();
         if let Some(line) = &content.structures.line {
             let catenary = &line.catenary;
-            let poles = line.poles.instances.iter().enumerate();
-            found.extend(poles.map(|(index, pole)| (Item::Pole(index), vec![pole.at])));
-            for (index, held) in catenary.suspensions.iter().enumerate() {
+            if !line.has_carried() {
+                let poles = line.poles.instances.iter().enumerate();
+                found.extend(poles.map(|(index, pole)| (Item::Pole(index), vec![pole.at])));
+            }
+            for index in 0..catenary.suspensions.len() {
+                // all on a pole are in one square: the first of them brings the pole and the others
+                let held = &catenary.suspensions[catenary.first_on_pole(index)];
                 let places = held.entry.at.into_iter();
                 let mast = held.entry.pole.as_ref().map(|pole| pole.at);
                 found.push((Item::Suspension(index), places.chain(mast).collect()));
@@ -173,7 +211,17 @@ impl Built {
             (square.0, square.1) = (square.0.min(low), square.1.max(high));
             square.2.push(item);
         }
+        let line = content.structures.line.as_ref();
+        let temperature = line.map_or(0.0, |line| line.temperature);
+        let with_parts = line.filter(|line| line.has_carried());
+        let turning = |item: &Item| match *item {
+            Item::Suspension(index) => with_parts.is_some_and(|line| line.catenary.turns(index)),
+            Item::Anchor(_) => with_parts.is_some(),
+            _ => false,
+        };
         let square = |(low, high, items): (DVec3, DVec3, Vec<Item>)| Square {
+            turns: items.iter().any(turning),
+            temperature,
             centre: (low + high) * 0.5,
             radius: low.distance(high) * 0.5 + 6.0,
             items,
@@ -193,6 +241,7 @@ impl Built {
         let poles = power.poles.iter();
         Self {
             named,
+            temperature,
             squares: squares.into_values().map(square).collect(),
             lights: PoleLights::new(poles.map(|pole| pole.what.lights)),
             ..Self::default()
@@ -247,12 +296,47 @@ impl Built {
                 Some((detail, _)) if now != Some(detail) => {
                     self.version += 1;
                     square.asked = Some((detail, self.version));
+                    square.temperature = self.temperature;
                     build.push((number, detail, self.version, away as f32));
                 }
                 Some(_) => {}
             }
         }
         build
+    }
+
+    /// Follows the temperature of the air, degrees: the nearest square whose brackets and weights are still as it was before is to be made
+    /// again. One at a time, and those seen from afar have nothing which moves.
+    pub fn follow_temperature(&mut self, temperature: f64, eye: DVec3) -> Option<(usize, Detail, u32)> {
+        if (temperature - self.temperature).abs() >= WARMER {
+            self.temperature = temperature;
+            self.lags = true;
+        }
+        if !self.lags {
+            return None;
+        }
+        let now = self.temperature;
+        let mut nearest: Option<(f64, usize)> = None;
+        self.lags = false;
+        for (number, square) in self.squares.iter().enumerate() {
+            let is_old = square.turns && (square.temperature - now).abs() >= WARMER;
+            if !is_old
+                || !square
+                    .shown
+                    .as_ref()
+                    .is_some_and(|(detail, ..)| *detail != Detail::Far)
+            {
+                continue;
+            }
+            self.lags = true;
+            let away = square.centre.distance_squared(eye);
+            if square.asked.is_none() && nearest.is_none_or(|(least, _)| away < least) {
+                nearest = Some((away, number));
+            }
+        }
+        let (_, number) = nearest?;
+        let (detail, version) = self.again(number)?;
+        Some((number, detail, version))
     }
 
     /// Takes over what events did to the poles of power lines, out of the models they changed. The squares to be made again for it.
@@ -285,6 +369,7 @@ impl Built {
             .or(square.shown.as_ref().map(|(detail, ..)| *detail))?;
         self.version += 1;
         square.asked = Some((detail, self.version));
+        square.temperature = self.temperature;
         square.asked
     }
 
@@ -298,6 +383,7 @@ impl Built {
                 .copied()
                 .collect(),
             dusty: self.dusty,
+            temperature: self.temperature,
         })
     }
 
@@ -381,6 +467,21 @@ impl Built {
         models
     }
 
+    /// The materials of a part with its texture.
+    pub fn skins(
+        &mut self,
+        part: &Stood,
+        book: &mut Book,
+        resources: &mut Resources,
+    ) -> [Option<MaterialId>; 4] {
+        if part.skin.is_empty() {
+            return [None; 4];
+        }
+        let key = (Arc::clone(&part.folder), part.skin.clone());
+        let made = self.skins.entry(key);
+        *made.or_insert_with(|| book.skins(resources, &part.specs.0, part.specs.1))
+    }
+
     fn solid(&mut self, resources: &mut Resources, solid: Material) -> MaterialId {
         *self
             .solids
@@ -404,6 +505,8 @@ pub struct Order {
     items: Vec<Item>,
     /// The corners are to know how high they are over the rails.
     dusty: bool,
+    /// The brackets are turned by it, degrees.
+    temperature: f64,
 }
 
 impl Part {
@@ -421,6 +524,11 @@ impl Part {
                 .iter()
                 .map(|mesh| mesh.indices.len() / 3)
                 .sum::<usize>()
+    }
+
+    /// The models in it.
+    pub fn stood(&self) -> &[Stood] {
+        &self.parts
     }
 
     /// Its lamps.
@@ -499,10 +607,41 @@ fn joined(shapes: Vec<Shape>) -> Vec<Shape> {
     all
 }
 
+/// Sorts parts by their models and textures, and finds these.
+fn sorted(content: &Content, parts: Vec<(ScenePart, Option<f64>)>) -> Vec<Stood> {
+    let mut kinds: BTreeMap<(String, String), Vec<Spot>> = BTreeMap::new();
+    for (part, rail) in parts {
+        let kind = kinds.entry((part.model, part.skin)).or_default();
+        kind.push((part.at, rail));
+    }
+    let stood = |((model, skin), at): ((String, String), Vec<Spot>)| {
+        let path = model_file(&content.files, &model)?.into();
+        let folder: Arc<str> = material_folder(&model).into();
+        let specs = if skin.is_empty() {
+            Default::default()
+        } else {
+            content.materials.skins(&folder, &skin)
+        };
+        let cut_out = |spec: &Option<Arc<MaterialSpec>>| {
+            (spec.as_ref()).is_some_and(|spec| content.materials.has_holes(spec))
+        };
+        let cut_out = specs.each_ref().map(cut_out);
+        Some(Stood {
+            path,
+            folder,
+            skin,
+            specs: (specs, cut_out),
+            at,
+        })
+    };
+    kinds.into_iter().filter_map(stood).collect()
+}
+
 /// Makes a square, on any thread.
 pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
     let origin = order.origin;
     let (mut solids, mut roads, mut lamps) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut stood, mut parts) = (Vec::new(), Vec::new());
     let ratio = |name: &str| content.texture_ratio(name);
     let level = detail as usize;
     for item in &order.items {
@@ -550,18 +689,32 @@ pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
             }
             _ => {
                 if let Some(line) = &content.structures.line {
-                    of_line(line, *item, origin, detail, &mut solids);
+                    let asked = Asked {
+                        temperature: order.temperature,
+                        shape: &line.shape,
+                        origin,
+                        detail,
+                    };
+                    of_line(line, *item, &asked, &mut solids, &mut stood);
                 }
             }
         }
         if order.dusty {
             let line = content.structures.line.as_ref();
             dust::write_heights(line, *item, origin, &mut solids[first..]);
+            let rail = |part: &ScenePart| dust::rail_at(line, *item, part.at.w_axis.truncate());
+            parts.extend(stood.drain(..).map(|part| {
+                let rail = rail(&part);
+                (part, rail)
+            }));
+        } else {
+            parts.extend(stood.drain(..).map(|part| (part, None)));
         }
     }
     Part {
         origin,
         solids: joined(solids),
+        parts: sorted(content, parts),
         roads,
         lamps,
     }
@@ -570,35 +723,69 @@ pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
 fn of_line(
     line: &crate::content::structures::TypedLine,
     item: Item,
-    origin: DVec3,
-    detail: Detail,
+    asked: &Asked<'_>,
     out: &mut Vec<Shape>,
+    parts: &mut Vec<ScenePart>,
 ) {
     let catenary = &line.catenary;
+    let Asked { origin, detail, .. } = *asked;
+    let pole = |index: usize, out: &mut Vec<Shape>| {
+        let pole = &line.poles.instances[index];
+        let at = DMat4::from_rotation_translation(pole.turn, pole.at - origin);
+        placed(&line.poles.models[pole.model].shapes[detail as usize], at, out);
+    };
     match item {
-        Item::Pole(index) => {
-            let pole = &line.poles.instances[index];
-            let at = DMat4::from_rotation_translation(pole.turn, pole.at - origin);
-            placed(&line.poles.models[pole.model].shapes[detail as usize], at, out);
-        }
+        Item::Pole(index) => pole(index, out),
         Item::Suspension(index) => {
-            out.extend(catenary.bracket(index, origin, detail));
+            let mut stands = false;
+            for (number, fitted) in catenary.fitted(index, asked) {
+                match fitted {
+                    Some(fitted) => {
+                        stands |= fitted.pole;
+                        parts.extend(fitted.parts);
+                        out.extend(fitted.shapes);
+                    }
+                    None => out.extend(catenary.bracket(number, origin, detail)),
+                }
+            }
+            if !stands {
+                line.carried(Carrier::Suspension(index))
+                    .iter()
+                    .for_each(|carried| pole(*carried, out));
+            }
             out.extend(catenary.guy_shape(index, origin, detail));
             if detail != Detail::Far {
                 // the blades of the disconnectors are drawn by themselves
                 out.extend(levers::fixtures(catenary, index, origin, detail));
             }
         }
-        Item::Anchor(index) => out.extend(catenary.device_shape(index, origin, detail)),
-        Item::Gantry(index) => out.extend(catenary.gantry_shape(index, origin, detail)),
+        Item::Anchor(index) => {
+            let carried = line.carried(Carrier::Anchor(index));
+            let fitted = catenary.fitted_anchor(index, asked, !carried.is_empty());
+            if !fitted.as_ref().is_some_and(|fitted| fitted.pole) {
+                carried.iter().for_each(|carried| pole(*carried, out));
+            }
+            match fitted {
+                Some(fitted) => {
+                    parts.extend(fitted.parts);
+                    out.extend(fitted.shapes);
+                }
+                None => out.extend(catenary.device_shape(index, origin, detail)),
+            }
+        }
+        Item::Gantry(index) => match (detail != Detail::Far)
+            .then(|| catenary.fitted_gantry(index))
+            .flatten()
+        {
+            Some(fitted) => {
+                parts.extend(fitted.parts);
+                out.extend(catenary.gantry_rest(index, origin, detail));
+            }
+            None => out.extend(catenary.gantry_shape(index, origin, detail)),
+        },
         Item::Span(index) => {
             // the wires themselves sway, see `wires`
-            let shapes = catenary.span_shape(index, &line.shape, origin, detail);
-            out.extend(
-                shapes
-                    .into_iter()
-                    .filter(|shape| !matches!(shape.material, Material::Wire(..))),
-            );
+            out.extend(catenary.span_rest(index, &line.shape, origin, detail));
         }
         Item::Rope(index) if detail != Detail::Far => {
             out.extend(line.ropes.spans[index].shape(origin, detail));

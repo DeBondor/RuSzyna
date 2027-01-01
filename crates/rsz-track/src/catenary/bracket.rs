@@ -100,7 +100,7 @@ impl Catenary {
         // where thieves have been, some brackets are gone and the others lack their arms
         let luck = chance(&held.entry.head.name, frame.wire);
         let looted = condition == Condition::Looted;
-        if condition == Condition::PolesOnly || (looted && luck < 0.35) {
+        if matches!(condition, Condition::PolesOnly | Condition::Bare) || (looted && luck < 0.35) {
             return Vec::new();
         }
         let mut builder = Builder::new(DVec3::ZERO);

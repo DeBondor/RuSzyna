@@ -4,14 +4,19 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use rsz_core::glam::Mat4;
+use rsz_model::{LoadOptions, Model, Submodel};
 use rsz_scenery::{Entry, Item, Name};
 use rsz_sim::load::line::read_line;
 use rsz_text::Diagnostics;
 use rsz_track::catenary::dust::{Dust, DustRails};
+use rsz_track::catenary::fitted::{Marks, Stock};
 use rsz_track::catenary::powerline::PowerLines;
-use rsz_track::catenary::{Catenary, Poles, Ropes, Weather, WireShape};
+use rsz_track::catenary::{Carrier, Catenary, Poles, Ropes, Weather, WireShape};
 use rsz_track::power_lines::{LampInstance, LampModels, PowerCatalog};
 use rsz_vfs::Vfs;
+
+use crate::content::models::model_file;
 
 /// The lines made by types.
 pub struct TypedLine {
@@ -25,6 +30,11 @@ pub struct TypedLine {
     pub ropes: Ropes,
     /// How dust and snow lie on all of it.
     pub dust: Dust,
+    /// The temperature the scenery begins with, degrees.
+    pub temperature: f64,
+    /// The poles by what they stand with, which is the first suspension on each: [`Catenary::fitted`] and
+    /// [`Catenary::fitted_anchor`] may put them.
+    carried: HashMap<Carrier, Vec<usize>>,
     rails: OnceLock<DustRails>,
 }
 
@@ -33,6 +43,39 @@ impl TypedLine {
     pub fn rails(&self) -> &DustRails {
         self.rails.get_or_init(|| self.catenary.dust_rails(&self.poles))
     }
+
+    /// The poles a suspension or an anchor brings along.
+    pub fn carried(&self, carrier: Carrier) -> &[usize] {
+        self.carried.get(&carrier).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the poles come with what they carry and not by themselves.
+    pub fn has_carried(&self) -> bool {
+        self.catenary.stock().is_some()
+    }
+}
+
+/// The points of the models of the clamps which cords are tied to, if the line is put together of parts.
+fn marks(files: &Vfs, line: &Catenary, diagnostics: &Diagnostics) -> Marks {
+    let mut marks = Marks::new();
+    let Some(models) = line.models() else { return marks };
+    for part in Stock::MARKED {
+        let Some(path) = model_file(files, &format!("{models}{part}")) else {
+            continue;
+        };
+        let Ok(model) = Model::load(files, &path, &LoadOptions::scenery(), diagnostics) else {
+            continue;
+        };
+        let places = model.rest_transforms();
+        let point = |(place, (_, submodel)): (&Mat4, (_, &Submodel))| {
+            (submodel.name.to_lowercase(), place.w_axis.truncate().as_dvec3())
+        };
+        marks.insert(
+            part.to_owned(),
+            places.iter().zip(model.iter()).map(point).collect(),
+        );
+    }
+    marks
 }
 
 /// All of it.
@@ -55,14 +98,27 @@ pub struct Structures {
 impl Structures {
     /// Reads those of a scenery, at a temperature in degrees.
     pub fn read(files: &Vfs, entries: &[Entry], temperature: f64, diagnostics: &Diagnostics) -> Self {
-        let line = read_line(files, entries, temperature, diagnostics).map(|catenary| {
+        let line = read_line(files, entries, temperature, diagnostics).map(|mut catenary| {
+            let marks = marks(files, &catenary, diagnostics);
+            catenary.set_marks(marks);
             let weather = Weather {
                 temperature,
                 ..Weather::default()
             };
+            let poles = catenary.poles();
+            let mut carried: HashMap<Carrier, Vec<usize>> = HashMap::new();
+            for (pole, carrier) in poles.carriers.iter().enumerate() {
+                let first = match *carrier {
+                    Carrier::Suspension(index) => Carrier::Suspension(catenary.first_on_pole(index)),
+                    anchor => anchor,
+                };
+                carried.entry(first).or_default().push(pole);
+            }
             TypedLine {
                 shape: WireShape::new(&catenary, &weather),
-                poles: catenary.poles(),
+                temperature,
+                carried,
+                poles,
                 ropes: catenary.ropes(),
                 dust: Dust::read(files, diagnostics),
                 rails: OnceLock::new(),

@@ -27,7 +27,10 @@ pub fn read_line(
         .iter()
         .filter(|entry| matches!(entry.item, Item::Traction(_)))
         .count();
-    let supports = Supports::read(files, TABLES);
+    let mut supports = Supports::read(files, TABLES);
+    if !plans.is_empty() {
+        faults.extend(supports.read_parts(files, TABLES));
+    }
     let line = Catenary::new(plans, types, supports, traction, temperature, diagnostics);
     if line.spans.is_empty() {
         return None;

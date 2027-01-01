@@ -176,7 +176,10 @@ impl Catenary {
             });
             *to = SpanEnd {
                 second_messenger: second.flatten().map(round),
-                spread: 0.0,
+                spread: name
+                    .filter(|name| line.is_some_and(|line| line.contacts > 1) && !entry.is_second_net(name))
+                    .and_then(|name| self.suspension_index(chain.file, name))
+                    .map_or(0.0, |index| self.held_apart(index)),
                 no_stitch: held.is_some_and(|held| held.entry.no_stitch),
             };
         }

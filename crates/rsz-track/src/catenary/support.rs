@@ -6,12 +6,15 @@
 //! don't have is told by the number of the type, as they are numbered in the catalogues.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
 use rsz_text::{Files, decode};
 
+use super::cantilever::Catalogue;
 use super::entry::Gantry;
 use super::read::number;
+use super::tensioner::Devices;
 use crate::num::{clamp, lerp};
 
 /// The most words read of a file.
@@ -162,6 +165,16 @@ pub struct Supports {
     legs: HashMap<String, LegSize>,
     beams: HashMap<String, f64>,
     cards: HashMap<(i32, i32), Card>,
+    parts: Option<Arc<Parts>>,
+}
+
+/// What lines are put together from where an installation has the models of their parts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Parts {
+    /// The brackets, the poles and the portals.
+    pub catalogue: Arc<Catalogue>,
+    /// The tensioning devices.
+    pub devices: Devices,
 }
 
 /// The words of an entry after its name: each key with the numbers behind it.
@@ -197,6 +210,27 @@ impl Supports {
             supports.add(&decode(file.as_slice()));
         }
         supports
+    }
+
+    /// Reads what the lines are put together from, too, and tells what is wrong in it. It is large, and only lines made by types need it.
+    pub fn read_parts(&mut self, files: &dyn Files, folder: &str) -> Vec<String> {
+        let (catalogue, mut faults) = Catalogue::read(files, folder);
+        if catalogue.is_empty() {
+            return Vec::new();
+        }
+        let (mut devices, wrong) = Devices::read(files, folder);
+        devices.add_halves();
+        faults.extend(wrong);
+        self.parts = Some(Arc::new(Parts {
+            catalogue: Arc::new(catalogue),
+            devices,
+        }));
+        faults
+    }
+
+    /// What the lines are put together from, if it was read and is there.
+    pub fn parts(&self) -> Option<&Parts> {
+        self.parts.as_deref()
     }
 
     fn add(&mut self, text: &str) {

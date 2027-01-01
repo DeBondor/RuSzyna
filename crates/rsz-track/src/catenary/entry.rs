@@ -59,6 +59,8 @@ pub enum Condition {
     Construction,
     /// Only the messenger is up, without the contact wires.
     MessengerOnly,
+    /// Only the poles stand, without the mounts the brackets were on.
+    Bare,
 }
 
 impl Condition {
@@ -68,8 +70,8 @@ impl Condition {
             "intact" => Self::Whole,
             "wires" => Self::NoWires,
             "looted" => Self::Looted,
-            // the original leaves the mounts on the pole with the first of these; here neither has them
-            "poles" | "bare" => Self::PolesOnly,
+            "poles" => Self::PolesOnly,
+            "bare" => Self::Bare,
             "construction" => Self::Construction,
             "messenger_only" => Self::MessengerOnly,
             _ => return None,
@@ -109,6 +111,18 @@ impl Wreck {
     }
 }
 
+/// Where the weights of a device are once the wires are cut.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Fallen {
+    /// As low as their guide lets them.
+    #[default]
+    Guide,
+    /// About the foot of the pole.
+    Scattered,
+    /// The same, and the steel is gone.
+    Scrapped,
+}
+
 /// A pole named by its type.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Pole {
@@ -117,6 +131,107 @@ pub struct Pole {
     /// Its axis at the height of the rail head.
     pub at: DVec3,
 }
+
+/// How a bracket differs from its card where somebody has set it right by what stands there.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Trim {
+    /// From the clamp of the messenger to the clamp of the stay along the strut, metres. 0: as the card has it.
+    pub stay_gap: f64,
+    /// Half the way between the arms of a set along the track, metres. 0: as the set has it.
+    pub arms_spread: f64,
+    /// The clamp of the cord moved along the steady tube towards the pole, metres.
+    pub cord_shift: f64,
+    /// The hole of the end of the stay the pin is in, from 1. 0: the one which fits.
+    pub stay_hole: u32,
+    /// The part on the strut the cord goes to, and how far from the clamp of the messenger it is, metres.
+    pub cord_band: Option<(String, f64)>,
+}
+
+/// How a sign on a bracket is put.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignPlace {
+    /// The number of its texture, from 1. 0: the first one.
+    pub skin: u32,
+    /// It faces the other way.
+    pub back: bool,
+    /// It is over the strut, not under it.
+    pub above: bool,
+}
+
+/// What is left of the bracket of a line which is taken down.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Remains {
+    /// The steady tube is gone, or hangs. None: as the state of the line has it.
+    pub steady_off: Option<bool>,
+    /// The insulators of the strut and of the stay hang on a pole without its bracket.
+    pub insulators: [bool; 2],
+    /// The bracket has turned so many degrees by itself. None: as it happened.
+    pub turn: Option<f64>,
+    /// How far from the upright the insulator of the strut hangs, degrees.
+    pub tilt: f64,
+}
+
+impl Default for Remains {
+    fn default() -> Self {
+        Self {
+            steady_off: None,
+            insulators: [false; 2],
+            turn: None,
+            tilt: 30.0,
+        }
+    }
+}
+
+/// A sign a bracket can carry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sign {
+    /// Its name.
+    pub name: &'static str,
+    /// Its model.
+    pub model: &'static str,
+    /// Its textures.
+    pub skins: &'static [&'static str],
+    /// The size of the diamond, metres.
+    pub diamond: f64,
+    /// The height of all of it.
+    pub height: f64,
+    /// How far its back stands out.
+    pub back: f64,
+}
+
+const fn sign(name: &'static str, model: &'static str, skins: &'static [&'static str], height: f64) -> Sign {
+    let small = skins.len() == 1;
+    Sign {
+        name,
+        model,
+        skins,
+        diamond: if small { 0.693 } else { 0.762 },
+        height,
+        back: if small { 0.0065 } else { 0.0 },
+    }
+}
+
+const WE8: &[&str] = &["pkp/wskazniki/we8_1", "pkp/wskazniki/we8_2"];
+const WE9: &[&str] = &[
+    "pkp/wskazniki/we9_1",
+    "pkp/wskazniki/we9_2",
+    "pkp/wskazniki/we9_3",
+];
+
+/// All of them.
+pub const SIGNS: [Sign; 11] = [
+    sign("we1", "pkp/wskazniki/we1", &["pkp/wskazniki/we1"], 0.693),
+    sign("we2a", "pkp/wskazniki/we2a", &["pkp/wskazniki/we2"], 0.693),
+    sign("we3a", "pkp/wskazniki/we3a", &["pkp/wskazniki/we3"], 0.693),
+    sign("we4a", "pkp/wskazniki/we4a", &["pkp/wskazniki/we4"], 0.693),
+    sign("we4b", "pkp/wskazniki/we4b", &["pkp/wskazniki/we4"], 0.942),
+    sign("we4c", "pkp/wskazniki/we4c", &["pkp/wskazniki/we4"], 0.942),
+    sign("we8a", "pkp/wskazniki/we8a", WE8, 0.762),
+    sign("we8b", "pkp/wskazniki/we8b", WE8, 0.916),
+    sign("we8c", "pkp/wskazniki/we8c", WE8, 0.916),
+    sign("we9a", "pkp/wskazniki/we9a", WE9, 0.762),
+    sign("we9b", "pkp/wskazniki/we9b", WE9, 0.916),
+];
 
 /// `suspension`: a bracket, a drop of a portal or a pull-off, and the places it holds the wires at.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -155,6 +270,8 @@ pub struct Suspension {
     pub skin: String,
     /// The texture of the pole.
     pub pole_skin: String,
+    /// The `skin` of the file, which only poles hanging under a portal take. Filled when the scenery is put together.
+    pub file_skin: String,
     /// Parts put in by the scenery: the role and the part.
     pub overrides: Vec<(String, String)>,
     /// The upper mount moved up, metres.
@@ -185,6 +302,14 @@ pub struct Suspension {
     pub foundation_lift: f64,
     /// The number plate of the pole.
     pub number: Option<PlateNumber>,
+    /// What the scenery sets right on it.
+    pub trim: Trim,
+    /// How the signs are put: the first one and the second.
+    pub signs: [SignPlace; 2],
+    /// What is left of it where the line is taken down.
+    pub remains: Remains,
+    /// The execution and the texture of a cast foundation, 1 to 4. 0: as the pole has it.
+    pub foundation: [u32; 2],
 }
 
 /// A section insulator in a chain.
@@ -393,6 +518,14 @@ pub struct Anchor {
     pub shift: f64,
     /// What is left of it. None: as the chain says.
     pub wreck: Option<Wreck>,
+    /// Where its weights are once the wires are cut.
+    pub fallen: Fallen,
+    /// What lies on the ground is so much higher, metres.
+    pub fallen_lift: f64,
+    /// The weights go along rods in rings and not along a tube.
+    pub old_guide: bool,
+    /// The arms which catch the pulley go up, for a stay on the side of the wires.
+    pub safety_up: bool,
     /// The insulators to the wires: `new`, `old`, `messenger` or `contact` for old ones on that wire alone, or as they fit.
     pub insulators: String,
     /// The texture of the fittings.
@@ -405,6 +538,8 @@ pub struct Anchor {
     pub foundation_lift: f64,
     /// Its number. The original draws no plate of it.
     pub number: Option<PlateNumber>,
+    /// The execution and the texture of a cast foundation of its own pole, 1 to 4. 0: as the pole has it.
+    pub foundation: [u32; 2],
 }
 
 impl Default for Anchor {
@@ -430,12 +565,17 @@ impl Default for Anchor {
             rope_height: 0.0,
             shift: 0.0,
             wreck: None,
+            fallen: Fallen::Guide,
+            fallen_lift: 0.0,
+            old_guide: false,
+            safety_up: false,
             insulators: String::new(),
             skin: String::new(),
             pole_lift: 0.0,
             guys: Vec::new(),
             foundation_lift: 0.0,
             number: None,
+            foundation: [0; 2],
         }
     }
 }

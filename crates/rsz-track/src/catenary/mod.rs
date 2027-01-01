@@ -15,16 +15,19 @@
 //! `README.md` beside this file has a whole example and the numbers.
 
 pub mod cable;
+pub mod cantilever;
 pub mod circuit;
 pub mod crossing;
 pub mod dust;
 pub mod entry;
+pub mod fitted;
 pub mod powerline;
 pub mod scene;
 pub mod solid;
 pub mod span;
 pub mod support;
 pub mod tension;
+pub mod tensioner;
 pub mod types;
 pub mod wiring;
 
@@ -33,6 +36,7 @@ mod bypass;
 mod digits;
 mod factors;
 mod hang;
+mod joint;
 mod look;
 mod moor;
 mod overlap;
@@ -53,7 +57,7 @@ pub use circuit::Resistances;
 pub use dust::{Dust, DustFrame, DustRails};
 pub use entry::{Plan, Switch};
 pub use hang::{HungSpan, Net};
-pub use look::{Detail, Instance, Model, Poles, WireLine};
+pub use look::{Carrier, Detail, Instance, Model, Poles, WireLine};
 pub use plans::Plans;
 pub use ropes::{RopeHolder, RopeSpan, Ropes};
 pub use scene::Catenary;

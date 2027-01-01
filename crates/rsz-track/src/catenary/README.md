@@ -2,7 +2,8 @@
 
 Newer sceneries don't give every wire of the overhead line. They say where the brackets hold the wires, which of them make a chain, and
 of which type the line is; the rest follows: how the messenger hangs, the droppers, the weights which tension it, and the current. This is
-that part of the original (`world/catenary_*.cpp`, `powerline_*.cpp`), without its editor. No scenery of an installation uses it yet.
+that part of the original (`world/catenary_*.cpp`, `powerline_*.cpp`), without its editor. Tomaszewo is built of it: 11697
+suspensions, 1041 portals, 915 anchors.
 **Older wires (`node ... traction`) work as before**, in the same `Wires`.
 
 - `entry`, `read`: the nodes `suspension`, `chain`, `gantry`, `anchor`, `earthing`, `disconnector`, `substation`, inline or in the file of a
@@ -15,11 +16,15 @@ that part of the original (`world/catenary_*.cpp`, `powerline_*.cpp`), without i
   spacers, and the wire which keeps crossing wires together over a switch.
 - `plans`, `scene`, `places`, `moor`, `strung`, `overlap`, `tension`: the chains put together: brackets which turn with the temperature, pull-offs, second nets, section
   insulators, insulated overlaps, weights by the temperature and with some of them gone, and which spans run beside each other.
-- `circuit`, `factors`, `wiring`, `supply`: the direct current.
+- `circuit`, `factors`, `wiring`, `supply`: the direct current. `joint`: the cables between chains and to a feeder (0642, 0648, 0650, 0652).
 - `shape`: the wire a pantograph follows.
 - `dust`: how dust and snow lie on the poles and the fittings: the settings of `data/traction_dust.txt` (`Dust`), what a shader is given in a
   frame (`Dust::frame`), and the rails each part goes by (`Catenary::dust_rails`).
-- `solid`, `poles`, `bracket`, `look`, `ropes`: what is drawn, made in code. There are no model files.
+- `cantilever`, `tensioner`: the brackets and the tensioning devices put together from the parts of an installation, by its tables
+  `traction_cantilevers.txt`, `traction_supports.txt` and `traction_tensioners.txt` (`Supports::read_parts`). `fitted` has them in the
+  scenery: `Catenary::{fitted, fitted_gantry, fitted_anchor}` give models with their places and textures, and the cords between them.
+- `solid`, `poles`, `bracket`, `look`, `ropes`: what is drawn without those tables, from afar, and where a bracket or a device can't be put
+  together: shapes made in code.
 - `digits`, `plates`: the plates with the numbers of the poles (`Catenary::number_plates`).
 - `bypass`: the cables of disconnectors which lead to another disconnector (`to cable <disconnector>`): a line without a feeder of its own
   takes its current from the one beside it.
@@ -58,6 +63,7 @@ let shape = WireShape::new(&line, &Weather { temperature, ice, ice_density: 900.
 let poles = line.poles();                             // models with three levels, and instances
 let near = line.span_shape(span, &shape, origin, Detail::Near); // tubes and clamps, to some 60 m
 let afar = line.span_lines(span, &shape, origin);     // lines
+let rest = line.span_rest(span, &shape, origin, Detail::Near); // what isn't in the lines: clamps, cables, insulators
 // also bracket, guy_shape, fixtures (of a suspension), device_shape (of an anchor), gantry_shape, ropes
 
 let catalog = Catalog::open(&files, "data/powerline_catalog.txt").unwrap_or_default();
@@ -128,29 +134,24 @@ drawn by `rsz-render` without a window: a line with overlaps and weights, and a 
 
 ## Differences from the original
 
-- **Brackets and devices are made in code**, after the same principle but not of the same parts: the original has a table of some 80 parts,
-  a small language of how they go together and a solver for it, for models no installation has. The heights and the direction of the
-  arms follow the card; the steps of the lengths of the tubes don't. The settings `stay_gap`, `arms_spread`, `cord_shift`, `cord_band` and
-  `stay_hole` are read and change nothing.
-- The weights are as many of 27 kg as the tensions of the type need, and the device has the same measures for all cards. So the end of the
-  wires at an anchor can be some decimetres from where the original has it. Cards with two stacks are drawn with one.
-- The second net of a bracket is 0.4 m from the first one.
+- From some 250 m on, and without the tables of an installation, brackets and devices are simpler shapes made in code: then the weights are
+  as many of 27 kg as the tensions need, every device has the same measures, and the second net of a bracket is 0.4 m from the first one.
 - A section behind an open disconnector has no voltage. The original goes back to its older way there, which gives it the full one.
-- The wires are put together at the temperature of the start: the brackets don't turn later, as the simulation needs one line for all
-  players. The weights and the shape of the wires can be made anew for another temperature.
+- The wires are put together at the temperature of the start, as the simulation needs one line for all players. The brackets turn and the
+  weights move with the temperature asked for (`Asked::temperature`); the wires are lengthened to the clamps of a device in the heat.
 - The contact wire sags with ice and in the span to an anchor. In the original a pantograph follows straight lines.
 - A lamp of a power line is drawn as a box of its size with its light; where the catalogue names a model, `power_lines::LampModels` gives that
   model and its place, and takes the box away. The window does not use it yet.
 
 ## Missing
 
-- The table of parts of the brackets (`traction_cantilevers.txt` but for heights) and of the tensioning devices (`traction_tensioners.txt`).
-- Signs (`sign`), the group of a feeder's connector (0650, 0652: joined, not drawn), low-voltage limiters, jumpers of the earthing.
-- What is left of a line taken down is simpler: no weights lying about, no ropes on the ground, no swaying brackets.
+- The models of what holds a chain in its middle, of earthings, arresters, disconnectors, insulators in the wires and the clamps of cords:
+  shapes made in code stand for them.
+- Low-voltage limiters and jumpers of the earthing: they hang on its holders of parts.
+- Of a line taken down: the rope of the middle on the ground, and brackets which sway.
 - The texture of the bars of a lattice tower (`material`), as that of the other poles; the tools which string a line from tower to tower are of
   the editor.
 - The catalogue of constructions, the lengths of spans on curves and the cards of overlaps: they are of the editor. Whether a power line
   keeps clear of the ground and its poles bear it is told by `power_lines::findings`.
-- The bump of the snow (`snow_height` of the shader). The dust and the snow are numbers here; `rsz_render::dust` draws them. The sway of
-  brackets is of the renderer.
+- The sway of brackets. The dust and the snow are numbers here; `rsz_render::dust` draws them.
 - Lines on a curved body (`world.planet`).

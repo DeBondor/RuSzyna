@@ -4,8 +4,8 @@
 
 use std::collections::HashSet;
 
-use super::{FOUNDATION, GUY, MOST_GUYS, PLATE, Reader, guy, is_foundation, number, plate_number, point};
-use crate::catenary::entry::{Condition, Head, Pole, Suspension};
+use super::{FOUNDATION, GUY, MOST_GUYS, PLATE, Reader, foundation, guy, number, plate_number, point};
+use crate::catenary::entry::{Condition, Head, Pole, SIGNS, SignPlace, Suspension};
 use crate::words::shown;
 
 /// The properties of a suspension: its values go up to the next one of these.
@@ -58,10 +58,18 @@ const KEYWORDS: [&str; 46] = [
     "node",
 ];
 
-/// The signs a bracket can carry.
-const SIGNS: [&str; 11] = [
-    "we1", "we2a", "we3a", "we4a", "we4b", "we4c", "we8a", "we8b", "we8c", "we9a", "we9b",
-];
+fn is_sign(name: &str) -> bool {
+    SIGNS.iter().any(|sign| sign.name == name)
+}
+
+/// The words behind the name of a sign.
+fn sign_place(words: &[&str]) -> SignPlace {
+    SignPlace {
+        skin: words.iter().find_map(|word| word.parse().ok()).unwrap_or(0),
+        back: words.contains(&"back"),
+        above: words.contains(&"above"),
+    }
+}
 
 impl Reader<'_, '_> {
     pub(super) fn suspension(&mut self, head: Head, names: &mut HashSet<String>) -> Suspension {
@@ -105,8 +113,6 @@ impl Reader<'_, '_> {
             Some(value) => *to = value,
             None => self.fail(reason),
         };
-        // what is read only to know whether it is right: how the parts of the brackets of the original are put together.
-        let mut unused = 0.0;
         const FREE: f64 = 1e-9;
         let good = match key {
             "support" => (
@@ -228,26 +234,47 @@ impl Reader<'_, '_> {
                     "\"dismantled\" needs one of: intact, wires, looted, poles, construction, messenger_only, bare",
                 )
             }
-            "dismantled_steady" => (
-                matches!(list, ["hang" | "off"]),
-                "\"dismantled_steady\" needs \"hang\" or \"off\"",
-            ),
-            "dismantled_insulators" => (
-                matches!(list, ["strut" | "stay" | "both"]),
-                "\"dismantled_insulators\" needs \"strut\", \"stay\" or \"both\"",
-            ),
-            "dismantled_turn" => (
-                within(-75.0, 75.0).is_some(),
-                "\"dismantled_turn\" needs one number of degrees, -75 to 75",
-            ),
-            "dismantled_tilt" => (
-                within(-75.0, 75.0).is_some(),
-                "\"dismantled_tilt\" needs one number of degrees, -75 to 75",
-            ),
+            "dismantled_steady" => {
+                let off = match list {
+                    ["hang"] => Some(false),
+                    ["off"] => Some(true),
+                    _ => None,
+                };
+                entry.remains.steady_off = off.or(entry.remains.steady_off);
+                (off.is_some(), "\"dismantled_steady\" needs \"hang\" or \"off\"")
+            }
+            "dismantled_insulators" => {
+                let left = match list {
+                    ["strut"] => Some([true, false]),
+                    ["stay"] => Some([false, true]),
+                    ["both"] => Some([true; 2]),
+                    _ => None,
+                };
+                entry.remains.insulators = left.unwrap_or(entry.remains.insulators);
+                (
+                    left.is_some(),
+                    "\"dismantled_insulators\" needs \"strut\", \"stay\" or \"both\"",
+                )
+            }
+            "dismantled_turn" => {
+                let turn = within(-75.0, 75.0);
+                entry.remains.turn = turn.or(entry.remains.turn);
+                (
+                    turn.is_some(),
+                    "\"dismantled_turn\" needs one number of degrees, -75 to 75",
+                )
+            }
+            "dismantled_tilt" => {
+                return limited(
+                    &mut entry.remains.tilt,
+                    [-75.0, 75.0],
+                    "\"dismantled_tilt\" needs one number of degrees, -75 to 75",
+                );
+            }
             "sign" => {
                 let good = list.split_first().is_some_and(|(sign, rest)| {
                     let variant = |word: &&&str| !["back", "above"].contains(*word);
-                    SIGNS.contains(sign)
+                    is_sign(sign)
                         && rest.len() <= 3
                         && rest.iter().skip(1).all(|word| ["back", "above"].contains(word))
                         && rest
@@ -256,6 +283,7 @@ impl Reader<'_, '_> {
                             .all(|word| !variant(word) || ["1", "2", "3"].contains(*word))
                 });
                 entry.sign = if good { list[0].to_owned() } else { String::new() };
+                entry.signs[0] = sign_place(list);
                 (
                     good,
                     "\"sign\" needs an indicator (we1, we2a, we3a, we4a-c, we8a-c, we9a-b), then optionally the texture variant, \"back\" and \"above\"",
@@ -264,12 +292,13 @@ impl Reader<'_, '_> {
             "sign2" => {
                 // as the first one, without "back": it faces the other way always
                 let good = match list {
-                    [sign] => SIGNS.contains(sign),
-                    [sign, more] => SIGNS.contains(sign) && ["1", "2", "3", "above"].contains(more),
-                    [sign, variant, "above"] => SIGNS.contains(sign) && ["1", "2", "3"].contains(variant),
+                    [sign] => is_sign(sign),
+                    [sign, more] => is_sign(sign) && ["1", "2", "3", "above"].contains(more),
+                    [sign, variant, "above"] => is_sign(sign) && ["1", "2", "3"].contains(variant),
                     _ => false,
                 };
                 entry.sign2 = if good { list[0].to_owned() } else { String::new() };
+                entry.signs[1] = sign_place(list);
                 (
                     good,
                     "\"sign2\" needs an indicator (we1, we2a, we3a, we4a-c, we8a-c, we9a-b), then optionally the texture variant and \"above\"",
@@ -280,18 +309,33 @@ impl Reader<'_, '_> {
                 entry.number = number.or(entry.number);
                 (number.is_some(), PLATE)
             }
-            "foundation" => (is_foundation(list), FOUNDATION),
+            "foundation" => {
+                let chosen = foundation(list);
+                entry.foundation = chosen.unwrap_or(entry.foundation);
+                (chosen.is_some(), FOUNDATION)
+            }
             "guy" => {
                 let guy = guy(list).filter(|_| entry.guys.len() < MOST_GUYS);
                 entry.guys.extend(guy);
                 (guy.is_some(), GUY)
             }
-            "stay_hole" => (
-                within(0.0, 50.0).is_some(),
-                "\"stay_hole\" needs one number: the hole of the stay end the pin goes through, from the eye, from 1",
-            ),
+            "stay_hole" => {
+                let hole = within(0.0, 50.0);
+                entry.trim.stay_hole = hole.map_or(entry.trim.stay_hole, |hole| hole as u32);
+                (
+                    hole.is_some(),
+                    "\"stay_hole\" needs one number: the hole of the stay end the pin goes through, from the eye, from 1",
+                )
+            }
             "cord_band" => {
-                let good = matches!(list, [_, at] if number(at).is_some_and(|at| at.abs() <= 3.0 + FREE));
+                let band = match list {
+                    [part, at] => number(at)
+                        .filter(|at| at.abs() <= 3.0 + FREE)
+                        .map(|at| ((*part).to_owned(), at)),
+                    _ => None,
+                };
+                let good = band.is_some();
+                entry.trim.cord_band = band.or_else(|| entry.trim.cord_band.take());
                 (
                     good,
                     "\"cord_band\" needs a part and a number from -3 to 3: the band on the strut the cord goes to and its distance from the head clamp (+ towards the pole), metres",
@@ -348,21 +392,21 @@ impl Reader<'_, '_> {
             }
             "stay_gap" => {
                 return limited(
-                    &mut unused,
+                    &mut entry.trim.stay_gap,
                     [0.0, 2.5 + FREE],
                     "\"stay_gap\" needs one number from 0 to 2.5: the stay clamp from the head clamp along the strut, metres",
                 );
             }
             "arms_spread" => {
                 return limited(
-                    &mut unused,
+                    &mut entry.trim.arms_spread,
                     [0.0, 2.5 + FREE],
                     "\"arms_spread\" needs one number from 0 to 2.5: half the spacing of the arms of the set along the track, metres",
                 );
             }
             "cord_shift" => {
                 return limited(
-                    &mut unused,
+                    &mut entry.trim.cord_shift,
                     [-2.5 - FREE, 2.5 + FREE],
                     "\"cord_shift\" needs one number from -2.5 to 2.5: the cord clamp moved along the steady arm tube, towards the pole (+), metres",
                 );

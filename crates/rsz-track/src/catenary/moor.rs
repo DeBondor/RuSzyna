@@ -7,7 +7,8 @@ use rsz_core::math;
 use rsz_text::{Diagnostics, Location, Severity};
 
 use super::entry::{Gantry, Suspension};
-use super::scene::{Catenary, Held, Strung};
+use super::fitted::{Anchoring, Stand};
+use super::scene::{Catenary, Held, Moored, Strung};
 use super::span::plan;
 use super::support::{HINGE, Kind};
 use super::tension::{ALUMINIUM, COPPER, Device, Ends, PULLEYS, SET_AT, Tension, TensionInput, swing};
@@ -50,6 +51,86 @@ impl Catenary {
         self.files.iter().position(|file| key(file) == wanted)
     }
 
+    /// The pole an anchor is on: its own, that of a suspension, or the leg of a portal. Why it has none, otherwise.
+    pub(super) fn stand(&self, anchor: &Moored) -> Result<Stand, String> {
+        let entry = &anchor.entry;
+        // the pole may stand in another file, in NEW since #1050
+        let elsewhere = !entry.file.is_empty() && (!entry.on.is_empty() || entry.portal.is_some());
+        let file = if elsewhere {
+            self.file_named(&entry.file).ok_or_else(|| {
+                format!(
+                    "from \"{}\" is on a pole of catenary file \"{}\", which the scenery doesn't include",
+                    self.files[anchor.file], entry.file
+                )
+            })?
+        } else {
+            anchor.file
+        };
+        let usual = Stand {
+            kind: String::new(),
+            foot: DVec3::ZERO,
+            arm: DVec3::ZERO,
+            lean: 0.0,
+            lift: 0.0,
+            leg: false,
+            on: None,
+        };
+        if !entry.on.is_empty() {
+            let index = self.suspension_index(file, &entry.on);
+            let found = index.and_then(|index| Some((index, self.suspensions[index].entry.pole.as_ref()?)));
+            let (index, pole) = found.ok_or_else(|| {
+                let of = match &*entry.file {
+                    "" => String::new(),
+                    file => format!(" (file \"{file}\")"),
+                };
+                let on = &entry.on;
+                format!("is on the pole of suspension \"{on}\", which isn't in the file or has no pole{of}")
+            })?;
+            let held = &self.suspensions[index].entry;
+            let stock = self.stock();
+            let first = stock.map_or(index, |stock| stock.first_on_pole(index));
+            let leans = stock.is_some_and(|stock| {
+                let kind = stock.catalogue.poles.get(&pole.kind);
+                stock.on_pole(first).len() <= 1 && kind.is_some_and(|kind| !kind.gantry)
+            });
+            return Ok(Stand {
+                kind: pole.kind.clone(),
+                foot: pole.at,
+                arm: held.at.map_or(DVec3::ZERO, |at| at - pole.at),
+                lean: if leans { held.lean.to_radians() } else { 0.0 },
+                lift: self.suspensions[first].entry.pole_lift,
+                on: Some(index),
+                ..usual
+            });
+        }
+        if let Some((name, leg)) = &entry.portal {
+            let named = |(of, gantry): &&(usize, Gantry)| *of == file && gantry.head.name == *name;
+            let found = self.gantries.iter().find(named).map(|(_, gantry)| gantry);
+            let gantry = found
+                .filter(|gantry| !gantry.masts[*leg].is_empty())
+                .ok_or_else(|| {
+                    let leg = leg + 1;
+                    format!(
+                        "is on mast {leg} of gantry \"{name}\", which isn't in the file or has no such mast"
+                    )
+                })?;
+            let (foot, other) = (gantry.points[*leg], gantry.points[1 - *leg]);
+            return Ok(Stand {
+                kind: gantry.masts[*leg].clone(),
+                foot,
+                arm: other - foot,
+                leg: true,
+                ..usual
+            });
+        }
+        Ok(Stand {
+            kind: entry.pole.kind.clone(),
+            foot: entry.pole.at,
+            lift: entry.pole_lift,
+            ..usual
+        })
+    }
+
     pub(super) fn moor(&mut self, index: usize, diagnostics: &Diagnostics) {
         let anchor = &self.anchors[index];
         let entry = &anchor.entry;
@@ -61,50 +142,11 @@ impl Catenary {
                 format!("anchor \"{}\" {what}", entry.head.name),
             );
         };
-        // the pole may stand in another file, in NEW since #1050
-        let elsewhere = !entry.file.is_empty() && (!entry.on.is_empty() || entry.portal.is_some());
-        let file = if elsewhere {
-            let Some(file) = self.file_named(&entry.file) else {
-                complain(format!(
-                    "from \"{}\" is on a pole of catenary file \"{}\", which the scenery doesn't include",
-                    self.files[anchor.file], entry.file
-                ));
-                return;
-            };
-            file
-        } else {
-            anchor.file
+        let stand = match self.stand(anchor) {
+            Ok(stand) => stand,
+            Err(why) => return complain(why),
         };
-        let (kind, foot, own) = if !entry.on.is_empty() {
-            let found = self
-                .suspension(file, &entry.on)
-                .and_then(|held| held.entry.pole.clone());
-            let Some(pole) = found else {
-                let of = match &*entry.file {
-                    "" => String::new(),
-                    file => format!(" (file \"{file}\")"),
-                };
-                complain(format!(
-                    "is on the pole of suspension \"{}\", which isn't in the file or has no pole{of}",
-                    entry.on
-                ));
-                return;
-            };
-            (pole.kind, pole.at, false)
-        } else if let Some((name, leg)) = &entry.portal {
-            let named = |(of, gantry): &&(usize, Gantry)| *of == file && gantry.head.name == *name;
-            let found = self.gantries.iter().find(named).map(|(_, gantry)| gantry);
-            let Some(gantry) = found.filter(|gantry| !gantry.masts[*leg].is_empty()) else {
-                complain(format!(
-                    "is on mast {} of gantry \"{name}\", which isn't in the file or has no such mast",
-                    leg + 1
-                ));
-                return;
-            };
-            (gantry.masts[*leg].clone(), gantry.points[*leg], false)
-        } else {
-            (entry.pole.kind.clone(), entry.pole.at, true)
-        };
+        let (kind, foot, own) = (stand.kind.clone(), stand.foot, stand.is_own());
         let size = self.supports.pole(&kind);
         let chain = anchor.chain.map(|(chain, start)| (&self.chains[chain], start));
         let kind_of_line = chain.map_or(&*entry.kind, |(chain, _)| match chain.entry.kind.is_empty() {
@@ -197,6 +239,17 @@ impl Catenary {
         let far = foot + toward * 60.0 + DVec3::Y * tension.height;
         let [contact, rope] = support.unwrap_or([far, far + DVec3::Y * line.height]);
         device.aim(line, [rope, contact]);
+        if let Some(parts) = self.supports.parts().filter(|_| self.stock.is_some()) {
+            // of its parts it ends the wires where the clamps are
+            match Anchoring::new(self, parts, anchor, stand, self.temperature) {
+                Ok(Some(job)) => match job.solve() {
+                    Ok(made) => device = job.moored(&made, device),
+                    Err(why) => complain(why),
+                },
+                Ok(None) => {}
+                Err(why) => complain(why),
+            }
+        }
         let anchor = &mut self.anchors[index];
         (anchor.pole, anchor.own_pole, anchor.device) = (kind, own, Some(device));
     }
@@ -217,7 +270,9 @@ impl Catenary {
         }
         // seen from above, a turn to the left moves the wires this way
         let aside = DVec3::new(arm.z, 0.0, -arm.x) / reach;
-        let shift = self.shift(held).map_or(0.0, |shift| shift.dot(aside));
+        let shift = self
+            .shift_at(held, self.temperature)
+            .map_or(0.0, |shift| shift.dot(aside));
         let turn = swing(shift, reach) + entry.turn.to_radians();
         if turn == 0.0 {
             return;
@@ -244,8 +299,8 @@ impl Catenary {
         Some(entry.spread.unwrap_or(pole.at).with_y(pole.at.y) + way * (face + HINGE))
     }
 
-    /// How far the messenger has moved at a suspension. None outside of a chain held fast in the middle.
-    pub(super) fn shift(&self, held: &Held) -> Option<DVec3> {
+    /// How far the messenger has moved at a suspension at a temperature. None outside of a chain held fast in the middle.
+    pub(super) fn shift_at(&self, held: &Held, temperature: f64) -> Option<DVec3> {
         let (chain, point) = held.chain?;
         let chain = &self.chains[chain];
         let names = &chain.entry.suspensions;
@@ -266,7 +321,7 @@ impl Catenary {
         } else {
             COPPER
         };
-        let mut shift = alpha * along * (self.temperature - SET_AT);
+        let mut shift = alpha * along * (temperature - SET_AT);
         // for want of weights the line is shorter on this side
         let end = usize::from(place > from);
         let device = self

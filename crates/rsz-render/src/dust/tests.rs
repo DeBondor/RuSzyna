@@ -18,7 +18,7 @@ const ASK: &str = "
 fn ask(@builtin(global_invocation_id) id: vec3u) {
     let place = asked[2u * id.x];
     let up = asked[2u * id.x + 1u];
-    told[id.x] = vec4f(dust_amount(place.xyz, up.xyz, place.w), line_snow_amount(place.xyz, up.xyz, place.w, up.w), 0.0, 0.0);
+    told[id.x] = vec4f(dust_amount(place.xyz, up.xyz, place.w, 1.0), line_snow_amount(place.xyz, up.xyz, place.w, up.w, 1.0), 0.0, 0.0);
 }
 ";
 
@@ -158,6 +158,20 @@ fn the_card_works_out_the_dust_and_the_snow_of_rsz_track() {
         let some = expected.iter().filter(|amounts| amounts[part] > 0.1).count();
         assert!(some > 100, "{part}: {some} places with something on them");
     }
+}
+
+#[test]
+fn the_rails_of_a_part_fit_into_half_a_number() {
+    let back = |rail: f64, camera: f64| {
+        let bits = rail_bits(rail, camera);
+        assert_eq!(bits & 0xffff, 0);
+        (f64::from(bits >> 16) - RAIL_LEVEL) * RAIL_STEP + camera
+    };
+    for (rail, camera) in [(112.3, 115.9), (-4.0, 250.0), (80.0, 80.0)] {
+        assert!((back(rail, camera) - rail).abs() <= 0.5 * RAIL_STEP + 1e-9);
+    }
+    // from an aeroplane: too far to see any dust, and never "no rails"
+    assert!(rail_bits(0.0, 9000.0) >> 16 == 1 && rail_bits(9000.0, 0.0) >> 16 == 65535);
 }
 
 #[test]

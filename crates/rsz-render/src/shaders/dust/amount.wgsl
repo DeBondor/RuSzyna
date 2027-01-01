@@ -90,11 +90,11 @@ fn dust_at_height(height: f32) -> f32 {
     return last.y;
 }
 
-// place: from the camera; up: the normal; height: over the rails
-fn dust_amount(place: vec3f, up: vec3f, height: f32) -> f32 {
+// place: from the camera; up: the normal; height: over the rails; scale: the share of the material
+fn dust_amount(place: vec3f, up: vec3f, height: f32, scale: f32) -> f32 {
     let side = line_dust.params.x;
     let facing = select(mix(side, line_dust.params.y, -up.y), mix(side, 1.0, up.y), up.y >= 0.0);
-    let amount = line_dust.colour.a * facing * dust_at_height(height);
+    let amount = line_dust.colour.a * scale * facing * dust_at_height(height);
     if (amount <= 0.0) {
         return 0.0;
     }
@@ -106,8 +106,8 @@ fn dust_amount(place: vec3f, up: vec3f, height: f32) -> f32 {
 }
 
 // bend: 1 / radius of the surface, 1/m
-fn line_snow_amount(place: vec3f, up: vec3f, height: f32, bend: f32) -> f32 {
-    if (line_dust.snow_colour.w <= 0.0) {
+fn line_snow_amount(place: vec3f, up: vec3f, height: f32, bend: f32, scale: f32) -> f32 {
+    if (line_dust.snow_colour.w <= 0.0 || scale <= 0.0) {
         return 0.0;
     }
     let world = line_dust.origin.xyz + place;
@@ -127,5 +127,20 @@ fn line_snow_amount(place: vec3f, up: vec3f, height: f32, bend: f32) -> f32 {
     amount *= mix(1.0, 0.45, smoothstep(4.0, 7.5, height));
     amount *= mix(1.0, 0.35, smoothstep(8.0, 30.0, bend));
     amount *= 1.0 + line_dust.snow_params.w * dust_patches(world + vec3f(517.0, 0.0, 911.0), length(place));
-    return clamp(smoothstep(0.2, 0.55, amount) * line_dust.snow_colour.w, 0.0, 1.0);
+    return clamp(smoothstep(0.2, 0.55, amount) * line_dust.snow_colour.w * scale, 0.0, 1.0);
+}
+
+// how thick the snow lies, metres: lumps, and grains near the camera
+fn line_snow_height(place: vec3f, snow: f32) -> f32 {
+    if (snow <= 0.0) {
+        return 0.0;
+    }
+    let world = line_dust.origin.xyz + place + vec3f(211.0, 0.0, 389.0);
+    let lumps = dust_noise(world * 7.0, DUST_PERIOD * 7.0);
+    var grain = 0.5;
+    let range = length(place);
+    if (range < 12.0) {
+        grain = mix(dust_noise(world * 45.0, DUST_PERIOD * 45.0), 0.5, smoothstep(4.0, 12.0, range));
+    }
+    return 0.012 * snow * (0.5 + 0.4 * lumps + 0.1 * grain);
 }

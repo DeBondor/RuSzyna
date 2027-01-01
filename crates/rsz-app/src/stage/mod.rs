@@ -600,6 +600,12 @@ impl Stage {
             .unwrap_or(eye);
         self.keep_walkable(scene, feet);
         self.follow_season(scene);
+        let warmer = self
+            .built
+            .follow_temperature(scene.weather.temperature.into(), eye);
+        if let Some((number, detail, version)) = warmer {
+            self.ask_built(number, detail, version, 0.0);
+        }
         if self.looked_from.is_none_or(|last| last.distance(eye) > 20.0) {
             self.looked_from = Some(eye);
             self.ahead = Ahead::of(&self.content.network, self.track_state.as_deref(), scene);

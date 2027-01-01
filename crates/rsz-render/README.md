@@ -113,7 +113,7 @@ the same name in `src/shaders`; its pictures are checked in a test file of the s
 | F | [`ground`](src/ground/README.md) | lying snow with marks, puddles, ice, lakes | `ground` | `tests/ground.rs` |
 | G | [`lamps`](src/lamps/README.md), [`windscreen`](src/windscreen/README.md) | shadows of all lamps, glare which fades, dark places, light in a cab; water, snow and wipers on the glass | `lamp_effects`, `windscreen` | `tests/lamps.rs`, `tests/windscreen.rs` |
 | H | `contact` | small shadows where things touch, by a ray through the depth of the picture | `contact` | `tests/contact.rs` |
-| | `dust` | dust on the parts of the overhead lines and snow on them in winter; off unless asked for | `line_dust` | `src/dust/tests.rs`, `rsz-app/tests/along` |
+| | `dust` | dust on the parts of the overhead lines and snow on them in winter, by `Instance::rail` for models, and on any model with `param_dust`; off unless asked for | `line_dust` | `src/dust/tests.rs`, `tests/dust.rs`, `rsz-app/tests/along` |
 | I | [`rays`](src/rays/README.md) | reflections by ray tracing: what is behind the camera and beside the picture, on cards which can; off at every level | `rays` | `tests/rays.rs` |
 | | `fireworks` | the shells of fireworks in the air; nothing is made before the first one | none: an empty `Frame::fireworks` is off | `tests/fireworks.rs` |
 

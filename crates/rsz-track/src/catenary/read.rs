@@ -13,7 +13,8 @@ use std::fmt::Write as _;
 
 use rsz_core::glam::DVec3;
 
-use super::entry::{Anchor, Gantry, Guy, Head, Plan, PlateNumber, Wreck};
+use super::entry::{Anchor, Fallen, Gantry, Guy, Head, Plan, PlateNumber, Wreck};
+use crate::num::clamp;
 use crate::words::shown;
 
 mod chain;
@@ -208,12 +209,16 @@ fn guy(values: &[&str]) -> Option<Guy> {
     })
 }
 
-/// Whether the two values of a foundation are good. What they choose is a model of the original, so they aren't kept.
-fn is_foundation(values: &[&str]) -> bool {
-    let whole = |word: &&str| {
-        number(word).is_some_and(|value| (0.0..=4.0).contains(&value) && (value - value.round()).abs() < 1e-9)
+/// The values of a `foundation`.
+fn foundation(values: &[&str]) -> Option<[u32; 2]> {
+    let whole = |word: &str| {
+        let value = number(word).filter(|value| (0.0..=4.0).contains(value))?;
+        ((value - value.round()).abs() < 1e-9).then(|| value.round() as u32)
     };
-    values.len() == 2 && values.iter().all(whole)
+    match values {
+        [execution, texture] => Some([whole(execution)?, whole(texture)?]),
+        _ => None,
+    }
 }
 
 impl Plan {
@@ -492,7 +497,9 @@ impl<'a> Reader<'_, 'a> {
                 "shift" => self.set(&mut anchor.shift),
                 // the arms which catch the weights aren't drawn
                 "safety" => {
-                    if !matches!(self.value(), Some("up" | "down")) {
+                    let way = self.value();
+                    anchor.safety_up = way == Some("up");
+                    if !matches!(way, Some("up" | "down")) {
                         self.fail("\"safety\" takes up or down: the way the arms 4600 of the device go");
                     }
                 }
@@ -503,7 +510,9 @@ impl<'a> Reader<'_, 'a> {
                     }
                 }
                 "guide" => {
-                    if !matches!(self.value(), Some("old" | "new")) {
+                    let guide = self.value();
+                    anchor.old_guide = guide == Some("old");
+                    if !matches!(guide, Some("old" | "new")) {
                         self.fail("\"guide\" takes new or old");
                     }
                 }
@@ -514,12 +523,19 @@ impl<'a> Reader<'_, 'a> {
                     }
                 }
                 "dismantled_weights" => {
-                    if !matches!(self.value(), Some("guide" | "scattered" | "scrapped")) {
-                        self.fail("\"dismantled_weights\" takes guide, scattered or scrapped");
-                    }
+                    anchor.fallen = match self.value() {
+                        Some("guide") => Fallen::Guide,
+                        Some("scattered") => Fallen::Scattered,
+                        Some("scrapped") => Fallen::Scrapped,
+                        _ => {
+                            self.fail("\"dismantled_weights\" takes guide, scattered or scrapped");
+                            Fallen::Guide
+                        }
+                    };
                 }
                 "dismantled_lift" => {
-                    self.number();
+                    self.set(&mut anchor.fallen_lift);
+                    anchor.fallen_lift = clamp(anchor.fallen_lift, -1.0, 1.0);
                 }
                 "skin" => self.text(&mut anchor.skin),
                 "pole_lift" => {
@@ -537,8 +553,9 @@ impl<'a> Reader<'_, 'a> {
                 }
                 "foundation" => {
                     let list = self.list(2);
-                    if !is_foundation(&list) {
-                        self.fail(FOUNDATION);
+                    match foundation(&list) {
+                        Some(chosen) => anchor.foundation = chosen,
+                        None => self.fail(FOUNDATION),
                     }
                 }
                 "guy" => {

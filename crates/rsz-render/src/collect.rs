@@ -11,6 +11,7 @@ use rustc_hash::FxHashMap;
 use crate::avatar::{Avatar, skeleton};
 use crate::batches::{BODY, Batch, Draw, Known, PERSON, Way, gather};
 use crate::camera::{Camera, Frustum};
+use crate::dust::rail_bits;
 use crate::frame::{Instance, SubmodelState, Surrounding};
 use crate::geometry::Place;
 use crate::ids::MaterialId;
@@ -787,6 +788,16 @@ impl Collector {
         if shines {
             flags |= SCREEN;
         }
+        let mut features = look.features;
+        let dusts = Features::NORMAL | Features::GLOSS;
+        if let Some(rail) = instance.rail
+            && desc.effects.y >= 0.0
+            && features.has(dusts)
+            && flags >> 2 == 0
+        {
+            flags |= rail_bits(rail, eye.camera.position.y);
+            features = features | Features::LINE_PART;
+        }
         let emission = emission.unwrap_or(if shines { 1.0 } else { own_light });
         let record = self.records.len() as u32;
         // the bones take the corners to the surroundings of the camera, now and then
@@ -825,7 +836,7 @@ impl Collector {
         }
         let page = placed.place.map_or(0, |place| place.page);
         let inside = instance.place == Surrounding::Inside;
-        let known = Known::of(look.features, inside, shines, bones.is_some());
+        let known = Known::of(features, inside, shines, bones.is_some());
         self.list(
             eye,
             look,

@@ -72,6 +72,17 @@ pub struct Poles {
     pub models: Vec<Model>,
     /// The poles.
     pub instances: Vec<Instance>,
+    /// What each of them stands with.
+    pub carriers: Vec<Carrier>,
+}
+
+/// What a pole stands with: where that is put together from parts, the pole is one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Carrier {
+    /// A suspension, by its number.
+    Suspension(usize),
+    /// An anchor with a pole of its own, by its number.
+    Anchor(usize),
 }
 
 /// A piece of a wire as a line.
@@ -95,7 +106,14 @@ struct Standing {
 
 impl Standing {
     /// `raised` is how much higher the foundation is.
-    fn put(&mut self, (kind, size): (&str, &PoleSize), at: DVec3, way: DVec3, lean: f64, raised: f64) {
+    fn put(
+        &mut self,
+        (kind, size): (&str, &PoleSize),
+        at: DVec3,
+        (way, lean): (DVec3, f64),
+        raised: f64,
+        carrier: Carrier,
+    ) {
         let cell = |value: f64| (value / 2.0).round() as i64;
         let near = self.places.entry((cell(at.x), cell(at.z))).or_default();
         if near
@@ -117,6 +135,7 @@ impl Standing {
         // it leans towards the track, about its foot
         let turn = facing(way) * DQuat::from_rotation_x(lean.to_radians());
         self.poles.instances.push(Instance { model, at, turn });
+        self.poles.carriers.push(carrier);
     }
 }
 
@@ -141,9 +160,10 @@ impl Catenary {
                 }
             }
         }
-        let own = self.suspensions.iter().filter(|held| !held.entry.shared_pole);
-        let shared = self.suspensions.iter().filter(|held| held.entry.shared_pole);
-        for held in own.chain(shared) {
+        let all = || self.suspensions.iter().enumerate();
+        let own = all().filter(|(_, held)| !held.entry.shared_pole);
+        let shared = all().filter(|(_, held)| held.entry.shared_pole);
+        for (index, held) in own.chain(shared) {
             let entry = &held.entry;
             let Some((pole, at)) = entry.pole.as_ref().zip(entry.at) else {
                 continue;
@@ -152,16 +172,38 @@ impl Catenary {
             let foot = pole.at + DVec3::Y * entry.pole_lift;
             let size = self.supports.pole(&pole.kind);
             let raised = entry.foundation_lift;
-            standing.put((&pole.kind, &size), foot, way, entry.lean, raised);
+            standing.put(
+                (&pole.kind, &size),
+                foot,
+                (way, entry.lean),
+                raised,
+                Carrier::Suspension(index),
+            );
         }
-        for anchor in self.anchors.iter().filter(|anchor| anchor.own_pole) {
-            let Some(device) = anchor.device else { continue };
+        for (index, anchor) in self
+            .anchors
+            .iter()
+            .enumerate()
+            .filter(|(_, anchor)| anchor.own_pole)
+        {
+            let Some(device) = anchor
+                .device
+                .filter(|_| self.stock().is_none() || !self.is_cleared(anchor))
+            else {
+                continue;
+            };
             let foot = device.foot + DVec3::Y * anchor.entry.pole_lift;
             // the wires pull along the track, so the pole has its broad side to them
             let way = DVec3::Y.cross(device.toward);
             let size = self.supports.pole(&anchor.pole);
             let raised = anchor.entry.foundation_lift;
-            standing.put((&anchor.pole, &size), foot, way, 0.0, raised);
+            standing.put(
+                (&anchor.pole, &size),
+                foot,
+                (way, 0.0),
+                raised,
+                Carrier::Anchor(index),
+            );
         }
         standing.poles
     }
@@ -169,15 +211,31 @@ impl Catenary {
     /// A portal against an origin, with its number plates.
     pub fn gantry_shape(&self, index: usize, origin: DVec3, detail: Detail) -> Vec<Shape> {
         let mut builder = Builder::new(origin);
+        gantry(&mut builder, &self.supports, &self.gantries[index].1, detail);
+        self.portal_rest(index, detail, &mut builder);
+        builder.finish()
+    }
+
+    /// What of a portal has no models: the stays of its legs and its number plates, against an origin.
+    pub fn gantry_rest(&self, index: usize, origin: DVec3, detail: Detail) -> Vec<Shape> {
+        let mut builder = Builder::new(origin);
+        self.portal_rest(index, detail, &mut builder);
+        builder.finish()
+    }
+
+    fn portal_rest(&self, index: usize, detail: Detail, builder: &mut Builder) {
         let portal = &self.gantries[index].1;
         let guyed = portal.guys.iter().any(|guys| !guys.is_empty());
         let carried = guyed.then(|| self.carried(index)).flatten();
         let fittings = carried.map_or("", |entry| &entry.skin);
-        gantry(&mut builder, &self.supports, portal, fittings, detail);
-        if detail != Detail::Far {
-            self.portal_plates(index, &mut builder);
+        for ((kind, foot), stays) in portal.masts.iter().zip(portal.points).zip(&portal.guys) {
+            if !kind.is_empty() {
+                guys(builder, foot, stays, fittings, detail);
+            }
         }
-        builder.finish()
+        if detail != Detail::Far {
+            self.portal_plates(index, builder);
+        }
     }
 
     /// The stays of the pole of a suspension, and its number plate, against an origin.
@@ -244,7 +302,12 @@ impl Catenary {
     }
 
     fn substance(&self, span: &Span) -> (Substance, Wear) {
-        let chain = &self.chains[span.chain].entry;
+        self.metal(span.chain)
+    }
+
+    /// What the wires of a chain are made of and how old they are.
+    pub(super) fn metal(&self, chain: usize) -> (Substance, Wear) {
+        let chain = &self.chains[chain].entry;
         let substance = if chain.material == "al" {
             Substance::Aluminium
         } else {
@@ -277,6 +340,23 @@ impl Catenary {
     /// The wires of a span as tubes with their clamps, and what else hangs at them, against an origin. [`Detail::Far`] gives only
     /// what isn't a wire: those are lines then.
     pub fn span_shape(&self, index: usize, shape: &WireShape, origin: DVec3, detail: Detail) -> Vec<Shape> {
+        self.span(index, shape, origin, detail, true)
+    }
+
+    /// What [`Self::span_shape`] gives without the wires of [`Self::span_lines`], for who draws those as lines: the clamps, the
+    /// cables from one chain to another, the insulators.
+    pub fn span_rest(&self, index: usize, shape: &WireShape, origin: DVec3, detail: Detail) -> Vec<Shape> {
+        self.span(index, shape, origin, detail, false)
+    }
+
+    fn span(
+        &self,
+        index: usize,
+        shape: &WireShape,
+        origin: DVec3,
+        detail: Detail,
+        wired: bool,
+    ) -> Vec<Shape> {
         let mut builder = Builder::new(origin);
         let span = &self.spans[index];
         let Some(hung) = self.hang(index, shape) else {
@@ -284,7 +364,9 @@ impl Catenary {
         };
         let metal = self.substance(span);
         if detail != Detail::Far {
-            wires(&mut builder, &hung, metal, detail);
+            if wired {
+                wires(&mut builder, &hung, metal, detail);
+            }
             if detail == Detail::Near {
                 clamps(&mut builder, &hung, metal);
             }
@@ -443,7 +525,7 @@ impl Catenary {
         found
     }
 
-    /// The cables which join a span to another chain: at an overlap which isn't insulated, and where the scenery has them.
+    /// The cables which join a span to another chain at an overlap which isn't insulated, and those the scenery has.
     fn cables(&self, builder: &mut Builder, index: usize, shape: &WireShape, detail: Detail) {
         let span = &self.spans[index];
         let chain = &self.chains[span.chain];
@@ -465,22 +547,7 @@ impl Catenary {
                 }
             }
         }
-        for connection in chain
-            .entry
-            .connections
-            .iter()
-            .filter(|connection| !connection.feeder)
-        {
-            let place = self
-                .connector_place(chain, connection)
-                .filter(|(span, _)| *span == index);
-            let other = self.chain_names.get(&(chain.file, connection.other.clone()));
-            if let Some(((_, at), other)) = place.zip(other)
-                && let Some(there) = self.nearest_span(&self.chains[*other].spans, at)
-            {
-                places.push((there, at));
-            }
-        }
+        self.joints(builder, index, shape, detail);
         if places.is_empty() {
             return;
         }
@@ -581,7 +648,11 @@ impl Catenary {
 }
 
 /// What a wire of a type is made of, and half its thickness.
-fn wire_look(line: &LineType, element: Element, (substance, wear): (Substance, Wear)) -> (Material, f64) {
+pub(super) fn wire_look(
+    line: &LineType,
+    element: Element,
+    (substance, wear): (Substance, Wear),
+) -> (Material, f64) {
     let wire = Material::Wire(substance, wear);
     let half = |wire: &WireData| 0.5 * wire.width();
     match element {
