@@ -197,6 +197,7 @@ impl WorldMaker for RunningMaker {
                 crate::session::rules::told(party.rules())
             },
             locked: party.is_visit(),
+            debug: party.rules().physics.debug,
         };
         let ears = Arc::new(noises::Ears::default());
         let mut world = RunningWorld::new(content, party, kinds, saver, &ears, in_force);

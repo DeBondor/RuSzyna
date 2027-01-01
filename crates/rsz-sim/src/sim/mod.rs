@@ -112,6 +112,8 @@ pub struct Simulation {
     pub(crate) asking_cell: Option<MemCellId>,
     /// The regions of the logic, if the scenery was read by them.
     pub(crate) regions: Option<Regions>,
+    /// The player lets the clock go its own way, also with the weather of now. No part of the state.
+    clock_free: bool,
 }
 
 impl std::fmt::Debug for Simulation {
@@ -198,6 +200,7 @@ impl Simulation {
             dispatch: Dispatch::default(),
             asking_cell: content.program.cell(ASKING_CELL),
             regions: (content.regions.as_ref()).map(|(layout, _)| Regions::new(layout)),
+            clock_free: false,
             content: Arc::clone(content),
             rules,
         }
@@ -645,6 +648,22 @@ impl Simulation {
     /// The scenery.
     pub fn content(&self) -> &Arc<Content> {
         &self.content
+    }
+
+    /// Whether the clock is that of the player's computer, since the weather is that of now: it can't be set then.
+    pub fn is_clock_locked(&self) -> bool {
+        self.content.is_clock_locked() && !self.clock_free
+    }
+
+    /// The player lets the clock go its own way, also with the weather of now (`weather.live.locktime no`). In a session the machine of the
+    /// host has the last word.
+    pub fn set_clock_free(&mut self, free: bool) {
+        self.clock_free = free;
+    }
+
+    /// Whether a change of the weather would set a clock which can't be set.
+    pub(crate) fn locks(&self, command: &rsz_weather::Command) -> bool {
+        matches!(command, rsz_weather::Command::Clock { .. }) && self.is_clock_locked()
     }
 
     /// The rules it goes by now.

@@ -50,6 +50,7 @@ impl RunningWorld {
     pub(super) fn take_own(&mut self, own: Own) {
         let [speed, step] = own.brake_keys;
         self.simulation.desks_mut().set_brake_keys(speed, step);
+        self.simulation.set_clock_free(!own.clock_of_now);
         if let Some(drive) = &mut self.drive {
             drive.keep_odometers(own.odometer_days);
         }
@@ -90,16 +91,36 @@ impl RunningWorld {
         }
     }
 
+    /// The debug mode is switched on, or off again. In a session only who leads it may.
+    pub(super) fn switch_debug(&mut self) {
+        let mut now = self.simulation.rules().clone();
+        now.physics.debug = !now.physics.debug;
+        match self.simulation.set_rules(now) {
+            Ok(()) => {
+                let on = self.simulation.rules().physics.debug;
+                self.reporter.debug(on);
+                // the page in front has controls which are only there in it
+                self.reporter.hurry(&mut self.simulation, self.me);
+                self.news.push(News::Say(say(if on {
+                    "debug.mode_on"
+                } else {
+                    "debug.mode_off"
+                })));
+            }
+            Err(why) => self.refuse(why),
+        }
+    }
+
     /// After a frame: logs which ended by themselves, and rules the host changed.
     pub(super) fn follow_instructor(&mut self) {
         let over = self.simulation.take_ended_logs();
         self.news
             .extend(over.into_iter().map(|log| News::Say(ended(log))));
-        if self.simulation.is_visit()
-            && self.simulation.frames().is_multiple_of(LOOKED_EVERY)
-            && self.reporter.rule(&rules::told(self.simulation.rules()))
-        {
-            self.news.push(News::Say(say("difficulty.changed_by_host")));
+        if self.simulation.is_visit() && self.simulation.frames().is_multiple_of(LOOKED_EVERY) {
+            self.reporter.debug(self.simulation.rules().physics.debug);
+            if self.reporter.rule(&rules::told(self.simulation.rules())) {
+                self.news.push(News::Say(say("difficulty.changed_by_host")));
+            }
         }
     }
 }

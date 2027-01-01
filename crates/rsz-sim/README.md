@@ -214,6 +214,8 @@ or speaks of trains it has nothing to do with.
 
 `tests/scenery_lua.rs` and `tests/scenery_lua_world.rs` have the scripts of sceneries, on a small station of their own (`tests/script/`).
 
+`tests/session_world.rs` has what of the world is everybody's in a session: the climates, the clock, the debug mode, and who changes the cab by a key.
+
 `tests/etcs_line.rs` drives `testowo_etcs.scn` of `content/testowo`: a mission begun in level 2 and driven to a stop at the end of its
 authority, past works the balises tell of; a train tripped past the end; the radio block centre silent, and with an emergency stop; a magnet
 read to the frame; the mission and the magnet of a guest in a session. The drive is saved on the way and goes on to the bit.

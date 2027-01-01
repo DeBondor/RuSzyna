@@ -36,6 +36,8 @@ pub struct State {
     pub asks_leave: bool,
     /// The player has agreed to it before.
     pub agreed: bool,
+    /// The clock is that of the player's computer, as the weather is that of now: it can't be set.
+    pub locked: bool,
 }
 
 impl State {
@@ -147,34 +149,23 @@ pub fn show(
     room.min.x -= ui.px(12.0);
     ui.scroll(id, room, |ui, room| {
         let gap = ui.px(2.0);
-        let name = ui.tr("weather.clock");
-        let steps = [("−1 h", -60), ("−5", -5), ("+5", 5), ("+1 h", 60)];
-        let by = stepper(ui, "time", room, &name, &clock(weather.seconds), steps);
-        let date = weather.date;
-        let day = format!("{}.{:02}.{}", date.day, date.month, date.year);
-        let name = ui.tr("weather.day");
-        let steps = [("−30", -30), ("−1", -1), ("+1", 1), ("+30", 30)];
-        let days = stepper(ui, "date", room, &name, &day, steps);
-        if by != 0 || days != 0 {
-            let seconds = weather.seconds + f64::from(by) * 60.0;
-            let over = seconds.div_euclid(86_400.0) as i32;
-            asked = Some(Ask::Weather(Command::Clock {
-                date: days_later(date, days + over),
-                seconds: seconds.rem_euclid(86_400.0),
-            }));
-        }
-        let row = room.cut_top(ui.px(ROW));
-        let name = ui.tr("weather.speed");
-        let mut chosen = SPEEDS.iter().position(|own| *own == speed).unwrap_or(0);
-        let names = SPEEDS.map(|speed| format!("{speed:.0} ×"));
-        if ui.choice(
-            Id::of("weather.speed"),
-            row,
-            &name,
-            &mut chosen,
-            &names.each_ref().map(String::as_str),
-        ) {
-            asked = Some(Ask::Speed(SPEEDS[chosen]));
+        if state.locked {
+            room.cut_left(ui.px(12.0));
+            let date = weather.date;
+            let now = format!(
+                "{}   {}.{:02}.{}",
+                clock(weather.seconds),
+                date.day,
+                date.month,
+                date.year
+            );
+            ui.words(room, Role::TEXT, palette::INK, &now);
+            let why = ui.tr("weather.clock_locked");
+            ui.words(room, Role::NOTE, palette::SOFT, &why);
+            room.min.x -= ui.px(12.0);
+            room.cut_top(ui.px(10.0));
+        } else if let Some(other) = of_clock(ui, weather, speed, room) {
+            asked = Some(other);
         }
 
         let mut head = *room;
@@ -261,6 +252,41 @@ pub fn show(
         let now = ui.say(&now).to_owned();
         ui.words(room, Role::NOTE, palette::SOFT, &now);
     });
+    asked
+}
+
+/// The clock, the day and the speed of the time.
+fn of_clock(ui: &mut Ui, weather: &WeatherScene, speed: f64, room: &mut Rect) -> Option<Ask> {
+    let mut asked = None;
+    let name = ui.tr("weather.clock");
+    let steps = [("−1 h", -60), ("−5", -5), ("+5", 5), ("+1 h", 60)];
+    let by = stepper(ui, "time", room, &name, &clock(weather.seconds), steps);
+    let date = weather.date;
+    let day = format!("{}.{:02}.{}", date.day, date.month, date.year);
+    let name = ui.tr("weather.day");
+    let steps = [("−30", -30), ("−1", -1), ("+1", 1), ("+30", 30)];
+    let days = stepper(ui, "date", room, &name, &day, steps);
+    if by != 0 || days != 0 {
+        let seconds = weather.seconds + f64::from(by) * 60.0;
+        let over = seconds.div_euclid(86_400.0) as i32;
+        asked = Some(Ask::Weather(Command::Clock {
+            date: days_later(date, days + over),
+            seconds: seconds.rem_euclid(86_400.0),
+        }));
+    }
+    let row = room.cut_top(ui.px(ROW));
+    let name = ui.tr("weather.speed");
+    let mut chosen = SPEEDS.iter().position(|own| *own == speed).unwrap_or(0);
+    let names = SPEEDS.map(|speed| format!("{speed:.0} ×"));
+    if ui.choice(
+        Id::of("weather.speed"),
+        row,
+        &name,
+        &mut chosen,
+        &names.each_ref().map(String::as_str),
+    ) {
+        asked = Some(Ask::Speed(SPEEDS[chosen]));
+    }
     asked
 }
 

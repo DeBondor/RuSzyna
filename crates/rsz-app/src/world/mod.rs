@@ -32,6 +32,7 @@ use rsz_core::glam::DVec3;
 use rsz_core::{Frame, InstanceId, TrackId, VehicleId, WalkerId};
 use rsz_input::InputEvent;
 use rsz_launcher_core::text::Message;
+use rsz_render::particles::Struck;
 use rsz_scenery::Name;
 use rsz_walk::{VehicleWalk, WalkState};
 
@@ -101,6 +102,8 @@ pub struct Own {
     pub physics_log: rsz_launcher_core::settings::PhysicsLog,
     /// The odometers of vehicles which weren't driven for so many days are forgotten.
     pub odometer_days: i32,
+    /// With the weather of now the clock is that of now, and can't be set.
+    pub clock_of_now: bool,
 }
 
 /// What the player does to the world. Whether anything comes of it is for the world to say.
@@ -220,6 +223,12 @@ pub trait World: Send {
 pub trait WorldSound: Send {
     /// Called for every picture with the scene which is drawn. `dt` is the time of the world which has passed.
     fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64);
+
+    /// The arcs at the pantographs which struck in the picture, by the number of the vehicle times 16 and that of the pantograph. Called for
+    /// every picture, also when there were none, before [`WorldSound::update`].
+    fn arcs(&mut self, audio: &mut Audio, struck: &[Struck]) {
+        let _ = (audio, struck);
+    }
 
     /// What of it plays now, for whoever looks for a fault.
     fn heard(&self, audio: &Audio) -> Vec<Heard> {

@@ -311,7 +311,7 @@ impl Simulation {
                 values,
             } => self.order_driver(*vehicle, text, *values),
             Action::Weather(command) => {
-                if self.content.locks(command) {
+                if self.locks(command) {
                     return Err(Refusal::Locked);
                 }
                 if self.sky.is_of_session() {

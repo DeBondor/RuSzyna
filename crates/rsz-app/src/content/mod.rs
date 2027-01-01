@@ -32,9 +32,10 @@ use rayon::prelude::*;
 use rsz_core::{InstanceId, Rng};
 use rsz_launcher_core::text::Message;
 use rsz_model::Conditions;
+use rsz_scenery::config::Runtime;
 use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Model, Name, Node, Traction};
-use rsz_sim::load::start::{Asked, Settings};
+use rsz_sim::load::start::{Asked, Land, Settings};
 use rsz_sim::planet::{Planet, PlanetSettings};
 use rsz_text::{Diagnostics, Location, Severity};
 use rsz_track::Network;
@@ -253,6 +254,12 @@ pub struct Content {
     pub shelf: ModelShelf,
     /// What the weather begins with.
     pub weather: Setup,
+    /// Where the scenery lies on the map, and the climates there.
+    pub land: Land,
+    /// The scenery waits for the player as it begins.
+    pub begins_paused: bool,
+    /// The kinds of scripts whose screens the scenery does without.
+    pub without: Vec<Runtime>,
     /// The season the materials are for.
     pub conditions: Conditions,
     /// As in [`Wish::no_winter`].
@@ -370,7 +377,9 @@ impl Content {
         );
         let trains = take_trains(&entries);
         let wires = take_wires(&entries);
-        let weather = setup(wish, &header, &entries);
+        let land = Land::read(&files, &wish.scenery, &Diagnostics::default());
+        let begins = Settings::read(&entries);
+        let weather = setup(wish, &begins, &land, &header, &entries);
         let planet = Planet::new(&wish.planet, &header);
         let named = entries
             .iter()
@@ -464,6 +473,9 @@ impl Content {
             materials,
             shelf: ModelShelf::new(wish.making.model_simplify),
             weather,
+            land,
+            begins_paused: begins.paused,
+            without: begins.without,
             conditions,
             no_winter: wish.no_winter,
             making: wish.making,
@@ -727,7 +739,7 @@ fn add_point_models(
 }
 
 /// The day, the hour and the weather, worked out as the simulation does.
-fn setup(wish: &Wish, header: &Header, entries: &[Entry]) -> Setup {
+fn setup(wish: &Wish, settings: &Settings, land: &Land, header: &Header, entries: &[Entry]) -> Setup {
     let asked = Asked {
         seed: wish.seed,
         time: wish.time,
@@ -736,7 +748,7 @@ fn setup(wish: &Wish, header: &Header, entries: &[Entry]) -> Setup {
         temperature: wish.temperature,
         now: wish.now,
     };
-    Settings::read(entries).start(&asked, header, entries).weather
+    settings.start_on(land, &asked, header, entries).weather
 }
 
 /// What the makers of meshes need to know of the picture of a material.

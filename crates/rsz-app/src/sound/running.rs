@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use rsz_audio::rail_singing::{RailPoint, RailSinging, Tuning};
 use rsz_audio::{Audio, ListenerPlace, Space, Station};
-use rsz_core::TrackId;
 use rsz_core::glam::DVec3;
+use rsz_core::{TrackId, VehicleId};
+use rsz_render::particles::Struck;
 use rsz_vehicle_def::cab::CabSound;
 
 use super::cab::CabSounds;
@@ -85,12 +86,6 @@ impl RunningSound {
             in_tunnel: false,
             list: None,
         }
-    }
-
-    /// The arcs which struck in the last picture. To be called with every picture, also when there were none: from the first call on
-    /// the arcs of the simulation, which are among them, aren't played by themselves.
-    pub fn arcs(&mut self, audio: &mut Audio, struck: impl IntoIterator<Item = ArcStruck>) {
-        self.trains.arcs(audio, struck);
     }
 
     /// Takes over what the player chose, and tells the world what was said by the devices.
@@ -222,6 +217,18 @@ impl RunningSound {
 }
 
 impl WorldSound for RunningSound {
+    // from the first call on the arcs of the simulation, which are among them, aren't played by themselves
+    fn arcs(&mut self, audio: &mut Audio, struck: &[Struck]) {
+        self.trains.arcs(
+            audio,
+            struck.iter().map(|arc| ArcStruck {
+                vehicle: VehicleId((arc.id >> 4) as u32),
+                pantograph: (arc.id & 15) as usize,
+                strength: arc.strength,
+            }),
+        );
+    }
+
     fn update(&mut self, audio: &mut Audio, scene: &Scene, dt: f64) {
         self.follow(audio);
         if !audio.is_enabled() {

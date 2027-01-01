@@ -190,8 +190,11 @@ impl HostBridge {
         simulation.rail.vehicles.set_settings(settings);
         session.set_fleet(fleet_of(simulation.vehicles()));
         // the weather goes on from here by the steps of the session
-        let mut weather =
-            rsz_weather::World::new(&simulation.content.weather, simulation.content.land.stations.clone()).0;
+        let mut weather = rsz_weather::World::new(
+            &simulation.content.weather,
+            simulation.content.land.stations.clone(),
+        )
+        .0;
         if weather.restore(simulation.sky.snapshot()).is_err() {
             tracing::error!("the weather can't be taken over by the session");
         }
@@ -380,7 +383,7 @@ impl HostBridge {
                 _ => simulation.act_from_afar(HOST, action),
             },
             Action::Weather(command) => {
-                if simulation.content.locks(command) {
+                if simulation.locks(command) {
                     Err(Refusal::Locked)
                 } else if session.publish(WorldChange::Weather((**command).clone())) {
                     Ok(())
@@ -954,7 +957,7 @@ impl HostBridge {
             }
             WorldChange::Weather(_) | WorldChange::Clock(_) => {
                 let locked = match change {
-                    WorldChange::Weather(command) => simulation.content.locks(command),
+                    WorldChange::Weather(command) => simulation.locks(command),
                     _ => false,
                 };
                 if !locked && session.publish(change.clone()) {
@@ -1089,7 +1092,8 @@ fn came_to_cab(
     let Frame::Vehicle(before) = simulation.folk().walker(walker_of(player))?.frame else {
         return None;
     };
-    let has_desk = session.simulator(vehicle) == player || simulation.desks().of_player(player) == Some(vehicle);
+    let has_desk =
+        session.simulator(vehicle) == player || simulation.desks().of_player(player) == Some(vehicle);
     if !has_desk || !simulation.vehicles().same_train(before, vehicle) {
         return None;
     }

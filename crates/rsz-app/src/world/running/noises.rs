@@ -5,7 +5,6 @@
 //! Nothing is played here: [`crate::sound::running`] does it on the thread of the game, and tells through [`Ears`] where one listens
 //! from. Without anybody who listens only the texts are worked out.
 
-mod accelerator;
 mod cab;
 mod ears;
 mod facts;
@@ -160,7 +159,6 @@ pub(super) struct Around {
 /// What is kept of a vehicle between two frames.
 #[derive(Clone, Copy, Debug, Default)]
 struct Before {
-    accelerator: accelerator::Watched,
     /// The wipers have sounded on their way out, and on their way back.
     wipers: [bool; 2],
     /// Air moves them.
@@ -275,6 +273,10 @@ impl Noises {
         };
         match happening {
             Happening::Vehicle(event) if is_near(event.vehicle) => match &event.event {
+                Event::Sound {
+                    sound: VehicleSound::BrakeAccelerator,
+                    ..
+                } => self.device(now, event.vehicle, SoundSlot::BrakeAccelerator, None, 1.0),
                 Event::Sound { sound, loud } => {
                     if let Some(at) = RELAYS.iter().position(|own| own == sound) {
                         let relay = &mut self.relays.entry(event.vehicle).or_default()[at];
@@ -562,7 +564,7 @@ impl Noises {
         }
     }
 
-    /// What begins and ends within a vehicle and isn't told by anybody: the accelerator of its brake, its wipers.
+    /// What begins and ends within a vehicle and isn't told by anybody: its wipers.
     fn watch(&mut self, simulation: &Simulation, id: VehicleId, now: f64) {
         let Some(body) = simulation.vehicles().fleet().vehicle(id) else {
             return;
@@ -570,19 +572,10 @@ impl Noises {
         let state = &body.state;
         let is_new = !self.before.contains_key(&id);
         let mut before = self.before.get(&id).copied().unwrap_or_default();
-        let brakes = &state.air.brakes;
-        let holds = simulation.vehicles().heard(id).is_some_and(|heard| heard.holds);
         let stands = simulation
             .vehicles()
             .vehicle(id)
             .is_some_and(|own| own.is_replica());
-        let valve = &brakes.distributor;
-        let worked = before
-            .accelerator
-            .look(valve, holds, brakes.cylinder_pressure, stands);
-        if worked && !is_new {
-            self.device(now, id, SoundSlot::BrakeAccelerator, None, 1.0);
-        }
         let derailed = facts::is_derailed(simulation, id);
         if derailed && !before.derailed && !is_new && stands {
             // of one which moves here its physics tells

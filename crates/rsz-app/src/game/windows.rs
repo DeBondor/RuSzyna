@@ -104,7 +104,8 @@ impl Game {
         self.pages.push(page);
     }
 
-    /// The keys of the panels and the windows. True when it was one. They have none with Shift or Ctrl, as in the original.
+    /// The keys of the panels and the windows. True when it was one. They have none with Shift or Ctrl, as in the original. That of the
+    /// debug mode switches it and opens or closes its window, as both hear it there (`debugtoggle`, `showDebugUI`).
     pub(super) fn window_key(&mut self, key: Key, pressed: bool) -> bool {
         if !matches!(self.state, State::Playing(_)) {
             return false;
@@ -112,6 +113,9 @@ impl Game {
         if self.is_debug_key(key) {
             if pressed && self.menus.last().is_none_or(|menu| menu.is_window()) {
                 self.toggle_window(Menu::Debug);
+                if let State::Playing(play) = &mut self.state {
+                    play.act(Act::Input(InputEvent::new(Command::DebugToggle, Phase::Press)));
+                }
             }
             return true;
         }

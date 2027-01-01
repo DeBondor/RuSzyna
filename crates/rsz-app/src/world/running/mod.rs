@@ -136,6 +136,8 @@ pub struct RunningWorld {
     looked: Option<Arc<Looked>>,
     outside: Outside,
     cuts: u32,
+    /// The day and the clock of the last scene, to see it jump.
+    clock: Option<(rsz_weather::Date, f64)>,
     news: Vec<News>,
     /// What is kept of the drive in the player's folders.
     drive: Option<Drive>,
@@ -144,6 +146,31 @@ pub struct RunningWorld {
     reporter: Reporter,
     /// The player's folder, for the logs of the physics.
     data: Option<UserDir>,
+}
+
+/// More than the clock goes on by between two scenes \[s\], however fast the time goes.
+const JUMP: f64 = 10.0;
+const DAY: f64 = 86_400.0;
+
+/// Whether the clock went from one time to another by a jump. Midnight is none.
+fn is_jump(before: (rsz_weather::Date, f64), now: (rsz_weather::Date, f64)) -> bool {
+    let went = (now.1 - before.1).abs();
+    if before.0 == now.0 {
+        went > JUMP
+    } else {
+        DAY - went > JUMP
+    }
+}
+
+/// Whether an action is a key which moves the clock on.
+fn moves_the_clock(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::Cab {
+            command: Command::TimeJump | Command::TimeJumpLarge | Command::TimeJumpSmall,
+            ..
+        }
+    )
 }
 
 fn address(kind: &Arc<VehicleKind>) -> usize {
@@ -199,6 +226,7 @@ impl RunningWorld {
             looked: None,
             outside: Outside::default(),
             cuts: 0,
+            clock: None,
             news: Vec::new(),
             drive: None,
             displays: Default::default(),
@@ -381,6 +409,24 @@ impl RunningWorld {
         self.waited = 0;
     }
 
+    /// The player came to another desk without walking there, by the keys for it or with the computer: they sit there from now on.
+    fn follow_desk(&mut self) {
+        for moved in self.simulation.desks_mut().take_moved() {
+            if moved.player != self.me {
+                continue;
+            }
+            let (vehicle, cab) = (moved.vehicle, moved.cab);
+            self.simulation
+                .seat_person(rsz_sim::walker_of(self.me), vehicle, cab);
+            let form = self.simulation.folk().world().vehicle(vehicle);
+            let has_seat = form.is_some_and(|form| form.walk().driver_seat(cab).is_some());
+            // so that they aren't taken for somebody who gets up, or sits down anew
+            self.seat = has_seat.then_some((vehicle, cab));
+            self.waited = 0;
+            self.news.push(News::Sit(vehicle, cab));
+        }
+    }
+
     /// Whether the player has a desk which is out of their reach.
     fn went_away(&self) -> bool {
         self.simulation.desks().of_player(self.me).is_some() && !self.simulation.is_at_controls(self.me)
@@ -399,8 +445,13 @@ impl RunningWorld {
     fn attempt(&mut self, action: &Action) {
         match self.simulation.act(self.me, action) {
             Ok(()) | Err(Refusal::NoCab | Refusal::NothingToDo | Refusal::NoSuchThing) => {}
+            Err(Refusal::Locked) if moves_the_clock(action) => self.tell_clock_locked(),
             Err(why) => self.refuse(why),
         }
+    }
+
+    fn tell_clock_locked(&mut self) {
+        self.news.push(News::Say(say("weather.clock_locked")));
     }
 
     fn use_thing(&mut self, thing: &Thing) {
@@ -573,6 +624,7 @@ impl RunningWorld {
         }
         self.moved = self.simulation.step() > 0;
         self.me = self.simulation.me();
+        self.follow_desk();
         self.company.follow(self.simulation.people());
         for command in std::mem::take(&mut self.pressed) {
             self.attempt(&Action::cab(command, Phase::Release));
@@ -621,6 +673,19 @@ impl RunningWorld {
         }
         self.reporter.follow(&mut self.simulation, self.me);
         self.follow_instructor();
+    }
+
+    /// The clock is that of the player's computer, since the weather is.
+    fn is_clock_locked(&self) -> bool {
+        self.simulation.is_clock_locked()
+    }
+
+    /// Whoever moved the clock on, and on whichever machine: what the last picture had of the light is worth nothing for the next one then.
+    fn follow_clock(&mut self) {
+        let clock = self.simulation.sky().world().clock();
+        let now = (clock.date(), clock.seconds());
+        let before = self.clock.replace(now);
+        self.cuts += u32::from(before.is_some_and(|before| is_jump(before, now)));
     }
 
     /// Writes the drive down. Why it can't be is told, if the player asked for it.
@@ -827,6 +892,10 @@ impl World for RunningWorld {
                     if event.phase == rsz_input::Phase::Press {
                         self.attempt(&Action::RadioStop(self.place));
                     }
+                } else if event.action == Command::DebugToggle.into() {
+                    if event.phase == rsz_input::Phase::Press {
+                        self.switch_debug();
+                    }
                 } else if let rsz_input::Action::Command(command) = event.action {
                     self.attempt(&Action::Cab {
                         command,
@@ -843,9 +912,10 @@ impl World for RunningWorld {
                 }
             }
             Act::Weather(command) => {
-                let jumps = matches!(command, rsz_weather::Command::Clock { .. });
                 match self.simulation.act(self.me, &Action::Weather(Box::new(command))) {
-                    Ok(()) => self.cuts += u32::from(jumps),
+                    Ok(()) => {}
+                    Err(Refusal::Locked) => self.tell_clock_locked(),
+                    Err(Refusal::NotAllowed) => self.refuse(Refusal::NotAllowed),
                     Err(why) => {
                         tracing::warn!("the weather: {why:?}");
                         self.news.push(News::Say(say("weather.not_understood")));
@@ -894,6 +964,12 @@ impl World for RunningWorld {
                 self.look();
             }
             Act::Save(wish) => self.save(wish),
+            // the clock goes as that on the wall while it is locked
+            Act::Session(crate::session::SessionAct::Speed(speed))
+                if speed != 1.0 && self.is_clock_locked() =>
+            {
+                self.tell_clock_locked();
+            }
             Act::Session(act) => self.simulation.command(act),
         }
     }
@@ -974,6 +1050,7 @@ impl World for RunningWorld {
         let now = self.simulation.time() - (1.0 - share) * FRAME;
         self.simulation.wildlife().show(now, &mut scene.animals);
         scene.moment = now;
+        self.follow_clock();
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);
         scene.weather.seconds -= (1.0 - share) * FRAME;
         scene.weather.season = self.content.season(scene.weather.date);
@@ -995,7 +1072,11 @@ impl World for RunningWorld {
     }
 
     fn pace(&self, wanted: Pace) -> Pace {
-        self.simulation.pace(wanted)
+        let mut pace = self.simulation.pace(wanted);
+        if self.is_clock_locked() && !self.simulation.is_visit() {
+            pace.speed = 1.0;
+        }
+        pace
     }
 
     fn is_shared(&self) -> bool {

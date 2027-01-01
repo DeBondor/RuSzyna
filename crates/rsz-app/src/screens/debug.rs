@@ -43,6 +43,8 @@ const LONGEST: usize = 127;
 pub struct State {
     /// The page in front.
     pub page: PageKind,
+    /// Whether the debug mode is on, and whether this player may switch it. None: nothing is known of it, and there is no switch.
+    pub mode: Option<(bool, bool)>,
     laid: Option<Laid>,
     laying: Option<Laying>,
     patience: Duration,
@@ -56,6 +58,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             page: PageKind::Vehicle,
+            mode: None,
             laid: None,
             laying: None,
             patience: PATIENCE,
@@ -68,9 +71,10 @@ impl Default for State {
 impl State {
     /// The window is closed: nothing of what it showed is kept.
     pub fn close(&mut self) {
-        let (page, patience) = (self.page, self.patience);
+        let (page, mode, patience) = (self.page, self.mode, self.patience);
         *self = Self {
             page,
+            mode,
             patience,
             ..Self::default()
         };
@@ -109,6 +113,16 @@ pub fn show(ui: &mut Ui, state: &mut State, page: Option<&Arc<Page>>, foot: f32)
         state.close();
         state.page = other;
         ui.scroll_to_top(Id::of("debug page"));
+    }
+    if let Some((on, may)) = state.mode {
+        let row = room.cut_top(ui.px(ROW));
+        let (name, mut wanted) = (ui.tr("debug.mode"), on);
+        if !may {
+            ui.name(row, &name, palette::SOFT);
+        } else if ui.switch(Id::of("debug mode"), row, &name, &mut wanted) {
+            asked = Some(Ask::Command(rsz_input::Command::DebugToggle));
+        }
+        room.cut_top(ui.px(8.0));
     }
     // the bar of the room which is scrolled takes as much
     let width = room.width() - ui.px(12.0);

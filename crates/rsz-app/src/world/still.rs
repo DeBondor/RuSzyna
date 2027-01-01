@@ -107,7 +107,7 @@ impl StillWorld {
         let mut network = content.network.clone();
         let vehicles = place_all(content, &mut network);
         watch.at(crate::content::Stage::World, 0.7);
-        let weather = begin_weather(&content.weather);
+        let weather = begin_weather(&content.weather, &content.land.stations);
         let camera = content.cameras().into_values().next();
         let first = vehicles.iter().find(|standing| standing.driver.is_some());
         let around = camera

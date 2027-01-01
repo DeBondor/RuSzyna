@@ -91,13 +91,14 @@ pub fn choose(args: &GameArgs, find: impl FnOnce() -> Option<PathBuf>) -> Result
 }
 
 /// The weather the player chose, in the words of `rsz-weather`.
-fn weather(choice: Weather) -> Option<Choice> {
-    let kind = |kind| Some(Choice::Preset(Some(kind)));
+fn weather(choice: Weather) -> Choice {
+    let kind = |kind| Choice::Preset(Some(kind));
     match choice {
-        Weather::Climate => Some(Choice::Climate),
-        // the scenery's own until the player agreed to the question and the answer came
-        Weather::Live => None,
-        Weather::Random => Some(Choice::Preset(None)),
+        Weather::Climate => Choice::Climate,
+        // the clock is that of now from the beginning; the weather is the scenery's own until the player agreed to the question and the
+        // answer came
+        Weather::Live => Choice::Live,
+        Weather::Random => Choice::Preset(None),
         Weather::Typical => kind(Kind::Typical),
         Weather::Fair => kind(Kind::Fair),
         Weather::Overcast => kind(Kind::Overcast),
@@ -127,7 +128,7 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
             month: date.month,
             day: date.day,
         }),
-        weather: args.weather.and_then(weather),
+        weather: args.weather.map(weather),
         temperature: args.temperature.map(|degrees| degrees as f32),
         seed: args.seed.unwrap_or(0),
         now: None,
@@ -495,9 +496,9 @@ mod tests {
         for choice in Weather::value_variants() {
             let words = choice.to_possible_value().expect("a word");
             match weather(*choice) {
-                Some(Choice::Preset(Some(kind))) => assert_eq!(kind.name(), words.get_name()),
-                Some(_) => assert!(["climate", "random"].contains(&words.get_name())),
-                None => assert_eq!(words.get_name(), "live"),
+                Choice::Preset(Some(kind)) => assert_eq!(kind.name(), words.get_name()),
+                Choice::Live => assert_eq!(words.get_name(), "live"),
+                _ => assert!(["climate", "random"].contains(&words.get_name())),
             }
         }
     }

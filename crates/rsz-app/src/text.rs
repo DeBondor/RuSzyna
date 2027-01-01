@@ -253,6 +253,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "To nie jest opis pogody.",
     ),
     (
+        "weather.clock_locked",
+        "The clock is that of your computer while the weather is that of now: it can't be set, and the time can't go faster.",
+        "Przy pogodzie na żywo zegar gry idzie z zegarem komputera: nie można go przestawić ani przyspieszyć czasu.",
+    ),
+    (
         "weather.half_understood",
         "Some words of the report mean nothing and were passed over.",
         "Niektóre słowa depeszy nic nie znaczą i zostały pominięte.",

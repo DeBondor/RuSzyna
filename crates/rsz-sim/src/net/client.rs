@@ -370,7 +370,7 @@ impl ClientBridge {
                 }
             }
             Action::Weather(command) => {
-                if simulation.content.locks(command) {
+                if simulation.locks(command) {
                     Err(Refusal::Locked)
                 } else if session.change(WorldChange::Weather((**command).clone())) {
                     Ok(())

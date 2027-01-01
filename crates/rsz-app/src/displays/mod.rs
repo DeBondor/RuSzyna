@@ -274,7 +274,9 @@ impl Displays {
     /// Nothing is drawn yet. `cache` is for what can be made again, `kept` for what the scripts write.
     pub fn new(content: Arc<Content>, cache: Option<&UserDir>, kept: Option<UserDir>) -> Self {
         Self {
-            artists: Artists::new(content.files.clone(), cache, kept).every(content.making.screen_frames),
+            artists: Artists::new(content.files.clone(), cache, kept)
+                .every(content.making.screen_frames)
+                .without(&content.without),
             content,
             made: MadeTextures::default(),
             book: Book::default(),

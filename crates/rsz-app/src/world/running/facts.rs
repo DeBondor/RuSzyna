@@ -177,6 +177,13 @@ impl Reporter {
         true
     }
 
+    /// Whether the debug mode is on.
+    pub fn debug(&mut self, on: bool) {
+        if let Some(known) = self.facts.rules.as_mut().filter(|known| known.debug != on) {
+            Arc::make_mut(known).debug = on;
+        }
+    }
+
     /// After a frame of the simulation.
     pub fn follow(&mut self, simulation: &mut Simulation, me: PlayerId) {
         let frame = simulation.frames();

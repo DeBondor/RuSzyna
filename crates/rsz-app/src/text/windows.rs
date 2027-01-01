@@ -242,6 +242,17 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     // debug window
     ("debug.title", "Debug window", "Okno diagnostyczne"),
     ("debug.page", "Page", "Strona"),
+    ("debug.mode", "Debug mode", "Tryb diagnostyczny"),
+    (
+        "debug.mode_on",
+        "The debug mode is on.",
+        "Tryb diagnostyczny jest włączony.",
+    ),
+    (
+        "debug.mode_off",
+        "The debug mode is off.",
+        "Tryb diagnostyczny jest wyłączony.",
+    ),
     ("debug.waits", "Waiting for the data…", "Oczekiwanie na dane…"),
     // hands
     ("brake_button.release", "Releaser of the brakes", "Odluźniacz"),

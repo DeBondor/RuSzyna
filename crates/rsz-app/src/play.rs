@@ -102,6 +102,8 @@ pub struct Play {
     shift: Vec2,
     /// The mouse holds a control, so nothing else is looked for.
     holds: bool,
+    /// The stage has made a picture whose arcs weren't heard yet.
+    has_arcs: bool,
     pace: Pace,
     cut: bool,
     /// The player's own figure isn't drawn, from wherever they are looked at.
@@ -176,6 +178,7 @@ impl Play {
             window: None,
             shift: Vec2::ZERO,
             holds: false,
+            has_arcs: false,
             pace: Pace::default(),
             cut: true,
             leaves_me_out: false,
@@ -769,6 +772,7 @@ impl Play {
             passed as f32,
             patient,
         );
+        self.has_arcs = true;
         let asked = self.stage.take_made();
         let round = Round {
             scene: &scene,
@@ -871,6 +875,14 @@ impl Play {
         } else {
             seconds
         };
+        if let Some(world) = self.world_sound.as_mut() {
+            // those of a picture once, also if the next one isn't made
+            let struck = match std::mem::take(&mut self.has_arcs) {
+                true => self.stage.effects().smoke().struck(),
+                false => &[],
+            };
+            world.arcs(&mut sound.audio, struck);
+        }
         sound.update(
             &self.scene,
             &self.shot,

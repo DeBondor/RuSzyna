@@ -10,4 +10,6 @@ pub struct RulesFacts {
     pub chosen: Chosen,
     /// Somebody else chose them: the host of the session.
     pub locked: bool,
+    /// The debug mode: the clock can be moved on by keys, trains are shifted and pushed, and nothing fails by chance.
+    pub debug: bool,
 }

@@ -42,7 +42,7 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | F3 | hides all of the interface, and shows it again |
 | Tab | the map |
 | F10 | the trains, and the events the scenery has on keys |
-| Ctrl+Shift+F12 | the debug window (the command `DebugToggle`, which can be given another key) |
+| Ctrl+Shift+F12 | the debug mode and its window, on and off together (the command `DebugToggle`, which can be given another key). The mode has a switch in the window as well. In it the clock can be moved on and trains shifted; in a session only who leads it may switch it |
 | E at a vehicle | what can be done there by hand |
 | O on foot | the window of the conductor: the doors of the train, the signal to go, the next stops |
 | E on foot | sit down, stand up, open; a click opens and uses things, but never sits down or stands up |
@@ -124,13 +124,16 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `sound` | what is heard, through rsz-audio: wind, rain and steps of the game itself, all of them recordings, and the running scenery (see [Sounds](#sounds)). |
 | `discord` | what friends see in Discord: `words` makes the lines and pictures of a moment, `game::friends` finds the moment and answers who asks to come. The line itself is `rsz-discord`. |
 | `game::hours` | the time at Steam, counted by `rsz-playtime` in a process of its own (`--playtime`). |
-| `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
+| `live` | the weather of now at the place of the train, from Open-Meteo, with the date and the clock of now, which can't be set then. Nothing is asked before the player agrees. |
 | `shell` | window, pacing of the frames, a lost card (`recovery`: five tries with growing pauses, then the drive is saved and the game ends), the guard against crashes of the graphics driver (`guard`), the log, the terminal the game was started from (`console`), `--headless-frames`, and in builds for tests `diagnostics` (see [Driven by a tool](#driven-by-a-tool)). |
 
 `tests/running.rs` sits down in a locomotive and drives it off by nothing but the keys the panel names; with `-- --ignored` it does the same
 in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
 `tests/installation.rs` reads sceneries of an installation (`-- --ignored`; `RSZ_SCENERY` names others, `RSZ_SCRATCH` a folder for the
 temporary files).
+
+`tests/joined/` plays the whole game on a small line of its own: the weather and the clock of now, a pause at the beginning, screens a scenery does
+without, its climates, the debug mode, the other cab by a key.
 
 What a setting, a key, a sound or an event ends in is checked to the end by `tests/taken.rs` (nobody forgot an action or a sound), `tests/unread.rs`
 (keys, in the picture), `settings::tests` (each setting changes something), `tests/on_foot.rs` (every step is heard as the foot comes down), `tests/own_sounds.rs` (how loud the sounds of the game itself are; `--ignored` beside
@@ -322,7 +325,6 @@ tells through `Ears` where one listens from. Without sound nobody listens, and o
 | `sound::rain` | `data/sound_overrides.txt` and the rain of the installation. |
 | `sound::made_world` | our own vehicles and Testowo have no recordings, so theirs are made in code; a file of the same name in `sounds/` takes their place. No vehicle or scenery of an installation ever gets one of them. |
 | `world::running::noises::speech` | the texts beside the recordings (`-pl.txt`, `-en.txt`), told as `News::Caption`, also without sound: in the language of the player, or else in Polish. Those of the devices of vehicles and cabs come from the mixer, by `Ears`. |
-| `world::running::noises::accelerator` | when the accelerator of a distributor is heard: only of those which have one, as a braking begins. |
 
 Nothing the game adds to an installation is made in code. What it takes from there: `wind_cold` and `wind_soft_interior` from a fresh wind on,
 `rain-sound-loop` and, under a roof, `rainsound_default`, `24150_eu07_drzwi_otwarcie` and `_zamkniecie` for doors without a sound,
@@ -341,7 +343,7 @@ MHz). No such list comes with the game, and without one nothing is asked of the 
 
 `Sound::set_mixing` takes what the settings have, `Sound::set_details` the rest of what the original lets one choose: the language of the
 texts, the device, Doppler, muffling, the air, the limiter, the resampler, the mixing rate, the receivers with their list, the singing of
-the rails. `RunningSound::arcs` takes the arcs the pictures have; until it is called those of the wire with ice are heard alone.
+the rails. `WorldSound::arcs` takes the arcs the pictures have, for every picture.
 
 `tests/sounds.rs` hears Testowo from the cab, as a passenger and by radio, with the sound going into a buffer. With `-- --ignored` it
 drives EP07-424, EN57-636 and SM42-907 of an installation, prints which sounds began with what volume and pitch, and fails if one which
@@ -505,10 +507,9 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - Of the line: the clamps on the wires of a line by types stand still while the wires sway; the crossed pictures of
   grass of old sceneries aren't turned into blades; barriers of concrete and those on both sides of a post are kept, not drawn (nor does
   the original); a trackbed of a switch cut out of its texture. Wires farther than 110 m show no ice.
-- The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.
-- **Of the interface**: saved drives have no picture of theirs. A handle the computer moves is told of as one of the player's.
+- **Of the interface**: a handle the computer moves is told of as one of the player's.
 - Later: panels for authors, extra monitors, macOS.
 - **Of the diagnostic channel**: `line_voltage` is what the voltmeter of the desk shows, and `pantographs_up` is true only of pantographs which touch the
   wire, as the scene knows no more. `softcursor` and `editorscript` do nothing. The window itself was not tried with it, only `--headless-frames`.

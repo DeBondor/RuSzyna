@@ -355,6 +355,8 @@ impl Game {
             }
             Menu::Debug => {
                 let state = &mut self.windows.debug;
+                let rules = scene.facts.rules.as_ref();
+                state.mode = rules.map(|rules| (rules.debug, !rules.locked));
                 debug::show(&mut self.ui, state, scene.facts.debug.as_ref(), foot)
             }
             Menu::Phone => self.phone.show_panel(&mut self.ui),

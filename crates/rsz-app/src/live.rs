@@ -2,6 +2,7 @@
 //! The weather there is now at the place of a scenery, asked for on a thread of its own. Nothing goes out before the player agreed,
 //! and then only the coordinates of the train in the scenery (or of who looks on), rounded to about a kilometre.
 
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
@@ -14,21 +15,27 @@ use rsz_weather::{Command, Place};
 /// Seconds between two questions: the service has a new report every quarter of an hour.
 const EVERY: f64 = 300.0;
 
-type Fetch = fn(&str) -> Result<String, String>;
+/// Gets the answer to an address. It is called on a thread of its own.
+pub type Service = Arc<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
+
+/// The service on the internet.
+pub fn service() -> Service {
+    Arc::new(|address| rsz_launcher_core::sessions::fetch(address).map_err(|failure| failure.to_string()))
+}
 
 /// Gets answers from the network.
 struct Net {
-    fetch: Fetch,
+    service: Service,
     answer: Option<Receiver<Result<String, String>>>,
 }
 
 impl Source for Net {
     fn ask(&mut self, request: Request) {
         let (sender, receiver) = channel();
-        let fetch = self.fetch;
+        let service = Arc::clone(&self.service);
         let ask = move || {
             // the game may be over by then
-            let _ = sender.send(fetch(&request.url()));
+            let _ = sender.send(service(&request.url()));
         };
         self.answer = Some(receiver);
         if let Err(error) = std::thread::Builder::new()
@@ -60,23 +67,16 @@ pub struct LiveWeather {
 }
 
 impl LiveWeather {
-    /// Off, for a scenery which lies there, if it says where.
-    pub fn new(place: Option<Place>) -> Self {
-        Self::with(place, |address| {
-            rsz_launcher_core::sessions::fetch(address).map_err(|failure| failure.to_string())
-        })
-    }
-
-    /// Off, for a scenery with this point 0, 0 on the map: the weather is that of the place told last by [`Self::follow`].
-    pub fn on(origin: Option<Origin>) -> Self {
-        let mut weather = Self::new(origin.map(|origin| origin.place(DVec3::ZERO).into()));
-        weather.origin = origin;
-        weather
-    }
-
-    fn with(place: Option<Place>, fetch: Fetch) -> Self {
+    /// Off, for a scenery which lies there, if it says where, with the answers of this service.
+    pub fn new(place: Option<Place>, service: Service) -> Self {
         Self {
-            live: Live::new(Net { fetch, answer: None }, EVERY),
+            live: Live::new(
+                Net {
+                    service,
+                    answer: None,
+                },
+                EVERY,
+            ),
             place: place.map(|place| Observer {
                 latitude: place.latitude.into(),
                 longitude: place.longitude.into(),
@@ -84,6 +84,19 @@ impl LiveWeather {
             origin: None,
             since: Instant::now(),
         }
+    }
+
+    /// Off, for a scenery with this point 0, 0 on the map: the weather is that of the place told last by [`Self::follow`].
+    pub fn on(origin: Origin, service: Service) -> Self {
+        Self {
+            origin: Some(origin),
+            ..Self::new(Some(origin.place(DVec3::ZERO).into()), service)
+        }
+    }
+
+    /// Whether it may ask.
+    pub fn is_on(&self) -> bool {
+        *self.status() != Status::Off
     }
 
     /// Where the weather is asked for from now on: the vehicle driven, or the camera, in the world of the scenery \[m\].
@@ -139,7 +152,7 @@ mod tests {
 
     #[test]
     fn nothing_is_asked_without_leave() {
-        let mut weather = LiveWeather::with(Some(HERE), |_| panic!("asked without leave"));
+        let mut weather = LiveWeather::new(Some(HERE), Arc::new(|_| panic!("asked without leave")));
         for _ in 0..3 {
             assert_eq!(weather.poll(true), None);
         }
@@ -148,13 +161,16 @@ mod tests {
 
     #[test]
     fn an_answer_changes_the_weather() {
-        let mut weather = LiveWeather::with(Some(HERE), |address| {
-            assert!(address.contains("latitude=52.00&longitude=21.00"));
-            let current = r#"{"temperature_2m":4.0,"relative_humidity_2m":90,"dew_point_2m":2.5,"weather_code":63,
+        let mut weather = LiveWeather::new(
+            Some(HERE),
+            Arc::new(|address: &str| {
+                assert!(address.contains("latitude=52.00&longitude=21.00"));
+                let current = r#"{"temperature_2m":4.0,"relative_humidity_2m":90,"dew_point_2m":2.5,"weather_code":63,
                 "cloud_cover":100,"cloud_cover_low":100,"cloud_cover_mid":0,"cloud_cover_high":0,"wind_speed_10m":6.0,
                 "wind_direction_10m":270,"wind_gusts_10m":9.0,"visibility":6000,"snow_depth":0.0}"#;
-            Ok(format!("{{\"current\":{current}}}"))
-        });
+                Ok(format!("{{\"current\":{current}}}"))
+            }),
+        );
         weather.allow(true);
         assert!(matches!(wait(&mut weather), Some(Command::Weather { .. })));
         assert!(matches!(weather.status(), Status::Report(_)));
@@ -162,7 +178,7 @@ mod tests {
 
     #[test]
     fn the_weather_is_that_of_the_train() {
-        let mut weather = LiveWeather::with(None, |address| Err(address.to_owned()));
+        let mut weather = LiveWeather::new(None, Arc::new(|address: &str| Err(address.to_owned())));
         weather.origin = Some(Origin {
             east: 500_000.0,
             north: 500_000.0,
@@ -172,7 +188,7 @@ mod tests {
             weather.allow(false);
             weather.live = Live::new(
                 Net {
-                    fetch: |address| Err(address.to_owned()),
+                    service: Arc::new(|address: &str| Err(address.to_owned())),
                     answer: None,
                 },
                 EVERY,
@@ -198,12 +214,12 @@ mod tests {
 
     #[test]
     fn a_failure_is_told_and_a_place_is_needed() {
-        let mut weather = LiveWeather::with(Some(HERE), |_| Err("no network".to_owned()));
+        let mut weather = LiveWeather::new(Some(HERE), Arc::new(|_| Err("no network".to_owned())));
         weather.allow(true);
         assert_eq!(wait(&mut weather), None);
         assert_eq!(weather.status(), &Status::Failed("no network".to_owned()));
 
-        let mut nowhere = LiveWeather::with(None, |_| panic!("there is no place to ask for"));
+        let mut nowhere = LiveWeather::new(None, Arc::new(|_| panic!("there is no place to ask for")));
         nowhere.allow(true);
         assert_eq!(nowhere.poll(true), None);
         assert_eq!(nowhere.status(), &Status::NoPlace);

@@ -45,8 +45,8 @@ pub struct AirScene {
 
 /// Begins the weather of a loaded scenery ([`crate::content::Content::weather`]). What isn't understood of it is only told of in the
 /// log.
-pub fn begin_weather(setup: &Setup) -> World {
-    let (mut weather, faults) = World::new(setup, Stations::builtin());
+pub fn begin_weather(setup: &Setup, stations: &Stations) -> World {
+    let (mut weather, faults) = World::new(setup, stations.clone());
     for fault in faults {
         tracing::warn!("the weather of the scenery: {fault:?}");
     }
@@ -126,7 +126,7 @@ mod tests {
                 choice: Choice::Preset(Some(kind)),
                 ..Setup::default()
             };
-            let scene = weather_scene(&begin_weather(&setup), 3);
+            let scene = weather_scene(&begin_weather(&setup, &Stations::builtin()), 3);
             let falls = scene.rain + scene.snow > 0.1;
             assert_eq!(
                 falls,
@@ -149,7 +149,7 @@ mod tests {
             choice: Choice::Preset(Some(Kind::Gale)),
             ..Setup::default()
         };
-        let mut weather = begin_weather(&setup);
+        let mut weather = begin_weather(&setup, &Stations::builtin());
         for _ in 0..200 {
             weather.advance(0.1);
         }

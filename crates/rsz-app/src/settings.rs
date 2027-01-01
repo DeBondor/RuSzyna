@@ -229,6 +229,7 @@ pub fn own(settings: &Settings) -> crate::world::Own {
     crate::world::Own {
         brake_keys: [settings.interface.brake_speed, settings.interface.brake_step],
         physics_log: settings.general.physics_log,
+        clock_of_now: settings.general.live_weather_clock,
         odometer_days: settings.general.odometer_days.try_into().unwrap_or(i32::MAX),
     }
 }

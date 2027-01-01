@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use rsz_pyhost::{KeptFiles, Refresh, Values};
 use rsz_render::PreparedTexture;
+use rsz_scenery::config::Runtime;
 use rsz_script::screen::{self as script, ScriptScreens};
 use rsz_vfs::{UserDir, Vfs};
 
@@ -105,6 +106,8 @@ pub struct Artists {
     scripts: ScriptScreens,
     /// The player lets the programs of vehicles and add-ons run.
     may_run: bool,
+    /// The kinds of scripts the scenery does without.
+    without: Vec<Runtime>,
 }
 
 impl Artists {
@@ -117,6 +120,7 @@ impl Artists {
             kept,
             python: None,
             may_run: true,
+            without: Vec::new(),
         }
     }
 
@@ -126,6 +130,12 @@ impl Artists {
         settings.cab_frames = frames[0].unwrap_or(settings.cab_frames);
         settings.external_frames = frames[1].unwrap_or(settings.external_frames);
         self.scripts = ScriptScreens::new(settings);
+        self
+    }
+
+    /// The same for a scenery which does without the screens of these kinds of scripts.
+    pub fn without(mut self, without: &[Runtime]) -> Self {
+        self.without = without.to_vec();
         self
     }
 
@@ -160,7 +170,7 @@ impl Artists {
 
     /// Adds a screen in Python.
     pub fn add_python(&mut self, request: rsz_pyhost::ScreenRequest) -> Option<Artist> {
-        if !self.may_run {
+        if !self.may_run || self.without.contains(&Runtime::Python) {
             return None;
         }
         self.python().map(|python| Artist::Python(python.add(request)))
@@ -168,7 +178,11 @@ impl Artists {
 
     /// Adds one in Lua or WebAssembly.
     pub fn add_script(&mut self, request: script::ScreenRequest) -> Option<Artist> {
-        if !self.may_run {
+        let runtime = match script::ScreenLanguage::of(&request.script) {
+            Some(script::ScreenLanguage::Wasm) => Runtime::Wasm,
+            _ => Runtime::Lua,
+        };
+        if !self.may_run || self.without.contains(&runtime) {
             return None;
         }
         self.scripts.add(request).map(Artist::Script)

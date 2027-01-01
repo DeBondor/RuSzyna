@@ -48,7 +48,8 @@ const HOST: PlayerId = PlayerId(0);
 fn begin(name: &str, wish: Wish) -> Play {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("session-world-{name}"));
     let _ = std::fs::remove_dir_all(&root);
-    let engine = include_str!("../../rsz-physics/src/diesel/fixtures/diesel_shunter.fiz").replace("L=6.94", "L=14.0");
+    let engine =
+        include_str!("../../rsz-physics/src/diesel/fixtures/diesel_shunter.fiz").replace("L=6.94", "L=14.0");
     for (file, text) in [
         ("dynamic/made/engine.fiz", engine.as_str()),
         ("dynamic/made/engine.mmd", include_str!("script/engine.mmd")),
@@ -105,7 +106,11 @@ fn the_climates_of_the_scenery_are_those_of_the_session() {
     for simulation in [&play.simulation, play.of(index)] {
         let world = simulation.sky().world();
         assert_eq!(world.stations().list().len(), 1);
-        assert!((world.temperature() - 31.0).abs() < 1.0, "{}", world.temperature());
+        assert!(
+            (world.temperature() - 31.0).abs() < 1.0,
+            "{}",
+            world.temperature()
+        );
     }
 }
 
@@ -115,7 +120,11 @@ fn a_guest_who_may_moves_the_clock_of_all_on() {
     let index = play.join(LineQuality::BAD);
     assert!(play.run_until(20.0, is_playing(index)));
     let jump = Action::cab(Command::TimeJumpLarge, Phase::Press);
-    assert_eq!(play.act(index, &jump), Err(Refusal::NothingToDo), "not in the debug mode");
+    assert_eq!(
+        play.act(index, &jump),
+        Err(Refusal::NothingToDo),
+        "not in the debug mode"
+    );
     debug(&mut play, true);
     let guest = play.player(index);
     play.net.host.set_role(guest, Role::Moderator);
@@ -126,7 +135,11 @@ fn a_guest_who_may_moves_the_clock_of_all_on() {
     let all = |play: &Play| [clock(&play.simulation), clock(play.of(index))];
     assert_eq!(all(&play), [(10, 20); 2]);
     assert_eq!(play.act(index, &jump), Ok(()));
-    assert!(play.run_until(5.0, |play| all(play) == [(10, 40); 2]), "{:?}", all(&play));
+    assert!(
+        play.run_until(5.0, |play| all(play) == [(10, 40); 2]),
+        "{:?}",
+        all(&play)
+    );
 
     // also from the place beside a driver, whose machine only works the controls of the cab
     let first = engine(&play.simulation);
@@ -143,7 +156,11 @@ fn a_guest_who_may_moves_the_clock_of_all_on() {
     let beside = |play: &Play| play.simulation.desks().of_player(HOST) == Some(first);
     assert!(play.run_until(5.0, beside));
     assert_eq!(of_host(&mut play, &jump), Ok(()));
-    assert!(play.run_until(5.0, |play| all(play) == [(11, 0); 2]), "{:?}", all(&play));
+    assert!(
+        play.run_until(5.0, |play| all(play) == [(11, 0); 2]),
+        "{:?}",
+        all(&play)
+    );
 
     // and who may not change the weather leaves the clock alone
     play.net.host.set_role(guest, Role::Driver);
@@ -186,6 +203,10 @@ fn the_clock_stays_that_of_now_for_the_host_and_the_guests() {
     for simulation in [&play.simulation, play.of(index)] {
         assert_eq!(clock(simulation).0, 20);
     }
+    // unless who leads lets it go its own way
+    play.simulation.set_clock_free(true);
+    assert_eq!(of_host(&mut play, &set), Ok(()));
+    assert!(play.run_until(5.0, |play| clock(play.of(index)).0 == 0));
 }
 
 #[test]
@@ -217,7 +238,10 @@ fn a_guest_who_changes_the_cab_by_a_key_is_believed() {
             }
         }
         assert_eq!(moved.len(), 1, "{moved:?}");
-        assert_eq!((moved[0].player, moved[0].vehicle, moved[0].cab), (me, first, cab));
+        assert_eq!(
+            (moved[0].player, moved[0].vehicle, moved[0].cab),
+            (me, first, cab)
+        );
         let own = play.clients[index].simulation_mut().expect("it plays");
         assert!(own.seat_person(walker_of(me), first, cab));
         play.run(3.0);

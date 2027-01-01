@@ -7,7 +7,7 @@ use rsz_launcher_core::text::Language;
 
 use super::*;
 use crate::sound::Details;
-use crate::sound::trains::ArcStruck;
+use rsz_render::particles::Struck;
 
 /// The driver of our own locomotive, at the machine which moves it.
 fn alone(overlay: &Path) -> Play {
@@ -95,12 +95,11 @@ fn an_arc_the_pictures_have_is_heard_once_with_a_pitch_of_its_own() {
     let mut pitches = Vec::new();
     for strength in [0.0, 0.5, 1.0, 1.0, 1.0] {
         let listener = &mut play.listeners[0][0];
-        let struck = ArcStruck {
-            vehicle,
-            pantograph: 0,
+        let struck = Struck {
+            id: u64::from(vehicle.0) << 4,
             strength,
         };
-        listener.world.arcs(&mut listener.sound.audio, [struck]);
+        listener.world.arcs(&mut listener.sound.audio, &[struck]);
         let all = arcs(&play);
         let [[gain, pitch]] = all[..] else {
             panic!("one pantograph of the two: {all:?}")
@@ -130,6 +129,50 @@ fn an_arc_the_pictures_have_is_heard_once_with_a_pitch_of_its_own() {
     assert_eq!(hear(&mut play), 1);
     let [_, pitch] = arcs(&play)[0];
     assert!(pitch != 1.0 && (0.85..=1.15).contains(&pitch), "{pitch}");
+}
+
+/// The wagons whose accelerators were heard at each machine, each time once.
+fn gulps(play: &Play, heard: &mut [BTreeMap<u64, VehicleId>; 2]) {
+    for (listeners, heard) in play.listeners.iter().zip(heard) {
+        let Some(scene) = listeners[0].noises.scene() else {
+            continue;
+        };
+        for own in scene.happened.iter() {
+            if let Noise::Device {
+                vehicle,
+                slot: SoundSlot::BrakeAccelerator,
+                ..
+            } = own.noise
+            {
+                heard.insert(own.number, vehicle);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_accelerators_of_the_wagons_gulp_once_at_each_machine() {
+    let train = ["TEK4-007", "TWP2-011", "TWP2-012"];
+    let mut play = Play::new(own_files(), "testowo_jazda.scn", &train, Driver::Host);
+    play.go(BEGIN, 1.0);
+    assert!(play.obey("ready", 240.0, 5.0), "it doesn't move");
+    let mut heard: [BTreeMap<u64, VehicleId>; 2] = Default::default();
+    play.press(Command::TrainBrakeFullService, 0.2);
+    for _ in 0..200 {
+        play.go("brake", 0.1);
+        gulps(&play, &mut heard);
+    }
+    let [here, there] = heard.map(|heard| {
+        let mut all: Vec<VehicleId> = heard.into_values().collect();
+        all.sort();
+        all
+    });
+    let mut once = here.clone();
+    once.dedup();
+    assert_eq!(once, here, "a braking is one gulp");
+    // the locomotive has none
+    assert!(here.len() >= 2 && !here.contains(&play.lead), "{here:?}");
+    assert_eq!(here, there);
 }
 
 #[test]

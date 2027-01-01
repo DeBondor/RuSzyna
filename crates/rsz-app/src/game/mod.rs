@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
-use rsz_core::glam::Vec2;
+use rsz_core::glam::{DVec3, Vec2};
 use rsz_input::{
     Action, Command, Context, HeadTracking, Input, InputConfig, Key, PadState, Phase, PlayerAction, Tick,
 };
@@ -176,6 +176,8 @@ pub struct Game {
     settings_state: settings::State,
     keys_state: Option<keys::State>,
     weather_state: weather::State,
+    /// The weather of this scenery is that of now, and its clock too unless the player wants another.
+    goes_by_the_clock: bool,
     windows: windows::Windows,
     /// The pages of the settings other parts of the game gave.
     pages: Vec<Box<dyn Page>>,
@@ -235,6 +237,21 @@ pub struct Game {
     goes: Option<friends::Chosen>,
     /// Optional phone / tablet local-network view (off by default).
     phone: crate::phone::Phone,
+    /// Who is asked for the weather of now.
+    weather_service: crate::live::Service,
+    /// The scenery which is loaded begins with a pause.
+    waits: bool,
+}
+
+/// A drive whose world has gone on for less has only begun \[s\].
+const FIRST_MOMENTS: f64 = 1.0;
+
+/// Where the weather of now is asked for: at the vehicle the player drives, or where they look from.
+fn live_place(play: &Play) -> DVec3 {
+    let scene = play.scene();
+    let player = scene.player.filter(|_| scene.drives || scene.stands);
+    let vehicle = player.and_then(|player| scene.pose(player.frame));
+    vehicle.map_or(play.shot().position, |pose| pose.position)
 }
 
 impl Game {
@@ -268,7 +285,9 @@ impl Game {
             devices_state: devices::screen::State::default(),
             halted: false,
             input: Input::new(setup.keys.clone()),
-            live: LiveWeather::new(None),
+            live: LiveWeather::new(None, crate::live::service()),
+            weather_service: crate::live::service(),
+            waits: false,
             setup,
             settings,
             wishes,
@@ -277,6 +296,7 @@ impl Game {
             settings_state: settings::State::default(),
             keys_state: None,
             weather_state: weather::State::new(begin.live_weather),
+            goes_by_the_clock: false,
             windows,
             pages: Vec::new(),
             toasts: hud::Toasts::default(),
@@ -469,9 +489,18 @@ impl Game {
         (play.map(|play| &**play), &self.renderer)
     }
 
-    /// How many seconds of the world go by in a second, as the panel of the weather sets it.
+    /// How many seconds of the world go by in a second, as the panel of the weather sets it. With the clock of now there is one.
     pub fn set_speed(&mut self, speed: f64) {
+        if self.weather_state.locked && speed != 1.0 {
+            self.toasts.say(say("weather.clock_locked"));
+            return;
+        }
         self.speed = speed;
+    }
+
+    /// Who is asked for the weather of now, for a scenery loaded from now on: the service on the internet unless another one is given.
+    pub fn set_weather_service(&mut self, service: crate::live::Service) {
+        self.weather_service = service;
     }
 
     /// The numbers of the last picture.
@@ -620,6 +649,11 @@ impl Game {
         }
         self.live
             .set_interval(self.settings.general.live_weather_interval.into());
+        self.weather_state.locked = self.goes_by_the_clock;
+        self.weather_state.locked &= self.settings.general.live_weather_clock;
+        if self.weather_state.locked {
+            self.speed = 1.0;
+        }
         let reach = crate::settings::reach(&self.settings);
         let own = crate::settings::own(&self.settings);
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
@@ -848,8 +882,11 @@ impl Game {
                     paused: pauses || self.halted || self.without_card,
                     speed: self.speed,
                 });
-                if let Some(command) = self.live.poll(!pauses) {
-                    play.act(Act::Weather(command));
+                if self.live.is_on() {
+                    self.live.follow(live_place(&play));
+                    if let Some(command) = self.live.poll(!pauses) {
+                        play.act(Act::Weather(command));
+                    }
                 }
                 if self.without_card {
                     play.go_on(seconds);
@@ -880,6 +917,7 @@ impl Game {
             self.phone.stop();
         }
         if begins {
+            self.pause_at_the_beginning();
             // the window may have been left while all this was loaded
             self.pause_in_background();
         }
@@ -902,10 +940,17 @@ impl Game {
                     self.renew_sound(&loaded.content.files);
                 }
                 // in the session of somebody else the weather is theirs
-                let place = loaded.content.weather.place.filter(|_| !self.ways.visits);
-                self.live = LiveWeather::new(place);
+                self.live = self.live_weather(&loaded.content);
                 self.live
                     .set_interval(self.settings.general.live_weather_interval.into());
+                self.waits = loaded.content.begins_paused;
+                let weather = &loaded.content.weather;
+                let is_live = weather.choice == rsz_weather::Choice::Live;
+                self.goes_by_the_clock = is_live && weather.place.is_some();
+                self.weather_state.locked =
+                    self.goes_by_the_clock && self.settings.general.live_weather_clock;
+                // also for a drive begun so which goes on
+                self.weather_state.asks_leave |= is_live && !self.ways.visits;
                 let reach = crate::settings::reach(&self.settings);
                 let mut play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
                 play.set_cab_shake(self.settings.general.cab_shake);
@@ -921,6 +966,33 @@ impl Game {
                 tracing::error!("{message}");
                 State::Failed(message)
             }
+        }
+    }
+
+    /// The live weather of a scenery, off. In the session of somebody else there is none.
+    fn live_weather(&self, content: &crate::content::Content) -> LiveWeather {
+        let service = std::sync::Arc::clone(&self.weather_service);
+        if self.ways.visits {
+            return LiveWeather::new(None, service);
+        }
+        match content.land.origin {
+            Some(origin) => LiveWeather::on(origin, service),
+            None => LiveWeather::new(content.weather.place, service),
+        }
+    }
+
+    /// A scenery may begin with a pause, which the player ends. A drive which goes on has begun before, and a session belongs to all. Pictures
+    /// which are to come out the same have nobody who would end it.
+    fn pause_at_the_beginning(&mut self) {
+        let is_new = self
+            .play()
+            .is_some_and(|play| play.scene().moment < FIRST_MOMENTS);
+        let waits = std::mem::take(&mut self.waits);
+        if waits && is_new && self.setup.threaded && self.session().is_none() {
+            // a question which is there already comes first
+            let before = std::mem::take(&mut self.menus);
+            self.open(Menu::Pause);
+            self.menus.extend(before);
         }
     }
 

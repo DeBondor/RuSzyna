@@ -131,7 +131,7 @@ impl Desk {
             .or_else(|| meant(simulation, PanelOf::Nearest, me));
     }
 
-    fn context(&self, me: PlayerId, shown: Shown) -> Context {
+    fn context(&self, simulation: &Simulation, me: PlayerId, shown: Shown) -> Context {
         let picture = self.picture.as_deref();
         Context {
             player: Some(me),
@@ -142,7 +142,7 @@ impl Desk {
             renderer: picture.map(|picture| picture.renderer),
             is_client: false,
             // the pages keep it from everybody but who leads
-            debug_mode: true,
+            debug_mode: simulation.rules().physics.debug,
         }
     }
 
@@ -151,7 +151,7 @@ impl Desk {
         let Some(shown) = self.shown.filter(|shown| shown.page == PageKind::Vehicle) else {
             return;
         };
-        let context = self.context(me, shown);
+        let context = self.context(simulation, me, shown);
         if let Some(panels) = &mut self.panels {
             panels.record_vehicle(simulation, &context);
         }
@@ -161,7 +161,7 @@ impl Desk {
     pub fn page(&mut self, simulation: &mut Simulation, me: PlayerId) -> Option<Page> {
         let shown = self.shown?;
         self.find_vehicle(simulation, me);
-        let context = self.context(me, shown);
+        let context = self.context(simulation, me, shown);
         self.panels.as_mut()?.build(shown.page, simulation, &context)
     }
 
@@ -177,7 +177,7 @@ impl Desk {
         };
         match act {
             PanelAct::Do(command) => {
-                let context = self.context(me, shown);
+                let context = self.context(hands.simulation(), me, shown);
                 let Some(panels) = &mut self.panels else {
                     return CommandOutcome::NoChange;
                 };
@@ -198,19 +198,18 @@ impl Desk {
 impl RunningWorld {
     /// The debug window did something. Why it can't be done is told.
     pub(super) fn work_panels(&mut self, act: PanelAct) {
-        let (jumps, rules) = match &act {
-            PanelAct::Do(command) => (
-                command.right() == Some(Right::Time),
-                command.right() == Some(Right::Instruct),
-            ),
-            PanelAct::Picture(_) => (false, false),
+        let right = match &act {
+            PanelAct::Do(command) => command.right(),
+            PanelAct::Picture(_) => None,
         };
         match self.reporter.work_panels(&mut self.simulation, self.me, act) {
             CommandOutcome::Applied => {
-                self.cuts += u32::from(jumps);
-                if rules {
+                if right == Some(Right::Instruct) {
                     self.reporter.rule(&rules::told(self.simulation.rules()));
                 }
+            }
+            CommandOutcome::Refused(Refusal::Locked) if right == Some(Right::Time) => {
+                self.tell_clock_locked()
             }
             CommandOutcome::Refused(why) => self.refuse(why),
             CommandOutcome::NotAllowed => self.refuse(Refusal::NotAllowed),

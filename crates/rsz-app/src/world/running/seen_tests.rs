@@ -60,6 +60,7 @@ impl Trial {
         let rules = RulesFacts {
             chosen: Default::default(),
             locked: false,
+            debug: false,
         };
         let saver = Saver::new(None, terms);
         let ears = Arc::new(noises::Ears::default());
