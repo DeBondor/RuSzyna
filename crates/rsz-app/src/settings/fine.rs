@@ -117,6 +117,8 @@ fn set(made: &mut Rendered, key: &str, words: &[&str]) {
         }
         "gfx.grass.fadedistance" => nature.grass_reach = number.max(nature.grass_distance),
         "gfx.grass.far" => nature.far_grass = on,
+        // blades are always lit as blades here, so what is left of it are the shades of the plants
+        "gfx.grass.light" => nature.plant_shade = on,
         "gfx.lights.glare.fade" => lamps.glare_fade = on,
         "gfx.lights.range" => made.lamp_distance = number,
         "gfx.lights.shadows" => {

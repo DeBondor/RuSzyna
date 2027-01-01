@@ -116,6 +116,13 @@ fn changes(vehicle: VehicleId) -> Vec<(PanelCommand, Right)> {
         ),
         (C::ResetWeatherPhysicsDefaults, Right::Instruct),
         (C::SetSnowTimeScale(20.0), Right::Weather),
+        (
+            C::SetRailhead {
+                field: RailheadField::Water,
+                value: 0.5,
+            },
+            Right::Weather,
+        ),
         (C::SetFogRange(500.0), Right::Weather),
         (C::SetAirTemperature(-5.0), Right::Weather),
         (C::SetOvercast(1.0), Right::Weather),
@@ -167,12 +174,6 @@ fn without_the_right_nothing_of_the_world_is_changed() {
             "{command:?}: {done:?}"
         );
     }
-    let rails = PanelCommand::SetRailhead {
-        field: RailheadField::Water,
-        value: 0.5,
-    };
-    let done = panels.apply(&mut sim, leader, &context_of(leader), &rails);
-    assert_eq!(done, CommandOutcome::Unsupported);
 }
 
 #[test]

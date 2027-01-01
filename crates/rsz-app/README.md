@@ -298,6 +298,7 @@ ruszyna-game --continue 2026-12-24-21-04                                # on wit
 - **A saved drive** is the state of the simulation, what the scenery was read by, where the player was, and the trains the machines of others
   moved. It is a copy between two frames; packing and writing go on beside the game. The game saves by itself every few minutes of play
   (`general.autosave_minutes`). In a session only the host can. Going on alone, the trains the others drove go to the computer.
+  What has changed in the scenery since is told at the beginning, or why the drive can't go on.
 
 `tests/session.rs` plays real games against each other over 127.0.0.1. `--trial FILE` does the same with separate programs, without a card: the lines
 it takes are at the top of `src/session/trial.rs`.
@@ -332,6 +333,7 @@ A drive saved by hand has a picture of what is seen, without the interface and a
 - `Displays` tells the scripts (`artists`: Python in `rsz-pyhost`, Lua and WebAssembly in `rsz-script`), has their pictures made ready for the
   card on other threads, and lays them on. The faces of the screens are a model of their own a hair before the old ones (`faces`), so the
   models stay shared. Without voltage a display is black, and a sheet or a strip of paper isn't there.
+  A display shines as strongly as its submodel says (`light_level`), or as the room it is in is lit.
 - A texture named `make:` is asked for by the renderer when it is seen, and only then its script runs (`made`). At most 256 are kept.
 - A click of the left button on a screen of the player's own cab goes to its script as a place in the texture, up being more. What a
   screen may do is one list, `commands::is_permitted`: the devices of its cab, but no radio-stop, no call which sets off events, no

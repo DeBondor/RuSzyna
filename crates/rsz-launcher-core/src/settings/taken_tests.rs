@@ -139,6 +139,16 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
         ("treegenx.season summer", "graphics.tree_season", json!("summer")),
         ("treegenx.share 0.5", "graphics.tree_leaves", json!(0.5)),
         ("gfx.ssr high", "graphics.fine", json!("gfx.ssr high")),
+        (
+            "gfx.grass.light yes",
+            "graphics.fine",
+            json!("gfx.grass.light yes"),
+        ),
+        (
+            "gfx.shadow.rank.cutoff 2",
+            "graphics.fine",
+            json!("gfx.shadow.rank.cutoff 2"),
+        ),
         ("wasm.cabframes 9", "graphics.fine", json!("screens.cabframes 9")),
         ("soundenabled no", "sound.enabled", json!(false)),
         ("sound.volume 0.1", "sound.master", json!(0.1)),

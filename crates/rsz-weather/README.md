@@ -18,6 +18,7 @@ let (mut world, faults) = World::new(&setup, Stations::builtin());
 world.advance(PHYSICS_DT);                        // every step of the simulation
 world.apply(&Command::Preset { kind: Some(Kind::Blizzard), seconds: 600.0 })?;       // the panel
 world.apply(&Command::Text { text: "24012G20MPS 3000 -SN OVC010 M02/M03".into(), seconds: 120.0 })?;
+world.apply(&Command::Railhead { part: RailPart::Leaves, share: 0.5 })?;                // one thing on the rails alone
 
 let around = world.around();                      // for a vehicle: rain, snow, temperature, wind, density of the air
 let grip = adhesion_factor(&settings, world.railhead(), washed, None);

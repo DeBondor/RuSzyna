@@ -375,8 +375,9 @@ fn every_page_matches_running_train_on_testowo() {
                 value: 0.5,
             },
         ),
-        CommandOutcome::Unsupported
+        CommandOutcome::Applied
     );
+    assert_eq!(sim.sky().world().railhead().water, 0.5);
 
     assert_eq!(
         panels.apply(&mut sim, me, &context, &PanelCommand::ResetWeatherPhysicsDefaults,),

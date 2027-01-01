@@ -667,6 +667,4 @@ pub enum CommandOutcome {
     Refused(rsz_sim::Refusal),
     /// Command is not allowed in the current mode (e.g. multiplayer client).
     NotAllowed,
-    /// Command is not yet backed by the underlying simulation crate (e.g. direct railhead mutation in `rsz-weather`).
-    Unsupported,
 }

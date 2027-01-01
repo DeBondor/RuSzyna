@@ -9,10 +9,10 @@ use rsz_dynamics::coupler::EndParameters;
 use rsz_dynamics::weather::Settings as WeatherPhysics;
 use rsz_sim::action::Right;
 use rsz_sim::{Action, Refusal, Rules, Simulation, Tending};
-use rsz_weather::{Command as WeatherCommand, Date};
+use rsz_weather::{Command as WeatherCommand, Date, RailPart};
 
 use crate::Panels;
-use crate::model::{CellField, CommandOutcome, Context, CouplerField, PanelCommand};
+use crate::model::{CellField, CommandOutcome, Context, CouplerField, PanelCommand, RailheadField};
 use crate::pages::clamp_search;
 
 fn apply_coupler_field(
@@ -406,8 +406,16 @@ pub(crate) fn apply(
         PanelCommand::SetSnowTimeScale(scale) => {
             return weather(hands, player, WeatherCommand::SnowSpeed(*scale));
         }
-        // rsz-weather has no command for the rails
-        PanelCommand::SetRailhead { .. } => return CommandOutcome::Unsupported,
+        PanelCommand::SetRailhead { field, value } => {
+            let part = match field {
+                RailheadField::Water => RailPart::Water,
+                RailheadField::Dirt => RailPart::Dirt,
+                RailheadField::Ice => RailPart::Ice,
+                RailheadField::Leaves => RailPart::Leaves,
+            };
+            let share = *value;
+            return weather(hands, player, WeatherCommand::Railhead { part, share });
+        }
         PanelCommand::SetEventSearch(text) => panels.event_filter.search = clamp_search(text),
         PanelCommand::SetEventActiveVehicleOnly(only) => panels.event_filter.active_vehicle_only = *only,
         PanelCommand::SetCellSearch(text) => panels.cells.search = clamp_search(text),

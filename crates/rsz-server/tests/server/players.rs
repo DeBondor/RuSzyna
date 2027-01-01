@@ -245,15 +245,20 @@ fn a_role_is_kept_by_who_comes_back_before_the_world_was_there() {
         .by_key
         .insert(rsz_server::config::encode_hex_key(&public), role);
     let server = start(config);
-    // let in, and then their game breaks down while it reads the scenery: nobody says goodbye
+    // let in, and then their game hangs while it reads the scenery: nobody says goodbye, and the line of the game which hangs lives on
     let broken = Guest::join(&server.invitation, "Late", Some(key));
     until(10, "they are let in", || {
         broken.client.lock().stage() == ClientStage::Loading
     });
     let first = broken.number();
     assert_eq!(role_of(&server, first), "Dispatcher");
-    std::mem::forget(broken);
     let back = guest(&server, "Late", Some(key));
+    assert_eq!(role_of(&server, back.number()), "Dispatcher");
+    // the one which hangs doesn't come in again by itself and push the other out
+    // nobody can rely on the word of the host coming through: without it, it takes its line for broken after 15 s and is sent away then
+    until(40, "the first game is told that it is over", || {
+        broken.client.lock().stage() == ClientStage::Ended
+    });
     assert_eq!(role_of(&server, back.number()), "Dispatcher");
     server.stop();
 }

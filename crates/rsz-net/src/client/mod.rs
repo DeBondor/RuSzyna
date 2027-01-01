@@ -90,6 +90,8 @@ pub enum Ended {
     NoDirectory,
     /// The connection was lost and couldn't be made again in time.
     Lost,
+    /// The same player has come in once more, from another game: that one has the place now.
+    Replaced,
     /// At the same address there is another session by now.
     AnotherSession,
     /// The host speaks a channel in another version which the game can't do without: `build` is its version.
@@ -110,6 +112,7 @@ impl Ended {
             Ended::NoAnswer => "net.ended.no_answer",
             Ended::NoDirectory => "net.ended.no_directory",
             Ended::Lost => "net.ended.lost",
+            Ended::Replaced => "net.ended.replaced",
             Ended::AnotherSession => "net.ended.another_session",
             Ended::AnotherChannel { build, .. } => {
                 return Some(
@@ -378,6 +381,8 @@ impl ClientSession {
             CloseReason::Goodbye => self.end(Ended::Refused(Refusal::Closing)),
             CloseReason::Refused => self.end(Ended::Refused(Refusal::Unavailable)),
             CloseReason::Misbehaviour => self.end(Ended::Refused(Refusal::Misbehaviour)),
+            // coming back would push the other game out, which would push this one out, and so on without an end
+            CloseReason::Replaced => self.end(Ended::Replaced),
         }
     }
 

@@ -11,7 +11,8 @@ use rsz_launcher_core::saves::Saves;
 use rsz_launcher_core::text::Message;
 use rsz_record::blackbox::{Keep, LocalTime};
 use rsz_sim::net::{Terms, settle};
-use rsz_sim::{Leaving, Simulation, walker_of};
+use rsz_sim::save::in_polish;
+use rsz_sim::{Leaving, RestoreError, Saved, Simulation, walker_of};
 use rsz_vfs::UserDir;
 
 use super::RunningWorld;
@@ -24,9 +25,9 @@ use crate::session::Party;
 use crate::session::lead::{Lead, LeadWish};
 use crate::session::saving::{SavedGame, Saver, Shelf};
 use crate::session::visit::{Arrival, VisitWish, knock};
-use crate::text::{say, say_with};
+use crate::text::{say, say_with, say_with_message};
 use crate::world::looks::{self, Stand};
-use crate::world::{Made, Start, WorldMaker};
+use crate::world::{Made, News, Start, WorldMaker};
 
 /// The player alone, or who leads the session.
 const FIRST: PlayerId = PlayerId(0);
@@ -132,6 +133,8 @@ impl WorldMaker for RunningMaker {
         let (me, party, start, saver, driven);
         // a drive which goes on, and that of a host, have the rules they were begun with
         let begins = self.prepared.arrival.is_none() && self.prepared.saved.is_none();
+        // what there is to be told of a scenery which isn't what it was
+        let mut remarks = Vec::new();
         if let Some(arrival) = self.prepared.arrival.take() {
             let (simulation, visit) = arrival.enter(content, simulated, watch)?;
             let terms = Terms::of(&begun, simulation.rules(), 0);
@@ -148,9 +151,8 @@ impl WorldMaker for RunningMaker {
             let name = self.player.as_deref().unwrap_or("Player");
             let mut simulation = match &saved {
                 Some(saved) => {
-                    let state = saved.simulation()?;
-                    let mut simulation = Simulation::restore(&simulated, &state)
-                        .map_err(|error| say_with("save.damaged", &[("reason", &error.to_string())]))?;
+                    let mut simulation;
+                    (simulation, remarks) = go_on(&simulated, &saved.simulation()?)?;
                     settle(&mut simulation, me, &saved.elsewhere, Leaving::ToComputer);
                     simulation
                 }
@@ -203,6 +205,7 @@ impl WorldMaker for RunningMaker {
         let mut world = RunningWorld::new(content, party, kinds, saver, &ears, in_force);
         world.simulation.set_blade_lengths(content.look.blade_lengths());
         world.driven = driven;
+        world.news.extend(remarks.into_iter().map(News::Say));
         world.data = self.folders.as_ref().map(|folders| folders.data.clone());
         world.prepare_forms(self.cache.as_ref());
         took("somebody is in it and can walk in the vehicles");
@@ -219,6 +222,36 @@ impl WorldMaker for RunningMaker {
             sound: Some(Box::new(crate::sound::running::RunningSound::new(content, ears))),
             start,
         })
+    }
+}
+
+/// A saved drive in its scenery, and what the player is to be told of a scenery which has changed since.
+fn go_on(
+    content: &Arc<rsz_sim::load::Content>,
+    state: &Saved,
+) -> Result<(Simulation, Vec<Message>), Message> {
+    let both = |texts: &[String], key: &str| Message {
+        key: key.to_owned(),
+        pl: texts
+            .iter()
+            .map(|text| in_polish(text).unwrap_or_else(|| text.clone()))
+            .collect::<Vec<_>>()
+            .join("; "),
+        en: texts.join("; "),
+    };
+    match Simulation::restore_told(content, state) {
+        Ok((simulation, remarks)) => {
+            remarks.iter().for_each(|remark| tracing::warn!("{remark}"));
+            let told = remarks
+                .iter()
+                .map(|remark| both(std::slice::from_ref(remark), "remark"));
+            Ok((simulation, told.collect()))
+        }
+        Err(RestoreError::Changed { reasons, .. }) => {
+            let reasons = both(&reasons, "");
+            Err(say_with_message("save.changed", "reasons", &reasons))
+        }
+        Err(error) => Err(say_with("save.damaged", &[("reason", &error.to_string())])),
     }
 }
 
@@ -342,6 +375,8 @@ pub(super) fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim:
 
 #[cfg(test)]
 mod tests {
+    use rsz_vfs::{Layer, LayerSource, Vfs};
+
     use super::*;
     use crate::content::files::{mount, own_world};
 
@@ -373,5 +408,96 @@ mod tests {
         }
         let past = simulated.network.joint_phase(points, heel + 0.5);
         assert!(past.is_some_and(|past| (past - 0.5).abs() < 1e-3), "{past:?}");
+    }
+
+    /// An event which waits for its time, so a drive can't go on without it.
+    const EVENT: &str = "event onstart_potem updatevalues 300 kom koniec 8 * endevent\n";
+
+    fn track(name: &str, from: f64, to: f64) -> String {
+        let length = to - from;
+        format!(
+            "node -1 0 {name} track normal {length} 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 {from} 0  0 0 0  0 0 0  0 0 {to} 0  0 endtrack\n"
+        )
+    }
+
+    /// A scenery made up here, as the picture and the simulation read it.
+    fn world(text: &str) -> (tempfile::TempDir, Arc<Content>) {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(folder.path().join("scenery")).expect("one in it");
+        std::fs::write(folder.path().join("scenery/proba.scn"), text).expect("a file");
+        let layer = Layer::scan(LayerSource::installation(folder.path())).expect("it was just written");
+        let files = Vfs::new(vec![Arc::new(layer)]).expect("one layer");
+        let wish = Wish {
+            scenery: "proba.scn".into(),
+            ..Wish::default()
+        };
+        let content = Content::load(files, &wish, &Watch::default());
+        let content = content.unwrap_or_else(|_| panic!("it can be read"));
+        (folder, Arc::new(content))
+    }
+
+    fn made(content: &Arc<Content>, saved: Option<SavedGame>) -> Result<Made, Message> {
+        let maker = RunningMaker {
+            prepared: Prepared {
+                saved,
+                ..Prepared::default()
+            },
+            ..RunningMaker::default()
+        };
+        Box::new(maker).make(content, &Watch::default())
+    }
+
+    #[test]
+    fn who_goes_on_in_a_changed_scenery_is_told_so_and_who_cannot_is_told_why() {
+        let plain_track = track("tor", 0.0, 1000.0);
+        let cell = "node -1 0 kom memcell 5 0 5 pusto 0 0 none endmemcell\n";
+        let without = format!("{plain_track}{cell}FirstInit\n");
+        let own = format!("{plain_track}{cell}{EVENT}FirstInit\n");
+        let (_folder, plain) = world(&own);
+        let simulated = read(&plain, &Watch::default()).expect("it is read");
+        let mut simulation = Simulation::new(&simulated, crate::session::rules::of(&Default::default()));
+        simulation.step();
+        let state = simulation.save().expect("it can be saved");
+        let saved = || SavedGame {
+            terms: Terms::of(&plain.simulated_wish, simulation.rules(), 0),
+            me: None,
+            driven: 0.0,
+            elsewhere: Default::default(),
+            state: state.to_bytes().expect("and written"),
+        };
+        let told = |made: Made| {
+            let mut world = made.world;
+            let said = world.take_news().into_iter().filter_map(|news| match news {
+                News::Say(message) if message.key == "remark" => Some(message),
+                _ => None,
+            });
+            said.collect::<Vec<_>>()
+        };
+        let (_folder, same) = world(&own);
+        let same = told(made(&same, Some(saved())).expect("it goes on"));
+        assert!(same.is_empty(), "{same:?}");
+
+        let (_folder, longer) = world(&format!("{}{own}", track("nowy", -3000.0, -2000.0)));
+        let remarks = told(made(&longer, Some(saved())).expect("it goes on"));
+        assert_eq!(remarks.len(), 1, "{remarks:?}");
+        assert!(remarks[0].en.starts_with("the scenery isn't what it was"));
+        assert!(remarks[0].pl.starts_with("sceneria zmieniła się"));
+
+        let (_folder, gone) = world(&without);
+        let Err(why) = made(&gone, Some(saved())) else {
+            panic!("its event is gone");
+        };
+        assert_eq!(why.key, "save.changed");
+        assert!(
+            why.en.contains("the event onstart_potem isn't in the scenery"),
+            "{}",
+            why.en
+        );
+        assert!(
+            why.pl.contains("w scenerii nie ma zdarzenia onstart_potem"),
+            "{}",
+            why.pl
+        );
     }
 }

@@ -4,7 +4,7 @@
 use rsz_addon::Language;
 use rsz_text::Phrase;
 
-use super::parsers::{Said, messages};
+use super::parsers::{faults, messages};
 use super::terms::TERMS;
 
 /// The places of a message with what stands there.
@@ -44,22 +44,39 @@ fn by_key(phrase: Option<&Phrase>) -> Option<String> {
     fill(said.polish, &|name| phrase.arg(name))
 }
 
+/// So many messages may stand within one another, so that no text can lead from one into the next without end.
+const NESTED: u8 = 3;
+
 fn by_text(english: &str) -> Option<String> {
-    let mut found: Vec<(usize, &Said, Args<'_>)> = messages()
-        .filter_map(|said| {
-            let (args, letters) = arguments(said.english, english)?;
-            Some((letters, said, args))
+    by_text_within(english, NESTED)
+}
+
+fn by_text_within(english: &str, nested: u8) -> Option<String> {
+    let said = messages().map(|said| (said.english, said.polish));
+    recognised(said, english, &|text| term_within(text, nested))
+}
+
+/// The Polish text of the template a text was made of.
+fn recognised(
+    templates: impl Iterator<Item = (&'static str, &'static str)>,
+    english: &str,
+    term: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let mut found: Vec<(usize, &str, Args<'_>)> = templates
+        .filter_map(|(template, polish)| {
+            let (args, letters) = arguments(template, english)?;
+            Some((letters, polish, args))
         })
         .collect();
     // the more of the text a message has itself, the surer it is
     found.sort_by_key(|(letters, _, _)| std::cmp::Reverse(*letters));
-    found.iter().find_map(|(_, said, args)| {
+    found.iter().find_map(|(_, polish, args)| {
         let arg = |name: &str| {
             args.iter()
                 .find(|(known, _)| *known == name)
                 .map(|(_, value)| *value)
         };
-        fill(said.polish, &arg)
+        fill_with(polish, &arg, term)
     })
 }
 
@@ -97,22 +114,35 @@ fn arguments<'t>(template: &'static str, text: &'t str) -> Option<(Args<'t>, usi
 /// it, `<name>` an argument which is a term and has its own Polish text, and a part in `[[ ]]` is left out when it has a
 /// term nobody has translated. `None` when such a term is outside of these, or an argument isn't there.
 fn fill<'a>(polish: &str, arg: &dyn Fn(&str) -> Option<&'a str>) -> Option<String> {
+    fill_with(polish, arg, &term)
+}
+
+fn fill_with<'a>(
+    polish: &str,
+    arg: &dyn Fn(&str) -> Option<&'a str>,
+    term: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
     let mut out = String::with_capacity(polish.len() + 32);
     let mut rest = polish;
     while let Some((before, after)) = rest.split_once("[[") {
         let (inner, after) = after.split_once("]]")?;
-        fill_part(before, arg, &mut out)?;
+        fill_part(before, arg, term, &mut out)?;
         let mut part = String::new();
-        if fill_part(inner, arg, &mut part).is_some() {
+        if fill_part(inner, arg, term, &mut part).is_some() {
             out.push_str(&part);
         }
         rest = after;
     }
-    fill_part(rest, arg, &mut out)?;
+    fill_part(rest, arg, term, &mut out)?;
     Some(out)
 }
 
-fn fill_part<'a>(part: &str, arg: &dyn Fn(&str) -> Option<&'a str>, out: &mut String) -> Option<()> {
+fn fill_part<'a>(
+    part: &str,
+    arg: &dyn Fn(&str) -> Option<&'a str>,
+    term: &dyn Fn(&str) -> Option<String>,
+    out: &mut String,
+) -> Option<()> {
     let mut rest = part;
     while let Some(at) = rest.find(['{', '<']) {
         out.push_str(&rest[..at]);
@@ -137,17 +167,25 @@ fn fill_part<'a>(part: &str, arg: &dyn Fn(&str) -> Option<&'a str>, out: &mut St
     Some(())
 }
 
-/// The Polish text of an argument which is a term, or a message of its own within another one. What is written in the
-/// files, in `` ` ` ``, stays as it is.
+/// The Polish text of an argument which is a term, a message of its own within another one, or tells what is wrong with the thing the
+/// message names. What is written in the files, in `` ` ` ``, stays as it is.
 fn term(english: &str) -> Option<String> {
+    term_within(english, NESTED)
+}
+
+fn term_within(english: &str, nested: u8) -> Option<String> {
+    plain_term(english)
+        .or_else(|| by_text_within(english, nested.checked_sub(1)?))
+        .or_else(|| recognised(faults().copied(), english, &plain_term))
+}
+
+/// That of a term alone. What is written in the files, in `` ` ` ``, stays as it is.
+fn plain_term(english: &str) -> Option<String> {
     if let Some((_, polish)) = TERMS.iter().find(|(known, _)| *known == english) {
         return Some((*polish).to_owned());
     }
     let is_code = english.len() > 2 && english.matches('`').count() == 2;
-    if is_code && english.starts_with('`') && english.ends_with('`') {
-        return Some(english.to_owned());
-    }
-    by_text(english)
+    (is_code && english.starts_with('`') && english.ends_with('`')).then(|| english.to_owned())
 }
 
 /// The word which goes with a number. Three forms are Polish ones (1, 2 to 4, the others), two are English ones.
@@ -289,11 +327,11 @@ mod tests {
         for (english, expected) in [
             (
                 "road \"ul\": \"1:2\" isn't a bus bay, it is left out",
-                "road „ul”: „1:2” nie jest opisem zatoki autobusowej, pominięto",
+                "droga „ul”: „1:2” nie jest opisem zatoki autobusowej, pominięto",
             ),
             (
                 "road \"ul\": expected a number for the texture, found \"a\"",
-                "road „ul”: oczekiwano liczby, a jest „a”",
+                "droga „ul”: oczekiwano liczby, a jest „a”",
             ),
             (
                 "Bad catenary file \"a.cat\", suspension \"12\": \"at\" needs three numbers",
@@ -472,6 +510,137 @@ mod tests {
         }
         assert!(lacking.is_empty(), "{lacking:#?}");
         assert!(count > 35, "only {count} were found");
+    }
+
+    /// The texts in quotes of a source, without its tests and comments; `7` stands in each place.
+    fn quoted(source: &str) -> Vec<String> {
+        let source = source.split("#[cfg(test)]").next().unwrap_or_default();
+        let lines = source.lines().filter(|line| !line.trim_start().starts_with("//"));
+        let source = lines.collect::<Vec<_>>().join("\n").replace("'\"'", "' '");
+        let mut found = Vec::new();
+        let mut letters = source.chars().peekable();
+        while let Some(letter) = letters.next() {
+            if letter != '"' {
+                continue;
+            }
+            let mut text = String::new();
+            while let Some(letter) = letters.next().filter(|letter| *letter != '"') {
+                match letter {
+                    '\\' => text.extend(letters.next()),
+                    '{' => {
+                        letters.by_ref().find(|letter| *letter == '}');
+                        text.push('7');
+                    }
+                    other => text.push(other),
+                }
+            }
+            found.push(text);
+        }
+        found
+    }
+
+    #[test]
+    fn what_is_wrong_with_lines_roads_and_poles_is_told_in_polish() {
+        let sources = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("rsz-track/src");
+        let files = [
+            "catenary/read.rs",
+            "catenary/read/chain.rs",
+            "catenary/read/earthing.rs",
+            "catenary/read/electric.rs",
+            "catenary/read/suspension.rs",
+            "catenary/powerline/line.rs",
+            "catenary/powerline/pole.rs",
+            "road/junction.rs",
+            "road/places.rs",
+            "road/point.rs",
+            "road/read.rs",
+        ];
+        // parts of messages, which are whole in others
+        let parts = [
+            "Bad catenary file \"7\"",
+            ", suspension \"7\"",
+            ": 7",
+            "unexpected token \"7\" in 7",
+            "a chain",
+            "a gantry",
+            "an anchor",
+            "an earthing",
+            "a disconnector",
+            "a substation",
+        ];
+        let mut count = 0;
+        let mut lacking = Vec::new();
+        for file in files {
+            let source = std::fs::read_to_string(sources.join(file)).expect("a source");
+            for text in quoted(&source) {
+                if !text.contains(' ') || parts.contains(&&*text) {
+                    continue;
+                }
+                count += 1;
+                // what is missing or expected is a term
+                let known = |text: &str| term(text).or_else(|| by_text(text)).is_some();
+                if !known(&text) && !known(&text.replace('7', "a side")) {
+                    lacking.push(format!("{file}: {text}"));
+                }
+            }
+        }
+        assert!(lacking.is_empty(), "{lacking:#?}");
+        assert!(count > 150, "only {count} were found");
+    }
+
+    #[test]
+    fn a_fault_within_a_message_has_its_own_polish_text() {
+        let told = [
+            (
+                "Bad catenary file \"a.cat\", suspension \"12\": \"lean\" needs one number of degrees, up to 10",
+                "Błąd w pliku sieci trakcyjnej „a.cat”, wpis „12”: „lean” wymaga jednej liczby stopni, najwyżej 10",
+            ),
+            (
+                "road \"ul\": \"left:x\" isn't a bus bay, it is left out",
+                "droga „ul”: „left:x” nie jest opisem zatoki autobusowej, pominięto",
+            ),
+            (
+                "road \"none\": expected a number for the width of a lane, found \"wide\"",
+                "droga „none”: oczekiwano liczby (szerokość pasa ruchu), a jest „wide”",
+            ),
+            (
+                "powerpole \"p1\": the lattice tower B2 takes no fitting, no lamp and no depth: it has its own arms and foundations",
+                "słup „p1”: słup kratowy B2 nie przyjmuje osprzętu, lampy ani głębokości: ma własne poprzeczniki i fundamenty",
+            ),
+            (
+                "anchor \"k\" is on the pole of suspension \"3\", which isn't in the file or has no pole (file \"b.cat\")",
+                "kotwienie „k” jest na słupie podwieszenia „3”, którego nie ma w pliku „b.cat” albo które nie ma słupa",
+            ),
+            // nobody has translated it, so it stays whole
+            ("road \"ul\": something new", "road \"ul\": something new"),
+        ];
+        for (english, expected) in told {
+            assert_eq!(polish(english), expected);
+        }
+        // faults within faults end at once
+        let deep = "road \"a\": ".repeat(20_000);
+        assert_eq!(polish(&deep), deep);
+    }
+
+    #[test]
+    fn a_fault_has_the_places_of_its_english_text() {
+        for (number, (english, polish)) in faults().enumerate() {
+            let same = faults().position(|(other, _)| other == english);
+            assert_eq!(same, Some(number), "{english}");
+            let mut names = Vec::new();
+            let mut rest = *english;
+            while let Some((_, name, after)) = place(rest) {
+                names.push(name);
+                rest = after;
+            }
+            let filled = fill_with(polish, &|name| names.contains(&name).then_some("7"), &|_| {
+                Some("7".to_owned())
+            });
+            assert!(filled.is_some_and(|text| !text.contains(['{', '<'])), "{english}");
+        }
     }
 
     proptest! {

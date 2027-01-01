@@ -44,6 +44,10 @@ const MOST_FRAMES: usize = 40;
 /// The side of a texture nothing is known of.
 const USUAL_SIDE: u32 = 1024;
 
+/// What the sets in brackets of the materials are drawn by. The pictures are kept from one game to the next, whatever seed a game has, so
+/// they always have the same one: a picture drawn again is the same picture.
+const SEED: u64 = 0;
+
 /// A picture which was just drawn.
 pub struct Drawn {
     /// It, with straight alpha.
@@ -87,8 +91,9 @@ impl Artist {
     pub fn new(files: Vfs) -> Result<Self, Message> {
         let gpu = Gpu::headless(&GpuOptions::default()).map_err(|error| broken(&error))?;
         let diagnostics = Arc::new(Diagnostics::default());
+        let materials = Materials::new(files.clone(), Conditions::default(), Arc::clone(&diagnostics));
         Ok(Self {
-            materials: Materials::new(files.clone(), Conditions::default(), Arc::clone(&diagnostics)),
+            materials: materials.with_seed(SEED),
             files,
             shelf: ModelShelf::default(),
             diagnostics,

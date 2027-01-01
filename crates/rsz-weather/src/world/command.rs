@@ -80,6 +80,26 @@ pub enum Command {
         /// The kinds of ice the wires get, in the order of [`crate::snow::IceKind::ALL`].
         wire_ice: [bool; 4],
     },
+    /// One of the things lying on the heads of the rails in the open, from now on; the weather goes on from there.
+    Railhead {
+        /// Which of them.
+        part: RailPart,
+        /// How much of it, 0..1.
+        share: f32,
+    },
+}
+
+/// What lies on the head of a rail, see [`World::railhead`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RailPart {
+    /// Of the rain and the dew.
+    Water,
+    /// Of a dry spell.
+    Dirt,
+    /// Glaze and frost.
+    Ice,
+    /// Crushed ones.
+    Leaves,
 }
 
 /// Why a command changed nothing.
@@ -170,6 +190,16 @@ impl World {
             Command::Physics { leaves, wire_ice } => {
                 self.state.leaves = clamp(number(*leaves)?, 0.0, 2.0);
                 self.state.snow.wire_ice_kinds = *wire_ice;
+            }
+            Command::Railhead { part, share } => {
+                let share = clamp(number(*share)?, 0.0, 1.0);
+                let rail = &mut self.state.rails.state;
+                *match part {
+                    RailPart::Water => &mut rail.water,
+                    RailPart::Dirt => &mut rail.dirt,
+                    RailPart::Ice => &mut rail.ice,
+                    RailPart::Leaves => &mut rail.leaves,
+                } = share;
             }
         }
         // seen at once, also while the simulation stands

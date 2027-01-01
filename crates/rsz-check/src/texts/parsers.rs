@@ -2,15 +2,32 @@
 //! The messages of the parsers in Polish. Add yours here: its key, its English text as it is in the parser, and the Polish
 //! one. README.md tells what may be in it.
 
+mod catenary;
 mod details;
+mod roads;
 mod scenery;
 mod track;
 
 /// All messages: those of `rsz-text`, `rsz-vehicle-def` and `rsz-model` are here, the others in the files of the folder.
 pub(super) fn messages() -> impl Iterator<Item = &'static Said> {
-    [MESSAGES, scenery::MESSAGES, track::MESSAGES, details::MESSAGES]
-        .into_iter()
-        .flatten()
+    [
+        MESSAGES,
+        scenery::MESSAGES,
+        track::MESSAGES,
+        catenary::MESSAGES,
+        roads::MESSAGES,
+        details::MESSAGES,
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// What is wrong with a thing, which stands in a message as `<fault>`: its English text and the Polish one.
+pub(super) type Fault = (&'static str, &'static str);
+
+/// All of these, of the overhead line and of what stands beside the line.
+pub(super) fn faults() -> impl Iterator<Item = &'static Fault> {
+    catenary::FAULTS.iter().chain(roads::FAULTS)
 }
 
 pub(super) struct Said {

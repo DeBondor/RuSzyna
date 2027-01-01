@@ -462,6 +462,13 @@ fn a_command_which_makes_no_sense_changes_nothing() {
         ),
         (Command::SnowSpeed(f32::NAN), CommandError::NoNumber),
         (
+            Command::Railhead {
+                part: RailPart::Ice,
+                share: f32::INFINITY,
+            },
+            CommandError::NoNumber,
+        ),
+        (
             Command::Physics {
                 leaves: f32::NAN,
                 wire_ice: [true; 4],
@@ -728,6 +735,8 @@ fn any_conditions() -> impl Strategy<Value = Conditions> {
     })
 }
 
+const RAIL_PARTS: [RailPart; 4] = [RailPart::Water, RailPart::Dirt, RailPart::Ice, RailPart::Leaves];
+
 fn any_command() -> impl Strategy<Value = Command> {
     let kind = proptest::option::of(prop::sample::select(Kind::ALL.to_vec()));
     prop_oneof![
@@ -752,6 +761,8 @@ fn any_command() -> impl Strategy<Value = Command> {
             }
         }),
         any_number().prop_map(Command::SnowSpeed),
+        (prop::sample::select(RAIL_PARTS.to_vec()), any_number())
+            .prop_map(|(part, share)| Command::Railhead { part, share }),
         (any::<i32>(), any::<u8>(), any::<u8>(), any::<f64>()).prop_map(|(year, month, day, seconds)| {
             Command::Clock {
                 date: Date { year, month, day },
@@ -806,4 +817,31 @@ proptest! {
             }
         }
     }
+}
+
+/// The sliders of the debug window (`widgets/weatherphysics.cpp`, `render_rails`): each sets its own part, and the weather goes on from there.
+#[test]
+fn each_thing_on_the_rails_is_set_by_itself() {
+    let mut world = World::new(&Setup::default(), Stations::builtin()).0;
+    let of = |world: &World| {
+        let rail = world.railhead();
+        [rail.water, rail.dirt, rail.ice, rail.leaves]
+    };
+    for (place, part) in RAIL_PARTS.into_iter().enumerate() {
+        let mut wanted = of(&world);
+        for (share, held) in [(0.625, 0.625), (-3.0, 0.0), (7.0, 1.0)] {
+            world.apply(&Command::Railhead { part, share }).unwrap();
+            wanted[place] = held;
+            assert_eq!(of(&world), wanted, "{part:?} {share}");
+        }
+    }
+    // a warm dry day takes the ice off again
+    world
+        .apply(&Command::Text {
+            text: "27010KT CAVOK 25/05".to_owned(),
+            seconds: 0.0,
+        })
+        .unwrap();
+    world.advance(3600.0);
+    assert!(of(&world)[2] < 0.9, "{:?}", of(&world));
 }

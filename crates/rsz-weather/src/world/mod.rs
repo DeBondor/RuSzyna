@@ -19,7 +19,7 @@ use rsz_core::glam::{DVec2, Vec2};
 use rsz_dynamics::weather::{Railhead, Settings, adhesion_factor};
 use rsz_scenery::Georeference;
 
-pub use command::{Command, CommandError};
+pub use command::{Command, CommandError, RailPart};
 pub use setup::{Choice, Setup};
 pub use snapshot::{Snapshot, UnsoundSnapshot};
 pub use view::{Around, SkyName, Told, View};

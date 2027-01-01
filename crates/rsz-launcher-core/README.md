@@ -347,7 +347,7 @@ their range (`settings::fine`):
 - `graphics.fine`:
   `gfx.cabprobe` and `.interval`; `gfx.clouds` and `.distance`, `.interleave`, `.shadows`, `.shadows.range`, `.shadows.size`;
   `gfx.contactshadows` and `.length`, `.range`; `gfx.extraeffects`; `gfx.fog` and `.lights`, `.quality`, `.range`, `.shadows`,
-  `.temporal.share`; `gfx.grass` and `.crops`, `.density`, `.distance`, `.fadedistance`, `.far`; `gfx.lights` `.glare.fade`, `.range`,
+  `.temporal.share`; `gfx.grass` and `.crops`, `.density`, `.distance`, `.fadedistance`, `.far`, `.light`; `gfx.lights` `.glare.fade`, `.range`,
   `.shadows`, `.shadows.lamps`, `.shadows.lamps.range`, `.shadows.lamps.size`; `gfx.particles` `.soft`; `gfx.postfx` `.ao`, `.ao.cab`,
   `.ao.quality`, `.ao.radius`, `.ao.strength`, `.autoexposure`, `.chromaticaberration.enabled`, `.motionblur.enabled`,
   `.motionblur.shutter`, `.whitebalance`, `.whitebalance.temperature`, `.whitebalance.tint`; `gfx.raytracing` `.range`;

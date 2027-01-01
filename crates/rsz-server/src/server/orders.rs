@@ -87,13 +87,17 @@ impl ServerLoop {
         } else {
             save_path(dir, wanted)
         };
-        let simulation = load_simulation(dir, &self.setup.content, &path)
+        let (simulation, remarks) = load_simulation(dir, &self.setup.content, &path)
             .map_err(|error| format!("load failed: {error}"))?;
         let frame = simulation.frames();
         self.go_on_with(simulation, Said::Reloading)
             .map_err(|error| format!("the session can't be opened again, the server stops: {error}"))?;
         tracing::info!(path = %path.display(), frame, "goes on from a save");
-        Ok(format!("goes on from {} at frame {frame}", path.display()))
+        let told = format!("goes on from {} at frame {frame}", path.display());
+        Ok(std::iter::once(told)
+            .chain(remarks)
+            .collect::<Vec<_>>()
+            .join("\n"))
     }
 
     fn status(&self) -> String {

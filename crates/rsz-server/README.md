@@ -39,6 +39,7 @@ The code and the link stay the same as long as `data/server.key` is kept (and th
 
 Type `help` for the commands, `stop` or Ctrl+C to stop: the players are told and the state is saved. The next start begins the scenery anew;
 `rsz-server --load latest` goes on from where it was, and `load latest` does the same to a running server.
+In a scenery which has changed since it goes on too where that is possible. What has changed is in the log and in the answer to `load`.
 
 A role of one player goes by their public key, which `players` shows:
 

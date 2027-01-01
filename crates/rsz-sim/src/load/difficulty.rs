@@ -178,6 +178,12 @@ mod tests {
             assert_ne!(on, off, "{key} changes nothing");
             assert_eq!(set_rule(&mut on, key, "perhaps"), Set::WrongValue, "{key}");
         }
+        for key in rsz_scenery::config::NUMBERS {
+            let mut rules = Rules::default();
+            assert_eq!(set_rule(&mut rules, key, "0.31"), Set::Done, "{key}");
+            assert_ne!(rules, Rules::default(), "{key} changes nothing");
+            assert_eq!(set_rule(&mut rules, key, "perhaps"), Set::WrongValue, "{key}");
+        }
         assert_eq!(set_rule(&mut Rules::default(), "fullscreen", "yes"), Set::Unknown);
     }
 }

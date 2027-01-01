@@ -102,7 +102,7 @@ To add yours:
 
 In the Polish text `{key}` is an argument as it is; `{n|trójkąt|trójkąty|trójkątów}` a number and the word which goes with
 it, for 1, for 2 to 4 (22 to 24...) and for the others; `<what>` an argument which has a Polish word of its own in
-`src/texts/terms.rs`, in the case the text needs; and a part in `[[ ]]` is left out when its word isn't there. A message without
+`src/texts/terms.rs`, in the case the text needs, or is a fault of an overhead line, a road or a pole from the lists `FAULTS`; and a part in `[[ ]]` is left out when its word isn't there. A message without
 a Polish text, or with an unknown word outside of `[[ ]]`, stays in English.
 
 The JSON has for every fault the English text as `target`, the `key` if there is one, and the text in the language as `message`; the same with

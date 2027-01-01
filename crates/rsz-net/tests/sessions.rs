@@ -710,6 +710,67 @@ fn a_server_has_no_player_and_keeps_its_line_free() {
     assert_eq!(play.games[two].ballast, play.host.ballast);
 }
 
+/// The first game hangs, but its line lives: it must not come back by itself and push out the one begun after it, which would push it out
+/// in turn.
+#[test]
+fn of_two_games_of_one_player_the_later_one_stays() {
+    for plays in [false, true] {
+        let mut play = Play::new(config(), trains(1, 1), 12);
+        let first = if plays {
+            play.enter(1, LineQuality::GOOD)
+        } else {
+            // let in, and the scenery is never said to be ready
+            play.join(client(1), LineQuality::GOOD)
+        };
+        play.run(1.0);
+        let later = play.enter(1, LineQuality::GOOD);
+        let player = play.player(later);
+        play.run(10.0);
+        assert_eq!(play.session(first).stage(), ClientStage::Ended, "plays: {plays}");
+        assert_eq!(play.session(later).stage(), ClientStage::Playing);
+        assert_eq!(play.player(later), player, "never sent out meanwhile");
+        assert_eq!(play.net.host.players().len(), 2);
+    }
+}
+
+#[test]
+fn a_game_which_never_heard_that_it_was_replaced_does_not_push_the_later_one_out() {
+    for plays in [false, true] {
+        let mut play = Play::new(config(), trains(1, 1), 13);
+        let first = if plays {
+            play.enter(1, LineQuality::GOOD)
+        } else {
+            play.join(client(1), LineQuality::GOOD)
+        };
+        play.run(1.0);
+        // nothing reaches it, the word that it is replaced neither
+        play.net.clients[first].cut = true;
+        let later = play.enter(1, LineQuality::GOOD);
+        let player = play.player(later);
+        // it has noticed the silence and tries to come back
+        assert!(play.run_until(20.0, |play| play.session(first).stage()
+            == ClientStage::Reconnecting));
+        play.net.clients[first].cut = false;
+        for _ in 0..30 {
+            play.run(1.0);
+            assert_eq!(
+                play.session(later).stage(),
+                ClientStage::Playing,
+                "plays: {plays}"
+            );
+        }
+        assert_eq!(play.session(first).stage(), ClientStage::Ended);
+        assert_eq!(play.player(later), player);
+        // the later one comes back by itself when its own line breaks
+        play.net.clients[later].cut = true;
+        assert!(play.run_until(20.0, |play| play.session(later).stage()
+            == ClientStage::Reconnecting));
+        play.net.clients[later].cut = false;
+        assert!(play.run_until(20.0, |play| play.session(later).stage() == ClientStage::Playing));
+        assert_eq!(play.player(later), player);
+    }
+}
+
 #[test]
 fn a_game_begun_anew_takes_the_old_place() {
     let mut play = Play::new(config(), trains(2, 1), 11);

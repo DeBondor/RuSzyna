@@ -168,6 +168,8 @@ pub struct HostSession {
     strikes: tries::Tries,
     guesses: tries::Guesses,
     restricted: VecDeque<joining::Restricted>,
+    /// The keys of those who came in once more with a game begun anew, the last ones: their older game may still be there.
+    begun_anew: VecDeque<[u8; 32]>,
     /// The game was asked for the world and hasn't begun, or packs it.
     world_asked: bool,
     world_packing: bool,
@@ -224,6 +226,7 @@ impl HostSession {
             relay_limits: [config.relay_rate, config.own_relay_rate].map(state_of_relay),
             bans: std::mem::take(&mut config.bans),
             strikes: tries::Tries::default(),
+            begun_anew: VecDeque::new(),
             guesses: tries::Guesses::default(),
             restricted: VecDeque::new(),
             world_asked: false,

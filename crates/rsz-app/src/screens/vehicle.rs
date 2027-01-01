@@ -269,7 +269,7 @@ fn engine(ui: &Ui, now: &EngineState) -> Group {
     to.numbers("inspect.blowers", &now.blowers, 0, "");
     if let Some(diesel) = &now.diesel {
         to.numbers("inspect.coolers", &now.coolers, 0, "");
-        to.number("inspect.oil_pressure", diesel.oil_pressure, 2, "bar");
+        to.number("inspect.oil_pressure", diesel.oil_pressure, 2, "MPa");
         to.number("inspect.engine_temperature", diesel.engine, 1, "°C");
         to.number("inspect.oil_temperature", diesel.oil, 1, "°C");
         to.numbers("inspect.water_temperature", &diesel.water, 1, "°C");
@@ -782,6 +782,23 @@ mod tests {
         };
         assert_eq!(told(true), ui.tr("inspect.front_first"));
         assert_eq!(told(false), ui.tr("inspect.rear_first"));
+    }
+
+    #[test]
+    fn the_pressure_of_the_oil_is_in_megapascals() {
+        let ui = Ui::default();
+        let diesel = rsz_sim::inspect::DieselState {
+            oil_pressure: 0.25,
+            ..Default::default()
+        };
+        let now = EngineState {
+            diesel: Some(diesel),
+            ..EngineState::default()
+        };
+        let rows = engine(&ui, &now).rows;
+        let row = rows.iter().find(|row| row.name == ui.tr("inspect.oil_pressure"));
+        let expected = format!("{} MPa", number(ui.language(), 0.25, 2));
+        assert_eq!(row.map(|row| &*row.value), Some(&*expected));
     }
 
     #[test]

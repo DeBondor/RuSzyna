@@ -213,7 +213,7 @@ impl RunningWorld {
             }
             CommandOutcome::Refused(why) => self.refuse(why),
             CommandOutcome::NotAllowed => self.refuse(Refusal::NotAllowed),
-            CommandOutcome::NoChange | CommandOutcome::Unsupported => {}
+            CommandOutcome::NoChange => {}
         }
     }
 }

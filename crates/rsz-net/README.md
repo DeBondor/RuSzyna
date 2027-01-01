@@ -36,6 +36,9 @@ bytes, and a switch, a signal or an event a number with values.
   those whose address isn't known are in [Behind a relay](#behind-a-relay).
 - **What was taken from a player** (a role, a permission, their voice) stays taken when they leave and come in again with the same key.
   What was given to them beyond the others is gone.
+- **The same player twice** (the same key from a second game, or from the same one started again after it hung): the later one stays. The
+  earlier is closed with `CloseReason::Replaced` and doesn't come back by itself, or the two would push each other out without end. If that
+  word doesn't reach it, it is sent away when it tries to come back while the later one is there.
 
 `HostSession` and `ClientSession` are plain machines of states: bytes and the time go in, bytes and events come out.
 `Host` and `Client` run them on sockets, `VirtualNet` on a simulated bad network in virtual time.

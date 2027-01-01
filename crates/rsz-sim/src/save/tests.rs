@@ -152,7 +152,12 @@ fn cell(simulation: &Simulation) -> (String, f64) {
 /// What keeps the drive from going on in a world.
 fn reasons(saved: &Saved, world: &World) -> Vec<String> {
     match Simulation::restore_told(&world.load(), saved) {
-        Err(RestoreError::Changed { reasons, .. }) => reasons,
+        Err(RestoreError::Changed { reasons, .. }) => {
+            for reason in &reasons {
+                assert!(in_polish(reason).is_some(), "no Polish for: {reason}");
+            }
+            reasons
+        }
         other => panic!("it should be refused: {other:?}"),
     }
 }
@@ -174,6 +179,7 @@ fn a_drive_goes_on_after_things_were_added_before_its_own() {
     };
     let (mut after, remarks) = Simulation::restore_told(&changed.load(), &saved).expect("it goes on");
     assert_eq!(remarks.len(), 1, "{remarks:?}");
+    assert!(in_polish(&remarks[0]).is_some(), "{remarks:?}");
     let ((old, distance), (new, now)) = (place(&before, "wagon1"), place(&after, "wagon1"));
     assert_eq!(
         (old, new, distance.to_bits()),

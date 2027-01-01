@@ -49,6 +49,7 @@ pub const PICTURE: &[(&str, Takes)] = &[
     ("gfx.grass.distance", Takes::Number(5.0, 500.0)),
     ("gfx.grass.fadedistance", Takes::Number(5.0, 600.0)),
     ("gfx.grass.far", Takes::Switch),
+    ("gfx.grass.light", Takes::Switch),
     ("gfx.lights.glare.fade", Takes::Switch),
     ("gfx.lights.range", Takes::Number(0.0, 2000.0)),
     ("gfx.lights.shadows", LEVEL),

@@ -11,6 +11,7 @@ mod places;
 mod renumber;
 #[cfg(test)]
 mod tests;
+mod texts;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -38,6 +39,7 @@ use crate::people::PersonState;
 use crate::people::doors::Doors;
 use crate::rules::Rules;
 use crate::save::matching::{Kept, Moved};
+pub use crate::save::texts::in_polish;
 use crate::script::Work;
 use crate::signals::Dispatch;
 use crate::sim::Simulation;

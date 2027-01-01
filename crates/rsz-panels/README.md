@@ -74,8 +74,6 @@ A vehicle another machine moves is known here only by what is seen of it. Its pa
 
 ## Missing
 
-- **Rails in the open air**: `rsz_weather::Command` has none for `World::railhead`, so the four values are shown and can't be changed
-  (`CommandOutcome::Unsupported`).
 - **Cumulative contact breaks of a pantograph**: `WorldVehicle` doesn't count them.
 - **OpenGL figures of the renderer** of the original, which ours doesn't have.
 - The fog goes to 25 000 m, as far as `rsz-weather` takes it; the slide of the original goes to 50 000 m.

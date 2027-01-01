@@ -100,8 +100,7 @@ pub fn build(sim: &Simulation, context: &Context, selected: Option<VehicleId>) -
                 unit: "",
             },
             command: PanelCommand::SetRailhead { field, value },
-            // rsz-weather does not expose direct Railhead mutation yet
-            enabled: false,
+            enabled: !is_guest,
         });
     }
     rails_sec.commands.push(CommandItem {

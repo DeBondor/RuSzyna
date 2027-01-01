@@ -927,11 +927,13 @@ impl Displays {
             let state = match (picture, face.shines) {
                 (Some((texture, _)), true) => SubmodelState {
                     screen: Some(texture),
+                    emission: face.strength(&instance.states),
                     ..state
                 },
                 // switched off
                 (None, true) => SubmodelState {
                     screen: Some(black),
+                    emission: face.strength(&instance.states),
                     ..state
                 },
                 (picture, false) => {

@@ -87,7 +87,18 @@ impl HostSession {
             .members
             .iter()
             .find(|member| member.peer.is_some_and(|known| known.identity == peer.identity));
-        if let Some(player) = known.map(|member| member.id) {
+        if let Some((player, current)) = known.map(|member| (member.id, member.conn)) {
+            if hello.resume.is_none() {
+                self.welcome_back(conn, player, hello);
+                self.remember_begun_anew(peer.identity);
+                return;
+            }
+            // the older of two games, which wasn't reached by the word that it is replaced and takes its line for broken
+            let current = current.and_then(|current| self.connections.get(&current));
+            let is_there = current.is_some_and(|current| self.now - current.heard < watch::FALTERING);
+            if is_there && self.begun_anew.contains(&peer.identity) {
+                return self.close(conn, CloseReason::Replaced);
+            }
             return self.welcome_back(conn, player, hello);
         }
         if let Some(connection) = self.connections.get_mut(&conn) {
@@ -95,6 +106,14 @@ impl HostSession {
             connection.request = request;
         }
         self.see_stranger(conn);
+    }
+
+    fn remember_begun_anew(&mut self, identity: [u8; 32]) {
+        self.begun_anew.retain(|other| *other != identity);
+        if self.begun_anew.len() >= MAX_PLAYERS {
+            self.begun_anew.pop_front();
+        }
+        self.begun_anew.push_back(identity);
     }
 
     /// Somebody who waits to be let in has come once more, for their game was begun anew or the line broke: the older connection goes, or
@@ -117,7 +136,7 @@ impl HostSession {
             })
             .collect();
         for (other, _) in &older {
-            self.close(*other, CloseReason::Lost);
+            self.close(*other, CloseReason::Replaced);
         }
         older.into_iter().find_map(|(_, asked)| asked)
     }
@@ -212,7 +231,7 @@ impl HostSession {
             self.connections.remove(&old);
             self.outputs.push_back(HostOutput::Close {
                 conn: old,
-                reason: CloseReason::Lost,
+                reason: CloseReason::Replaced,
             });
             self.lose(player);
             if self.member(player).is_none() {

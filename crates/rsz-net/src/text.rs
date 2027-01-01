@@ -172,6 +172,11 @@ pub const SENTENCES: &[(&str, &str, &str)] = &[
         "The connection with the host was lost and couldn't be restored. The session may still be running: you can join it again.",
     ),
     (
+        "net.ended.replaced",
+        "Dołączono do tej sesji z innej uruchomionej gry i to ona ma teraz twoje miejsce.",
+        "You have joined this session from another running game, and your place is there now.",
+    ),
+    (
         "net.ended.another_session",
         "Gospodarz zaczął nową sesję. Dołącz do niej jeszcze raz.",
         "The host has begun another session. Join it again.",

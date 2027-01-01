@@ -32,6 +32,8 @@ pub enum CloseReason {
     Misbehaviour,
     /// Nothing came for too long, or the line broke.
     Lost,
+    /// The same player has come in by another connection, which has the place now.
+    Replaced,
 }
 
 impl CloseReason {
@@ -42,6 +44,7 @@ impl CloseReason {
             CloseReason::Refused => 2,
             CloseReason::Misbehaviour => 3,
             CloseReason::Lost => 4,
+            CloseReason::Replaced => 5,
         }
     }
 
@@ -51,6 +54,7 @@ impl CloseReason {
             1 => CloseReason::Goodbye,
             2 => CloseReason::Refused,
             3 => CloseReason::Misbehaviour,
+            5 => CloseReason::Replaced,
             _ => CloseReason::Lost,
         }
     }

@@ -22,7 +22,7 @@ use rsz_net::roles::Permission;
 use rsz_scenery::{Action as Deed, Entry, Item, Lines, Options, Sources, Triangles, Visitor, Way};
 use rsz_sim::load::{Content, Wish};
 use rsz_sim::net::{HostBridge, Terms, channels};
-use rsz_sim::{Action, Player, Rights, Simulation};
+use rsz_sim::{Action, Player, RestoreError, Rights, Saved, Simulation};
 use rsz_text::Diagnostics;
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
@@ -92,14 +92,13 @@ pub(super) fn build_simulation(
 ) -> Result<(Simulation, bool), ServerError> {
     let dir = &config.autosave.dir;
     if let Some(path) = wanted {
-        let simulation = load_simulation(dir, content, path)?;
+        let (simulation, _) = load_simulation(dir, content, path)?;
         tracing::info!(path = %path.display(), frame = simulation.frames(), "goes on from a save");
         return Ok((simulation, false));
     }
     if config.autosave.restore_after_crash && RunMarker::was_unclean(dir) {
-        match latest_valid_autosave(dir).map(|(path, saved)| (path, Simulation::restore(content, &saved))) {
-            Some((path, Ok(mut simulation))) => {
-                tidy_up(&mut simulation);
+        match latest_valid_autosave(dir).map(|(path, saved)| (path, go_on(content, &saved))) {
+            Some((path, Ok((simulation, _)))) => {
                 let frame = simulation.frames();
                 tracing::warn!(path = %path.display(), frame, "the server broke down before: goes on from the newest autosave");
                 return Ok((simulation, true));
@@ -133,12 +132,13 @@ pub(super) fn fresh_simulation(
     Ok(simulation)
 }
 
-/// Goes on from a save, or from the newest autosave with `latest`.
+/// Goes on from a save, or from the newest autosave with `latest`. With what is to be told of a scenery which has changed since; it is in
+/// the log already.
 pub(super) fn load_simulation(
     dir: &Path,
     content: &Arc<Content>,
     path: &Path,
-) -> Result<Simulation, ServerError> {
+) -> Result<(Simulation, Vec<String>), ServerError> {
     let saved = if path == Path::new("latest") {
         let newest = latest_valid_autosave(dir).ok_or_else(|| PersistError::Invalid {
             path: dir.to_path_buf(),
@@ -148,9 +148,17 @@ pub(super) fn load_simulation(
     } else {
         load_saved(path)?
     };
-    let mut simulation = Simulation::restore(content, &saved)?;
+    Ok(go_on(content, &saved)?)
+}
+
+/// A saved state in its scenery, without the people of then.
+fn go_on(content: &Arc<Content>, saved: &Saved) -> Result<(Simulation, Vec<String>), RestoreError> {
+    let (mut simulation, remarks) = Simulation::restore_told(content, saved)?;
+    for remark in &remarks {
+        tracing::warn!("{remark}");
+    }
     tidy_up(&mut simulation);
-    Ok(simulation)
+    Ok((simulation, remarks))
 }
 
 /// The people of a save aren't there any more: players get new numbers in the new session. Their trains are braked.
@@ -398,4 +406,67 @@ fn throwing_events(content: &Content) -> Vec<EventId> {
         "shunters may launch the events of switches"
     );
     events
+}
+
+#[cfg(test)]
+mod tests {
+    use rsz_sim::load::Watch;
+
+    use super::*;
+
+    /// An event which waits for its time, so a drive can't go on without it.
+    const EVENT: &str = "event onstart_potem updatevalues 300 kom koniec 8 * endevent\n";
+
+    fn track(name: &str, from: f64, to: f64) -> String {
+        let length = to - from;
+        format!(
+            "node -1 0 {name} track normal {length} 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 {from} 0  0 0 0  0 0 0  0 0 {to} 0  0 endtrack\n"
+        )
+    }
+
+    /// A scenery made up here.
+    fn world(text: &str) -> Arc<Content> {
+        let folder = tempfile::tempdir().expect("a folder");
+        fs::create_dir(folder.path().join("scenery")).expect("one in it");
+        fs::write(folder.path().join("scenery/proba.scn"), text).expect("a file");
+        let files = build_vfs(&[folder.path().to_path_buf()]).expect("one layer");
+        let wish = Wish {
+            scenery: "proba.scn".into(),
+            ..Wish::default()
+        };
+        let content = Content::load(files, &wish, &Watch::default());
+        content.unwrap_or_else(|_| panic!("it can be read"))
+    }
+
+    #[test]
+    fn a_save_goes_on_in_a_changed_scenery_and_tells_what_has_changed() {
+        let plain_track = track("tor", 0.0, 1000.0);
+        let cell = "node -1 0 kom memcell 5 0 5 pusto 0 0 none endmemcell\n";
+        let without = format!("{plain_track}{cell}FirstInit\n");
+        let own = format!("{plain_track}{cell}{EVENT}FirstInit\n");
+        let before = world(&own);
+        let mut simulation = Simulation::new(&before, ServerConfig::default().rules());
+        simulation.step();
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("a.sav");
+        let saved = simulation.save().expect("it can be saved");
+        crate::persistence::save_now(&saved, &path).expect("and written");
+        let load = |text: &str| load_simulation(folder.path(), &world(text), &path);
+
+        let (_, remarks) = load(&own).expect("the same scenery");
+        assert!(remarks.is_empty(), "{remarks:?}");
+        let (_, remarks) =
+            load(&format!("{}{own}", track("nowy", -3000.0, -2000.0))).expect("it has one more");
+        assert_eq!(remarks.len(), 1, "{remarks:?}");
+        assert!(remarks[0].starts_with("the scenery isn't what it was"));
+        let Err(why) = load(&without) else {
+            panic!("its event is gone");
+        };
+        assert!(
+            why.to_string()
+                .contains("the event onstart_potem isn't in the scenery"),
+            "{why}"
+        );
+    }
 }

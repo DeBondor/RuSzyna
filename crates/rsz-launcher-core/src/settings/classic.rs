@@ -22,7 +22,7 @@ const LEFT: &[(&str, &str)] = &[
          gfx.framebuffer.width gfx.geometry.compact gfx.geometry.compact.cache gfx.geometry.shared gfx.gldebug gfx.gpucull \
          gfx.gpucull.bucketrange gfx.gpucull.models gfx.gpucull.multidraw gfx.gpucull.occlusion gfx.gpucull.occlusion.instances \
          gfx.gpucull.reflections gfx.gpucull.shadows gfx.gpucull.shadows.headlights gfx.gpucull.shadows.lamps gfx.gpucull.sleepers \
-         gfx.gpucull.walkcache gfx.grass.classic gfx.grass.ground gfx.grass.light gfx.grass.shade gfx.instancedlights \
+         gfx.gpucull.walkcache gfx.grass.classic gfx.grass.ground gfx.grass.shade gfx.instancedlights \
          gfx.interior.bounce gfx.lights.cab gfx.lights.cab.bounce gfx.lights.cab.intensity gfx.lights.clustered \
          gfx.lights.clusterheatmap gfx.lights.compartment.intensity gfx.lights.freespot.far gfx.lights.freespot.intensity \
          gfx.lights.freespot.mincone gfx.lights.headlights gfx.lights.hideglow gfx.lights.lamps.gain gfx.lights.lamps.range \

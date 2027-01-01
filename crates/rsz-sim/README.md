@@ -23,6 +23,7 @@ roads, weather, animals and people. It joins the crates which know one thing eac
   from it goes on to the bit as the one which was saved. Taking it changes nothing, so it can be done at any time. A scenery changed since is
   taken too when everything the drive needs is still where it was (`save/matching.rs`): what was added begins as in a new drive, and what
   is in the way is told (`RestoreError::Changed`). `Simulation::restore_told` also gives the remarks.
+  `save::in_polish` has the reasons and the remarks in Polish.
 - **`signals`** has the signals of the scenery by their meaning, the routes of a dispatcher and the tools of an instructor, see below.
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
 - **`record`** fills the black box and the driving log with its score.

@@ -1061,6 +1061,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Tę sesję może zapisać tylko gospodarz.",
     ),
     (
+        "save.changed",
+        "One can't go on with this drive, as its scenery has changed since: {reasons}",
+        "Nie można kontynuować tej jazdy, bo sceneria zmieniła się od jej zapisania: {reasons}",
+    ),
+    (
         "save.damaged",
         "One can't go on with this drive: {reason}",
         "Nie można kontynuować tej jazdy: {reason}",

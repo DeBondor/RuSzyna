@@ -284,7 +284,9 @@ impl Wishes {
         if let Some(rank) = self.number("shadow_rank") {
             made.shadow_rank = rank as i32;
         }
-        made.nature.plant_shade = self.switch("plant_shade").unwrap_or(false);
+        if let Some(on) = self.switch("plant_shade") {
+            made.nature.plant_shade = on;
+        }
         let look = &mut made.look;
         if let Some(on) = self.switch("cab_eye") {
             look.cab_eye = on;
@@ -358,6 +360,20 @@ mod tests {
         let settings = Settings::default();
         let made = super::super::of_renderer(&settings);
         assert_eq!(Wishes::default().over(&settings, made.clone()), made);
+    }
+
+    #[test]
+    fn the_shades_of_plants_of_an_ini_stay_unless_the_player_wishes_otherwise() {
+        let mut settings = Settings::default();
+        settings.graphics.fine = "gfx.grass.light yes".into();
+        let shaded = |wishes: &Wishes| {
+            let made = wishes.over(&settings, super::super::of_renderer(&settings));
+            made.nature.plant_shade
+        };
+        let mut wishes = Wishes::default();
+        assert!(shaded(&wishes));
+        assert!(wishes.set("lens.plant_shade", &false.into()));
+        assert!(!shaded(&wishes));
     }
 
     #[test]

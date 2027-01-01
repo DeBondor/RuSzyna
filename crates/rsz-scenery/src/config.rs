@@ -3,8 +3,8 @@
 //! `config ... endconfig`: settings of the game which a scenery changes.
 //!
 //! In the original a scenery could set whatever `eu07.ini` sets, but for a short list of what is dangerous. Here it is the other
-//! way round: there is a list of what a scenery may set, [`ALLOWED`] and [`RULES`], with what the sceneries of the installation use and what
-//! belongs to a scenario. All the rest is the player's.
+//! way round: there is a list of what a scenery may set, [`ALLOWED`], [`RULES`] and [`NUMBERS`], with what the sceneries of the
+//! installation use and what belongs to a scenario. All the rest is the player's.
 
 use serde::{Deserialize, Serialize};
 
@@ -96,8 +96,8 @@ pub enum Buckling {
     Automatic,
 }
 
-/// The rules of the simulation a scenery may set. What their values mean is up to who runs it.
-pub const RULES: [&str; 18] = [
+/// The rules of the simulation a scenery may set, those which are switches or words. What their values mean is up to who runs it.
+pub const RULES: [&str; 34] = [
     "ai.trainman",
     "ai.brakesetting.cw1",
     "ai.powerlessahead",
@@ -116,7 +116,59 @@ pub const RULES: [&str; 18] = [
     "physics.derailment",
     "physics.derailment.runthrough",
     "physics.derailment.trustlimits",
+    "catenary.arcing",
+    "driverfigure.followsdirection",
+    "physics.snow",
+    "physics.weather",
+    "physics.weather.adhesion",
+    "physics.weather.airdensity",
+    "physics.weather.arcs",
+    "physics.weather.brakes",
+    "physics.weather.glaze",
+    "physics.weather.pantographs",
+    "physics.weather.rimehard",
+    "physics.weather.rimesoft",
+    "physics.weather.wetsnow",
+    "physics.weather.wind",
+    "physics.weather.wireshadows",
+    "physics.weather.wirewind",
 ];
+
+/// The rules which are numbers: how much the weather does to trains and wires.
+pub const NUMBERS: [&str; 27] = [
+    "physics.weather.arcbrightness",
+    "physics.weather.brakeicecastiron",
+    "physics.weather.brakeicecomposite",
+    "physics.weather.brakeicedisc",
+    "physics.weather.brakewetcastiron",
+    "physics.weather.brakewetcomposite",
+    "physics.weather.brakewetdisc",
+    "physics.weather.breakglaze",
+    "physics.weather.breakrimehard",
+    "physics.weather.breakrimesoft",
+    "physics.weather.breaktime",
+    "physics.weather.breakwetsnow",
+    "physics.weather.emulsion",
+    "physics.weather.ice",
+    "physics.weather.leaves",
+    "physics.weather.leavesdry",
+    "physics.weather.leaveswet",
+    "physics.weather.minimum",
+    "physics.weather.passrecovery",
+    "physics.weather.sand",
+    "physics.weather.snow",
+    "physics.weather.trailingshare",
+    "physics.weather.wet",
+    "physics.weather.windyaw",
+    "physics.weather.wirediameter",
+    "physics.weather.wireicebreaks",
+    "physics.weather.wiretension",
+];
+
+/// Whether a key is one of [`RULES`] or [`NUMBERS`].
+fn is_rule(key: &str) -> bool {
+    RULES.contains(&key) || NUMBERS.contains(&key)
+}
 
 /// The other keys a scenery may set.
 pub const ALLOWED: [&str; 18] = [
@@ -142,7 +194,7 @@ pub const ALLOWED: [&str; 18] = [
 
 /// Whether a scenery may set a key, which is in small letters.
 fn is_allowed(key: &str) -> bool {
-    ALLOWED.contains(&key) || RULES.contains(&key)
+    ALLOWED.contains(&key) || is_rule(key)
 }
 
 /// The keys only `eu07.ini` sets in the original too, and how many words come after each: they would start programs, open
@@ -280,7 +332,7 @@ fn read_setting(key: &str, value: &str) -> Result<Option<Setting>, Refusal> {
             "auto" => Buckling::Automatic,
             _ => Buckling::Scenery,
         }),
-        rule if RULES.contains(&rule) => {
+        rule if is_rule(rule) => {
             if value.is_empty() {
                 return Err(Refusal::Value);
             }
@@ -404,7 +456,7 @@ mod tests {
 
     #[test]
     fn how_hard_a_scenario_is_and_its_weather_are_its_own() {
-        for key in RULES {
+        for key in RULES.into_iter().chain(NUMBERS) {
             let expected = Setting::Rule {
                 key: key.to_owned(),
                 value: "no".to_owned(),

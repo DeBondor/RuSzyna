@@ -69,6 +69,16 @@ fn time_and_date_parsers_validate_ranges() {
 }
 
 #[test]
+fn a_server_can_keep_a_large_scenery_by_regions() {
+    let on = |text: &str| {
+        let config = ServerConfig::from_toml(text).expect("it can be read");
+        config.wish().expect("it makes sense").regions.on
+    };
+    assert!(!on("") && !on(DEFAULT_CONFIG_TOML));
+    assert!(on("[server]\nregions = true"));
+}
+
+#[test]
 fn a_misspelt_name_is_an_error() {
     let error = ServerConfig::from_toml("[session]\nmax_player = 3\n").unwrap_err();
     assert!(error.to_string().contains("max_player"), "{error}");

@@ -5,6 +5,7 @@
 use rsz_core::glam::{Mat4, Vec2, Vec3};
 use rsz_model::{Geometry, Kind, Model, Skin, Submodel, SubmodelId, Surface};
 use rsz_render::PreparedModel;
+use rsz_render::frame::SubmodelState;
 use rsz_render::material::ModelMaterials;
 use rsz_render::mesh::PrepareOptions;
 
@@ -23,6 +24,8 @@ pub struct Face {
     pub submodel: u32,
     /// It shines by itself, so it is a display. Otherwise it is a sheet of paper, or a strip a pen writes on.
     pub shines: bool,
+    /// How strongly it shines when it does, 0 to 1.
+    pub level: f32,
     /// The skin a picture is given to it by when it doesn't shine, from 0 on. There are four.
     pub skin: usize,
     /// In the frame of the submodel.
@@ -156,6 +159,7 @@ impl Faces {
             Some(Face {
                 submodel: id.index() as u32,
                 shines: lit[place] || skins[place] >= Skin::COUNT,
+                level: submodel.light_level,
                 skin: skins[place],
                 triangles,
                 surfaces,
@@ -186,6 +190,15 @@ impl Faces {
 }
 
 impl Face {
+    /// How strongly the picture on a shining face shines: as the model of the cab is told at the moment, or else as the model says.
+    /// Nothing for its full strength, which a display has without any word.
+    pub fn strength(&self, told: &[SubmodelState]) -> Option<f32> {
+        let told = told.iter().find(|state| state.submodel == self.submodel);
+        let level = told.and_then(|state| state.emission).unwrap_or(self.level);
+        // what isn't a number doesn't dim it either
+        (level < 1.0).then(|| level.max(0.0))
+    }
+
     /// Submodels sharing this screen's material, for phone screen splitting and tap hit-testing.
     pub(crate) fn phone_surfaces(&self) -> Vec<crate::phone::ScreenSurface> {
         self.surfaces
@@ -287,6 +300,43 @@ mod tests {
         // the screen on a door which was opened
         let opened = Mat4::from_translation(Vec3::X * 3.0) * place;
         assert_eq!(face.hit(&opened, Vec3::new(0.5, 0.5, 0.0), Vec3::Z), None);
+    }
+
+    #[test]
+    fn a_screen_shines_as_strongly_as_its_model_says_and_the_cab_is_told() {
+        let model = cab();
+        let strength = |model: &Model, told: &[SubmodelState]| {
+            let faces = Faces::of_screens(model, &["screen01".to_owned()], |_| true);
+            faces.faces[0].as_ref().expect("a screen").strength(told)
+        };
+        let told = |submodel: u32, emission: Option<f32>| SubmodelState {
+            submodel,
+            emission,
+            ..SubmodelState::default()
+        };
+        assert_eq!(strength(&model, &[]), None);
+        assert_eq!(strength(&model, &[told(1, Some(0.2)), told(2, None)]), None);
+        assert_eq!(
+            strength(&model, &[told(1, Some(0.2)), told(2, Some(0.5))]),
+            Some(0.5)
+        );
+        for (level, expected) in [
+            (0.25, Some(0.25)),
+            (1.0, None),
+            (7.0, None),
+            (-1.0, Some(0.0)),
+            (f32::NAN, None),
+        ] {
+            let mut dimmed = cab();
+            let mut screen = quad("dim", Surface::Material("screen".into()), 0.0);
+            screen.light_level = level;
+            let root = dimmed.add(None, Submodel::new("dimmed", Kind::Group));
+            let id = dimmed.add(Some(root), screen);
+            let faces = Faces::of_screens(&dimmed, &["dim".to_owned()], |_| true);
+            let face = faces.faces[0].as_ref().expect("a screen");
+            assert_eq!(face.strength(&[]), expected, "{level}");
+            assert_eq!(face.strength(&[told(id.index() as u32, Some(0.75))]), Some(0.75));
+        }
     }
 
     #[test]
