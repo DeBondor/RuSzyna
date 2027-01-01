@@ -18,6 +18,7 @@ use crate::material::{Features, MaterialDesc, Role, TEXTURES};
 use crate::mesh::PreparedModel;
 use crate::textures::{CanvasBrush, PreparedTexture, Textures};
 use crate::tint::Tint;
+use crate::trees::SwayStore;
 
 /// Something the renderer needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -174,6 +175,8 @@ pub struct Resources {
     screens: HashMap<TextureId, MaterialId>,
     /// How much of each bone the corners of the models follow which bend.
     pub(crate) weights: WeightStore,
+    /// How the corners of the generated trees go in the wind.
+    pub(crate) sways: SwayStore,
     yellow: wgpu::TextureView,
     red: wgpu::TextureView,
     frame: u64,
@@ -270,6 +273,7 @@ impl Resources {
             plain: MaterialId(0),
             screens: HashMap::new(),
             weights: WeightStore::new(gpu),
+            sways: SwayStore::new(gpu),
             // of a physical material without these textures: no hollows, rough, no metal; varnish all over, as smooth as can be
             yellow: solid("yellow", [255, 255, 0, 255], linear),
             red: solid("red", [255, 0, 0, 255], linear),
@@ -378,6 +382,7 @@ impl Resources {
         if let Some(place) = slot.held() {
             self.geometry.give(place);
         }
+        self.sways.give(id.0);
         slot.asked = true;
         slot.known = true;
         // on a full card it isn't to go before anybody could see it
@@ -421,6 +426,7 @@ impl Resources {
             slot.model = PreparedModel::default();
             slot.state = ModelState::Failed;
             self.weights.put(id.0, Vec::new());
+            self.sways.give(id.0);
         }
         self.arriving.retain(|other| *other != id);
     }

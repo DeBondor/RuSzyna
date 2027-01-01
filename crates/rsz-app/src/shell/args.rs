@@ -22,7 +22,9 @@ pub struct Args {
     #[arg(long)]
     pub mute: bool,
     /// Pictures without a window: draw so many frames from each camera, save the last one, and end
-    #[arg(long, value_name = "NUMBER", requires = "screenshot")]
+    #[arg(long, value_name = "NUMBER")]
+    // with the diagnostic channel or a script the pictures may be asked for there
+    #[cfg_attr(not(feature = "diagnostics"), arg(requires = "screenshot"))]
     pub headless_frames: Option<u32>,
     /// Where the picture of --headless-frames goes, as walk.png. With several cameras a number is put before the ending
     #[arg(long, value_name = "FILE", requires = "headless_frames")]
@@ -98,6 +100,19 @@ pub struct Args {
     /// With --quit-after: how long the card works on each part of a picture, too
     #[arg(long, hide = true)]
     pub passes: bool,
+    /// Opens the diagnostic channel on this port of 127.0.0.1; 0 takes a free one, which the log tells
+    #[cfg(feature = "diagnostics")]
+    #[arg(long, value_name = "PORT", hide = true)]
+    pub diagnostics_port: Option<u16>,
+    /// What a tool has to say first on the diagnostic channel. Without it the game makes one and writes it to the log
+    #[cfg(feature = "diagnostics")]
+    #[arg(long, value_name = "TOKEN", hide = true, requires = "diagnostics_port")]
+    #[arg(value_parser = clap::builder::NonEmptyStringValueParser::new())]
+    pub diagnostics_token: Option<String>,
+    /// Plays the input written in this file, line by line, once the scenery is there. The player's own is ignored from its first one on
+    #[cfg(feature = "diagnostics")]
+    #[arg(long, value_name = "FILE", hide = true)]
+    pub input_script: Option<PathBuf>,
 }
 
 /// A place to look from.
@@ -390,5 +405,46 @@ mod tests {
         }
         assert!("0x5".parse::<Size>().is_err() && "99999x5".parse::<Size>().is_err());
         assert!(Args::try_parse_from(["ruszyna-game", "--screenshot=a.png"]).is_err());
+    }
+
+    #[cfg(not(feature = "diagnostics"))]
+    #[test]
+    fn diagnostic_flags_are_absent_without_feature() {
+        assert!(Args::try_parse_from(["ruszyna-game", "--diagnostics-port=7007"]).is_err());
+        assert!(Args::try_parse_from(["ruszyna-game", "--diagnostics-token=secret"]).is_err());
+        assert!(Args::try_parse_from(["ruszyna-game", "--input-script=test.txt"]).is_err());
+    }
+
+    #[cfg(feature = "diagnostics")]
+    #[test]
+    fn diagnostic_flags_parse_and_stay_hidden() {
+        use clap::CommandFactory;
+
+        let args = Args::try_parse_from([
+            "ruszyna-game",
+            "--headless-frames=100",
+            "--diagnostics-port=7007",
+            "--diagnostics-token=tok123",
+            "--input-script=selftest.txt",
+        ])
+        .expect("diagnostic args");
+        assert_eq!(args.headless_frames, Some(100));
+        assert!(args.screenshot.is_none());
+        assert_eq!(args.diagnostics_port, Some(7007));
+        assert_eq!(args.diagnostics_token.as_deref(), Some("tok123"));
+        assert_eq!(args.input_script, Some(PathBuf::from("selftest.txt")));
+
+        let refused = |args: &[&str]| {
+            let args = std::iter::once("ruszyna-game").chain(args.iter().copied());
+            Args::try_parse_from(args).is_err()
+        };
+        assert!(refused(&["--diagnostics-token=a"]), "a token for nothing");
+        assert!(refused(&["--diagnostics-port=1", "--diagnostics-token="]));
+        assert!(refused(&["--diagnostics-port=65536"]));
+
+        let help = Args::command().render_help().to_string();
+        assert!(!help.contains("--diagnostics-port"));
+        assert!(!help.contains("--diagnostics-token"));
+        assert!(!help.contains("--input-script"));
     }
 }

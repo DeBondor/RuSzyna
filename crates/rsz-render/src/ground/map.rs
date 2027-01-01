@@ -254,7 +254,7 @@ impl GroundMap {
             volume: Frustum::of(&clip),
             texel: made.texel,
             far: f32::INFINITY,
-            casts: Casts::Still,
+            casts: Casts::Above,
         });
     }
 

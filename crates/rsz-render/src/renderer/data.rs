@@ -141,6 +141,10 @@ impl Renderer {
                     binding: 14,
                     resource: self.resources.weights.buffer().as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 15,
+                    resource: self.resources.sways.buffer().as_entire_binding(),
+                },
             ],
         })
     }

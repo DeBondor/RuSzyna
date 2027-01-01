@@ -148,6 +148,13 @@ impl Draw {
         self
     }
 
+    /// The same for a map of shadows with a part of a generated tree: its trunk and its branches go with the leaves, or they would stand in the
+    /// shadow of themselves.
+    pub fn deep_swaying(mut self) -> Self {
+        self.key |= 1 << 61;
+        self.unknown()
+    }
+
     /// With nothing known of it.
     pub fn unknown(mut self) -> Self {
         self.known = Known::NOTHING;

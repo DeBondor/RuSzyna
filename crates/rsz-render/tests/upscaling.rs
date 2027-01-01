@@ -424,7 +424,7 @@ fn the_size_follows_the_load() {
         let mut settings = temporal(Method::Blend, scale, 0.0);
         settings.upscaling.frame_time = frame_time;
         settings.upscaling.least_scale = 0.5;
-        let mut stage = Stage::new(SMALL, settings)?;
+        let mut stage = Stage::new((1280, 720), settings)?;
         if !stage.renderer.gpu.has(wgpu::Features::TIMESTAMP_QUERY) {
             println!("SKIPPED, the card has no clock");
             return None;
@@ -441,19 +441,24 @@ fn the_size_follows_the_load() {
                 .poll(wgpu::PollType::wait_indefinitely());
             polled.expect("the card answers");
         }
+        let took = stage.renderer.times().map(|times| times.whole);
+        println!("the last frame took {took:?} ms, {} wide", widths[199]);
         Some(widths)
     };
-    // no card draws a frame in a ten thousandth of a second
+    // no card draws a frame of this size in a ten thousandth of a second. A fast one is near it with a picture as small as the others here
     let Some(hard) = shoot(Some(0.1), 1.0) else {
         return;
     };
-    assert_eq!((hard[0], hard[199]), (320, 160), "down to the limit: {hard:?}");
+    assert_eq!((hard[0], hard[199]), (1280, 640), "down to the limit: {hard:?}");
     let changes = hard.windows(2).filter(|pair| pair[0] != pair[1]).count();
     assert!(changes <= 4, "{changes} changes");
     let easy = shoot(Some(1000.0), 0.8).expect("there is a clock");
-    assert!(easy.iter().all(|&width| width == 256), "no larger than it may be");
+    assert!(
+        easy.iter().all(|&width| width == 1024),
+        "no larger than it may be"
+    );
     let off = shoot(None, 0.8).expect("there is a clock");
-    assert!(off.iter().all(|&width| width == 256));
+    assert!(off.iter().all(|&width| width == 1024));
 }
 
 #[test]

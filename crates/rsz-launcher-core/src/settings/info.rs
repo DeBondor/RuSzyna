@@ -117,6 +117,17 @@ pub(super) const SETTINGS: &[Entry] = &[
     detail("graphics.windscreen", LEVELS),
     detail("graphics.track", LEVELS),
     advanced("graphics.grass_everywhere", Kind::Switch),
+    advanced("graphics.trees_for_flat", Kind::Switch),
+    advanced(
+        "graphics.tree_season",
+        Kind::Choice(&["auto", "spring", "summer", "autumn", "winter"]),
+    ),
+    advanced("graphics.tree_leaves", Kind::Number(0.05, 1.0, 0.05)),
+    advanced("graphics.tree_detail", Kind::Switch),
+    advanced("graphics.tree_wind", Kind::Switch),
+    advanced("graphics.tree_translucency", Kind::Switch),
+    advanced("graphics.tree_simple_shadows", Kind::Switch),
+    advanced("graphics.tree_fade", Kind::Switch),
     simple("sound.enabled", Kind::Switch),
     simple(
         "sound.output",

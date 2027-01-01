@@ -13,6 +13,7 @@ use crate::bending::Bending;
 use crate::ids::MaterialId;
 use crate::material::ModelMaterials;
 pub use crate::tint::Tint;
+use crate::trees::{Swaying, Tree, packed};
 
 /// A corner of a triangle on the card.
 #[repr(C)]
@@ -181,6 +182,8 @@ pub struct PreparedModel {
     pub(crate) centre: Vec3,
     pub(crate) radius: f32,
     pub(crate) bending: Bending,
+    /// Of a generated tree: how it sways, and its levels.
+    pub(crate) tree: Option<Box<Tree>>,
 }
 
 /// Whether a submodel stays on its own.
@@ -245,10 +248,37 @@ struct Likeness {
     numbers: [u32; 8],
 }
 
+/// How the corners of a part of a generated tree go in the wind, and whether it is of leaves which have the shade of their tree.
+#[derive(Default)]
+struct Leaning {
+    sways: Vec<Swaying>,
+    shaded: bool,
+}
+
+impl Leaning {
+    /// The corners of a mesh follow. One which says nothing of them stands still.
+    fn add(&mut self, geometry: &rsz_model::Geometry) {
+        let own = geometry.user_data();
+        let of = |corner: usize| own.get(corner).copied().unwrap_or(Vec4::ZERO);
+        self.sways
+            .extend((0..geometry.vertices().len()).map(|corner| packed(of(corner))));
+        self.shaded |= own.iter().any(|data| rsz_trees::tree_leaf(true, *data));
+    }
+}
+
 impl PreparedModel {
     /// Makes a model ready. A name of a material which is not in `materials` leaves its submodels with their plain colour.
     pub fn new(model: &Model, materials: &ModelMaterials, options: &PrepareOptions<'_>) -> Self {
-        Self::make(model, None, materials, options)
+        Self::make(model, None, materials, options, false)
+    }
+
+    /// The same for a tree of `rsz-trees`, whose `user_data` tell how each corner goes in the wind. Its materials are to be made with
+    /// [`MaterialDesc::on_generated_tree`](crate::material::MaterialDesc::on_generated_tree). Nothing in it moves in any other way.
+    pub fn tree(model: &Model, materials: &ModelMaterials) -> Self {
+        let options = PrepareOptions {
+            join: Some(&|_, _| false),
+        };
+        Self::make(model, None, materials, &options, true)
     }
 
     /// The same for a model with bones: its meshes bend by the transforms of their bones in [`Instance::pose`], which a rig gives with
@@ -256,7 +286,7 @@ impl PreparedModel {
     ///
     /// [`Instance::pose`]: crate::frame::Instance::pose
     pub fn rigged(rigged: &Rigged, materials: &ModelMaterials, options: &PrepareOptions<'_>) -> Self {
-        Self::make(&rigged.model, Some(rigged), materials, options)
+        Self::make(&rigged.model, Some(rigged), materials, options, false)
     }
 
     fn make(
@@ -264,8 +294,12 @@ impl PreparedModel {
         rigged: Option<&Rigged>,
         materials: &ModelMaterials,
         options: &PrepareOptions<'_>,
+        is_tree: bool,
     ) -> Self {
-        let mut prepared = Self::default();
+        let mut prepared = Self {
+            tree: is_tree.then(|| Box::new(Tree::of(model))),
+            ..Self::default()
+        };
         // corners which belong to lamps are parted at the end, so that the numbers of the submodels stay
         let mut of_lamps: Vec<(usize, &[LightVertex], usize)> = Vec::new();
         let rest = model.rest_transforms();
@@ -273,7 +307,7 @@ impl PreparedModel {
         let mut ranges: Vec<(f32, f32)> = Vec::with_capacity(model.len());
         // the submodel each one moves with: itself, or the nearest one above it which can move; `None` is the model
         let mut anchors: Vec<Option<u32>> = Vec::with_capacity(model.len());
-        let mut joined: HashMap<Likeness, (Part, Vec<GpuVertex>, Vec<u32>)> = HashMap::new();
+        let mut joined: HashMap<Likeness, (Part, Vec<GpuVertex>, Vec<u32>, Leaning)> = HashMap::new();
         let mut order: Vec<Likeness> = Vec::new();
 
         for (id, submodel) in model.iter() {
@@ -310,7 +344,8 @@ impl PreparedModel {
                 skin.is_some() || lamps.is_some() || options.join.is_none_or(|alone| alone(id, submodel));
             // what textures move is where they say, in the frame of the submodel itself
             let numbered = submodel.geometry().is_some_and(|geometry| {
-                matches!(submodel.surface, Surface::Material(_) | Surface::Skin(_))
+                !is_tree
+                    && matches!(submodel.surface, Surface::Material(_) | Surface::Skin(_))
                     && geometry.user_data().iter().any(|data| data.x != 0.0)
             });
             prepared.moves |= numbered;
@@ -354,10 +389,14 @@ impl PreparedModel {
                     if !alone {
                         let from_anchor = if still { from_anchor } else { Mat4::IDENTITY };
                         let likeness = likeness(&part);
-                        let (_, vertices, indices) = joined.entry(likeness.clone()).or_insert_with(|| {
-                            order.push(likeness);
-                            (part, Vec::new(), Vec::new())
-                        });
+                        let (_, vertices, indices, leaning) =
+                            joined.entry(likeness.clone()).or_insert_with(|| {
+                                order.push(likeness);
+                                (part, Vec::new(), Vec::new(), Leaning::default())
+                            });
+                        if is_tree {
+                            leaning.add(geometry);
+                        }
                         let base = vertices.len() as u32;
                         let turned = Mat3::from_mat4(from_anchor);
                         let normals = turned.inverse().transpose();
@@ -406,12 +445,19 @@ impl PreparedModel {
             }
         }
         for likeness in order {
-            if let Some((part, vertices, indices)) = joined.remove(&likeness) {
+            if let Some((part, vertices, indices, leaning)) = joined.remove(&likeness) {
                 prepared.push(part, &vertices, &indices);
+                if let Some(tree) = &mut prepared.tree {
+                    tree.sways.extend(leaning.sways);
+                    tree.shaded.push(leaning.shaded);
+                }
             }
         }
         for (part, corners, first) in of_lamps {
             prepared.part_lamps(part, corners, first);
+        }
+        if let Some(tree) = &mut prepared.tree {
+            tree.measure(&prepared.parts);
         }
         prepared.surround();
         prepared
@@ -664,7 +710,11 @@ impl PreparedModel {
             size_of_val(self.places.as_slice()),
             size_of_val(self.indices.as_slice()),
         ];
-        lists.iter().sum::<usize>() as u64 + self.bending.bytes()
+        let sways = self
+            .tree
+            .as_ref()
+            .map_or(0, |tree| size_of_val(tree.sways.as_slice()));
+        (lists.iter().sum::<usize>() + sways) as u64 + self.bending.bytes()
     }
 
     /// A ball around the model at rest: its middle and radius.

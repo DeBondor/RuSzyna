@@ -411,7 +411,7 @@ impl Darkness {
                 volume: Frustum::of(&clip),
                 texel: layout.tile / layout.texels as f32,
                 far: f32::INFINITY,
-                casts: Casts::Still,
+                casts: Casts::Roofs,
             });
         }
     }

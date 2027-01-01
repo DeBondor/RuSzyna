@@ -12,6 +12,7 @@ use rsz_render::{MaterialId, Resources, TextureId};
 use crate::content::ground::GroundSurface;
 use crate::content::materials::MaterialSpec;
 use crate::content::models::LoadedModel;
+use crate::content::trees::Look;
 use crate::stage::effects::known::{is_wet, is_whole};
 
 /// What a material is made for.
@@ -39,6 +40,8 @@ pub enum Use {
         /// Leaves and twigs, not the trunk.
         leaves: bool,
     },
+    /// On a generated tree.
+    Grown(Look),
 }
 
 /// The materials made so far.
@@ -140,6 +143,17 @@ impl Book {
                     desc.features = desc.features | Features::CUT_OUT;
                 }
             }
+            Use::Grown(look) => {
+                desc = desc.on_generated_tree(look.wind);
+                // bark and leaves mirror nothing
+                desc.reflection = 0.0;
+                if look.translucent {
+                    desc.features = desc.features | Features::LEAVES;
+                }
+                if look.both_sides {
+                    desc.features = desc.features | Features::TWO_SIDED;
+                }
+            }
             Use::Opaque | Use::Ballast { .. } => desc.opacity = Some(opaque_from(desc.opacity)),
         }
         if let Use::Ballast {
@@ -185,7 +199,9 @@ impl Book {
         let mut named = HashMap::new();
         for (name, spec) in &loaded.materials {
             if let Some(spec) = spec {
+                let grown = loaded.grown.as_ref().and_then(|looks| looks.get(name));
                 let needed = match &loaded.leaves {
+                    _ if grown.is_some() => grown.map_or(Use::Plain, |look| Use::Grown(*look)),
                     Some(leaves) => Use::Tree {
                         leaves: leaves.contains(name),
                     },

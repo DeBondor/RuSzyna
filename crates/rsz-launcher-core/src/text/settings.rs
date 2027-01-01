@@ -485,6 +485,91 @@ pub(super) const TEXTS: super::Table = &[
         "Blades of grass grow also in older sceneries, where the texture of the ground shows grass. It costs some frames.",
         "Źdźbła trawy rosną też w starszych sceneriach, tam gdzie tekstura ziemi pokazuje trawę. Kosztuje trochę klatek.",
     ),
+    (
+        "setting.graphics.trees_for_flat",
+        "Grown trees for flat ones",
+        "Drzewa 3D zamiast płaskich",
+    ),
+    (
+        "setting.graphics.trees_for_flat.help",
+        "Old trees made of two crossed pictures are replaced by generated ones, which have branches and leaves. It costs frames in a forest. It counts from the next loading of a scenery.",
+        "Stare drzewa z dwóch skrzyżowanych obrazków zastępują drzewa generowane, z gałęziami i liśćmi. W lesie kosztuje to klatki. Działa od następnego wczytania scenerii.",
+    ),
+    (
+        "setting.graphics.tree_season",
+        "Season of the trees",
+        "Pora roku drzew",
+    ),
+    (
+        "setting.graphics.tree_season.help",
+        "The time of the year of the generated trees. It counts from the next loading of a scenery.",
+        "Pora roku generowanych drzew. Działa od następnego wczytania scenerii.",
+    ),
+    ("setting.graphics.tree_season.auto", "By the date", "Według daty"),
+    ("setting.graphics.tree_season.spring", "Spring", "Wiosna"),
+    ("setting.graphics.tree_season.summer", "Summer", "Lato"),
+    ("setting.graphics.tree_season.autumn", "Autumn", "Jesień"),
+    ("setting.graphics.tree_season.winter", "Winter", "Zima"),
+    (
+        "setting.graphics.tree_leaves",
+        "Leaves of the trees",
+        "Liście drzew",
+    ),
+    (
+        "setting.graphics.tree_leaves.help",
+        "The part of its leaves a generated tree has. Fewer leaves are larger and cost less. It counts from the next loading of a scenery.",
+        "Jaką część liści ma generowane drzewo. Mniej liści to większe liście i mniejszy koszt. Działa od następnego wczytania scenerii.",
+    ),
+    (
+        "setting.graphics.tree_detail",
+        "Trees in detail",
+        "Szczegółowe drzewa",
+    ),
+    (
+        "setting.graphics.tree_detail.help",
+        "Near by, generated trees have leaves in the shape of their species and bark with relief. It counts from the next loading of a scenery.",
+        "Z bliska generowane drzewa mają liście w kształcie właściwym dla gatunku i wypukłą korę. Działa od następnego wczytania scenerii.",
+    ),
+    (
+        "setting.graphics.tree_wind",
+        "Trees in the wind",
+        "Drzewa na wietrze",
+    ),
+    (
+        "setting.graphics.tree_wind.help",
+        "Generated trees bend, and their branches and leaves move. It counts from the next loading of a scenery.",
+        "Generowane drzewa się uginają, a ich gałęzie i liście się poruszają. Działa od następnego wczytania scenerii.",
+    ),
+    (
+        "setting.graphics.tree_translucency",
+        "Sun through leaves",
+        "Słońce przez liście",
+    ),
+    (
+        "setting.graphics.tree_translucency.help",
+        "The leaves of generated trees shine when the sun is behind them. It counts from the next loading of a scenery.",
+        "Liście generowanych drzew prześwitują, gdy słońce jest za nimi. Działa od następnego wczytania scenerii.",
+    ),
+    (
+        "setting.graphics.tree_simple_shadows",
+        "Simpler shadows of trees",
+        "Prostsze cienie drzew",
+    ),
+    (
+        "setting.graphics.tree_simple_shadows.help",
+        "Generated trees near by cast the shadow of a simpler form of theirs, which costs less.",
+        "Pobliskie generowane drzewa rzucają cień swojej prostszej postaci, co mniej kosztuje.",
+    ),
+    (
+        "setting.graphics.tree_fade",
+        "Smooth change of trees",
+        "Płynna zmiana drzew",
+    ),
+    (
+        "setting.graphics.tree_fade.help",
+        "Generated trees pass gradually into their simpler forms with the distance, instead of changing at once.",
+        "Generowane drzewa stopniowo przechodzą z odległością w prostszą postać, zamiast zmieniać się nagle.",
+    ),
     // sound
     ("setting.sound.enabled", "Sound", "Dźwięk"),
     (

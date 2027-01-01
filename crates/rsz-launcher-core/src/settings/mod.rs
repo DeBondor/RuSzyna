@@ -91,6 +91,22 @@ pub enum AntiAliasing {
     Temporal,
 }
 
+/// The time of the year the generated trees are made for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TreeSeason {
+    /// That of the day which is played.
+    Auto,
+    /// Young leaves and blossoms.
+    Spring,
+    /// Full crowns.
+    Summer,
+    /// Coloured leaves.
+    Autumn,
+    /// Bare branches.
+    Winter,
+}
+
 /// How a picture drawn smaller is enlarged. The words are those of `rsz_render`, but for `dlss`, which only some builds have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -270,6 +286,22 @@ sections! {
         track: Option<Quality> = None,
         /// Grass grows also on sceneries which know nothing of it, by the names of their textures.
         grass_everywhere: bool = false,
+        /// Old flat trees are drawn as generated ones.
+        trees_for_flat: bool = false,
+        /// The time of the year of the generated trees.
+        tree_season: TreeSeason = TreeSeason::Auto,
+        /// The part of its leaves a generated tree has.
+        tree_leaves: f64 = 1.0,
+        /// Generated trees near by have finer leaves and bark.
+        tree_detail: bool = false,
+        /// Generated trees sway in the wind.
+        tree_wind: bool = true,
+        /// The sun shines through the leaves of generated trees.
+        tree_translucency: bool = false,
+        /// Generated trees near by cast a simpler shadow.
+        tree_simple_shadows: bool = false,
+        /// The levels of generated trees pass into each other instead of changing at once.
+        tree_fade: bool = false,
     }
     /// The sound. The volumes are from 0 to 1.
     Sound {

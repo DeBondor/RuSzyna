@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rsz_launcher_core::text::Message;
 use rsz_text::Diagnostics;
+use rsz_trees::TreeOptions;
 use rsz_vfs::Vfs;
 
 use crate::content::{Content, LoadFailure, Progress, Stage, Watch, Wish};
@@ -52,6 +53,16 @@ pub struct Loader {
 impl Loader {
     /// Starts to load.
     pub fn start(files: Files, wish: Wish, maker: Box<dyn WorldMaker>) -> std::io::Result<Self> {
+        Self::start_with(files, wish, TreeOptions::default(), maker)
+    }
+
+    /// The same with the generated trees as the player wants them.
+    pub fn start_with(
+        files: Files,
+        wish: Wish,
+        trees: TreeOptions,
+        maker: Box<dyn WorldMaker>,
+    ) -> std::io::Result<Self> {
         let watch = Watch::default();
         let preview = Arc::new(Mutex::new(None));
         let (sender, result) = channel();
@@ -62,7 +73,7 @@ impl Loader {
             .name("rsz-loading".into())
             .stack_size(16 << 20)
             .spawn(move || {
-                let work = || load(files, &wish, maker, &own_watch, &own_preview);
+                let work = || load(files, &wish, &trees, maker, &own_watch, &own_preview);
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
                 let failed = |_| Err(LoadFailure::Failed(say("fault.broken")));
                 // nobody waits any more: the player has left
@@ -116,6 +127,7 @@ impl Loader {
 fn load(
     files: Files,
     wish: &Wish,
+    trees: &TreeOptions,
     mut maker: Box<dyn WorldMaker>,
     watch: &Watch,
     preview: &Arc<Mutex<Option<Preview>>>,
@@ -126,7 +138,7 @@ fn load(
     let files = files().map_err(LoadFailure::Failed)?;
     watch.at(Stage::Files, 1.0);
     prepare_preview(&files, wish, preview);
-    let content = Arc::new(Content::load(files, wish, watch)?);
+    let content = Arc::new(Content::load_with(files, wish, trees, watch)?);
     watch.at(Stage::World, 0.0);
     let start = std::time::Instant::now();
     let made = maker.make(&content, watch).map_err(LoadFailure::Failed)?;

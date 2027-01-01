@@ -332,4 +332,4 @@ Two builds are compared by drawing their frames in turn in one program: single r
   once, and is told the next time. The pipelines for the format of a window are not guarded.
 - Insects smeared on the windscreen (`rsz_wildlife::glass`); components of EU07M models but the lamps (springs, variants).
 - Animals have no number of their own, so when one of several comes or goes, the others may get a wrong movement for a frame.
-- Far terrain, generated trees, macOS (the tests write the shaders for Metal, but there was no Apple computer to run them).
+- Far terrain, macOS (the tests write the shaders for Metal, but there was no Apple computer to run them).

@@ -11,6 +11,7 @@ use crate::memory::Full;
 use crate::mesh::GpuVertex;
 use crate::settings::Settings;
 use crate::textures::{FORGOTTEN, PART};
+use crate::trees::{SwayStore, Swaying};
 
 /// When the card is full, everything goes which wasn't seen for so many frames.
 const LATELY: u64 = 3;
@@ -71,7 +72,13 @@ impl Resources {
         for id in arriving {
             let slot = &mut self.models[id.index()];
             while for_models > 0 && room.is_ok() {
-                match send(&self.gpu, &mut self.geometry, slot, for_models.min(PART)) {
+                match send(
+                    &self.gpu,
+                    (&mut self.geometry, &mut self.sways),
+                    id,
+                    slot,
+                    for_models.min(PART),
+                ) {
                     Ok(0) => break,
                     Ok(sent) => {
                         for_models -= sent.min(for_models);
@@ -156,6 +163,7 @@ impl Resources {
                     }
                     slot.state = ModelState::Absent;
                     self.weights.put(id.0, Vec::new());
+                    self.sways.give(id.0);
                     self.arriving.retain(|other| *other != id);
                 }
             }
@@ -166,7 +174,13 @@ impl Resources {
 }
 
 /// Sends a part of a model, at most `budget` bytes. Returns how many were sent. With no room for it on the card it waits.
-fn send(gpu: &Gpu, geometry: &mut Geometry, slot: &mut ModelSlot, budget: u64) -> Result<u64, Full> {
+fn send(
+    gpu: &Gpu,
+    (geometry, store): (&mut Geometry, &mut SwayStore),
+    id: ModelId,
+    slot: &mut ModelSlot,
+    budget: u64,
+) -> Result<u64, Full> {
     let ModelState::Arriving(place, done) = &mut slot.state else {
         return Ok(0);
     };
@@ -175,6 +189,9 @@ fn send(gpu: &Gpu, geometry: &mut Geometry, slot: &mut ModelSlot, budget: u64) -
     let place = match *place {
         Some(place) => place,
         None => {
+            if let Some(tree) = &model.tree {
+                store.take(gpu, id.0, tree.sways.len() as u32)?;
+            }
             let taken = geometry.take(gpu, model.vertices.len() as u32, model.indices.len() as u32)?;
             *place.insert(taken)
         }
@@ -185,6 +202,8 @@ fn send(gpu: &Gpu, geometry: &mut Geometry, slot: &mut ModelSlot, budget: u64) -
     let vertices: &[u8] = bytemuck::cast_slice(&model.vertices);
     let places: &[u8] = bytemuck::cast_slice(&model.places);
     let indices: &[u8] = bytemuck::cast_slice(&model.indices);
+    let sways = model.tree.as_ref().filter(|_| store.holds(id.0));
+    let sways: &[u8] = sways.map_or(&[], |tree| bytemuck::cast_slice(&tree.sways));
     let (corner, index) = (u64::from(place.first_corner), u64::from(place.first_index));
     let budget = (budget & !3).max(4);
     let mut start = 0;
@@ -192,6 +211,11 @@ fn send(gpu: &Gpu, geometry: &mut Geometry, slot: &mut ModelSlot, budget: u64) -
         (vertices, &page.vertices, corner * size_of::<GpuVertex>() as u64),
         (places, &page.places, corner * size_of::<[f32; 3]>() as u64),
         (indices, &page.indices, index * size_of::<u32>() as u64),
+        (
+            sways,
+            store.buffer(),
+            u64::from(store.first(id.0)) * size_of::<Swaying>() as u64,
+        ),
     ] {
         let from = done.saturating_sub(start).min(bytes.len() as u64);
         let count = (bytes.len() as u64 - from).min(budget - sent);
@@ -209,6 +233,9 @@ fn send(gpu: &Gpu, geometry: &mut Geometry, slot: &mut ModelSlot, budget: u64) -
         slot.model.vertices = Vec::new();
         slot.model.places = Vec::new();
         slot.model.indices = Vec::new();
+        if let Some(tree) = &mut slot.model.tree {
+            tree.sways = Vec::new();
+        }
     }
     Ok(sent)
 }

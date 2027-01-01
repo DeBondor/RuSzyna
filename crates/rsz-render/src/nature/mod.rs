@@ -74,6 +74,10 @@ pub struct NatureSettings {
     pub layer_side: u32,
     /// Trees sway in the wind.
     pub sway: bool,
+    /// A generated tree near by casts the shadow of its second level of detail, not of the first.
+    pub tree_shadow_levels: bool,
+    /// The levels of detail of generated trees pass into each other: near a bound both are drawn, each with a part of the pixels.
+    pub tree_level_fade: bool,
     /// Tracks pass into their neighbours of another ballast.
     pub track_passing: bool,
 }
@@ -95,6 +99,8 @@ impl NatureSettings {
             terrain_shadows: true,
             layer_side: 1024,
             sway: true,
+            tree_shadow_levels: false,
+            tree_level_fade: false,
             track_passing: true,
         };
         match quality {

@@ -148,6 +148,8 @@ struct Shell<'a> {
     hidden: bool,
     recovery: Recovery,
     failure: Option<Message>,
+    #[cfg(feature = "diagnostics")]
+    diagnostics: Option<super::diagnostics::Diagnostics>,
 }
 
 /// Opens the window and plays until it is closed.
@@ -178,6 +180,8 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
         hidden: false,
         recovery: Recovery::default(),
         failure: None,
+        #[cfg(feature = "diagnostics")]
+        diagnostics: None,
     };
     events
         .run_app(&mut shell)
@@ -253,6 +257,14 @@ impl Shell<'_> {
                 game.offer_layout();
             }
         }
+        #[cfg(feature = "diagnostics")]
+        {
+            self.diagnostics = super::diagnostics::Diagnostics::open(self.args, self.folders)?;
+            if self.diagnostics.is_some() {
+                // a tool may ask how long the card works
+                game.renderer().measure(true);
+            }
+        }
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         self.last = Instant::now();
         Ok(())
@@ -261,6 +273,15 @@ impl Shell<'_> {
     fn fail(&mut self, events: &ActiveEventLoop, message: Message) {
         self.failure = Some(message);
         events.exit();
+    }
+
+    /// Whether a tool or a script has the mouse now, and whether a script has the keyboard: then those of the player are ignored.
+    fn taken(&self) -> (bool, bool) {
+        #[cfg(feature = "diagnostics")]
+        if let Some(diagnostics) = &self.diagnostics {
+            return (diagnostics.holds_mouse(), diagnostics.holds_keys());
+        }
+        (false, false)
     }
 
     fn draw(&mut self, events: &ActiveEventLoop) {
@@ -285,6 +306,14 @@ impl Shell<'_> {
         let (Some(window), Some(game)) = (&self.window, &mut self.game) else {
             return;
         };
+        #[cfg(feature = "diagnostics")]
+        if let Some(diagnostics) = &mut self.diagnostics {
+            let size = window.inner_size();
+            let framebuffer = self.screen.as_ref().map_or([size.width, size.height], |screen| {
+                [screen.config.width, screen.config.height]
+            });
+            diagnostics.pump(game, [size.width, size.height], framebuffer, true);
+        }
         let pads = self.pads.as_mut().map(PadSource::pads).unwrap_or_default();
         let Some(screen) = self.screen.as_mut().filter(|_| has_card) else {
             // the game goes on as far as it can without one
@@ -533,8 +562,15 @@ impl ApplicationHandler for Shell<'_> {
     }
 
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        let (no_mouse, no_keys) = self.taken();
         let Some(game) = &mut self.game else { return };
         match event {
+            WindowEvent::KeyboardInput { .. } if no_keys => {}
+            WindowEvent::MouseInput { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::CursorMoved { .. }
+            | WindowEvent::CursorLeft { .. }
+                if no_mouse => {}
             WindowEvent::CloseRequested => game.event(Event::Close),
             WindowEvent::Destroyed => events.exit(),
             WindowEvent::Resized(size) => {
@@ -598,6 +634,9 @@ impl ApplicationHandler for Shell<'_> {
     }
 
     fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if self.taken().0 {
+            return;
+        }
         if let DeviceEvent::MouseMotion { delta: (x, y) } = event
             && self.held
             && self.focused

@@ -42,12 +42,16 @@ assert_eq!(prewarmed.made, 1);
   (`read_forest_answer`), 9 landscape settings and species mixes (`Mixes`, `choose`, `choose_from`), geometric height classes and
   deterministic placement (`PoolSettings`, `place`, `variant_distances`, `shadow_square_distance`, `lod_fade`, `OCCLUSION_LEVEL`),
   per-session resolver (`SessionModels`), `TreeOptions` (`treegenx.*`), classic tree include rewriting (`classic_species`,
-  `classic_tree_node`, `classic_tree_text`), and model/material replacement (`classic_species_for_model`, `replace_classic_model`,
+  `classic_tree_node`, `classic_tree_text`, and `is_classic_include` with `classic_placement` for a loader which places the tree
+  itself), and model/material replacement (`classic_species_for_model`, `replace_classic_model`,
   off by default).
 - **Scenery resolution and disk cache (`resolve`, `cache`):** single-function scenery model resolver (`resolve_tree_model`),
   parallel scenery library (`TreeLibrary`), and a size-bounded cache in a player `rsz_vfs::UserDir` (`TreeCache`,
   `DEFAULT_MAX_BYTES = 256 MiB`) storing `.e3d`, `.tga`, and `.mat` files with oldest-first eviction (`tidy`) and `rsz_text::Files`
   access (`UserDirFiles`).
+- **The trees of one loading (`stock`):** `TreeStock::new` makes every variant named by a scenery on all cores, once and into the
+  cache, and says what it did (`StockReport`); afterwards `tree`, `radius` and `materials_of` give them one at a time, so the
+  triangles of a forest are never in memory together. Without a cache they stay in memory.
 - **Wind sway (`sway`):** per-vertex sway userdata (`sway_of`, `branch_sway`, `branch_of`), CPU evaluation matching
   `tree_sway.glsl` (`sway_shift`, `sway_reach`, `model_sway_reach`), shared 256 m gust field (`wind_gust`, `wind_gust_carried`),
   and detailed leaf marker/tint (`tree_leaf`, `tree_tint`), using `rsz_core::math` for all transcendental calls.
@@ -70,6 +74,9 @@ for id in $(./reference.exe); do ./reference.exe "$id"; done > crates/rsz-trees/
 ./reference.exe rest >> crates/rsz-trees/tests/reference/cpp.txt
 ```
 
+One thing differs on purpose: in the models made for the game (`build_model`) a part with a picture has a white colour, for the picture
+holds the colour already. The original multiplies the two, and its crowns go black. The `.t3d` text is as the original writes it.
+
 ## Speed and memory
 
 Measured on the repository's default test profile (`opt-level = 1` for workspace crates, `opt-level = 2` for dependencies) via
@@ -84,11 +91,7 @@ Measured on the repository's default test profile (`opt-level = 1` for workspace
 
 ## Missing
 
-- **Drawing and wiring:** `rsz-render` does not yet carry per-vertex sway `user_data` in `GpuVertex`, per-tree leaf tint
-  (`tree_tint`), sway-widened culling bounds, `treegenx.shadowlod`, `treegenx.lodfade`, or `OCCLUSION_LEVEL` sky occlusion;
-  `rsz-app` does not yet call `TreeLibrary` / `replace_classic_model` when loading a scenery or expose `TreeOptions` in settings
-  and `eu07.ini` import.
 - **Standalone `eu07_treegen` CLI (`tools/treegen/treegen.cpp`):** not ported as a separate binary (see `docs/PARITY.md`); every
   library function it uses (`builtin_species`, `parse_species`, `grow`, `build_mesh`, `write_t3d`) is present here.
 - **Impostor integration:** `build_impostor` generates the crossed-quad mesh and RGBA picture, but `ResolvedTree` and
-  `rsz-render` do not yet attach or switch to it beyond LOD 3.
+  `rsz-render` do not switch to it beyond LOD 3; neither does the original.

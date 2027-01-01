@@ -247,6 +247,11 @@ pub fn scenery_model(content: &Content, path: &str, folder: &str) -> Option<Load
     if let Some(known) = content.shelf.get(path) {
         return Some(known);
     }
+    let grown = content.trees.as_ref().and_then(|trees| trees.load(path));
+    if let Some(loaded) = grown {
+        content.shelf.put(path, &loaded);
+        return Some(loaded);
+    }
     let loaded = load(
         &content.files,
         &content.materials,

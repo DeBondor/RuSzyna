@@ -20,6 +20,12 @@ pub(crate) enum Casts {
     All,
     /// The [`Scenery`](crate::Scenery) alone, which never moves.
     Still,
+    /// The same seen from above, to find what keeps the snow and the rain off: generated trees are there with a level of their own, whatever
+    /// the distance.
+    Above,
+    /// The same without generated trees, to find what keeps the light of the sky off. Light comes through a crown; taken for a roof with walls,
+    /// as the original does, it makes the trunk and the leaves about it black by day.
+    Roofs,
     /// Everything else: the things of the frame and the people.
     Moving,
     /// What is inside of a vehicle or a house ([`Surrounding::Inside`](crate::frame::Surrounding::Inside)).
@@ -33,7 +39,7 @@ impl Casts {
     pub fn take(self, still: bool, inside: bool) -> bool {
         match self {
             Casts::All => true,
-            Casts::Still => still,
+            Casts::Still | Casts::Above | Casts::Roofs => still,
             Casts::Moving => !still,
             Casts::Inside => inside,
             Casts::Nothing => false,

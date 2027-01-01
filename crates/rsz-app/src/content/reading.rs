@@ -10,17 +10,20 @@ use rsz_launcher_core::text::Message;
 use rsz_map::PlatformSurfaces;
 use rsz_scenery::cache::{Cache, StoredScenery};
 use rsz_scenery::near::Square;
-use rsz_scenery::{Entry, Lines, Options, Sources, Triangles, Visitor};
+use rsz_scenery::{BinaryGround, Entry, Lines, Options, Sources, Triangles, Visitor};
 use rsz_sim::load::ground::{GroundDetail, GroundStore as WalkGround};
 use rsz_text::Diagnostics;
 use rsz_vfs::{UserDir, Vfs};
 
 use super::ground::GroundBuilder;
+use super::trees::{ClassicFiles, take_classic};
 use super::{LoadFailure, Stage, Watch, Wish};
 use crate::text::say_with;
 
 /// The folder for the sceneries in that of the cache.
 const FOLDER: &str = "sceneries";
+/// The same for those read with generated trees in the place of old flat ones.
+const FOLDER_WITH_TREES: &str = "sceneries-trees";
 /// The oldest caches go when all together have more bytes than this.
 const MOST_KEPT: u64 = 12 << 30;
 /// Bytes of the ground kept in memory before the rest goes to the disk, where there is no cache.
@@ -30,6 +33,8 @@ const GROUND_IN_MEMORY: usize = 768 << 20;
 pub struct Reading {
     /// The entries, in the order of the text.
     pub entries: Arc<Vec<Entry>>,
+    /// The generated trees in the place of old flat ones, if the player wants them.
+    pub trees: Vec<Entry>,
     /// The triangles, for whoever adds water to them.
     pub ground: GroundBuilder,
     /// Those one walks on.
@@ -138,18 +143,25 @@ fn told(error: &dyn std::fmt::Display) -> Message {
     say_with("fault.scenery", &[("reason", &error.to_string())])
 }
 
-/// Reads a scenery.
+/// Reads a scenery. `classic`: its old flat trees become generated ones.
 pub fn read(
     files: &Vfs,
     wish: &Wish,
+    classic: bool,
     diagnostics: &Diagnostics,
     watch: &Watch,
 ) -> Result<Reading, LoadFailure> {
-    let sources = Sources::of_vfs(files);
-    let options = Options::default();
+    let mut sources = Sources::of_vfs(files);
+    let mut options = Options::default();
+    let with_trees = ClassicFiles(files);
+    if classic {
+        sources.files = &with_trees;
+        // the binary ground was made with the flat trees in it
+        options.binary_ground = BinaryGround::Never;
+    }
     if let Some(folder) = &wish.kept {
         let folder = folder
-            .subfolder(FOLDER)
+            .subfolder(if classic { FOLDER_WITH_TREES } else { FOLDER })
             .inspect_err(|error| tracing::warn!("sceneries aren't kept: {error}"));
         if let Ok(folder) = folder
             && let Some(reading) = from_cache(&folder, files, &sources, &options, wish, diagnostics, watch)?
@@ -169,13 +181,23 @@ pub fn read(
     let (ground, walked) = collector
         .ground
         .unwrap_or_else(|| (builder(wish), WalkGround::default()));
+    let (entries, trees) = parted(collector.entries, classic);
     Ok(Reading {
-        entries: Arc::new(collector.entries),
+        entries,
+        trees,
         ground,
         walked,
         platforms: Platforms::found(collector.platforms),
         lines: collector.lines,
     })
+}
+
+fn parted(entries: Vec<Entry>, classic: bool) -> (Arc<Vec<Entry>>, Vec<Entry>) {
+    if !classic {
+        return (Arc::new(entries), Vec::new());
+    }
+    let (own, trees) = take_classic(entries);
+    (Arc::new(own), trees)
 }
 
 fn builder(wish: &Wish) -> GroundBuilder {
@@ -230,8 +252,10 @@ fn from_cache(
         Ok((entries, lines, stored)) => {
             stored.report(diagnostics);
             let stored = Arc::new(stored);
+            let (entries, trees) = parted(entries, options.binary_ground == BinaryGround::Never);
             Ok(Some(Reading {
-                entries: Arc::new(entries),
+                entries,
+                trees,
                 ground: GroundBuilder::stored(Arc::clone(&stored)),
                 platforms: Platforms::stored(&stored),
                 walked: WalkGround::stored(GroundDetail::Walk, stored),

@@ -1303,6 +1303,10 @@ fn read_texture(
     if let Some(made) = rails::picture(name) {
         return Some(made);
     }
+    let grown = content.trees.as_ref();
+    if let Some(made) = grown.and_then(|trees| trees.picture(name, colour)) {
+        return Some(made);
+    }
     if let Some((normals, of_colour, name)) = book::read_stones_name(name) {
         return read_stones(content, name, of_colour, normals, colour);
     }

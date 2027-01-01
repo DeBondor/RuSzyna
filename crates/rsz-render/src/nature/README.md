@@ -85,6 +85,15 @@ triangles and `Clumps` makes grass of them; the application then draws the pictu
 `flutter: 0.0`, and its still parts have to be joined. `is_tree` tells trees by the names of models. Shadows, early depth and movement go
 with it.
 
+**Generated trees** (`rsz-trees`, `src/trees.rs`) sway by their corners, as in the original: how far each bends and flutters, its phase,
+and the swing of its branch. `PreparedModel::tree` takes these out of the `user_data` of the model, 8 bytes for a corner, into a buffer of
+their own (`SwayStore`, binding 15), so the corners and the shaders of everything else are as they were; `MaterialDesc::on_generated_tree`
+makes a material for them. The model says itself which of its levels casts the shadow (`NatureSettings::tree_shadow_levels`: near by the
+second one), and the map of what keeps snow and rain off always has the third, unless the tree is bare. In that of dark places
+(`lamps::DarkPlaces`) they are not: light comes through a crown, and taken for a roof, as in the original, it made the trunk below it
+black by day. With `NatureSettings::tree_level_fade` two levels are there at once near a bound and each pixel shows one of them. Each tree
+has a shade of its own by its place, on the leaves in more detail.
+
 ## Tracks
 
 A track passes into its neighbours where `rsz-track` says so: the material of its ballast gets a number with `MaterialDesc::passing`, and
@@ -130,7 +139,6 @@ materials take 7 MB each at Medium and High, 2 MB at Low and 29 MB at Ultra. For
 
 - **Who calls it.** `rsz-app` does not hand anything over yet: squares of heights, old ground gathered around the camera, which materials
   are on trees, passings of ballast, pushers.
-- Trees made by code (TreeGenX of the original), and with them the tint of each tree and branches with a swing of their own.
 - Far land beyond the squares that are given. A square may be of any size, so coarse ones of some kilometres would do; nobody makes them.
 - The grass of the scenery's own models in shades by their place (`plant_shade.glsl`).
 - Butterflies and flies over the meadow.

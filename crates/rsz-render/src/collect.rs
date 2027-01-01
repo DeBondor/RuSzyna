@@ -22,6 +22,7 @@ use crate::picture::{OLDEST, Occluders};
 use crate::resources::{MaterialLook, Resources};
 use crate::shadows::{Casts, ShadowMap};
 use crate::tint::Tint;
+use crate::trees::{TreePart, level_from_above, shade_at, thinned};
 
 /// What the vertex shader needs to know of a thing.
 #[repr(C)]
@@ -69,6 +70,9 @@ pub(crate) struct Eye<'a> {
     pub shadows: &'a [ShadowMap],
     /// What hides other things.
     pub occluders: &'a Occluders,
+    /// Those of the settings: `NatureSettings`.
+    pub tree_shadow_levels: bool,
+    pub tree_level_fade: bool,
 }
 
 impl Eye<'_> {
@@ -191,6 +195,8 @@ struct Placed<'a> {
     went: f32,
     /// Where its model is on the card.
     place: Option<Place>,
+    /// It is a part of a generated tree.
+    tree: Option<TreePart>,
 }
 
 impl Collector {
@@ -248,6 +254,7 @@ impl Collector {
                     lasts: false,
                     went: 0.0,
                     place: None,
+                    tree: None,
                 },
             );
         }
@@ -266,6 +273,7 @@ impl Collector {
                 lasts,
                 went: 0.0,
                 place: None,
+                tree: None,
             },
         );
     }
@@ -321,6 +329,10 @@ impl Collector {
             let around = crate::bending::ball(matrices.chain([now]), model.centre, model.radius);
             (centre, radius) = around.unwrap_or((centre, radius));
         }
+        if let Some(tree) = &slot.model.tree {
+            // the wind takes a tree of any scale as far
+            radius += tree.reach;
+        }
         let distance = centre.length();
         if radius < eye.smallest * (distance - radius) {
             return;
@@ -365,7 +377,11 @@ impl Collector {
         // the lists of the model are taken out while materials are looked at
         let index = instance.model.index();
         let parts = std::mem::take(&mut resources.models[index].model.parts);
-        if placed.place.is_some() && (seen || casts != 0) {
+        if resources.models[index].model.tree.is_some() {
+            if placed.place.is_some() && (seen || casts != 0) {
+                self.tree(eye, resources, &placed, &last, &parts, level, seen, casts);
+            }
+        } else if placed.place.is_some() && (seen || casts != 0) {
             for (number, part) in parts.iter().enumerate() {
                 let visible = self.shown.get(part.origin as usize).copied().unwrap_or(true);
                 if !visible || level < part.nearest || level >= part.farthest {
@@ -393,6 +409,91 @@ impl Collector {
                 *place = 0;
             }
         }
+    }
+
+    /// The parts of a generated tree. The picture, the shadows and the views from above each have a level of their own.
+    #[allow(clippy::too_many_arguments, reason = "called in one place, as `part` is")]
+    fn tree(
+        &mut self,
+        eye: &Eye<'_>,
+        resources: &mut Resources,
+        placed: &Placed<'_>,
+        last: &Last,
+        parts: &[Part],
+        level: f32,
+        seen: bool,
+        casts: u64,
+    ) {
+        let model = placed.instance.model;
+        let slot = &mut resources.models[model.index()];
+        // taken out as the parts are
+        let Some(tree) = slot.model.tree.take() else {
+            return;
+        };
+        let first = resources.sways.first(model.0);
+        let passing = (seen && eye.tree_level_fade)
+            .then(|| tree.passing(level))
+            .flatten();
+        let by_sun = if eye.tree_shadow_levels {
+            tree.shadow_level(level)
+        } else {
+            level
+        };
+        let (mut above, mut roofs) = (0_u64, 0_u64);
+        for (index, map) in eye.shadows.iter().enumerate().take(64) {
+            match map.casts {
+                Casts::Above => above |= 1 << index,
+                Casts::Roofs => roofs |= 1 << index,
+                _ => {}
+            }
+        }
+        let casts = casts & !roofs;
+        let from_above = level_from_above();
+        let shade = shade_at(&placed.instance.transform);
+        for (number, part) in parts.iter().enumerate() {
+            if !self.shown.get(part.origin as usize).copied().unwrap_or(true) {
+                continue;
+            }
+            let within = |level: f32| level >= part.nearest && level < part.farthest;
+            let there = match passing {
+                Some(passing) => thinned(part, level, passing),
+                None => within(level).then_some(1.0),
+            };
+            let there = there.filter(|_| seen);
+            let mut into = 0;
+            if within(by_sun) {
+                into |= casts & !above;
+            }
+            if tree.shelters && within(from_above) {
+                into |= casts & above;
+            }
+            let shaded = tree.shaded.get(number).copied().unwrap_or(false);
+            let mut own = |there: f32, seen: bool, casts: u64| {
+                let placed = Placed {
+                    tree: Some(TreePart {
+                        there,
+                        shade: if shaded { shade } else { Vec3::ONE },
+                        reach: tree.reach,
+                        first,
+                    }),
+                    ..*placed
+                };
+                self.part(eye, resources, &placed, last, part, number as u32, seen, casts);
+            };
+            match there {
+                // the shadow of a level which passes into another one is whole
+                Some(there) if there < 1.0 => {
+                    own(there, true, 0);
+                    if into != 0 {
+                        own(1.0, false, into);
+                    }
+                }
+                Some(_) => own(1.0, true, into),
+                None if into != 0 => own(1.0, false, into),
+                None => {}
+            }
+        }
+        resources.models[model.index()].model.tree = Some(tree);
     }
 
     /// Which submodels are shown, and where the state of each is.
@@ -527,6 +628,7 @@ impl Collector {
             Some((_, centre, radius)) => (centre, radius),
             None => (now.transform_point3(part.centre), part.radius * scale_of(&now)),
         };
+        let radius = placed.tree.map_or(radius, |tree| radius + tree.reach);
         let seen = seen && eye.sees_moving(centre, radius, placed.went);
         if !seen && casts == 0 {
             return;
@@ -585,7 +687,12 @@ impl Collector {
             )),
             (None, None) => part.diffuse.with(desc.diffuse),
         };
-        let fade = instance.presence.clamp(0.0, 1.0);
+        let (colour, fade) = match placed.tree {
+            // one which fades as a whole doesn't pass from level to level as well
+            Some(tree) if instance.presence >= 1.0 => (colour * tree.shade, tree.there),
+            Some(tree) => (colour * tree.shade, instance.presence.clamp(0.0, 1.0)),
+            None => (colour, instance.presence.clamp(0.0, 1.0)),
+        };
         let opacity = state
             .and_then(|state| state.opacity)
             .unwrap_or(1.0)
@@ -619,6 +726,9 @@ impl Collector {
             let base = placed.place.map_or(0, |place| place.first_corner);
             let first = resources.weights.first(instance.model.0).unwrap_or(0);
             flags |= first.wrapping_sub(base) << 2;
+        } else if let Some(tree) = placed.tree {
+            let base = placed.place.map_or(0, |place| place.first_corner);
+            flags |= tree.first.wrapping_sub(base) << 2;
         } else if look.moves {
             flags |= match instance.moment {
                 Some(moment) => {
@@ -667,7 +777,7 @@ impl Collector {
             number,
             record,
             (opaque, blended),
-            fade < 1.0,
+            (fade < 1.0, placed.tree.is_some()),
             seen,
             casts,
             (centre, radius),
@@ -699,7 +809,7 @@ impl Collector {
         part: u32,
         record: u32,
         (opaque, blended): (bool, bool),
-        fading: bool,
+        (fading, on_tree): (bool, bool),
         seen: bool,
         casts: u64,
         (centre, radius): (Vec3, f32),
@@ -728,6 +838,8 @@ impl Collector {
                     // the inside of a cab is drawn in its colours too
                     list.push(if map.casts == Casts::Inside {
                         draw.unknown()
+                    } else if on_tree {
+                        draw.deep_swaying()
                     } else {
                         draw.deep(true)
                     });

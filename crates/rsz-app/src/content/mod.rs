@@ -18,6 +18,7 @@ pub mod places;
 pub mod reading;
 pub mod stones;
 pub mod structures;
+pub mod trees;
 pub mod vehicle;
 pub mod watch;
 
@@ -40,6 +41,7 @@ use rsz_track::look::{Look, SleeperKind, Sleepers};
 use rsz_track::mesh::{RailProfile, TextureInfo};
 use rsz_track::road::{RoadPlan, Roads};
 use rsz_track::wayside::{TrackPoints, track_points};
+use rsz_trees::TreeOptions;
 use rsz_vfs::{UserDir, Vfs};
 use rsz_weather::{Date, Season, Setup};
 
@@ -50,6 +52,7 @@ use crate::content::names::SceneryNames;
 use crate::content::places::Places;
 use crate::content::reading::{Platforms, Reading};
 use crate::content::structures::Structures;
+use crate::content::trees::Trees;
 use crate::content::vehicle::{Kinds, VehicleKind, key_of};
 pub use watch::{Progress, Stage, Watch};
 
@@ -154,6 +157,8 @@ pub struct Content {
     pub structures: Structures,
     /// The models.
     pub places: Places,
+    /// The generated trees among them, if there are any.
+    pub trees: Option<Trees>,
     /// The models of track-side protection points (balises and magnets), by point index and model instance.
     pub point_models: Vec<(usize, InstanceId)>,
     /// The triangles.
@@ -221,6 +226,16 @@ impl Content {
     /// Reads a scenery. Faults of the content are written to the log and left out; only a scenery which can't be opened is an
     /// error.
     pub fn load(files: Vfs, wish: &Wish, watch: &Watch) -> Result<Self, LoadFailure> {
+        Self::load_with(files, wish, &TreeOptions::default(), watch)
+    }
+
+    /// The same with the generated trees as the player wants them.
+    pub fn load_with(
+        files: Vfs,
+        wish: &Wish,
+        tree_options: &TreeOptions,
+        watch: &Watch,
+    ) -> Result<Self, LoadFailure> {
         let mut clock = Clock::new();
         let diagnostics = Arc::new(Diagnostics::default());
         watch.at(Stage::Scenery, 0.0);
@@ -228,11 +243,12 @@ impl Content {
         let header = read_header(&files, &wish.scenery, &diagnostics);
         let Reading {
             entries,
+            trees: classic,
             mut ground,
             walked,
             platforms,
             lines,
-        } = reading::read(&files, wish, &diagnostics, watch)?;
+        } = reading::read(&files, wish, tree_options.classic, &diagnostics, watch)?;
         let maps: Vec<Heightmap> = entries
             .iter()
             .filter_map(|entry| match &entry.item {
@@ -269,7 +285,19 @@ impl Content {
         );
         let trains = take_trains(&entries);
         let wires = take_wires(&entries);
-        let mut places = Places::find(&files, &entries);
+        let weather = setup(wish, &header, &entries);
+        let named = entries
+            .iter()
+            .chain(&classic)
+            .filter_map(|entry| match &entry.item {
+                Item::Model(model) => Some(&*model.model),
+                _ => None,
+            });
+        let year_day = weather.date.year_day();
+        let kept = wish.kept.as_ref();
+        let trees = Trees::grow(&files, named, tree_options, year_day, kept, watch);
+        stop(watch)?;
+        let mut places = Places::find(&files, &entries, trees.as_ref());
         let point_models = add_point_models(
             &files,
             &wish.scenery,
@@ -278,11 +306,14 @@ impl Content {
             &mut places,
             &diagnostics,
         );
+        if !classic.is_empty() {
+            // behind all others, whose numbers the events and the other players know
+            places.add(Places::find(&files, &classic, trees.as_ref()));
+        }
         clock.note(Stage::Tracks);
         stop(watch)?;
 
         watch.at(Stage::Materials, 0.0);
-        let weather = setup(wish, &header, &entries);
         let conditions = Conditions {
             season: season_of(Season::of(weather.date.year_day())),
             weather: rsz_model::Weather::Clear,
@@ -319,6 +350,7 @@ impl Content {
             wires,
             structures,
             places,
+            trees,
             point_models,
             ground,
             platforms,
@@ -574,10 +606,9 @@ fn add_point_models(
     if generated.is_empty() {
         return Vec::new();
     }
-    let found = Places::find(files, &generated);
+    let found = Places::find(files, &generated, None);
     let start = places.models.len();
-    places.models.extend(found.models);
-    places.missing.extend(found.missing);
+    places.add(found);
     numbers
         .into_iter()
         .enumerate()

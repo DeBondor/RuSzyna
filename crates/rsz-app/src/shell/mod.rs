@@ -4,6 +4,8 @@
 pub mod args;
 mod card_times;
 pub mod console;
+#[cfg(feature = "diagnostics")]
+mod diagnostics;
 pub mod guard;
 pub mod headless;
 pub mod log;

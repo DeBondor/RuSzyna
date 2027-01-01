@@ -444,3 +444,29 @@ proptest::proptest! {
         }
     }
 }
+
+#[test]
+fn the_trees_of_the_original() {
+    let folder = tempfile::tempdir().unwrap();
+    let import_of = |ini: &str| {
+        fs::write(folder.path().join("eu07.ini"), ini).unwrap();
+        let (mut settings, mut input) = (Settings::default(), InputConfig::default());
+        import(folder.path(), &mut settings, &mut input).unwrap();
+        settings.graphics
+    };
+    let graphics = import_of(
+        "treegenx.classic yes\ntreegenx.season Autumn\ntreegenx.share 0.4\ntreegenx.wind no\n\
+         treegenx.translucency yes\ntreegenx.detail yes\ntreegenx.shadowlod yes\ntreegenx.lodfade yes\n",
+    );
+    assert_eq!(
+        (graphics.tree_season, graphics.tree_leaves),
+        (TreeSeason::Autumn, 0.4)
+    );
+    assert!(graphics.trees_for_flat && graphics.tree_translucency && graphics.tree_detail);
+    assert!(graphics.tree_simple_shadows && graphics.tree_fade && !graphics.tree_wind);
+    assert_eq!(import_of("treegenx.season soon\n").tree_season, TreeSeason::Auto);
+    assert_eq!(
+        import_of("vsync yes\n").tree_leaves,
+        Graphics::default().tree_leaves
+    );
+}

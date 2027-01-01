@@ -242,7 +242,13 @@ impl Game {
             _ => Wishes::default(),
         };
         let scenery = begin.wish.scenery.clone();
-        let loader = Loader::start(begin.files, begin.wish, begin.maker).map_err(|error| {
+        let loader = Loader::start_with(
+            begin.files,
+            begin.wish,
+            crate::settings::trees(&settings),
+            begin.maker,
+        )
+        .map_err(|error| {
             tracing::error!(%error, "no thread for the loading");
             say("fault.broken")
         })?;
@@ -389,7 +395,13 @@ impl Game {
                 ..Preview::default()
             };
             self.show_preview();
-            Loader::start(begin.files, begin.wish, begin.maker).map_err(|error| {
+            Loader::start_with(
+                begin.files,
+                begin.wish,
+                crate::settings::trees(&self.settings),
+                begin.maker,
+            )
+            .map_err(|error| {
                 tracing::error!(%error, "no thread for the loading");
                 say("fault.broken")
             })
@@ -1019,6 +1031,57 @@ impl Game {
             Ask::RetryEffects => self.retry_effects(),
             other => self.answer_window(other),
         }
+    }
+}
+
+/// What the diagnostic channel asks and does, in builds for tests only.
+#[cfg(feature = "diagnostics")]
+impl Game {
+    /// Where the pointer is in the window, in pixels, if it is in there.
+    pub(crate) fn pointer_position(&self) -> Option<Vec2> {
+        self.pointer
+    }
+
+    /// Whether the cursor is shown to click with, instead of the mouse turning the view.
+    pub(crate) fn is_cursor_shown(&self) -> bool {
+        self.input.is_cursor_shown()
+    }
+
+    /// Shows the cursor or hides it.
+    pub(crate) fn show_cursor(&mut self, shown: bool) {
+        self.input.show_cursor(shown);
+    }
+
+    /// The folder of the pictures, if there is one.
+    pub(crate) fn pictures_dir(&self) -> Option<&std::path::Path> {
+        self.setup.pictures.as_ref().map(UserDir::root)
+    }
+
+    /// Seconds from frame to frame, of work of the processor in one, and of the longest one lately.
+    pub(crate) fn frame_seconds(&self) -> [f64; 3] {
+        [self.meter.seconds, self.meter.work, self.meter.worst]
+    }
+
+    /// A command as if its key were pressed or released. False when nothing is played.
+    pub(crate) fn command(&mut self, event: &rsz_input::InputEvent) -> bool {
+        if !matches!(self.state, State::Playing(_)) {
+            return false;
+        }
+        if event.action == Action::Command(Command::PauseToggle) {
+            if event.phase == Phase::Press && self.menus.is_empty() {
+                self.open(Menu::Pause);
+            }
+        } else if !self.session_key(event)
+            && let State::Playing(play) = &mut self.state
+        {
+            play.input(event);
+        }
+        true
+    }
+
+    /// Ends the drive and the game.
+    pub(crate) fn request_quit(&mut self) {
+        self.quit();
     }
 }
 

@@ -100,6 +100,14 @@ fn exported_e3d_full_and_packed_preserve_branch_sway_userdata() {
     };
 
     let direct = build_model(&levels, &oak, &settings);
+    for (_, submodel) in direct.iter() {
+        assert_eq!(
+            submodel.diffuse,
+            rsz_core::glam::Vec3::ONE,
+            "{}: the colour is in its picture and counts once",
+            submodel.name
+        );
+    }
     let diagnostics = Diagnostics::default();
 
     for precision in [Precision::Full, Precision::Packed] {

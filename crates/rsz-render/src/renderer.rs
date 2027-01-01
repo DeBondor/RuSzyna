@@ -717,6 +717,8 @@ impl Renderer {
             lamp_distance: settings.lamp_distance,
             shadows: &maps.all,
             occluders: self.effects.picture.occluders(),
+            tree_shadow_levels: settings.nature.tree_shadow_levels,
+            tree_level_fade: settings.nature.tree_level_fade,
         };
         self.collector.lays_depth = self.needs.early_depth;
         gather::collect(

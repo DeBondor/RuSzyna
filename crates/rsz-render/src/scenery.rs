@@ -68,7 +68,7 @@ impl Section {
         self.reach = 0.0;
         self.farthest = 0.0;
         // models follow each other
-        let mut last: Option<(ModelId, Option<(f32, f32)>)> = None;
+        let mut last: Option<(ModelId, Option<[f32; 3]>)> = None;
         for instance in &self.instances {
             let known = match last {
                 Some((model, known)) if model == instance.model => known,
@@ -76,7 +76,9 @@ impl Section {
                     let slot = resources.models.get(instance.model.index());
                     let known = slot.filter(|slot| slot.known).map(|slot| {
                         let (centre, radius) = slot.model.ball();
-                        (centre.length() + radius, slot.model.farthest)
+                        // the wind takes a tree of any scale as far
+                        let sway = slot.model.tree.as_ref().map_or(0.0, |tree| tree.reach);
+                        [centre.length() + radius, sway, slot.model.farthest]
                     });
                     last = Some((instance.model, known));
                     known
@@ -92,8 +94,8 @@ impl Section {
                 .map(|axis| axis.truncate().length())
                 .fold(0.0, f64::max) as f32;
             match known {
-                Some((radius, farthest)) => {
-                    self.reach = self.reach.max(radius * scale);
+                Some([radius, sway, farthest]) => {
+                    self.reach = self.reach.max(radius * scale + sway);
                     self.farthest = self.farthest.max(farthest);
                 }
                 None => {

@@ -48,10 +48,62 @@ fn save(game: &mut Game, target: &Offscreen, path: &Path) -> Result<(), Message>
     Ok(())
 }
 
+/// The diagnostic channel and the script of input, where the program was built with them and they were asked for.
+struct Tools {
+    #[cfg(feature = "diagnostics")]
+    diagnostics: Option<super::diagnostics::Diagnostics>,
+    #[cfg(feature = "diagnostics")]
+    size: [u32; 2],
+}
+
+#[cfg(feature = "diagnostics")]
+impl Tools {
+    fn open(args: &Args, folders: Option<&Folders>) -> Result<Self, Message> {
+        Ok(Self {
+            diagnostics: super::diagnostics::Diagnostics::open(args, folders)?,
+            size: [args.size.0, args.size.1],
+        })
+    }
+
+    fn are_there(&self) -> bool {
+        self.diagnostics.is_some()
+    }
+
+    /// Their turn before a frame, that of the script only when it `may_play`. True when the game is over then.
+    fn end_it(&mut self, game: &mut Game, may_play: bool) -> bool {
+        let Some(diagnostics) = &mut self.diagnostics else {
+            return false;
+        };
+        diagnostics.pump(game, self.size, self.size, may_play);
+        game.take_wants().quit
+    }
+}
+
+#[cfg(not(feature = "diagnostics"))]
+impl Tools {
+    fn open(_: &Args, _: Option<&Folders>) -> Result<Self, Message> {
+        Ok(Self {})
+    }
+
+    fn are_there(&self) -> bool {
+        false
+    }
+
+    fn end_it(&mut self, _: &mut Game, _: bool) -> bool {
+        false
+    }
+}
+
 /// Draws the pictures.
 pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     let frames = args.headless_frames.unwrap_or(1).clamp(1, 100_000);
-    let path = args.screenshot.clone().ok_or_else(|| plain("--screenshot"))?;
+    let mut tools = Tools::open(args, folders)?;
+    let path = args.screenshot.as_deref();
+    if path.is_none() && !tools.are_there() {
+        return Err(plain(
+            "--headless-frames needs --screenshot, --diagnostics-port or --input-script",
+        ));
+    }
     let logs = folders.and_then(|folders| folders.logs().ok());
     let guard = CardGuard::new(logs, start::BUILD);
     let options = GpuOptions {
@@ -96,9 +148,15 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     let target = Offscreen::new(&gpu, args.size.0, args.size.1);
     let shows = args.interface || args.screen.is_some();
     while game.progress() == Some(Progress::Loading) {
+        if tools.end_it(&mut game, false) {
+            return Ok(());
+        }
         game.frame(&target.target(), FRAME, &[]);
-        if args.screen == Some(ScreenArg::Loading) && begun.elapsed().as_secs_f64() > args.advance {
-            return save(&mut game, &target, &path);
+        if args.screen == Some(ScreenArg::Loading)
+            && begun.elapsed().as_secs_f64() > args.advance
+            && let Some(path) = path
+        {
+            return save(&mut game, &target, path);
         }
         if begun.elapsed().as_secs_f64() > LONGEST {
             return Err(plain("the loading takes too long"));
@@ -172,7 +230,9 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         {
             play.look_from(camera.0);
         }
-        settle(&mut game, &target);
+        if !settle(&mut game, &target, &mut tools) {
+            return Ok(());
+        }
         if let Some(play) = game.play() {
             let place = play.shot().position;
             println!("  from {:.1},{:.1},{:.1}", place.x, place.y, place.z);
@@ -193,6 +253,9 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         let (mut card, mut parts) = (CardTimes::default(), PartTimes::default());
         let from = game.play().map(|play| play.camera.here());
         for number in 0..frames {
+            if tools.end_it(&mut game, true) {
+                return Ok(());
+            }
             if let Some(from) = from.filter(|_| args.fly != 0.0) {
                 fly(&mut game, from, args.fly * pace * f64::from(number));
             }
@@ -204,15 +267,17 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
             pictures.push((stage + drawing) * 1000.0);
             card.add(game.renderer().times());
             parts.add(game.measured());
-            if args.fly != 0.0 {
+            if args.fly != 0.0 || tools.are_there() {
                 // the threads which bring what comes nearer have as long as they have in a window
                 let left = pace - start.elapsed().as_secs_f64();
                 std::thread::sleep(std::time::Duration::from_secs_f64(left.max(0.0)));
             }
         }
-        // the last frame comes again, with the interface or without it
-        game.picture_into(&target, shows);
-        save(&mut game, &target, &file_for(&path, number, count))?;
+        if let Some(path) = path {
+            // the last frame comes again, with the interface or without it
+            game.picture_into(&target, shows);
+            save(&mut game, &target, &file_for(path, number, count))?;
+        }
         tell(&mut game, &mut times, &mut card, &parts);
         let worst = pictures.iter().copied().fold(0.0, f64::max);
         let long = pictures.iter().filter(|time| **time > 25.0).count();
@@ -274,10 +339,13 @@ fn wait_for_map(game: &mut Game, target: &Offscreen, menu: Menu) {
     }
 }
 
-/// Draws until everything the camera sees is there.
-fn settle(game: &mut Game, target: &Offscreen) {
+/// Draws until everything the camera sees is there. False when a tool ended the game meanwhile.
+fn settle(game: &mut Game, target: &Offscreen, tools: &mut Tools) -> bool {
     let mut calm = 0;
     for _ in 0..MOST_FRAMES {
+        if tools.end_it(game, false) {
+            return false;
+        }
         game.frame(&target.target(), FRAME, &[]);
         let waiting = game.play().map_or(0, |play| play.stage.progress().1);
         let busy = game.renderer().resources.holdings().busy || game.stats().uploaded > 0;
@@ -287,13 +355,14 @@ fn settle(game: &mut Game, target: &Offscreen) {
             while game.renderer().is_preparing() {
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
-            return;
+            return true;
         }
         if waiting > 0 {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
     println!("the surroundings weren't there in time");
+    true
 }
 
 /// Puts the camera so far ahead of a place, metres.

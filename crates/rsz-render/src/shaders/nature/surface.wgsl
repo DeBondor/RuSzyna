@@ -54,6 +54,30 @@ fn sway_shift(root: vec2f, up: f32, phase: f32, wind: vec4f, carried: vec2f, tur
     return shift;
 }
 
+// how the corners of the generated trees go in the wind: `Swaying` in trees.rs
+@group(0) @binding(15) var<storage, read> tree_corners: array<vec2u>;
+
+// how far a corner of a generated tree goes, which was told that when the tree was made: `rsz_trees::sway_shift`
+fn grown_shift(root: vec2f, own: vec2u, wind: vec4f, carried: vec2f, turns: vec4f) -> vec3f {
+    let turn = 6.2831853 / 64.0;
+    let apart = dot(root, vec2f(17.0, 23.0) * turn) + 1.7 * sin(dot(root, vec2f(-29.0, 13.0) * turn));
+    let pace = dot(root, vec2f(11.0, -31.0) * turn);
+    let gust = 0.3 + 0.7 * gust_at(root, carried);
+    let swing = sin(turns.x + apart + 0.9 * sin(turns.y + pace));
+    let along = vec3f(wind.x, 0.0, wind.y);
+    let across = vec3f(wind.y, 0.0, -wind.x);
+    // metres along a wind of 10 m/s, and metres of the flutter
+    let far = unpack2x16float(own.x);
+    var shift = along * (far.x * wind.z * gust * (0.6 + 0.4 * swing));
+    let phase = f32(own.y & 1023u) / 1024.0;
+    shift += (across * 0.6 + vec3f(0.0, 0.8, 0.0)) * (far.y * wind.w * gust * sin(turns.z + 18.849556 * phase + apart));
+    let branch = f32((own.y >> 10u) & 1023u) / 1024.0;
+    let metres = f32(own.y >> 20u) * 0.01;
+    shift += (along * 0.7 + across * 0.4 + vec3f(0.0, 0.25, 0.0))
+        * (metres * wind.z * gust * sin(turns.w + 6.2831853 * branch + apart));
+    return shift;
+}
+
 // back from the world to the frame of a model, for a way and not for a place
 fn turn_back(rows: array<vec4f, 3>, way: vec3f) -> vec3f {
     let a = cross(rows[1].xyz, rows[2].xyz);
@@ -72,11 +96,21 @@ fn sway(at: Moved, corner: Corner, instance: Instance) -> Moved {
     if ((features_of() & SWAYS) == 0u || nature.wind.z + nature.wind.w + nature.last_wind.z + nature.last_wind.w <= 0.0) {
         return at;
     }
-    let from_root = turn(instance.now, at.position);
     let root = vec2f(instance.now[0].w, instance.now[2].w) + frame.anchor.xz;
+    var out = at;
+    if (material.effect_c < 0.0) {
+        // the number of a corner counts from the first one of its page, which is taken off the place already, in 30 bits
+        let number = ((instance.flags >> 2u) + corner.number) & 0x3fffffffu;
+        if (material.effect_a > 0.0 && number < arrayLength(&tree_corners)) {
+            let own = tree_corners[number];
+            out.position += turn_back(instance.now, grown_shift(root, own, nature.wind, nature.carried.xy, nature.turns));
+            out.last += turn_back(instance.now, grown_shift(root, own, nature.last_wind, nature.carried.zw, nature.last_turns));
+        }
+        return out;
+    }
+    let from_root = turn(instance.now, at.position);
     // corners which lie together move together: no picture is torn
     let phase = dot(from_root, vec3f(2.3, 1.7, 2.9));
-    var out = at;
     out.position += turn_back(instance.now, sway_shift(root, from_root.y, phase, nature.wind, nature.carried.xy, nature.turns));
     out.last += turn_back(instance.now,
                           sway_shift(root, from_root.y, phase, nature.last_wind, nature.carried.zw, nature.last_turns));

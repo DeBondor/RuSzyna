@@ -17,6 +17,7 @@ use rsz_vfs::Vfs;
 
 use crate::content::knob::Seat;
 use crate::content::materials::{MaterialSpec, Materials};
+use crate::content::trees::{self, Look};
 
 /// How many lights a model of the scenery can have.
 pub const LIGHTS: usize = 8;
@@ -27,6 +28,8 @@ pub const SEASONS: [&str; 4] = [
     "summer_variant",
     "autumn_variant",
 ];
+/// How high the part of a trunk is which one can bump into, metres.
+const WITHIN_REACH: f32 = 3.0;
 /// Models kept for whoever asks for their triangles again, by the bytes of these.
 const KEPT_BYTES: usize = 256 << 20;
 
@@ -276,6 +279,8 @@ pub struct LoadedModel {
     pub leaves: Option<HashSet<String>>,
     /// The names of the materials cut out of their textures: leaves, wire fences. Only of the scenery.
     pub cut_out: HashSet<String>,
+    /// Of a generated tree: how each of its materials is drawn.
+    pub grown: Option<Arc<HashMap<String, Look>>>,
 }
 
 impl LoadedModel {
@@ -293,6 +298,7 @@ impl LoadedModel {
             materials: Vec::new(),
             leaves: None,
             cut_out: HashSet::new(),
+            grown: None,
         }
     }
 
@@ -378,6 +384,7 @@ pub fn load(
         materials: found,
         leaves,
         cut_out,
+        grown: None,
     })
 }
 
@@ -387,6 +394,9 @@ pub fn prepare(
     named: &ModelMaterials,
     alone: &(dyn Fn(u32, &str) -> bool + Sync),
 ) -> PreparedModel {
+    if loaded.grown.is_some() {
+        return PreparedModel::tree(&loaded.model, named);
+    }
     let own = loaded.info.alone();
     let stays = |id: SubmodelId, submodel: &Submodel| {
         let number = id.index() as u32;
@@ -405,6 +415,15 @@ pub fn solid_triangles(
     materials: &Materials,
     skin: Option<&Arc<MaterialSpec>>,
 ) -> Vec<([Vec3; 3], Option<Arc<MaterialSpec>>)> {
+    if loaded.grown.is_some() {
+        let trunk = loaded
+            .model
+            .parts(|submodel: &Submodel| trees::is_solid(&submodel.name));
+        let triangles = trunk.iter().flat_map(|part| part.triangles());
+        // nobody gets to its upper half
+        let near = triangles.filter(|triangle| triangle.iter().any(|corner| corner.y < WITHIN_REACH));
+        return near.map(|triangle| (triangle, None)).collect();
+    }
     let specs: HashMap<&str, &Option<Arc<MaterialSpec>>> = loaded
         .materials
         .iter()

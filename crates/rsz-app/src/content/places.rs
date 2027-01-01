@@ -11,6 +11,7 @@ use rsz_scenery::{Action, Animation, Entry, Item, Name};
 use rsz_vfs::Vfs;
 
 use crate::content::models::{material_folder, model_file};
+use crate::content::trees::Trees;
 
 /// Whatever is seen from farther than this may be a piece of ground, metres.
 const SEEN_FAR: f32 = 1500.0;
@@ -76,8 +77,8 @@ fn shared(known: &mut HashSet<Arc<str>>, text: String) -> Arc<str> {
 }
 
 impl Places {
-    /// Finds the files of all models of a scenery.
-    pub fn find(files: &Vfs, entries: &[Entry]) -> Self {
+    /// Finds the files of all models of a scenery. Those `trees` knows have none.
+    pub fn find(files: &Vfs, entries: &[Entry], trees: Option<&Trees>) -> Self {
         let mut places = Self::default();
         let mut known: HashSet<Arc<str>> = HashSet::new();
         let mut paths: HashMap<Name, (Option<Arc<str>>, Arc<str>)> = HashMap::new();
@@ -88,7 +89,10 @@ impl Places {
             let (path, folder) = paths
                 .entry(model.model.clone())
                 .or_insert_with(|| {
-                    let path = model_file(files, &model.model).map(|path| shared(&mut known, path));
+                    let path = trees
+                        .and_then(|trees| trees.name_of(&model.model))
+                        .or_else(|| model_file(files, &model.model))
+                        .map(|path| shared(&mut known, path));
                     (path, shared(&mut known, material_folder(&model.model)))
                 })
                 .clone();
@@ -130,13 +134,19 @@ impl Places {
         places.missing = missing.iter().map(ToString::to_string).collect();
         places.missing.sort();
         places.find_moved(entries, &names);
-        places.measure(files);
+        places.measure(files, trees);
         places
+    }
+
+    /// Adds models which aren't of the entries of the scenery, behind all others.
+    pub fn add(&mut self, others: Self) {
+        self.models.extend(others.models);
+        self.missing.extend(others.missing);
     }
 
     /// Looks which models reach far: pieces of ground, viaducts, rows of houses. They are seen when their place isn't. The files are
     /// read for it, which has them in the memory of the system when they are needed.
-    fn measure(&mut self, files: &Vfs) {
+    fn measure(&mut self, files: &Vfs, trees: Option<&Trees>) {
         let mut paths: Vec<Arc<str>> = self
             .models
             .iter()
@@ -149,6 +159,9 @@ impl Places {
         let radii: HashMap<Arc<str>, f32> = paths
             .into_par_iter()
             .filter_map(|path| {
+                if let Some(radius) = trees.and_then(|trees| trees.radius(&path)) {
+                    return Some((path, radius));
+                }
                 let model =
                     rsz_model::eu07m::Rigged::load(files, &path, &rsz_model::LoadOptions::scenery(), &faults)
                         .ok()?;

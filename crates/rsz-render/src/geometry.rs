@@ -17,25 +17,38 @@ const INDICES: u32 = 3;
 
 /// Which numbers of a buffer are free: the first ones and how many, in their order, never two which touch.
 #[derive(Debug)]
-struct Room {
+pub(crate) struct Room {
     size: u32,
     free: Vec<(u32, u32)>,
 }
 
 impl Room {
-    fn new(size: u32) -> Self {
-        Self {
-            size,
-            free: vec![(0, size)],
-        }
+    pub fn new(size: u32) -> Self {
+        let mut room = Self {
+            size: 0,
+            free: Vec::new(),
+        };
+        room.grow(size);
+        room
+    }
+
+    /// How many numbers there are, free or not.
+    pub fn size(&self) -> u32 {
+        self.size
+    }
+
+    /// Adds so many at the end.
+    pub fn grow(&mut self, count: u32) {
+        self.give(self.size, count);
+        self.size += count;
     }
 
     /// The place for so many, if there is one.
-    fn find(&self, count: u32) -> Option<usize> {
+    pub fn find(&self, count: u32) -> Option<usize> {
         self.free.iter().position(|(_, free)| *free >= count)
     }
 
-    fn take(&mut self, place: usize, count: u32) -> u32 {
+    pub fn take(&mut self, place: usize, count: u32) -> u32 {
         let (first, free) = &mut self.free[place];
         let taken = *first;
         *first += count;
@@ -46,7 +59,7 @@ impl Room {
         taken
     }
 
-    fn give(&mut self, first: u32, count: u32) {
+    pub fn give(&mut self, first: u32, count: u32) {
         if count == 0 {
             return;
         }

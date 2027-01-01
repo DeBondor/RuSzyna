@@ -246,10 +246,23 @@ fn vs_cast_person(corner: SkinCorner, @builtin(instance_index) index: u32) -> Ca
     return out;
 }
 
+// Features::SWAYS
+const ON_TREE = 32768u;
+
+// whether a pixel is not drawn of a thing of which only so much is there. Of a level of detail of a generated tree which begins where another
+// ends that is below 0: it has the pixels the other one leaves out
+fn is_left_out(pixel: vec2f, there: f32) -> bool {
+    let noise = sieve(pixel);
+    if ((features_of() & ON_TREE) != 0u && there < 0.0) {
+        return noise < -there;
+    }
+    return noise >= there;
+}
+
 @fragment
 fn fs_cast(in: Cast) {
     let alpha = textureSampleBias(diffuse_map, diffuse_sampler, in.uv, -0.5).a;
-    if (alpha < max(material.opaque_from, 0.05) || sieve(in.clip.xy) >= in.fade) {
+    if (alpha < max(material.opaque_from, 0.05) || is_left_out(in.clip.xy, in.fade)) {
         discard;
     }
 }
@@ -393,7 +406,7 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
         // with more samples a pixel, the edge of a leaf covers a part of them
         let cover = clamp((alpha - material.opaque_from) / alpha_step + 0.5, 0.0, 1.0);
         let least = select(0.5, 0.02, EDGE_SAMPLES);
-        if (cover < least || sieve(in.clip.xy) >= in.fade_emission.x) {
+        if (cover < least || is_left_out(in.clip.xy, in.fade_emission.x)) {
             discard;
         }
         alpha = select(1.0, cover, EDGE_SAMPLES);
@@ -578,7 +591,7 @@ fn fs_depth_holes(in: Shown) {
     let step = max(fwidth(alpha), 1e-3);
     let cover = clamp((alpha - material.opaque_from) / step + 0.5, 0.0, 1.0);
     let least = select(0.5, 0.999, EDGE_SAMPLES);
-    if (cover < least || sieve(in.clip.xy) >= in.fade_emission.x || (features_of() & PARALLAX) != 0u) {
+    if (cover < least || is_left_out(in.clip.xy, in.fade_emission.x) || (features_of() & PARALLAX) != 0u) {
         discard;
     }
 }

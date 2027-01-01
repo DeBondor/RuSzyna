@@ -112,6 +112,20 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
         take("graphics.shadow_distance", Some(json!(0)));
     }
     take("graphics.reflections", switch("gfx.envmap.enabled"));
+    take("graphics.trees_for_flat", switch("treegenx.classic"));
+    // the original takes any other word for the first
+    let season = ini.word("treegenx.season").map(|season| {
+        let known = ["spring", "summer", "autumn", "winter"];
+        let found = known.iter().find(|known| season.eq_ignore_ascii_case(known));
+        found.copied().unwrap_or("auto")
+    });
+    take("graphics.tree_season", season.map(Json::from));
+    take("graphics.tree_leaves", number("treegenx.share"));
+    take("graphics.tree_detail", switch("treegenx.detail"));
+    take("graphics.tree_wind", switch("treegenx.wind"));
+    take("graphics.tree_translucency", switch("treegenx.translucency"));
+    take("graphics.tree_simple_shadows", switch("treegenx.shadowlod"));
+    take("graphics.tree_fade", switch("treegenx.lodfade"));
 
     take("sound.enabled", switch("soundenabled"));
     take("sound.master", number("sound.volume"));

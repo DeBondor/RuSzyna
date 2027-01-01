@@ -563,7 +563,12 @@ pub fn build_model(levels: &[TreeMesh], species: &Species, settings: &ExportSett
                 return;
             };
             let mut submodel = Submodel::new(spec.name.clone(), Kind::Mesh(geometry));
-            let colour = spec.colour.as_vec3() / 255.0;
+            // the colour is in the picture already, as light as a leaf is; times itself, as the original has it, the crowns are black
+            let colour = if spec.map == "none" {
+                spec.colour.as_vec3() / 255.0
+            } else {
+                Vec3::ONE
+            };
             submodel.ambient = colour;
             submodel.diffuse = colour;
             submodel.specular = Vec3::ZERO;

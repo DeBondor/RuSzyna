@@ -4,8 +4,9 @@
 pub mod wishes;
 
 use rsz_launcher_core::run::SafeMode;
-use rsz_launcher_core::settings::{AntiAliasing, Graphics, Quality, Settings, Upscaling};
+use rsz_launcher_core::settings::{AntiAliasing, Graphics, Quality, Settings, TreeSeason, Upscaling};
 use rsz_render::upscaling::Method;
+use rsz_trees::TreeOptions;
 
 use crate::sound::Volumes;
 use crate::stage::Reach;
@@ -140,6 +141,8 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     if let Some(memory) = own.memory {
         made.memory_budget = u64::from(memory) << 20;
     }
+    made.nature.tree_shadow_levels = own.tree_simple_shadows;
+    made.nature.tree_level_fade = own.tree_fade;
     made
 }
 
@@ -156,6 +159,27 @@ pub fn within_card(
         made.memory_budget = made.memory_budget.min(card / 3 * 2);
     }
     made
+}
+
+/// How the generated trees of a scenery are made. It counts from the next loading.
+pub fn trees(settings: &Settings) -> TreeOptions {
+    let own = &settings.graphics;
+    TreeOptions {
+        share: own.tree_leaves as f32,
+        season: match own.tree_season {
+            TreeSeason::Auto => None,
+            TreeSeason::Spring => Some(rsz_trees::Season::Spring),
+            TreeSeason::Summer => Some(rsz_trees::Season::Summer),
+            TreeSeason::Autumn => Some(rsz_trees::Season::Autumn),
+            TreeSeason::Winter => Some(rsz_trees::Season::Winter),
+        },
+        detailed: own.tree_detail,
+        wind: own.tree_wind,
+        translucency: own.tree_translucency,
+        classic: own.trees_for_flat,
+        shadow_lod: own.tree_simple_shadows,
+        lod_fade: own.tree_fade,
+    }
 }
 
 /// How far the scenery is kept.
@@ -294,8 +318,9 @@ mod tests {
     /// All that the settings become: the renderer, the reach, the volumes, the mixer and the rules of a drive.
     fn all_of(settings: &Settings) -> String {
         format!(
-            "{:?}{:?}{:?}{:?}{:?}",
+            "{:?}{:?}{:?}{:?}{:?}{:?}",
             of_renderer(settings),
+            trees(settings),
             reach(settings),
             volumes(settings),
             crate::sound::Mixing::of(settings),
