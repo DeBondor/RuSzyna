@@ -109,12 +109,23 @@ pub fn take_each(eye: &mut Eye, vehicle: &str) -> (usize, Vec<String>) {
         }
         let first = eye.picture(&format!("{label}-0"));
         eye.pass(0.5);
-        let before = eye.picture(&format!("{label}-1"));
-        let noise = changed(&first, &before, area);
+        let mut before = eye.picture(&format!("{label}-1"));
+        let mut noise = changed(&first, &before, area);
         let mut seen = 0;
         // of a small switch far away only some pixels can change
         let size = area[1] - area[0];
         let least = ((size.x * size.y * 0.03) as usize).clamp(12, 40);
+        // on a busy computer something may still have been on its way into the picture: it gets the time to come to rest
+        for _ in 0..8 {
+            if noise < least {
+                break;
+            }
+            eye.settle();
+            eye.pass(0.5);
+            let now = eye.picture(&format!("{label}-1"));
+            noise = changed(&before, &now, area);
+            before = now;
+        }
         // a switch which is on already goes off by the other button
         // with one it knows nothing of the mouse turns the view, and all of the picture changes
         let buttons = [(Key::MouseLeft, left), (Key::MouseRight, right)];
