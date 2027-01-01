@@ -79,6 +79,8 @@ pub struct Settings {
     pub globe: bool,
     /// Distances the levels of detail change at are multiplied by this.
     pub detail_distance: f32,
+    /// Models loaded with simplified levels are drawn with the coarsest one at most this many pixels from the full mesh, up to 16. 0 turns it off.
+    pub model_simplify: f32,
     /// Things smaller than this many pixels on the screen are left out.
     pub smallest: f32,
     /// Drops and flakes in the air at the strongest rain and snow.
@@ -152,6 +154,7 @@ impl Settings {
             anisotropy: 8,
             globe: false,
             detail_distance: 1.0,
+            model_simplify: 0.0,
             smallest: 1.0,
             precipitation: 16_000,
             stars: 9_000,
@@ -291,6 +294,8 @@ impl Settings {
         self.lamps = self.lamps.min(4096);
         self.anisotropy = self.anisotropy.clamp(1, 16);
         self.detail_distance = finite(self.detail_distance, 1.0).clamp(0.05, 20.0);
+        self.model_simplify =
+            finite(self.model_simplify, 0.0).clamp(0.0, rsz_model::simplify::MAX_PIXEL_ERROR);
         self.smallest = finite(self.smallest, 1.0).clamp(0.0, 100.0);
         self.precipitation = self.precipitation.min(200_000);
         self.upload_bytes = self.upload_bytes.max(256 << 10);

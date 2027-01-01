@@ -45,7 +45,9 @@ The documentation of the crate begins with a whole example which runs.
 - **Frames nobody sees.** `Renderer::pass` in the place of a picture: what was given still goes to the card. `Frame::stands` is a pause:
   nothing falls, blows or melts, though there are pictures.
 - **Models.** Levels of detail, hidden submodels, poses, billboards, stars, lights and self-illumination of `rsz-model`. Submodels
-  which can't move are joined by material (`PrepareOptions::join`): an EP09 takes 207 draws in place of 1213.
+  which can't move are joined by material (`PrepareOptions::join`): an EP09 takes 207 draws in place of 1213. With
+  `Settings::model_simplify` over 0 (`gfx.models.simplify`, off by default) a model loaded with simplified levels is drawn, in the shadows too, with
+  the coarsest one at most that many pixels from the full mesh. Trees and meshes with bones have none. The levels the author made change where they did.
 - **Materials.** Every shader of the `.mat` files of an installation but three, which draw the sky and errors of the original.
   Normal, gloss, detail, height, reflection and roughness maps, leaves, water, cab glass with drops, corners moved by textures
   (`vat`: animals, people on platforms), with the moment by the place, by the turn, or by `Instance::moment`. The physical ones (`mat_pbr*`) have

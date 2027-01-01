@@ -791,7 +791,7 @@ impl Stage {
                     let moves = |name: &str| kind.moves(name);
                     let known = content.shelf.get(&kind.name_of(&path)).map(Ok);
                     let loaded = known.unwrap_or_else(|| {
-                        let purpose = Purpose::Vehicle(&moves);
+                        let purpose = Purpose::VehicleMade(&moves, content.making.model_simplify);
                         load(
                             files,
                             &content.materials,

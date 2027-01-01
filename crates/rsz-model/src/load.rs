@@ -30,6 +30,8 @@ pub struct LoadOptions<'a> {
     pub moves: &'a (dyn Fn(&str) -> bool + Sync),
     /// The supports of overhead lines are seen twice as far ([`Model::assign_level_distances_with`]).
     pub far_supports: bool,
+    /// Generates simplified levels of detail for `.e3d` and `.t3d` meshes (`gfx.models.simplify` > 0). Off by default.
+    pub simplify: bool,
 }
 
 impl LoadOptions<'static> {
@@ -39,6 +41,7 @@ impl LoadOptions<'static> {
             role: Role::Scenery,
             moves: &|_| false,
             far_supports: false,
+            simplify: false,
         }
     }
 }
@@ -50,6 +53,7 @@ impl<'a> LoadOptions<'a> {
             role: Role::Vehicle,
             moves,
             far_supports: false,
+            simplify: false,
         }
     }
 }
@@ -97,8 +101,11 @@ impl Model {
         options: &LoadOptions<'_>,
         diagnostics: &Diagnostics,
     ) -> Result<Model, LoadError> {
-        let mut model = Self::load_file(files, path, options, diagnostics)?;
+        let (mut model, binary) = Self::load_file(files, path, options, diagnostics)?;
         model.assign_level_distances_with(path, options.far_supports);
+        if options.simplify {
+            model.simplify_meshes(binary);
+        }
         Ok(model)
     }
 
@@ -107,12 +114,12 @@ impl Model {
         path: &str,
         options: &LoadOptions<'_>,
         diagnostics: &Diagnostics,
-    ) -> Result<Model, LoadError> {
+    ) -> Result<(Model, bool), LoadError> {
         let (binary_path, text_path) = (format!("{path}.e3d"), format!("{path}.t3d"));
         let fault = match open(&binary_path, files.open(&binary_path))? {
             None => None,
             Some(bytes) => match e3d::read(bytes.as_slice(), &binary_path, options, diagnostics) {
-                Ok(model) => return Ok(model),
+                Ok(model) => return Ok((model, true)),
                 Err(fault) => Some(fault),
             },
         };
@@ -133,7 +140,7 @@ impl Model {
         if model.is_empty() {
             return Err(LoadError::Empty { path: text_path });
         }
-        Ok(model)
+        Ok((model, false))
     }
 }
 

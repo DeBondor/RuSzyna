@@ -62,6 +62,8 @@ pub(crate) struct Eye<'a> {
     pub frustum: Frustum,
     /// Distances for the levels of detail are multiplied by this.
     pub nearness: f32,
+    /// How far a simplified level may lie from the full mesh, metres for each metre to it; 0 with the setting off.
+    pub simplify_angle: f32,
     /// Things smaller than this share of their distance are left out.
     pub smallest: f32,
     pub darkness: Darkness,
@@ -380,6 +382,11 @@ impl Collector {
 
         // the lists of the model are taken out while materials are looked at
         let index = instance.model.index();
+        let model = &resources.models[index].model;
+        let allowed = (eye.simplify_angle > 0.0 && model.has_levels()).then(|| {
+            let middle = now.transform_point3(model.centre).length();
+            rsz_model::simplify::allowed_error(middle, model.radius, scale, eye.simplify_angle)
+        });
         let parts = std::mem::take(&mut resources.models[index].model.parts);
         if resources.models[index].model.tree.is_some() {
             if placed.place.is_some() && (seen || casts != 0) {
@@ -391,7 +398,11 @@ impl Collector {
                 if !visible || level < part.nearest || level >= part.farthest {
                     continue;
                 }
-                self.part(eye, resources, &placed, &last, part, number as u32, seen, casts);
+                let number = allowed.map_or(number as u32, |allowed| {
+                    let model = &resources.models[index].model;
+                    model.level_number(parts.len(), number, allowed)
+                });
+                self.part(eye, resources, &placed, &last, part, number, seen, casts);
             }
         }
         resources.models[index].model.parts = parts;

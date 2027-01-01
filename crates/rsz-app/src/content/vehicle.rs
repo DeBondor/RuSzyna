@@ -463,7 +463,7 @@ impl VehicleKind {
             materials,
             path,
             &self.folder,
-            Purpose::Vehicle(&moves),
+            Purpose::VehicleMade(&moves, shelf.simplifies()),
             diagnostics,
         )?;
         self.seat_knobs(&mut loaded);

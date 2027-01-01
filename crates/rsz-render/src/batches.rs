@@ -166,6 +166,9 @@ impl Draw {
         self
     }
 
+    /// The largest number of a part which fits into a key.
+    pub const LAST_PART: u32 = 0x1_ffff;
+
     /// The way, the sides, the material, the model and its part in one number, so that sorting puts things alike together.
     pub fn key(way: Way, two_sided: bool, material: u32, model: u32, part: u32) -> u64 {
         let way = way as u64;
@@ -173,7 +176,7 @@ impl Draw {
             | u64::from(two_sided) << 61
             | u64::from(material & 0x3f_ffff) << 39
             | u64::from(model & 0x3f_ffff) << 17
-            | u64::from(part & 0x1_ffff)
+            | u64::from(part & Self::LAST_PART)
     }
 
     fn batch(&self, resources: &Resources, body_indices: u32) -> Option<Batch> {
@@ -184,13 +187,8 @@ impl Draw {
             (BODY, 0, 0, body_indices)
         } else {
             let slot = resources.models.get(model as usize)?;
-            let (place, part) = (slot.place()?, slot.model.parts.get((key & 0x1_ffff) as usize)?);
-            (
-                place.page,
-                place.first_corner,
-                place.first_index + part.first_index,
-                part.index_count,
-            )
+            let (place, (first, count)) = (slot.place()?, slot.model.range_of((key & 0x1_ffff) as u32)?);
+            (place.page, place.first_corner, place.first_index + first, count)
         };
         Some(Batch {
             way,

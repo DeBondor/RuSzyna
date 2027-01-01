@@ -160,6 +160,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("graphics.pole_numbers", Kind::Switch),
     advanced("graphics.rail_joints", Kind::Switch),
     advanced("graphics.far_supports", Kind::Switch),
+    advanced("graphics.model_simplify", Kind::Number(0.0, 16.0, 0.5)),
     advanced("graphics.altitude", Kind::Whole(0, 9000, 50)),
     advanced(
         "graphics.air_kind",

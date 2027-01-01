@@ -27,7 +27,7 @@ const LEFT: &[(&str, &str)] = &[
          gfx.lights.clusterheatmap gfx.lights.compartment.intensity gfx.lights.freespot.far gfx.lights.freespot.intensity \
          gfx.lights.freespot.mincone gfx.lights.headlights gfx.lights.hideglow gfx.lights.lamps.gain gfx.lights.lamps.range \
          gfx.lights.points.near gfx.lights.scenery gfx.lights.shadows.cab gfx.lights.shadows.headlights.range \
-         gfx.lights.shadows.vehicles.range gfx.lights.stars gfx.lights.vehicles gfx.models.simplify gfx.moon.disc gfx.moonlight \
+         gfx.lights.shadows.vehicles.range gfx.lights.stars gfx.lights.vehicles gfx.moon.disc gfx.moonlight \
          gfx.postfx.ao.bounce gfx.postfx.ao.lighting gfx.postfx.autoexposure.compensation gfx.postfx.autoexposure.key \
          gfx.postfx.autoexposure.max gfx.postfx.autoexposure.max.cab gfx.postfx.autoexposure.min \
          gfx.postfx.autoexposure.speed.bright gfx.postfx.autoexposure.speed.dark gfx.postfx.bloom.intensity \

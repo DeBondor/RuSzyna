@@ -163,8 +163,11 @@ impl Places {
                 if let Some(radius) = trees.and_then(|trees| trees.radius(&path)) {
                     return Some((path, radius));
                 }
-                let model =
-                    rsz_model::eu07m::Rigged::load(files, &path, &making.of_scenery(), &faults).ok()?;
+                let options = rsz_model::LoadOptions {
+                    simplify: false,
+                    ..making.of_scenery()
+                };
+                let model = rsz_model::eu07m::Rigged::load(files, &path, &options, &faults).ok()?;
                 let bounds = model.model.bounds()?;
                 let radius = bounds.min.abs().max(bounds.max.abs()).length();
                 Some((path, radius))

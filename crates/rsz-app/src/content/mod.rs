@@ -113,6 +113,8 @@ pub struct Making {
     pub texture_size: u32,
     /// The poles of overhead lines are seen twice as far.
     pub far_supports: bool,
+    /// Models get simplified levels to be drawn with from afar (`gfx.models.simplify`).
+    pub model_simplify: bool,
     /// They have their number plates.
     pub pole_numbers: bool,
     /// Frames from one picture of a screen drawn by a script to the next: in the cab of the player, and on other vehicles. None: the usual.
@@ -126,6 +128,7 @@ impl Default for Making {
             fidelity: 1.0,
             texture_size: rsz_texture::Options::default().max_size,
             far_supports: false,
+            model_simplify: false,
             pole_numbers: true,
             screen_frames: [None; 2],
         }
@@ -137,6 +140,7 @@ impl Making {
     pub fn of_scenery(&self) -> rsz_model::LoadOptions<'static> {
         rsz_model::LoadOptions {
             far_supports: self.far_supports,
+            simplify: self.model_simplify,
             ..rsz_model::LoadOptions::scenery()
         }
     }
@@ -458,7 +462,7 @@ impl Content {
             profiles,
             trains,
             materials,
-            shelf: ModelShelf::default(),
+            shelf: ModelShelf::new(wish.making.model_simplify),
             weather,
             conditions,
             no_winter: wish.no_winter,

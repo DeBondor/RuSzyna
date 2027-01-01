@@ -60,6 +60,7 @@ pub struct Geometry {
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) indices: Vec<u32>,
     pub(crate) user_data: Vec<Vec4>,
+    pub(crate) levels: Vec<crate::simplify::SimplifiedMesh>,
 }
 
 impl Geometry {
@@ -73,6 +74,7 @@ impl Geometry {
             vertices,
             indices,
             user_data: Vec::new(),
+            levels: Vec::new(),
         })
     }
 
@@ -97,6 +99,11 @@ impl Geometry {
     /// Data for the shader of the material, four numbers for each vertex; mostly empty.
     pub fn user_data(&self) -> &[Vec4] {
         &self.user_data
+    }
+
+    /// Simplified levels of detail, from finest to coarsest; empty unless [`LoadOptions::simplify`](crate::LoadOptions::simplify) was on.
+    pub fn levels(&self) -> &[crate::simplify::SimplifiedMesh] {
+        &self.levels
     }
 
     /// The corners of the triangles, in the frame of the submodel.
@@ -187,6 +194,7 @@ impl Geometry {
             vertices: kept,
             indices,
             user_data: Vec::new(),
+            levels: Vec::new(),
         }
     }
 }

@@ -433,6 +433,8 @@ sections! {
         rail_joints: bool = true,
         /// The poles of the overhead line are seen twice as far.
         far_supports: bool = false,
+        /// Distant models are drawn with fewer triangles, at most this many pixels from the full mesh; 0 turns it off.
+        model_simplify: f64 = 0.0,
         /// How high over the sea the scenery lies, metres: for the colour of the sky.
         altitude: u32 = 200,
         /// What floats in the air.

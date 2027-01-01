@@ -103,6 +103,16 @@ pub(super) const TEXTS: super::Table = &[
         "Słupy i bramki sieci trakcyjnej widać do 2 km. Działa od następnego wczytania.",
     ),
     (
+        "setting.graphics.model_simplify",
+        "Simplify distant models",
+        "Upraszczanie dalekich modeli",
+    ),
+    (
+        "setting.graphics.model_simplify.help",
+        "Models seen from afar are drawn with fewer triangles, at most this many pixels off the full ones. 0 turns it off. For slow graphics cards: 1 is not meant to be seen. Counts from the next loading.",
+        "Modele widziane z daleka mają mniej trójkątów i różnią się od pełnych najwyżej o tyle pikseli. 0 wyłącza. Dla słabych kart graficznych: 1 ma być niewidoczne. Działa od następnego wczytania.",
+    ),
+    (
         "setting.graphics.altitude",
         "Height above the sea",
         "Wysokość nad poziomem morza",

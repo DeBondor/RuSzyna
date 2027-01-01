@@ -488,6 +488,7 @@ impl<'c> Build<'c> {
             vertices,
             indices,
             user_data: user_data.iter().map(|data| Vec4::from(*data)).collect(),
+            levels: Vec::new(),
         })
     }
 

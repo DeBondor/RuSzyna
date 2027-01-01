@@ -38,6 +38,7 @@ mod material;
 mod model;
 mod parts;
 pub mod rig;
+pub mod simplify;
 pub mod t3d;
 mod tree;
 
@@ -53,3 +54,4 @@ pub use material::{
 };
 pub use model::{Kind, Light, Model, Normals, Passes, Skin, Star, Submodel, SubmodelId, Surface};
 pub use parts::Part;
+pub use simplify::SimplifiedMesh;

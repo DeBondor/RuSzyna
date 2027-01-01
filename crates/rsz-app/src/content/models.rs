@@ -349,6 +349,8 @@ pub enum Purpose<'p> {
     Made(&'p Making),
     /// It is of a vehicle, which moves the submodels of these names.
     Vehicle(&'p (dyn Fn(&str) -> bool + Sync)),
+    /// The same, and whether it gets simplified levels to be drawn with from afar.
+    VehicleMade(&'p (dyn Fn(&str) -> bool + Sync), bool),
 }
 
 /// Reads a model and finds its materials.
@@ -364,6 +366,10 @@ pub fn load(
         Purpose::Scenery => LoadOptions::scenery(),
         Purpose::Made(making) => making.of_scenery(),
         Purpose::Vehicle(moves) => LoadOptions::vehicle(moves),
+        Purpose::VehicleMade(moves, simplify) => LoadOptions {
+            simplify,
+            ..LoadOptions::vehicle(moves)
+        },
     };
     let model = SharedModel(Arc::new(Rigged::load(files, path, &options, diagnostics)?));
     let mut seen = HashSet::new();
@@ -375,7 +381,7 @@ pub fn load(
         .filter(|name| seen.insert((*name).clone()))
         .map(|name| (name.clone(), materials.find(folder, name)))
         .collect();
-    let is_scenery = !matches!(purpose, Purpose::Vehicle(_));
+    let is_scenery = !matches!(purpose, Purpose::Vehicle(_) | Purpose::VehicleMade(..));
     let cut_out: HashSet<String> = found
         .iter()
         .filter(|(_, spec)| is_scenery && spec.as_ref().is_some_and(|spec| materials.has_holes(spec)))
@@ -455,6 +461,7 @@ struct Shelf {
     models: HashMap<String, LoadedModel>,
     order: VecDeque<(String, usize)>,
     bytes: usize,
+    simplify: bool,
 }
 
 /// The last models read, so that who needs the triangles for walking doesn't read a file the card has just had.
@@ -462,15 +469,26 @@ pub struct ModelShelf(Mutex<Shelf>);
 
 impl Default for ModelShelf {
     fn default() -> Self {
-        Self(Mutex::new(Shelf {
-            models: HashMap::new(),
-            order: VecDeque::new(),
-            bytes: 0,
-        }))
+        Self::new(false)
     }
 }
 
 impl ModelShelf {
+    /// `simplify`: models read for it get simplified levels to be drawn with from afar.
+    pub fn new(simplify: bool) -> Self {
+        Self(Mutex::new(Shelf {
+            models: HashMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+            simplify,
+        }))
+    }
+
+    /// Whether models read for it get simplified levels.
+    pub fn simplifies(&self) -> bool {
+        self.lock().simplify
+    }
+
     /// A model from the shelf.
     pub fn get(&self, path: &str) -> Option<LoadedModel> {
         self.lock().models.get(path).cloned()
@@ -482,7 +500,11 @@ impl ModelShelf {
             .model
             .iter()
             .filter_map(|(_, submodel)| submodel.geometry())
-            .map(|geometry| geometry.vertices().len() * 48 + geometry.indices().len() * 4)
+            .map(|geometry| {
+                let levels = geometry.levels().iter();
+                let of_levels = levels.map(|level| level.vertices.len() * 48 + level.indices.len() * 4);
+                geometry.vertices().len() * 48 + geometry.indices().len() * 4 + of_levels.sum::<usize>()
+            })
             .sum::<usize>()
             + 1024;
         let mut shelf = self.lock();
@@ -611,5 +633,67 @@ mod tests {
         let mut model = Model::default();
         model.add(None, Submodel::new("house", Kind::Group));
         assert!(ModelInfo::of(&model).is_still());
+    }
+
+    #[test]
+    fn models_get_simplified_levels_where_the_player_wants_them() {
+        use rsz_model::Conditions;
+        use rsz_vfs::{Layer, LayerSource};
+
+        // a flat square of 20 by 20 m in 800 triangles
+        let vertices = (0..21 * 21).map(|number| rsz_model::Vertex {
+            position: Vec3::new((number % 21) as f32, 0.0, (number / 21) as f32),
+            normal: Vec3::Y,
+            ..Default::default()
+        });
+        let squares = (0..400_u32).flat_map(|number| {
+            let first = number / 20 * 21 + number % 20;
+            [first, first + 21, first + 1, first + 1, first + 21, first + 22]
+        });
+        let mesh = rsz_model::Geometry::new(vertices.collect(), Some(squares.collect())).expect("a grid");
+        let mut plate = Submodel::new("plate", Kind::Mesh(mesh));
+        (plate.passes, plate.max_distance_squared) = (rsz_model::Passes::Opaque, 1e6);
+        let mut model = Model::default();
+        model.add(None, plate);
+        let bytes = rsz_model::e3d::write(&model, rsz_model::e3d::Precision::Full).expect("a file");
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir_all(folder.path().join("models")).expect("a folder in it");
+        std::fs::write(folder.path().join("models/plate.e3d"), bytes).expect("the model");
+        let layer = Layer::scan(LayerSource::installation(folder.path())).expect("a layer");
+        let files = Vfs::new(vec![layer.into()]).expect("one layer");
+        let materials = Materials::new(files.clone(), Conditions::default(), Arc::default());
+        let levels = |purpose: Purpose<'_>| {
+            let loaded = load(
+                &files,
+                &materials,
+                "models/plate",
+                "",
+                purpose,
+                &Diagnostics::default(),
+            );
+            let loaded = loaded.expect("the model");
+            prepare(&loaded, &ModelMaterials::default(), &|_, _| false)
+                .levels(0)
+                .len()
+        };
+        let simplified = Making {
+            model_simplify: true,
+            ..Making::default()
+        };
+        assert_eq!(levels(Purpose::Made(&Making::default())), 0);
+        assert!(levels(Purpose::Made(&simplified)) > 0);
+        assert_eq!(
+            levels(Purpose::VehicleMade(
+                &|_| false,
+                ModelShelf::default().simplifies()
+            )),
+            0
+        );
+        assert!(
+            levels(Purpose::VehicleMade(
+                &|_| false,
+                ModelShelf::new(true).simplifies()
+            )) > 0
+        );
     }
 }

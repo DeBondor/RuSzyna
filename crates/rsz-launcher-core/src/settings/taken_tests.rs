@@ -98,6 +98,8 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
             "graphics.far_supports",
             json!(true),
         ),
+        ("gfx.models.simplify 1.5", "graphics.model_simplify", json!(1.5)),
+        ("gfx.models.simplify 40", "graphics.model_simplify", json!(16.0)),
         ("gfx.atmosphere.altitude 1200", "graphics.altitude", json!(1200)),
         (
             "gfx.atmosphere.aerosol Urban",

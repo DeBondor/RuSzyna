@@ -146,6 +146,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     if let Some(detail) = own.detail_distance {
         made.detail_distance = detail as f32;
     }
+    made.model_simplify = own.model_simplify as f32;
     if let Some(samples) = own.anisotropy {
         made.anisotropy = samples.min(16) as u16;
     }
@@ -211,6 +212,7 @@ fn making(own: &Graphics) -> Making {
         fidelity: fine::splines(&own.fine).unwrap_or(1.0),
         texture_size: own.texture_size,
         far_supports: own.far_supports,
+        model_simplify: own.model_simplify > 0.0,
         pole_numbers: own.pole_numbers,
         screen_frames: fine::screens(&own.fine),
     }
@@ -434,6 +436,7 @@ mod tests {
         for (id, value) in [
             ("graphics.rail_joints", serde_json::json!(false)),
             ("graphics.far_supports", serde_json::json!(true)),
+            ("graphics.model_simplify", serde_json::json!(2.0)),
             ("graphics.pole_numbers", serde_json::json!(false)),
             ("graphics.texture_size", serde_json::json!(512)),
             (
@@ -452,6 +455,8 @@ mod tests {
         );
         assert_eq!(making.screen_frames[0], Some(7));
         assert!(making.of_scenery().far_supports);
+        assert!(making.of_scenery().simplify);
+        assert_eq!(of_renderer(&settings).model_simplify, 2.0);
         let simulated = chosen.of_simulation();
         assert!(!simulated.rail_joints);
         assert_eq!(simulated.buckling, Buckling::Automatic);

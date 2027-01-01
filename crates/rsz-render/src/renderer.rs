@@ -724,6 +724,11 @@ impl Renderer {
             clip: view.clip,
             frustum: view.frustum(),
             nearness: zoom.min(1.0) / (settings.detail_distance * turn.range.max(0.01)),
+            simplify_angle: if settings.model_simplify > 0.0 {
+                2.0 * (camera.fov * 0.5).tan() / height * settings.model_simplify
+            } else {
+                0.0
+            },
             smallest: settings.smallest * (camera.fov * 0.5).tan() / height,
             darkness: Darkness {
                 luminance: light.luminance,

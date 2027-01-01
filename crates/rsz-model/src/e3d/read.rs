@@ -556,6 +556,7 @@ impl File<'_> {
                     vertices,
                     indices,
                     user_data,
+                    levels: Vec::new(),
                 };
                 if self.chunks.vertices.is_some_and(|(_, layout)| !layout.tangent) {
                     geometry.calculate_tangents();

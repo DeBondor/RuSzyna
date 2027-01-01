@@ -258,6 +258,7 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     take("graphics.pole_numbers", switch("gfx.catenary.pole_numbers"));
     take("graphics.rail_joints", switch("gfx.railjoints"));
     take("graphics.far_supports", switch("gfx.catenary.far_supports"));
+    take("graphics.model_simplify", number("gfx.models.simplify"));
     take("graphics.altitude", number("gfx.atmosphere.altitude"));
     take(
         "graphics.air_kind",

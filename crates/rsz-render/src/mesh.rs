@@ -2,6 +2,8 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/scenewalk.cpp
 //! A model made ready for the graphics card. This needs no card, so it can be done on any thread.
 
+mod levels;
+
 use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
@@ -12,6 +14,8 @@ use rsz_model::{Animation, Kind, Model, Passes, Submodel, SubmodelId, Surface};
 use crate::bending::Bending;
 use crate::ids::MaterialId;
 use crate::material::ModelMaterials;
+pub use crate::mesh::levels::MeshLevel;
+use crate::mesh::levels::Piece;
 pub use crate::tint::Tint;
 use crate::trees::{Swaying, Tree, packed};
 
@@ -170,6 +174,7 @@ pub struct PreparedModel {
     pub(crate) places: Vec<[f32; 3]>,
     pub(crate) indices: Vec<u32>,
     pub(crate) parts: Vec<Part>,
+    pub(crate) levels: levels::Levels,
     pub(crate) lamps: Vec<ModelLamp>,
     pub(crate) stars: Vec<ModelStars>,
     pub(crate) joints: Vec<Joint>,
@@ -269,6 +274,9 @@ impl Leaning {
     }
 }
 
+/// What is put together: the part, its vertices and indices, how a tree leans, and what its simplified levels are made of.
+type Joined<'a> = (Part, Vec<GpuVertex>, Vec<u32>, Leaning, Vec<Piece<'a>>);
+
 impl PreparedModel {
     /// Makes a model ready. A name of a material which is not in `materials` leaves its submodels with their plain colour.
     pub fn new(model: &Model, materials: &ModelMaterials, options: &PrepareOptions<'_>) -> Self {
@@ -316,8 +324,10 @@ impl PreparedModel {
         let mut ranges: Vec<(f32, f32)> = Vec::with_capacity(model.len());
         // the submodel each one moves with: itself, or the nearest one above it which can move; `None` is the model
         let mut anchors: Vec<Option<u32>> = Vec::with_capacity(model.len());
-        let mut joined: HashMap<Likeness, (Part, Vec<GpuVertex>, Vec<u32>, Leaning)> = HashMap::new();
+        let mut joined: HashMap<Likeness, Joined<'_>> = HashMap::new();
         let mut order: Vec<Likeness> = Vec::new();
+        // a tree keeps the levels it was made with: a simplified one would lose its leaves
+        let simplified = !is_tree && model.is_simplified();
 
         for (id, submodel) in model.iter() {
             let index = id.index() as u32;
@@ -402,15 +412,22 @@ impl PreparedModel {
                     if !alone {
                         let from_anchor = if still { from_anchor } else { Mat4::IDENTITY };
                         let likeness = likeness(&part);
-                        let (_, vertices, indices, leaning) =
+                        let (_, vertices, indices, leaning, pieces) =
                             joined.entry(likeness.clone()).or_insert_with(|| {
                                 order.push(likeness);
-                                (part, Vec::new(), Vec::new(), Leaning::default())
+                                (part, Vec::new(), Vec::new(), Leaning::default(), Vec::new())
                             });
                         if is_tree {
                             leaning.add(geometry);
                         }
                         let base = vertices.len() as u32;
+                        if simplified {
+                            pieces.push(Piece {
+                                geometry,
+                                base,
+                                place: from_anchor,
+                            });
+                        }
                         let turned = Mat3::from_mat4(from_anchor);
                         let normals = turned.inverse().transpose();
                         let normals = if normals.is_finite() { normals } else { turned };
@@ -428,6 +445,13 @@ impl PreparedModel {
                         let vertices: Vec<_> = geometry.vertices().iter().enumerate().map(corner).collect();
                         let first = prepared.vertices.len();
                         prepared.push(part, &vertices, geometry.indices());
+                        if simplified && skin.is_none() && lamps.is_none() {
+                            prepared.push_levels(&[Piece {
+                                geometry,
+                                base: first as u32,
+                                place: Mat4::IDENTITY,
+                            }]);
+                        }
                         if let (Some(rigged), Some(part)) = (skin, prepared.parts.last_mut()) {
                             part.skeleton = prepared.bending.add(&rigged.rig, id, first, vertices.len());
                         }
@@ -458,8 +482,11 @@ impl PreparedModel {
             }
         }
         for likeness in order {
-            if let Some((part, vertices, indices, leaning)) = joined.remove(&likeness) {
+            if let Some((part, vertices, indices, leaning, mut pieces)) = joined.remove(&likeness) {
+                let first = prepared.vertices.len() as u32;
                 prepared.push(part, &vertices, &indices);
+                pieces.iter_mut().for_each(|piece| piece.base += first);
+                prepared.push_levels(&pieces);
                 if let Some(tree) = &mut prepared.tree {
                     tree.sways.extend(leaning.sways);
                     tree.shaded.push(leaning.shaded);

@@ -44,6 +44,9 @@ if let MaterialName::File(name) = material_name("tex\\wall.dds")
   that loads textures: `Passes::resolve` takes it.
 - **Supports seen from far.** `Model::assign_level_distances_with(path, true)` is `gfx.catenary.far_supports` of the original: poles,
   gantries and beams change their level of detail twice as far away and are seen up to 2000 m. `Model::load` takes it from `LoadOptions::far_supports`, off unless the player wants it.
+- **Simplified models.** With `LoadOptions::simplify` (`gfx.models.simplify` of the original over 0, off by default) the meshes of `.e3d` and `.t3d`
+  files with 64 triangles or more get up to four simplified levels (`Geometry::levels`), 5 mm, 2, 8 and 32 cm from the full one at most
+  (`simplify`, by `meshopt-pure`, a port of meshoptimizer to Rust). Meshes with `user_data` and `.ng3d` models, those with bones among them, get none.
 - **Writing.** `e3d::write` makes files the original's format describes, in full or packed precision, for tools and tests.
 - **Hostile files.** All references are checked to be in the file, submodels to make a tree, and submodels which share vertices may
   not add up to more than four times what the file has. A binary model is refused at the first such fault. A text model and a
