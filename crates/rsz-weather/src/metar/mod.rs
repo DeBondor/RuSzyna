@@ -23,6 +23,8 @@ use crate::num::{clamp, max, min};
 const FEET: f32 = 0.3048;
 /// A knot \[m/s\].
 const KNOTS: f32 = 0.514_444;
+/// An inch of mercury \[hPa\].
+const INCH_OF_MERCURY: f32 = 33.8639;
 /// A statute mile \[m\].
 const MILE: f32 = 1609.34;
 
@@ -78,6 +80,8 @@ struct Reading<'a> {
     /// `Some(true)`: snow, `Some(false)`: rain.
     snow: Option<bool>,
     intensity: f32,
+    /// \[hPa\]
+    pressure: Option<f32>,
 }
 
 /// Reads a weather report (the body of it: the station and the time may be there or not) into `conditions`. What the report
@@ -100,7 +104,8 @@ pub fn read(report: &str, full: bool, conditions: &mut Conditions) -> bool {
         }
         let known = matches!(token, "METAR" | "SPECI" | "AUTO" | "COR" | "NIL")
             || wind_group(token, full, conditions, &mut reading)
-            || is_range_or_pressure(token)
+            || is_range(token)
+            || pressure_group(token, &mut reading)
             || is_station_or_time(token, index)
             || visibility_group(&tokens, index, &mut reading)
             || cloud_group(token, &mut reading)
@@ -113,6 +118,7 @@ pub fn read(report: &str, full: bool, conditions: &mut Conditions) -> bool {
         return false;
     }
     apply_air(&reading, conditions);
+    conditions.pressure = reading.pressure.or(conditions.pressure);
     if reading.clouds_given || reading.vertical_visibility.is_some() {
         conditions.clouds = report_clouds(&reading);
     }
@@ -154,17 +160,34 @@ fn wind_group(token: &str, full: bool, conditions: &mut Conditions, reading: &mu
     true
 }
 
-/// The range of a variable wind, the range of vision along a runway, the pressure.
-fn is_range_or_pressure(token: &str) -> bool {
+/// The range of a variable wind, the range of vision along a runway.
+fn is_range(token: &str) -> bool {
     let bytes = token.as_bytes();
     match bytes {
         [_, _, _, b'V', _, _, _] => token
             .split_once('V')
             .is_some_and(|(from, to)| whole(from).is_some() && whole(to).is_some()),
-        [b'Q' | b'A', _, _, _, _] => token.get(1..).and_then(whole).is_some(),
         [b'R', _, ..] => token.contains('/'),
         _ => false,
     }
+}
+
+/// The pressure at the level of the sea, Q1013 in hPa or A2992 in hundredths of an inch of mercury. One no air has is passed over.
+/// It alone makes no weather: a text with nothing else isn't a report.
+fn pressure_group(token: &str, reading: &mut Reading) -> bool {
+    let scale = match token.as_bytes() {
+        [b'Q', _, _, _, _] => 1.0,
+        [b'A', _, _, _, _] => INCH_OF_MERCURY / 100.0,
+        _ => return false,
+    };
+    let Some(number) = token.get(1..).and_then(whole_f32) else {
+        return false;
+    };
+    let pressure = number * scale;
+    if Conditions::PRESSURES.contains(&pressure) {
+        reading.pressure = Some(pressure);
+    }
+    true
 }
 
 fn is_station_or_time(token: &str, index: usize) -> bool {

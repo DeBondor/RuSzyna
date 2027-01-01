@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The weather there is now at the place of a scenery, asked for on a thread of its own. Nothing goes out before the player agreed,
-//! and then only the coordinates of the scenery, rounded to about a kilometre.
+//! and then only the coordinates of the train in the scenery (or of who looks on), rounded to about a kilometre.
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Instant;
 
+use rsz_core::glam::DVec3;
+use rsz_weather::georeference::Origin;
 use rsz_weather::live::{Live, Request, Source, Status};
 use rsz_weather::sky::Observer;
 use rsz_weather::{Command, Place};
@@ -52,6 +54,8 @@ impl Source for Net {
 pub struct LiveWeather {
     live: Live<Net>,
     place: Option<Observer>,
+    /// The point 0, 0 of the scenery on the map.
+    origin: Option<Origin>,
     since: Instant,
 }
 
@@ -63,6 +67,13 @@ impl LiveWeather {
         })
     }
 
+    /// Off, for a scenery with this point 0, 0 on the map: the weather is that of the place told last by [`Self::follow`].
+    pub fn on(origin: Option<Origin>) -> Self {
+        let mut weather = Self::new(origin.map(|origin| origin.place(DVec3::ZERO).into()));
+        weather.origin = origin;
+        weather
+    }
+
     fn with(place: Option<Place>, fetch: Fetch) -> Self {
         Self {
             live: Live::new(Net { fetch, answer: None }, EVERY),
@@ -70,8 +81,21 @@ impl LiveWeather {
                 latitude: place.latitude.into(),
                 longitude: place.longitude.into(),
             }),
+            origin: None,
             since: Instant::now(),
         }
+    }
+
+    /// Where the weather is asked for from now on: the vehicle driven, or the camera, in the world of the scenery \[m\].
+    pub fn follow(&mut self, position: DVec3) {
+        if let Some(origin) = self.origin.filter(|_| position.is_finite()) {
+            self.place = Some(origin.place(position));
+        }
+    }
+
+    /// Seconds between two questions, 60 to 300 (`weather.live.interval`).
+    pub fn set_interval(&mut self, seconds: f64) {
+        self.live.set_interval(seconds);
     }
 
     /// The player agreed, or takes it back.
@@ -134,6 +158,42 @@ mod tests {
         weather.allow(true);
         assert!(matches!(wait(&mut weather), Some(Command::Weather { .. })));
         assert!(matches!(weather.status(), Status::Report(_)));
+    }
+
+    #[test]
+    fn the_weather_is_that_of_the_train() {
+        let mut weather = LiveWeather::with(None, |address| Err(address.to_owned()));
+        weather.origin = Some(Origin {
+            east: 500_000.0,
+            north: 500_000.0,
+        });
+        let mut asked = |position| {
+            weather.follow(position);
+            weather.allow(false);
+            weather.live = Live::new(
+                Net {
+                    fetch: |address| Err(address.to_owned()),
+                    answer: None,
+                },
+                EVERY,
+            );
+            weather.allow(true);
+            assert_eq!(wait(&mut weather), None);
+            let Status::Failed(address) = weather.status() else {
+                panic!("nobody asked");
+            };
+            let place = address.split("latitude=").nth(1).unwrap();
+            let (north, rest) = place.split_once("&longitude=").unwrap();
+            let east = rest.split('&').next().unwrap();
+            [north, east].map(|degrees| degrees.parse::<f64>().unwrap())
+        };
+        let start = asked(DVec3::ZERO);
+        // the x of a scenery runs to the west: 50 km to the east and 40 km to the north
+        let there = asked(DVec3::new(-50_000.0, 0.0, 40_000.0));
+        assert!((there[0] - start[0] - 0.36).abs() < 0.02, "{start:?} {there:?}");
+        assert!((there[1] - start[1] - 0.73).abs() < 0.03, "{start:?} {there:?}");
+        // a place nobody has leaves it where it was
+        assert_eq!(asked(DVec3::splat(f64::NAN)), there);
     }
 
     #[test]

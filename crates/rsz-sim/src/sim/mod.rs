@@ -37,7 +37,7 @@ use rsz_track::{Buckling, Network, Turn, Wires};
 use rsz_vehicle::world::{Surroundings, VehicleWorld};
 use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
 use rsz_walk::{WalkInput, WalkState};
-use rsz_weather::{Stations, World as Weather};
+use rsz_weather::World as Weather;
 
 pub use acts::MOST_ORDER_TEXT;
 use desks::Desks;
@@ -121,7 +121,7 @@ impl std::fmt::Debug for Simulation {
 impl Simulation {
     /// Begins a scenery: the trains are on their tracks, their drivers have their orders, and no time has passed.
     pub fn new(content: &Arc<Content>, rules: Rules) -> Self {
-        let mut simulation = Self::bare(content, rules);
+        let mut simulation = Self::bare(content, content.rules_over(rules));
         simulation.begin();
         simulation
     }
@@ -145,7 +145,7 @@ impl Simulation {
         let mut vehicles = VehicleWorld::new(&network, physics, vehicle_settings, content.seed);
         vehicles.set_threads(rules.threads);
         vehicles.install_buffer_stops(&network, &content.stops, &Diagnostics::default());
-        let (weather, faults) = Weather::new(&content.weather, Stations::builtin());
+        let (weather, faults) = Weather::new(&content.weather, content.land.stations.clone());
         for fault in faults {
             tracing::warn!("the weather of the scenery: {fault:?}");
         }

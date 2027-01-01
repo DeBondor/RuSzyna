@@ -3,9 +3,9 @@
 //! Parsing `eu07.ini` / case `ini` lines and seeds for test runs.
 
 use rsz_ai::PhysicsLog;
-use rsz_physics::settings::{BufferStops, CollisionModel, CouplerModel, DerailmentModel};
 use rsz_record::trial::{Source, TestOptions, TestSettings};
 
+use crate::load::difficulty::{Set, parse_bool, set_rule};
 use crate::rules::Rules;
 
 /// Deterministic 32-bit seed of a number or a word, matching MaSzyna's `seed_of`.
@@ -40,14 +40,6 @@ pub struct ParsedIni {
     pub black_box: Option<bool>,
     /// Setting warnings.
     pub faults: Vec<String>,
-}
-
-fn parse_bool(word: &str) -> Option<bool> {
-    match word.to_ascii_lowercase().as_str() {
-        "yes" | "true" | "1" | "on" => Some(true),
-        "no" | "false" | "0" | "off" => Some(false),
-        _ => None,
-    }
 }
 
 /// Splits `ini` lines into whitespace-separated tokens, stripping `//` comments.
@@ -118,25 +110,6 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
                     black_box = Some(val);
                 }
             }
-            "crashdamage" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.physics.crash_damage = val;
-                }
-            }
-            "couplerphysics" => {
-                if let Some(val) = iter.next() {
-                    match val.to_ascii_lowercase().as_str() {
-                        "no" | "false" | "0" | "off" | "linear" => {
-                            rules.physics.couplers = CouplerModel::Linear;
-                        }
-                        "yes" | "true" | "1" | "on" | "marked" => {
-                            rules.physics.couplers = CouplerModel::Marked;
-                        }
-                        "all" => rules.physics.couplers = CouplerModel::All,
-                        other => faults.push(format!("couplerphysics: unknown value {other}")),
-                    }
-                }
-            }
             "friction" => {
                 if let Some(val) = iter.next().and_then(|word| word.parse::<f32>().ok())
                     && val.is_finite()
@@ -151,83 +124,6 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
                     && val >= 0.0
                 {
                     rules.vehicles.kinematic_radius = val;
-                }
-            }
-            "physics.derailment" => {
-                if let Some(val) = iter.next() {
-                    match val.to_ascii_lowercase().as_str() {
-                        "off" | "no" | "0" | "false" => {
-                            rules.physics.derailment = DerailmentModel::Off;
-                        }
-                        "old" => rules.physics.derailment = DerailmentModel::Old,
-                        "new" | "yes" | "1" | "true" | "physical" => {
-                            rules.physics.derailment = DerailmentModel::Physical;
-                        }
-                        "monitor" => rules.physics.derailment = DerailmentModel::Monitor,
-                        other => faults.push(format!("physics.derailment: unknown value {other}")),
-                    }
-                }
-            }
-            "physics.derailment.runthrough" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.physics.run_through_damage = val;
-                }
-            }
-            "physics.derailment.trustlimits" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.physics.derailment_trust_limits = val;
-                }
-            }
-            "physics.collisions" => {
-                if let Some(val) = iter.next() {
-                    match val.to_ascii_lowercase().as_str() {
-                        "old" | "no" | "0" => rules.physics.collisions = CollisionModel::Old,
-                        "new" | "yes" | "1" | "physical" => {
-                            rules.physics.collisions = CollisionModel::Physical;
-                        }
-                        "monitor" => rules.physics.collisions = CollisionModel::Monitor,
-                        other => faults.push(format!("physics.collisions: unknown value {other}")),
-                    }
-                }
-            }
-            "physics.collisions.road" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.physics.road_collisions = val;
-                }
-            }
-            "physics.collisions.road.junctions" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.vehicles.road_junctions = val;
-                }
-            }
-            "physics.collisions.flank" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.physics.flank_collisions = val;
-                }
-            }
-            "physics.bufferstops" => {
-                if let Some(val) = iter.next() {
-                    match val.to_ascii_lowercase().as_str() {
-                        "off" | "no" | "0" => rules.physics.buffer_stops = BufferStops::Off,
-                        "marked" => rules.physics.buffer_stops = BufferStops::Marked,
-                        "auto" | "yes" | "1" => rules.physics.buffer_stops = BufferStops::Automatic,
-                        other => faults.push(format!("physics.bufferstops: unknown value {other}")),
-                    }
-                }
-            }
-            "ai.brakesetting.cw1" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.drivers.brakes_by_the_rules = val;
-                }
-            }
-            "livetraction" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.vehicles.live_wires = val;
-                }
-            }
-            "enabletraction" => {
-                if let Some(val) = iter.next().and_then(parse_bool) {
-                    rules.vehicles.wires_break = val;
                 }
             }
             "world.planet" => {
@@ -251,8 +147,12 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
                 let _ = iter.next();
             }
             _ => {
-                faults.push(format!("{key}: not known to the test mode, left out"));
-                let _ = iter.next();
+                let value = iter.next().unwrap_or_default();
+                match set_rule(&mut rules, &key, value) {
+                    Set::Done => {}
+                    Set::WrongValue => faults.push(format!("{key}: unknown value {value}")),
+                    Set::Unknown => faults.push(format!("{key}: not known to the test mode, left out")),
+                }
             }
         }
     }
@@ -276,6 +176,8 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
 
 #[cfg(test)]
 mod tests {
+    use rsz_physics::settings::{BufferStops, CollisionModel, CouplerModel, DerailmentModel};
+
     use super::*;
 
     #[test]

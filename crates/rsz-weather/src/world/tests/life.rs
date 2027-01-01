@@ -127,6 +127,38 @@ fn a_state_sent_goes_on_as_the_one_it_was_taken_of() {
 }
 
 #[test]
+fn the_pressure_goes_with_the_weather_and_into_its_state() {
+    let mut world = world(&winter(3));
+    assert_eq!(world.pressure(), None);
+    let report = |world: &mut World, text: &str, seconds: f32| {
+        let text = text.to_owned();
+        world.apply(&Command::Text { text, seconds }).unwrap();
+    };
+    report(&mut world, "METAR EPKK 191200Z 27010KT 9999 M02/M04 Q0980", 0.0);
+    assert_eq!(world.pressure(), Some(980.0));
+    report(&mut world, "27010KT 9999 Q1000", 100.0);
+    world.advance(50.0);
+    let half = world.pressure().unwrap();
+    assert!((half - 990.0).abs() < 0.1, "{half}");
+    // who joins in the middle of the change goes on with it
+    let sent = postcard::to_allocvec(&world.snapshot()).unwrap();
+    let mut joined = World::new(&Setup::default(), Stations::builtin()).0;
+    joined.restore(postcard::from_bytes(&sent).unwrap()).unwrap();
+    for world in [&mut world, &mut joined] {
+        world.advance(60.0);
+        assert_eq!(world.pressure(), Some(1000.0));
+    }
+    assert_eq!(joined.snapshot(), world.snapshot());
+    // a weather of the climate has none
+    let preset = Command::Preset {
+        kind: None,
+        seconds: 0.0,
+    };
+    world.apply(&preset).unwrap();
+    assert_eq!(world.pressure(), None);
+}
+
+#[test]
 fn a_state_with_nonsense_is_refused() {
     let mut world = world(&winter(3));
     let good = world.snapshot();

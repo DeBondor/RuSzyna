@@ -311,6 +311,11 @@ impl World {
             .map(|dew| clamp(dew, -90.0, 60.0))
     }
 
+    /// The pressure of the air \[hPa\], where a report told it.
+    pub fn pressure(&self) -> Option<f32> {
+        self.state.current.pressure
+    }
+
     /// The relative humidity of the air, 0..1: of the dew point of the weather, or what such a weather is likely to have.
     pub fn humidity(&self) -> f32 {
         if let Some(dew_point) = self.described_dew_point() {

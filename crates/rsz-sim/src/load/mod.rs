@@ -3,6 +3,7 @@
 //! Reading a scenery for a simulation: with progress, in parallel, to be stopped at any moment, and with its faults told and left
 //! out.
 
+pub(crate) mod difficulty;
 pub mod footing;
 pub mod ground;
 pub mod kind;
@@ -22,23 +23,27 @@ use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
 use rsz_dynamics::bufferstop::{default_rules, match_model};
 use rsz_events::{Linker, Program};
 use rsz_model::eu07m::Rigged;
-use rsz_scenery::config::Runtime;
+use rsz_scenery::config::{self, Runtime};
 use rsz_scenery::heightmap::Heightmap;
-use rsz_scenery::{Camera, Entry, Header, Item, Lines, Name, Options, Sources, Triangles, Visitor};
+use rsz_scenery::{
+    Camera, Entry, Header, Item, Lines, Name, Options, Sources, Triangles, Vehicle, Visitor, Way,
+};
 use rsz_text::{Diagnostic, Diagnostics};
 use rsz_track::catenary::{Catenary, Supply};
-use rsz_track::road::{RoadPlan, Roads};
+use rsz_track::road::{RoadPlan, RoadPointKind, Roads};
 use rsz_track::wayside::{TrackPoints, track_points};
 use rsz_track::{Names, Network, Wires};
 use rsz_vfs::Vfs;
 use rsz_weather::{Choice, Date, Setup};
 
+use difficulty::{Set, set_rule};
 use footing::Footing;
 use ground::{GroundDetail, GroundStore};
 use kind::{Depot, KindKey};
 use places::Places;
-use start::{Asked, Settings, Start};
+use start::{Asked, Land, Settings, Start};
 
+use crate::rules::Rules;
 use crate::signals::Signals;
 pub use watch::{Stage, Watch};
 
@@ -73,6 +78,9 @@ pub struct Wish {
     pub script_data: Option<PathBuf>,
     /// The scenery lies on a globe. No, unless the player says so.
     pub planet: PlanetSettings,
+    /// The road vehicles are left out, but for those of these names (`test.roadtraffic` of a test run without the assets): a road doesn't
+    /// join the rails, so the trains neither meet nor see them. None: all vehicles are there.
+    pub without_road_traffic: Option<Vec<String>>,
 }
 
 impl Default for Wish {
@@ -89,6 +97,7 @@ impl Default for Wish {
             now: None,
             script_data: None,
             planet: PlanetSettings::default(),
+            without_road_traffic: None,
         }
     }
 }
@@ -161,6 +170,12 @@ pub struct Content {
     pub cameras: BTreeMap<usize, Camera>,
     /// What the weather begins with, the time of the day among it.
     pub weather: Setup,
+    /// Where it lies on the map, and the climates around it.
+    pub land: Land,
+    /// The rules it sets over those of the player, by their keys.
+    pub(crate) rules: Vec<(String, String)>,
+    /// The road vehicles [`Wish::without_road_traffic`] left out.
+    pub road_vehicles_left_out: usize,
     /// Hours to be added to all timetables.
     pub hours_later: f32,
     /// Where it lies on a globe, if the player wants one. The simulation goes by the plane all the same.
@@ -257,6 +272,14 @@ impl Visitor for Collector<'_> {
         self.watch.at(Stage::Scenery, done);
         self.watch.flow()
     }
+}
+
+/// The names of the vehicles under test in the words of a `config` block.
+fn tested(words: &[String]) -> impl Iterator<Item = String> + '_ {
+    let pairs = words.iter().zip(words.iter().skip(1));
+    pairs
+        .filter(|(key, _)| key.eq_ignore_ascii_case("test.vehicle"))
+        .map(|(_, name)| name.clone())
 }
 
 struct Timer {
@@ -408,6 +431,7 @@ impl Content {
 
         watch.at(Stage::Joining, 0.0);
         let settings = Settings::read(&entries);
+        let land = Land::read(&files, &wish.scenery, &diagnostics);
         let asked = Asked {
             seed: wish.seed,
             time: wish.time,
@@ -419,7 +443,7 @@ impl Content {
         let Start {
             mut weather,
             hours_later,
-        } = settings.start(&asked, &header, &entries);
+        } = settings.start_on(&land, &asked, &header, &entries);
         let planet = Planet::new(&wish.planet, &header);
         if let Some(planet) = &planet {
             planet.set_sky(&mut weather, &entries);
@@ -454,9 +478,23 @@ impl Content {
         let track_settings = rsz_track::Settings {
             hidden_events: settings.by_track_name.unwrap_or(usual.hidden_events),
             seed: wish.seed as u32,
+            buckling: settings
+                .buckling
+                .map_or(usual.buckling, |buckling| match buckling {
+                    config::Buckling::Off => rsz_track::Buckling::Off,
+                    config::Buckling::Scenery => rsz_track::Buckling::Scenery,
+                    config::Buckling::Automatic => rsz_track::Buckling::Automatic,
+                }),
             ..usual
         };
-        let plan = RoadPlan::read(entries.iter(), &diagnostics);
+        let mut plan = RoadPlan::read(entries.iter(), &diagnostics);
+        if wish.without_road_traffic.is_some() {
+            for point in &mut plan.points {
+                if let RoadPointKind::Spawn(spawn) = &mut point.what.kind {
+                    spawn.vehicles.clear();
+                }
+            }
+        }
         let (network, roads) =
             Network::with_roads(entries.iter(), &plan, &names, track_settings, &diagnostics);
         let points = TrackPoints::new(
@@ -504,6 +542,9 @@ impl Content {
             config: Vec::new(),
             cameras: BTreeMap::new(),
             weather,
+            land,
+            rules: settings.rules,
+            road_vehicles_left_out: 0,
             hours_later,
             planet,
             friction: settings.friction.unwrap_or(1.0),
@@ -519,16 +560,29 @@ impl Content {
             report: Report::default(),
         };
         // the rest of the entries isn't needed any more, and takes hundreds of megabytes
+        let mut kept = wish.without_road_traffic.clone();
         for entry in entries.iter() {
             match &entry.item {
-                Item::Trainset(_) | Item::Vehicle(_) => content.trains.push(entry.item.clone()),
+                Item::Trainset(_) | Item::Vehicle(_) => {
+                    let train = match &kept {
+                        Some(kept) => content.without_road_vehicles(&entry.item, kept),
+                        None => Some(entry.item.clone()),
+                    };
+                    content.trains.extend(train);
+                }
                 // all tracks: their places among these are their ids
                 Item::Track(_) => content.stops.push(entry.clone()),
                 Item::Model(model) if match_model(&model.model, &rules).is_some() => {
                     content.stops.push(entry.clone());
                 }
                 Item::Lua(name) => content.scripts.push(name.clone()),
-                Item::Config(words) => content.config.extend(words.iter().cloned()),
+                Item::Config(words) => {
+                    if let Some(kept) = &mut kept {
+                        // the vehicles under test named so far, as the original reads one after the other
+                        kept.extend(tested(words));
+                    }
+                    content.config.extend(words.iter().cloned());
+                }
                 Item::Camera(camera) => {
                     content.cameras.insert(camera.index, *camera);
                 }
@@ -553,6 +607,50 @@ impl Content {
             "the scenery is read"
         );
         Ok(Arc::new(content))
+    }
+
+    /// The rules with those the scenery sets over them.
+    pub(crate) fn rules_over(&self, mut rules: Rules) -> Rules {
+        for (key, value) in &self.rules {
+            if set_rule(&mut rules, key, value) != Set::Done {
+                tracing::warn!("the scenery sets {key} to {value}, which it can't be");
+            }
+        }
+        rules
+    }
+
+    /// Whether the clock is that of the player's computer, since the weather is: it can't be set then.
+    pub fn is_clock_locked(&self) -> bool {
+        self.weather.choice == Choice::Live && self.weather.place.is_some()
+    }
+
+    /// A train without its road vehicles but for the `kept` ones; none when nothing is left of it.
+    fn without_road_vehicles(&mut self, item: &Item, kept: &[String]) -> Option<Item> {
+        let network = &self.network;
+        let is_road = |track: &str| {
+            let track = network.find(track).and_then(|track| network.track(track));
+            track.is_some_and(|track| track.way == Way::Road)
+        };
+        let is_kept = |vehicle: &Vehicle| {
+            let name = vehicle.node.name.as_deref().unwrap_or_default();
+            kept.iter().any(|kept| kept.eq_ignore_ascii_case(name))
+        };
+        match item {
+            Item::Vehicle(vehicle) => {
+                let is_out =
+                    vehicle.own_track.as_ref().is_some_and(|own| is_road(&own.track)) && !is_kept(vehicle);
+                self.road_vehicles_left_out += usize::from(is_out);
+                (!is_out).then(|| item.clone())
+            }
+            Item::Trainset(trainset) if is_road(&trainset.track) => {
+                let mut rest = trainset.clone();
+                rest.vehicles.retain(is_kept);
+                let gone = trainset.vehicles.len() - rest.vehicles.len();
+                self.road_vehicles_left_out += gone;
+                (gone == 0 || !rest.vehicles.is_empty()).then_some(Item::Trainset(rest))
+            }
+            _ => Some(item.clone()),
+        }
     }
 
     /// The signals of the scenery. They are looked for once, as somebody asks for them first.

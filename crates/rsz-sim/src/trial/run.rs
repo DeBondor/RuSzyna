@@ -20,6 +20,7 @@ use rsz_text::Severity;
 use rsz_vehicle::world::Notice;
 use rsz_vehicle_def::fiz::Couplings;
 use rsz_vfs::{Layer, LayerSource, Vfs};
+use rsz_weather::Choice;
 
 use super::ini::{default_test_seed, parse_ini, seed_of};
 use super::logs::{log_train_samples, log_trains, write_outputs};
@@ -395,6 +396,10 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
             GroundDetail::Walk
         },
         vehicle_models: !parsed.test.no_assets,
+        // the weather mustn't decide the result, unless the scenery describes it
+        weather: Some(Choice::Scenery),
+        without_road_traffic: (parsed.test.no_assets && !parsed.test.road_traffic)
+            .then(|| parsed.test.vehicles.clone()),
         ..Wish::default()
     };
 
@@ -438,6 +443,14 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
         if fault.severity == Severity::Error {
             errors.push(format!("{}: {}", fault.at, fault.message));
         }
+    }
+
+    if content.road_vehicles_left_out > 0 {
+        let _ = writeln!(
+            log,
+            "test: {} road vehicles left out (test.roadtraffic)",
+            content.road_vehicles_left_out
+        );
     }
 
     // Apply `test.*` keys from the scenery's `config` blocks (command line still wins).

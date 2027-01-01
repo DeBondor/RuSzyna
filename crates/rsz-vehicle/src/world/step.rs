@@ -114,6 +114,7 @@ impl VehicleWorld {
         for id in &by_forces {
             if let Some(vehicle) = self.vehicle_mut(*id) {
                 vehicle.state.input.position = vehicle.state.frame.position;
+                vehicle.state.input.air_pressure = around.weather.air_pressure;
                 let input = vehicle.state.input;
                 self.fleet.set_input(*id, input);
             }

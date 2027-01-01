@@ -124,6 +124,8 @@ impl Terms {
             script_data: None,
             // the sky of the host comes with the state of the world, and the globe is only drawn
             planet: PlanetSettings::default(),
+            // only a test run leaves vehicles out, and it leads no session
+            without_road_traffic: None,
         }
     }
 

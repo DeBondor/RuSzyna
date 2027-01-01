@@ -220,7 +220,7 @@ keeps all of it with `placed` (31 December 2026). Sceneries without much grass t
 - Faults the original passes over in silence are reported.
 - The word `none` in the place of a number (what a missing parameter reads as) and a `*` in a memory cell are 0, as in the
   original, and only a remark. Other words in the place of a number are 0 with a warning.
-- A scenery may set only the keys of `config::ALLOWED`. The original lets it set all but the dangerous ones.
+- A scenery may set only the keys of `config::ALLOWED` and `config::RULES`. The original lets it set all but the dangerous ones.
 - The text of the ground comes before an `.sbt` file; the original does it the other way round. The `.sbt` files which the original keeps beside
   the scenarios (26 of the 27 there are) are its caches, and aren't read by themselves.
 - A broken value in `terrain.yaml` keeps its default; the original drops the whole description. Anchors in it are refused.

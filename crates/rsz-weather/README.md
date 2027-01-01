@@ -56,7 +56,7 @@ shown** where the live weather is used.
 ## Where the numbers of the climate come from
 
 All of them are in `src/climate/normals.rs`, which nothing else depends on but for two functions. Another table replaces that file,
-or is read at run time from a text by `Stations::parse`. The machines of a session need the same table, or the host sends
+or is read at run time from a text by `Stations::parse` (`climate/stations.txt` of an installation; `rsz-sim` does it). The machines of a session need the same table, or the host sends
 `Command::Weather` and not `Command::Preset`.
 
 | Numbers | Where from, as far as the files of the original tell |
@@ -107,6 +107,9 @@ Czestochowa, 12 of Krosno, 4 of Siedlce, one each of Elblag and Plock; the other
   Neither is here.
 - The setting `gfx.moonlight` is the renderer's; the light is that of its value 1.
 - The request for the live weather has two decimals of a degree, not four.
+- The pressure in a report (`Q1013`, `A2992`) is kept in `Conditions::pressure` and goes to the vehicles, where a steam engine works
+  against it. The original steps over it. It is the pressure at sea level as reported; the height of the line isn't taken off. A state
+  without a pressure is written byte for byte as before there was one; one with a pressure can't be read by an older program.
 - Numbers which are none, or absurd ones, from a file, a command or the network are held to what a weather can be.
 - `Wind::at` makes the wind itself gust over the land (0.8 to 1.5 of it). The original has the same field of gusts, but bends only
   trees and grass by it. `wind::over_land` is the same for who has only the `View`.
@@ -120,5 +123,6 @@ and dew point only where the full weather is on (`Setup::full`).
 - Network code for `live::Source`, the question to the player and the credit: `rsz-app`.
 - The window of the panel, and the texts of it (`weather.preset.<Kind::name()>` and so on) in both languages: `rsz-app`.
 - Drawing of any of it, puddles, the water of lakes, the snow each track and each roof holds: `rsz-render`, `rsz-track`.
+- The live weather has no pressure: the question to Open-Meteo doesn't ask for it.
 - Weather differing from place to place: there is one for the whole scenery, as in the original.
 - `gfx.*` and `physics.*` settings of the original are not read here; `Setup::physics` takes them.

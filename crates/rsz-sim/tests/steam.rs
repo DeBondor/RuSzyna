@@ -353,6 +353,30 @@ fn a_boiler_let_down_is_fired_up_again() {
     assert!(readings.tender_coal < 9990.0, "{readings:?}");
 }
 
+/// The exhaust of the cylinders goes out against the air there is: in a deep low there is a bit more of the steam to use.
+#[test]
+fn the_engine_works_against_the_air_of_the_report() {
+    let content = load("pressure", 2);
+    let state = |report: &str| {
+        let mut simulation = Simulation::new(&content, Rules::default());
+        let (me, engine) = aboard(&mut simulation);
+        let command = rsz_weather::Command::Text {
+            text: report.to_owned(),
+            seconds: 0.0,
+        };
+        simulation
+            .act(me, &Action::Weather(Box::new(command)))
+            .expect("one may");
+        take_cab(&mut simulation, me, engine);
+        drive_off(&mut simulation, me);
+        run(&mut simulation, 20.0);
+        steam(&simulation, engine).clone()
+    };
+    let standard = state("00000KT 9999 15/10");
+    assert_eq!(standard, state("00000KT 9999 15/10"));
+    assert_ne!(standard, state("00000KT 9999 15/10 Q0950"));
+}
+
 #[test]
 fn a_drive_saved_goes_on_to_the_bit() {
     let content = load("saved", 4);

@@ -136,6 +136,93 @@ mod tests {
         assert!(fail.line.contains("bad_signal"), "{}", fail.line);
     }
 
+    /// `test.roadtraffic`: the road vehicles go with the assets, but for those under test; the trains stay.
+    #[test]
+    fn road_vehicles_are_left_out_with_the_assets() {
+        const CAR: &str = include_str!("../../tests/common/road/dynamic/testowo/auto.fiz");
+        const COACH: &str = include_str!("../../tests/steam/wagon.fiz");
+        let folder = tempfile::tempdir().unwrap();
+        let mut text = String::from("config test.vehicle auto3 endconfig\ntime 10:00 6:00 19:30 endtime\n");
+        for (name, kind, x) in [("tor", "normal", 0), ("droga", "road", 50)] {
+            text += &format!(
+                "node -1 0 {name} track {kind} 1000 1.435 0.25 25 20 0 flat unvis \
+                 {x} 0 0 0  0 0 0  0 0 0  {x} 0 1000 0  0 endtrack\n"
+            );
+        }
+        text += "node -1 0 ulica road 100 0 0 0  0 0 0  0 0 0  100 0 1000 0  0 lanes 1 0 endroad\n";
+        text += "node -1 0 zrodlo spawn 100 0 500 count 2 node -1 0 x dynamic a none auto droga 0 headdriver 0 0 enddynamic \
+                 endspawn\nFirstInit\n";
+        for (name, kind, track, offset) in [
+            ("wagon", "wagon", "tor", 100),
+            ("auto1", "auto", "droga", 100),
+            ("auto3", "auto", "droga", 300),
+        ] {
+            text +=
+                &format!("node -1 0 {name} dynamic a none {kind} {track} {offset} nobody 0 0 enddynamic\n");
+        }
+        text += "trainset none droga 200 0\nnode -1 0 auto2 dynamic a none auto 0 nobody 0 0 enddynamic\nendtrainset\n";
+        for (path, text) in [
+            ("scenery/drogi.scn", text.as_str()),
+            ("dynamic/a/auto.fiz", CAR),
+            ("dynamic/a/auto.mmd", "models: auto.t3d\nendmodels\n"),
+            ("dynamic/a/wagon.fiz", COACH),
+            ("dynamic/a/wagon.mmd", "models: wagon.t3d\nendmodels\n"),
+        ] {
+            let path = folder.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let layer = Arc::new(Layer::scan(LayerSource::installation(folder.path())).unwrap());
+        let log = |no_assets: bool, ini: &[&str]| {
+            let config = TrialConfig {
+                scenery: "drogi.scn".into(),
+                options: TestOptions {
+                    enabled: true,
+                    timeout: Some(0.1),
+                    wall_timeout: Some(120.0),
+                    no_assets,
+                },
+                ini: ini.iter().map(|line| (*line).to_owned()).collect(),
+                physics_log: false,
+                black_box: false,
+                ..TrialConfig::default()
+            };
+            run_scenery(Vfs::new(vec![Arc::clone(&layer)]).unwrap(), &config).log
+        };
+        let left_out = log(true, &[]);
+        assert!(
+            left_out.contains("test: 2 road vehicles left out (test.roadtraffic)"),
+            "{left_out}"
+        );
+        for all in [log(true, &["test.roadtraffic yes"]), log(false, &[])] {
+            assert!(!all.contains("left out (test.roadtraffic)"), "{all}");
+        }
+
+        let vehicles = |without: Option<Vec<String>>| {
+            let wish = crate::load::Wish {
+                scenery: "drogi.scn".into(),
+                vehicle_models: false,
+                without_road_traffic: without,
+                ..Default::default()
+            };
+            let files = Vfs::new(vec![Arc::clone(&layer)]).unwrap();
+            let content = crate::load::Content::load(files, &wish, &crate::load::Watch::new()).unwrap();
+            let simulation = crate::Simulation::new(&content, crate::Rules::default());
+            let mut names: Vec<String> = simulation
+                .vehicles()
+                .vehicles()
+                .map(|one| one.name().to_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(vehicles(Some(Vec::new())), ["auto3", "wagon"]);
+        assert_eq!(
+            vehicles(None),
+            ["auto1", "auto2", "auto3", "wagon", "zrodlo:1", "zrodlo:2"]
+        );
+    }
+
     #[test]
     fn test_mode_snapshot_case_round_trips_and_continues_to_the_bit() {
         let layer = testowo_layer();

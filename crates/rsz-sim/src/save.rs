@@ -348,7 +348,7 @@ impl Simulation {
         let damaged = |error: &dyn std::fmt::Display| RestoreError::Damaged(error.to_string());
         let mut simulation = Self::bare(content, saved.rules.clone());
         simulation.frame = saved.frame;
-        let mut weather = rsz_weather::World::new(&content.weather, rsz_weather::Stations::builtin()).0;
+        let mut weather = rsz_weather::World::new(&content.weather, content.land.stations.clone()).0;
         weather
             .restore(saved.weather.clone())
             .map_err(|_| RestoreError::Damaged("the weather makes no sense".into()))?;

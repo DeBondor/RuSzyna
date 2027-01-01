@@ -216,3 +216,28 @@ fn a_few_weathers_are_written_as_the_original_does() {
     weather.groundfog_thickness = 10.0;
     assert_eq!(write(&weather, 10.0), "12010G23KT 0300 +RA MIFG BKN030CB M02/M03");
 }
+
+#[test]
+fn the_pressure_is_read() {
+    let read_over = |report: &str, before: Option<f32>| {
+        let mut weather = Conditions {
+            pressure: before,
+            ..Conditions::default()
+        };
+        read(report, true, &mut weather).then_some(weather.pressure)
+    };
+    assert_eq!(
+        read_over("EPKK 191200Z 27010KT 9999 02/01 Q0987", None),
+        Some(Some(987.0))
+    );
+    let inches = read_over("KDEN 191200Z 27010KT 10SM 02/01 A2992", None)
+        .flatten()
+        .unwrap();
+    assert!((inches - 1013.2).abs() < 0.05, "{inches}");
+    // what a report doesn't mention stays, and so it does when the number is a mistake
+    assert_eq!(read_over("27010KT 9999", Some(1001.0)), Some(Some(1001.0)));
+    assert_eq!(read_over("27010KT Q0000", Some(1001.0)), Some(Some(1001.0)));
+    // the forecast isn't the weather of now
+    assert_eq!(read_over("27010KT Q1002 BECMG Q0990", None), Some(Some(1002.0)));
+    assert_eq!(read_over("Q1002", None), None);
+}

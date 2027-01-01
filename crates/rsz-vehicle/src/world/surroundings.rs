@@ -15,6 +15,8 @@ use rsz_track::{Network, Snowfall, Wire, Wires};
 pub struct WeatherAround {
     /// Of the air \[degrees C\].
     pub temperature: f64,
+    /// The pressure of the air \[hPa\], where the weather tells it: a steam locomotive works against it.
+    pub air_pressure: Option<f64>,
     /// How hard it rains or snows, 0 to 1.
     pub falling: f64,
     /// What falls is snow.
@@ -45,6 +47,7 @@ impl Default for WeatherAround {
     fn default() -> Self {
         Self {
             temperature: 15.0,
+            air_pressure: None,
             falling: 0.0,
             snowing: false,
             blowing: 0.0,

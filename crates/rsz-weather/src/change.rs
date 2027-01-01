@@ -53,6 +53,9 @@ fn mix_air(mixed: &mut Conditions, from: &Conditions, target: &Conditions, t: f3
     if let Some(dew_point) = target.dew_point {
         mixed.dew_point = Some(blend(from.dew_point.unwrap_or(dew_point), dew_point, t));
     }
+    if let Some(pressure) = target.pressure {
+        mixed.pressure = Some(blend(from.pressure.unwrap_or(pressure), pressure, t));
+    }
     if let (Some(lowest), Some(highest)) = (target.temperature_min, target.temperature_max) {
         let before = |end: Option<f32>, otherwise| end.or(from.temperature).unwrap_or(otherwise);
         mixed.temperature_min = Some(blend(before(from.temperature_min, lowest), lowest, t));

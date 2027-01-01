@@ -331,6 +331,11 @@ impl<S: Source> Live<S> {
         self.status = if allowed { Status::Waiting } else { Status::Off };
     }
 
+    /// Another time between two questions \[s\], kept within the shortest and the longest ([`Schedule`]).
+    pub fn set_interval(&mut self, interval: f64) {
+        self.interval = interval;
+    }
+
     /// What it is doing, for the player.
     pub fn status(&self) -> &Status {
         &self.status

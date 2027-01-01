@@ -29,6 +29,19 @@ const MOST_KEYS: usize = 16;
 /// More notches of a hand brake at once than anybody turns.
 const MOST_NOTCHES: i8 = 20;
 
+/// The clock is moved on by so much at once at the most \[s\]: a week.
+const LONGEST_JUMP: f64 = 7.0 * 86_400.0;
+
+/// By how many seconds a command moves the clock on; none for any other command.
+fn time_jump(command: Command, given: f64) -> Option<f64> {
+    match command {
+        Command::TimeJump => Some(given),
+        Command::TimeJumpLarge => Some(20.0 * 60.0),
+        Command::TimeJumpSmall => Some(5.0 * 60.0),
+        _ => None,
+    }
+}
+
 impl From<CouplingError> for Refusal {
     fn from(error: CouplingError) -> Self {
         match error {
@@ -286,6 +299,9 @@ impl Simulation {
                 values,
             } => self.order_driver(*vehicle, text, *values),
             Action::Weather(command) => {
+                if self.content.is_clock_locked() && matches!(**command, rsz_weather::Command::Clock { .. }) {
+                    return Err(Refusal::Locked);
+                }
                 if self.sky.is_of_session() {
                     self.rail.out.push(Happening::WeatherAsked((**command).clone()));
                     return Ok(());
@@ -412,6 +428,12 @@ impl Simulation {
         phase: Phase,
         value: [f64; 2],
     ) -> Result<(), Refusal> {
+        if let Some(seconds) = time_jump(command, value[0]) {
+            return match phase {
+                Phase::Release => Ok(()),
+                Phase::Press | Phase::Repeat => self.jump_in_time(player, seconds),
+            };
+        }
         let input = CabInput {
             value,
             ..CabInput::new(command, phase)
@@ -438,6 +460,20 @@ impl Simulation {
             None if phase == Phase::Press => Err(Refusal::NoCab),
             None => Ok(()),
         }
+    }
+
+    /// Moves the clock on, in the debug mode only. In a session the host does it for all.
+    fn jump_in_time(&mut self, player: PlayerId, seconds: f64) -> Result<(), Refusal> {
+        if !(self.rules.physics.debug || self.desks.settings.debug) {
+            return Err(Refusal::NothingToDo);
+        }
+        if !(0.0..=LONGEST_JUMP).contains(&seconds) {
+            return Err(Refusal::Impossible);
+        }
+        let (date, seconds) = self.sky.world().clock().later(seconds);
+        let change = Action::Weather(Box::new(rsz_weather::Command::Clock { date, seconds }));
+        self.may(player, &change)?;
+        self.carry_out(player, &change)
     }
 
     /// The vehicle somebody on the ground stands nearest to, and its end nearer to them.
@@ -599,3 +635,6 @@ pub(super) fn on_foot(command: Command, vehicle: VehicleId, end: End) -> Option<
         _ => return None,
     })
 }
+
+#[cfg(test)]
+mod tests;

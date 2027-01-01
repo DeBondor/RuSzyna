@@ -24,7 +24,10 @@ roads, weather, animals and people. It joins the crates which know one thing eac
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
 - **`record`** fills the black box and the driving log with its score.
   `Begin::odometers` takes those of earlier drives, `Ended::odometers` gives them back.
-- **`trial`** runs a scenery in the test mode of the original, or its case files, without a window. `rsz-check test` is the program.
+- **`trial`** runs a scenery in the test mode of the original, or its case files, without a window. `rsz-check test` is the program. Without the
+  assets the road vehicles are left out unless `test.roadtraffic` says otherwise, and the weather is always that of the scenery.
+- **`load`** also takes from a scenery how hard it is and its kind of weather (`config`), where it lies (`//$g`, also in an included file) and the
+  table of climates (`climate/stations.txt`). With the weather of now the date and the clock are those of now as well, and can't be set.
 
 ## How to use it
 
@@ -226,7 +229,8 @@ and 16 times (1.25 ms, 34.5 ms), and all that happened in `l053_poranek.scn` was
 - Of the routes: no overlap behind the last signal, no flank protection by switches beside the way, no substitute signal, and no block from
   station to station but the conditions of the scenery.
 - The original sets off the launcher of an obstacle for somebody on foot as well; here only a train with a person at its desk does.
-- **Live weather**: `Action::Weather` takes it, nobody fetches it yet. That is for `rsz-app`.
-- `CabRequest::MoveAlong`, a debug key which moves a train along, isn't done. `Action::Move` puts it on another track.
+- Of what a scenery may set by `config`, these have no effect: the rate of the clock, the seed, the winter textures, where the driver's figure
+  looks, the map, and `weather.manual`, `weather.live.*`, `physics.weather` and `physics.snow`.
+- Whoever draws a player has to seat them anew when their desk goes to another cab: `Desks::take_moved` tells of it.
 - The forms people walk on are worked out anew at each start; a cache on the disk would spare about a second in a large scenery.
 - A client which was away for long leaves out frames to catch up; its own animations jump then.

@@ -232,6 +232,12 @@ impl Clock {
         }
     }
 
+    /// The date and the seconds since midnight so many seconds later.
+    pub fn later(mut self, seconds: f64) -> (Date, f64) {
+        self.advance(seconds);
+        (self.date(), self.seconds)
+    }
+
     /// Whether the numbers make sense; what comes from outside may not.
     pub(crate) fn is_sound(&self) -> bool {
         (0.0..DAY).contains(&self.seconds)

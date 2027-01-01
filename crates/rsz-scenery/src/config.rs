@@ -3,7 +3,7 @@
 //! `config ... endconfig`: settings of the game which a scenery changes.
 //!
 //! In the original a scenery could set whatever `eu07.ini` sets, but for a short list of what is dangerous. Here it is the other
-//! way round: there is a list of what a scenery may set, [`ALLOWED`], with what the sceneries of the installation use and what
+//! way round: there is a list of what a scenery may set, [`ALLOWED`] and [`RULES`], with what the sceneries of the installation use and what
 //! belongs to a scenario. All the rest is the player's.
 
 use serde::{Deserialize, Serialize};
@@ -33,7 +33,7 @@ pub enum Runtime {
 }
 
 /// A setting a scenery may change.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Setting {
     /// `joinduplicatedevents`: all events of a repeated name run when it is called, for the events after it.
     JoinRepeatedEvents(bool),
@@ -57,10 +57,67 @@ pub enum Setting {
     Paused,
     /// `python.enabled no` and the like: the screens of the cabs do without it. A scenery can't switch it on.
     Without(Runtime),
+    /// `weather.mode`: who describes the weather.
+    WeatherMode(WeatherMode),
+    /// `weather.preset`: the kind of weather of the mode `preset` by its name, or `random`.
+    WeatherPreset(String),
+    /// `weather.scenerymodel`: the weather a scenery describes is taken in full, its wind and its moisture too.
+    FullWeather(bool),
+    /// `physics.trackbuckling`: whether the rails buckle.
+    Buckling(Buckling),
+    /// One of [`RULES`], with its value: how hard the scenario is.
+    Rule {
+        /// The key, in small letters.
+        key: String,
+        /// The word after it.
+        value: String,
+    },
 }
 
-/// The keys a scenery may set.
-pub const ALLOWED: [&str; 14] = [
+/// Who describes the weather. The mode `live` isn't for sceneries: the player has to agree to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WeatherMode {
+    /// The scenery.
+    Scenery,
+    /// `auto`: the climate of the place.
+    Climate,
+    /// `preset`: a kind of weather of the climate.
+    Preset,
+}
+
+/// When the rails buckle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Buckling {
+    /// Never.
+    Off,
+    /// Where the scenery says so.
+    Scenery,
+    /// In the heat too.
+    Automatic,
+}
+
+/// The rules of the simulation a scenery may set. What their values mean is up to who runs it.
+pub const RULES: [&str; 16] = [
+    "ai.trainman",
+    "ai.brakesetting.cw1",
+    "crashdamage",
+    "couplerphysics",
+    "controlcoupling.enginecheck",
+    "enabletraction",
+    "livetraction",
+    "physics.bufferstops",
+    "physics.collisions",
+    "physics.collisions.flank",
+    "physics.collisions.road",
+    "physics.collisions.road.junctions",
+    "physics.collisions.road.yield",
+    "physics.derailment",
+    "physics.derailment.runthrough",
+    "physics.derailment.trustlimits",
+];
+
+/// The other keys a scenery may set.
+pub const ALLOWED: [&str; 18] = [
     "joinduplicatedevents",
     "hiddenevents",
     "movelight",
@@ -75,7 +132,16 @@ pub const ALLOWED: [&str; 14] = [
     "python.enabled",
     "luascreens.enabled",
     "wasm.enabled",
+    "weather.mode",
+    "weather.preset",
+    "weather.scenerymodel",
+    "physics.trackbuckling",
 ];
+
+/// Whether a scenery may set a key, which is in small letters.
+fn is_allowed(key: &str) -> bool {
+    ALLOWED.contains(&key) || RULES.contains(&key)
+}
 
 /// The keys only `eu07.ini` sets in the original too, and how many words come after each: they would start programs, open
 /// connections, write elsewhere or let scripts out of their sandbox.
@@ -196,6 +262,31 @@ fn read_setting(key: &str, value: &str) -> Result<Option<Setting>, Refusal> {
         "python.enabled" => without(Runtime::Python)?,
         "luascreens.enabled" => without(Runtime::Lua)?,
         "wasm.enabled" => without(Runtime::Wasm)?,
+        "weather.mode" => Setting::WeatherMode(match value {
+            "auto" => WeatherMode::Climate,
+            "preset" => WeatherMode::Preset,
+            // needs the network, and so the player's leave
+            "live" => return Err(Refusal::NotForSceneries),
+            // the words of the manual one are the player's: a scenery has a section of its own for them
+            _ => WeatherMode::Scenery,
+        }),
+        "weather.preset" if !value.is_empty() => Setting::WeatherPreset(value.to_owned()),
+        "weather.preset" => return Err(Refusal::Value),
+        "weather.scenerymodel" => Setting::FullWeather(is_yes(value)),
+        "physics.trackbuckling" => Setting::Buckling(match value {
+            "off" | "no" => Buckling::Off,
+            "auto" => Buckling::Automatic,
+            _ => Buckling::Scenery,
+        }),
+        rule if RULES.contains(&rule) => {
+            if value.is_empty() {
+                return Err(Refusal::Value);
+            }
+            Setting::Rule {
+                key: rule.to_owned(),
+                value: value.to_owned(),
+            }
+        }
         _ => return Err(Refusal::NotForSceneries),
     };
     Ok(Some(setting))
@@ -231,7 +322,7 @@ impl Config {
         let mut words = words.iter().peekable();
         while let Some(written) = words.next() {
             let key = written.to_ascii_lowercase();
-            if ALLOWED.contains(&key.as_str()) {
+            if is_allowed(&key) {
                 let value = words.next().map_or("", String::as_str);
                 match read_setting(&key, value) {
                     Ok(setting) => config.settings.extend(setting),
@@ -249,7 +340,7 @@ impl Config {
                 // one value is what most have
                 None => (Refusal::NotForSceneries, 1),
             };
-            let is_value = |word: &&String| !ALLOWED.contains(&word.to_ascii_lowercase().as_str());
+            let is_value = |word: &&String| !is_allowed(&word.to_ascii_lowercase());
             let values = std::iter::from_fn(|| words.next_if(is_value));
             config.refused.push(Refused {
                 key: written.clone(),
@@ -305,6 +396,33 @@ mod tests {
         }
         assert_eq!(read("pause no"), Config::default());
         assert_eq!(Config::read(&[]), Config::default());
+    }
+
+    #[test]
+    fn how_hard_a_scenario_is_and_its_weather_are_its_own() {
+        for key in RULES {
+            let expected = Setting::Rule {
+                key: key.to_owned(),
+                value: "no".to_owned(),
+            };
+            let config = read(&format!("{key} no friction 0.5"));
+            assert_eq!(config.settings, [expected, Setting::Friction(0.5)]);
+            assert!(config.refused.is_empty(), "{key}");
+        }
+        for (text, expected) in [
+            ("weather.mode auto", Setting::WeatherMode(WeatherMode::Climate)),
+            ("weather.preset storm", Setting::WeatherPreset("storm".into())),
+            ("weather.scenerymodel yes", Setting::FullWeather(true)),
+            (
+                "physics.trackbuckling auto",
+                Setting::Buckling(Buckling::Automatic),
+            ),
+            ("physics.trackbuckling no", Setting::Buckling(Buckling::Off)),
+        ] {
+            assert_eq!(read(text).settings, [expected], "{text}");
+        }
+        // it would go to the network without the player's leave
+        assert_eq!(read("weather.mode live").refused[0].why, Refusal::NotForSceneries);
     }
 
     #[test]

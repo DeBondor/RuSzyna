@@ -65,7 +65,7 @@ pub struct LyingSnow {
 
 /// The weather described. All heights are above the ground reference.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "Written", into = "Written")]
 pub struct Conditions {
     /// By their base, at most [`Conditions::MOST_LAYERS`].
     pub clouds: Vec<CloudLayer>,
@@ -101,6 +101,9 @@ pub struct Conditions {
     pub temperature_max: Option<f32>,
     /// The dew point \[degrees C\]: the moisture of the air.
     pub dew_point: Option<f32>,
+    /// The pressure of the air \[hPa\], where a report tells it; `None`: that of the standard atmosphere. Nothing of the
+    /// weather goes by it, only the steam locomotives do.
+    pub pressure: Option<f32>,
     /// Where the scenery lies, for the climate its weather is taken from.
     pub place: Option<Place>,
     /// The snow to lay on the ground.
@@ -131,6 +134,7 @@ impl Default for Conditions {
             temperature_min: None,
             temperature_max: None,
             dew_point: None,
+            pressure: None,
             place: None,
             snow: LyingSnow {
                 depth: None,
@@ -138,6 +142,112 @@ impl Default for Conditions {
                 fresh: 0.5,
                 tracks: -1.0,
             },
+        }
+    }
+}
+
+/// The dew point and the pressure, as one value. Without a pressure `postcard` writes the very bytes of the dew point alone, as
+/// an `Option`, so what was written before there was a pressure is still read, and a weather without one is written as ever.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+enum Air {
+    #[default]
+    Untold,
+    DewPoint(f32),
+    Pressure(f32),
+    Both {
+        dew_point: f32,
+        pressure: f32,
+    },
+}
+
+/// [`Conditions`] in a file and on the wire: field by field the same, but for the [`Air`].
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Written {
+    clouds: Vec<CloudLayer>,
+    visibility: f32,
+    haze_height: f32,
+    groundfog_thickness: f32,
+    groundfog_visibility: f32,
+    fog_noise: f32,
+    precipitation: Precipitation,
+    precipitation_intensity: f32,
+    cloud_wind_direction: f32,
+    cloud_wind_speed: f32,
+    wind: GroundWind,
+    seed: u32,
+    temperature: Option<f32>,
+    temperature_min: Option<f32>,
+    temperature_max: Option<f32>,
+    air: Air,
+    place: Option<Place>,
+    snow: LyingSnow,
+}
+
+impl Default for Written {
+    fn default() -> Self {
+        Conditions::default().into()
+    }
+}
+
+impl From<Conditions> for Written {
+    fn from(of: Conditions) -> Self {
+        Self {
+            clouds: of.clouds,
+            visibility: of.visibility,
+            haze_height: of.haze_height,
+            groundfog_thickness: of.groundfog_thickness,
+            groundfog_visibility: of.groundfog_visibility,
+            fog_noise: of.fog_noise,
+            precipitation: of.precipitation,
+            precipitation_intensity: of.precipitation_intensity,
+            cloud_wind_direction: of.cloud_wind_direction,
+            cloud_wind_speed: of.cloud_wind_speed,
+            wind: of.wind,
+            seed: of.seed,
+            temperature: of.temperature,
+            temperature_min: of.temperature_min,
+            temperature_max: of.temperature_max,
+            air: match (of.dew_point, of.pressure) {
+                (None, None) => Air::Untold,
+                (Some(dew_point), None) => Air::DewPoint(dew_point),
+                (None, Some(pressure)) => Air::Pressure(pressure),
+                (Some(dew_point), Some(pressure)) => Air::Both { dew_point, pressure },
+            },
+            place: of.place,
+            snow: of.snow,
+        }
+    }
+}
+
+impl From<Written> for Conditions {
+    fn from(of: Written) -> Self {
+        let (dew_point, pressure) = match of.air {
+            Air::Untold => (None, None),
+            Air::DewPoint(dew_point) => (Some(dew_point), None),
+            Air::Pressure(pressure) => (None, Some(pressure)),
+            Air::Both { dew_point, pressure } => (Some(dew_point), Some(pressure)),
+        };
+        Self {
+            clouds: of.clouds,
+            visibility: of.visibility,
+            haze_height: of.haze_height,
+            groundfog_thickness: of.groundfog_thickness,
+            groundfog_visibility: of.groundfog_visibility,
+            fog_noise: of.fog_noise,
+            precipitation: of.precipitation,
+            precipitation_intensity: of.precipitation_intensity,
+            cloud_wind_direction: of.cloud_wind_direction,
+            cloud_wind_speed: of.cloud_wind_speed,
+            wind: of.wind,
+            seed: of.seed,
+            temperature: of.temperature,
+            temperature_min: of.temperature_min,
+            temperature_max: of.temperature_max,
+            dew_point,
+            pressure,
+            place: of.place,
+            snow: of.snow,
         }
     }
 }
@@ -152,6 +262,8 @@ fn finite(value: &mut f32, otherwise: f32) {
 impl Conditions {
     /// The most layers of clouds a weather keeps.
     pub const MOST_LAYERS: usize = 4;
+    /// The pressures the air at the ground has had \[hPa\], with some room; any other in a report is a mistake.
+    pub const PRESSURES: std::ops::RangeInclusive<f32> = 850.0..=1100.0;
 
     /// The share of the sky the clouds hold back, 0..1, and the precipitation past it, up to 2: the overcast the rest of the
     /// simulation goes by.
@@ -264,6 +376,7 @@ impl Conditions {
         ] {
             *number = number.filter(|n| n.is_finite());
         }
+        self.pressure = self.pressure.filter(|p| Self::PRESSURES.contains(p));
         self.place = self
             .place
             .filter(|p| p.latitude.is_finite() && p.longitude.is_finite());
@@ -345,5 +458,60 @@ mod tests {
         approx(visibility_from_fog_range(2000.0, 0.0), 5000.0);
         approx(visibility_from_fog_range(2000.0, 1.0), 2500.0);
         approx(fog_range_from_visibility(2500.0, 1.0), 2000.0);
+    }
+
+    #[test]
+    fn a_weather_without_a_pressure_is_written_as_before() {
+        let write = |weather: &Conditions| postcard::to_allocvec(weather).unwrap();
+        // the default weather, byte for byte as the version before the pressure wrote it
+        let mut before = vec![0];
+        let floats = |bytes: &mut Vec<u8>, numbers: &[f32]| {
+            numbers
+                .iter()
+                .for_each(|number| bytes.extend(number.to_le_bytes()));
+        };
+        floats(&mut before, &[10000.0, 800.0, 0.0, 300.0, 0.3]);
+        before.push(0);
+        floats(&mut before, &[0.0, 270.0, 8.0]);
+        before.push(0);
+        floats(&mut before, &[270.0, 0.0, 0.0]);
+        before.extend([0, 0, 0, 0]);
+        let mut dry = before.clone();
+        // the dew point, the place, the snow
+        for (bytes, dew_point) in [(&mut before, Some(-2.5_f32)), (&mut dry, None)] {
+            bytes.extend(postcard::to_allocvec(&dew_point).unwrap());
+            bytes.extend([0, 0]);
+            floats(bytes, &[0.5, 0.5, -1.0]);
+        }
+        let mut weather = Conditions::default();
+        assert_eq!(write(&weather), dry);
+        weather.dew_point = Some(-2.5);
+        assert_eq!(write(&weather), before);
+        assert_eq!(postcard::from_bytes::<Conditions>(&before).unwrap(), weather);
+    }
+
+    #[test]
+    fn a_pressure_comes_back() {
+        for (dew_point, pressure) in [
+            (None, None),
+            (Some(3.0), None),
+            (None, Some(991.0)),
+            (Some(3.0), Some(1031.5)),
+        ] {
+            let weather = Conditions {
+                dew_point,
+                pressure,
+                ..Conditions::default()
+            };
+            let bytes = postcard::to_allocvec(&weather).unwrap();
+            assert_eq!(postcard::from_bytes::<Conditions>(&bytes).unwrap(), weather);
+        }
+        let mut weather = Conditions {
+            pressure: Some(12.0),
+            ..Conditions::default()
+        };
+        assert!(!weather.is_sound());
+        weather.normalize();
+        assert_eq!(weather.pressure, None);
     }
 }

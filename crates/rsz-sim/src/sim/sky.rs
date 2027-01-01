@@ -121,7 +121,9 @@ impl Sky {
                 Source::Session { begun, .. } => begun,
                 Source::Own(..) => 0,
             };
-            self.join(WeatherKeeper::of(setup, rsz_weather::Stations::builtin()), begun);
+            // the table of climates is that of the scenery's files, as on all machines
+            let stations = self.world().stations().clone();
+            self.join(WeatherKeeper::of(setup, stations), begun);
         }
         if let Source::Session { keeper, .. } = &mut self.0 {
             keeper.take(news.clone());
@@ -190,6 +192,7 @@ impl Sky {
         let falling = world.falling();
         WeatherAround {
             temperature: around.temperature,
+            air_pressure: world.pressure().map(f64::from),
             falling: world.falling_intensity().into(),
             snowing: falling.is_snow(),
             blowing: snow.blowing.into(),
