@@ -7846,6 +7846,7 @@ version = "0.1.0"
 dependencies = [
  "rsz-core",
  "rsz-dynamics",
+ "rsz-model",
  "rsz-protection",
  "rsz-scenery",
  "rsz-text",
@@ -7876,6 +7877,7 @@ name = "rsz-vehicle-def"
 version = "0.1.0"
 dependencies = [
  "rsz-core",
+ "rsz-steam",
  "rsz-text",
  "serde",
 ]

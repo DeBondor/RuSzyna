@@ -162,6 +162,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("settings.by_quality", "by quality", "wg jakości"),
     ("settings.on", "Yes", "Tak"),
     ("settings.off", "No", "Nie"),
+    ("settings.default_device", "Default device", "Urządzenie domyślne"),
     // keys
     ("keys.walking", "On foot", "Pieszo"),
     ("keys.driving", "At the controls", "Za pulpitem"),

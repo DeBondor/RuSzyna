@@ -17,9 +17,29 @@ const POLAR: f64 = 66.5;
 /// The time of the sky which stands still, as the original has it: half past ten, seconds.
 const FIXED: f64 = 10.5 * 3600.0;
 
-/// The sky over a scene as the player wants it: that of its time, or always that of half past ten of its day.
-pub fn sky_as(weather: &WeatherScene, fixed: bool) -> Sky {
+/// What the player says of the air.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Air {
+    /// How high over the sea the scenery lies, metres.
+    pub altitude: f32,
+    /// What floats in it. None: by the place.
+    pub kind: Option<Aerosol>,
+}
+
+impl Default for Air {
+    fn default() -> Self {
+        Self {
+            altitude: Sky::default().altitude,
+            kind: None,
+        }
+    }
+}
+
+/// The sky over a scene as the player wants it: through this air, and that of its time or always that of half past ten of its day.
+pub fn sky_as(weather: &WeatherScene, fixed: bool, air: Air) -> Sky {
     let mut sky = sky(weather);
+    sky.altitude = air.altitude;
+    sky.aerosol = air.kind.unwrap_or(sky.aerosol);
     if fixed {
         sky.moment.hours = FIXED / 3600.0 - f64::from(weather.zone);
     }
@@ -142,7 +162,7 @@ mod tests {
             seconds: 23.0 * 3600.0,
             ..WeatherScene::default()
         };
-        let sun = |fixed| sky_as(&night, fixed).bodies().sun.elevation;
+        let sun = |fixed| sky_as(&night, fixed, Air::default()).bodies().sun.elevation;
         assert!(
             sun(false) < 0.0 && sun(true) > 40.0,
             "{} {}",
@@ -153,7 +173,19 @@ mod tests {
             seconds: FIXED,
             ..night.clone()
         };
-        assert_eq!(sky_as(&night, true).moment, sky(&morning).moment);
+        assert_eq!(sky_as(&night, true, Air::default()).moment, sky(&morning).moment);
+    }
+
+    #[test]
+    fn the_player_has_a_say_in_the_air() {
+        let scene = WeatherScene::default();
+        assert_eq!(sky_as(&scene, false, Air::default()), sky(&scene));
+        let chosen = Air {
+            altitude: 1500.0,
+            kind: Some(Aerosol::Desert),
+        };
+        let made = sky_as(&scene, false, chosen);
+        assert_eq!((made.altitude, made.aerosol), (1500.0, Aerosol::Desert));
     }
 
     #[test]

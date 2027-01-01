@@ -111,6 +111,7 @@ pub fn sit_at(folder: &Path, hour: u8, change: impl Fn(&mut Settings)) -> Option
     let setup = Setup {
         settings,
         settings_dir: None,
+        lent: Vec::new(),
         keys: InputConfig::default(),
         safe_mode: SafeMode::Off,
         cache: None,

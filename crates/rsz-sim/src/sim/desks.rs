@@ -166,6 +166,14 @@ impl Desks {
         }
     }
 
+    /// How fast the keys move a brake lever, and how far that of a valve with notches (`brakespeed`, `brakestep`), from now on.
+    pub fn set_brake_keys(&mut self, speed: f64, step: f64) {
+        for desk in self.by_vehicle.values_mut() {
+            (desk.cab.settings.brake_speed, desk.cab.settings.brake_step) = (speed, step);
+        }
+        (self.settings.brake_speed, self.settings.brake_step) = (speed, step);
+    }
+
     /// The vehicles there is somebody in.
     pub(crate) fn vehicles(&self) -> BTreeSet<VehicleId> {
         self.by_vehicle.keys().copied().collect()

@@ -230,7 +230,7 @@ impl VehicleWorld {
         }));
         // with one desk for both ways the figure of a player turns with the reverser
         let person = vehicle.state.crew.as_ref().is_some_and(|crew| crew.person);
-        let follows = person && vehicle.stock.mmd.internal.single_desk;
+        let follows = self.settings.figure_follows && person && vehicle.stock.mmd.internal.single_desk;
         let view = View {
             id,
             switches: &vehicle.state.lamp_switches,

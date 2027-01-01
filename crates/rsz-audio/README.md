@@ -60,8 +60,7 @@ settings can offer them. `Meters::mode` tells what is in use.
 **Speakers:** equal power between the two nearest ones. The channel for low tones stays silent; a receiver fills it by itself.
 Sounds without a place come from all sides, the interface from the front, the echo from all sides with a different one on each.
 
-**UHJ** folds all the sides into two channels by the matrix of Gerzon (`uhj.rs`), for a receiver which unfolds them. It isn't in
-`OutputMode::ALL`, the list for the settings.
+**UHJ** folds all the sides into two channels by the matrix of Gerzon (`uhj.rs`), for a receiver which unfolds them.
 
 **Headphones** hear a computed head, not a measured one (`head.rs`): the delay between the ears by Woodworth's formula, the
 shadow of a ball by the filter of Brown and Duda, their five echoes of the outer ear for the height at 0.6 of their strength,

@@ -120,6 +120,15 @@ impl Artists {
         }
     }
 
+    /// The same with so many frames from one picture of a script to the next, in the cab of the player and on other vehicles.
+    pub fn every(mut self, frames: [Option<i32>; 2]) -> Self {
+        let mut settings = script::Settings::new(Arc::new(self.files.clone()));
+        settings.cab_frames = frames[0].unwrap_or(settings.cab_frames);
+        settings.external_frames = frames[1].unwrap_or(settings.external_frames);
+        self.scripts = ScriptScreens::new(settings);
+        self
+    }
+
     /// Whether the programs of vehicles and add-ons may run. Those asked for before go on.
     pub fn let_run(&mut self, may_run: bool) {
         self.may_run = may_run;

@@ -78,6 +78,8 @@ pub struct Terms {
     pub temperature: Option<f32>,
     /// The clock of the host, for a scenery which plays today or now.
     pub now: Option<(Date, f64)>,
+    /// Which tracks buckle in the heat.
+    pub buckling: rsz_track::Buckling,
     /// How many frames were done when the clock of the session began.
     pub begun: u64,
 }
@@ -94,6 +96,7 @@ impl Terms {
             weather: wish.weather.clone(),
             temperature: wish.temperature,
             now: wish.now,
+            buckling: wish.buckling,
             begun,
         }
     }
@@ -124,6 +127,9 @@ impl Terms {
             script_data: None,
             // the sky of the host comes with the state of the world, and the globe is only drawn
             planet: PlanetSettings::default(),
+            // the blows at the joints are only heard, and each player sets that for themselves
+            rail_joints: true,
+            buckling: self.buckling,
             // only a test run leaves vehicles out, and it leads no session
             without_road_traffic: None,
         }

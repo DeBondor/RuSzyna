@@ -354,6 +354,7 @@ fn mouse_picking_in_cab_hits_controls_where_the_shaken_eye_sees_them() {
     let setup = Setup {
         settings,
         settings_dir: Some(folders.settings.clone()),
+        lent: Vec::new(),
         keys: InputConfig::default(),
         safe_mode: SafeMode::Off,
         cache: Some(folders.cache.clone()),

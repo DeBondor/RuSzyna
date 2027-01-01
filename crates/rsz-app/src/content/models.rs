@@ -15,6 +15,7 @@ use rsz_render::mesh::PrepareOptions;
 use rsz_text::Diagnostics;
 use rsz_vfs::Vfs;
 
+use crate::content::Making;
 use crate::content::knob::Seat;
 use crate::content::materials::{MaterialSpec, Materials};
 use crate::content::trees::{self, Look};
@@ -344,6 +345,8 @@ impl LoadedModel {
 pub enum Purpose<'p> {
     /// It stands in the scenery.
     Scenery,
+    /// The same, as the player wants the scenery made.
+    Made(&'p Making),
     /// It is of a vehicle, which moves the submodels of these names.
     Vehicle(&'p (dyn Fn(&str) -> bool + Sync)),
 }
@@ -359,6 +362,7 @@ pub fn load(
 ) -> Result<LoadedModel, RiggedError> {
     let options = match purpose {
         Purpose::Scenery => LoadOptions::scenery(),
+        Purpose::Made(making) => making.of_scenery(),
         Purpose::Vehicle(moves) => LoadOptions::vehicle(moves),
     };
     let model = SharedModel(Arc::new(Rigged::load(files, path, &options, diagnostics)?));
@@ -371,7 +375,7 @@ pub fn load(
         .filter(|name| seen.insert((*name).clone()))
         .map(|name| (name.clone(), materials.find(folder, name)))
         .collect();
-    let is_scenery = matches!(purpose, Purpose::Scenery);
+    let is_scenery = !matches!(purpose, Purpose::Vehicle(_));
     let cut_out: HashSet<String> = found
         .iter()
         .filter(|(_, spec)| is_scenery && spec.as_ref().is_some_and(|spec| materials.has_holes(spec)))

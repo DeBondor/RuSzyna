@@ -30,6 +30,17 @@ pub(super) const TEXTS: super::Table = &[
         "Dodatki i internet",
     ),
     ("settings.group.friends", "Steam and Discord", "Steam i Discord"),
+    ("settings.group.trees", "Trees", "Drzewa"),
+    ("settings.group.receiver", "Radio receiver", "Odbiornik radiowy"),
+    ("settings.group.mixing", "How it sounds", "Brzmienie"),
+    ("settings.group.more", "For experts", "Dla znawców"),
+    (
+        "settings.monitor.window",
+        "Where the window is",
+        "Ten, na którym jest okno",
+    ),
+    ("settings.sea", "Sea level", "Poziom morza"),
+    ("settings.as_device", "As the device", "Jak urządzenie"),
     ("settings.group.screen", "Picture", "Obraz"),
     (
         "settings.group.sharpness",

@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use rsz_vfs::Vfs;
 use serde::{Deserialize, Serialize};
 
+pub use content::is_web_address;
 pub use duties::{Duty, DutyKind};
 pub use protocol::*;
 pub use records::{DriveView, RecordRequest, RecordResponse};

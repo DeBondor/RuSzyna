@@ -35,11 +35,24 @@ const GROUPS: &[(&str, &[Group])] = &[
             ),
             (
                 Some("settings.group.consents"),
-                &["general.live_weather", "general.scripts"],
+                &[
+                    "general.live_weather",
+                    "general.live_weather_interval",
+                    "general.live_weather_clock",
+                    "general.scripts",
+                ],
             ),
             (
                 Some("settings.group.friends"),
                 &["general.steam_hours", "general.discord", "general.discord_joins"],
+            ),
+            (
+                Some("settings.group.more"),
+                &[
+                    "general.random_seed",
+                    "general.odometer_days",
+                    "general.physics_log",
+                ],
             ),
         ],
     ),
@@ -50,6 +63,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                 Some("settings.group.screen"),
                 &[
                     "graphics.window",
+                    "graphics.monitor",
                     // the height is chosen with it
                     "graphics.width",
                     "graphics.field_of_view",
@@ -67,6 +81,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.sharpness",
                     "graphics.anisotropy",
                     "graphics.memory",
+                    "graphics.texture_size",
                 ],
             ),
             (
@@ -90,6 +105,8 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.snow_and_water",
                     "graphics.windscreen",
                     "graphics.particles",
+                    "graphics.air_kind",
+                    "graphics.altitude",
                 ],
             ),
             (
@@ -98,9 +115,28 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.nature",
                     "graphics.grass_everywhere",
                     "graphics.track",
+                    "graphics.rail_joints",
+                    "graphics.laid_models",
+                    "graphics.pole_numbers",
+                    "graphics.far_supports",
                     "graphics.detail_distance",
+                    "graphics.winter_textures",
                 ],
             ),
+            (
+                Some("settings.group.trees"),
+                &[
+                    "graphics.trees_for_flat",
+                    "graphics.tree_season",
+                    "graphics.tree_leaves",
+                    "graphics.tree_detail",
+                    "graphics.tree_wind",
+                    "graphics.tree_translucency",
+                    "graphics.tree_simple_shadows",
+                    "graphics.tree_fade",
+                ],
+            ),
+            (Some("settings.group.more"), &["graphics.fine"]),
         ],
     ),
     (
@@ -116,6 +152,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "sound.microphone",
                     "sound.in_background",
                     "sound.voices",
+                    "sound.device",
                 ],
             ),
             (
@@ -130,6 +167,26 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "sound.interface",
                 ],
             ),
+            (
+                Some("settings.group.receiver"),
+                &[
+                    "sound.receiver",
+                    "sound.receiver_clean",
+                    "sound.receiver_stations",
+                ],
+            ),
+            (
+                Some("settings.group.mixing"),
+                &[
+                    "sound.limiter",
+                    "sound.muffling",
+                    "sound.rail_singing",
+                    "sound.doppler",
+                    "sound.air_absorption",
+                    "sound.resampler",
+                    "sound.mixing_rate",
+                ],
+            ),
         ],
     ),
     (
@@ -142,6 +199,8 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "interface.hints",
                     "interface.background",
                     "interface.pause_in_background",
+                    "interface.brake_speed",
+                    "interface.brake_step",
                 ],
             ),
         ],
@@ -170,6 +229,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "realism.crash_damage",
                 ],
             ),
+            (Some("settings.group.more"), &["realism.shunter", "realism.fine"]),
         ],
     ),
 ];
@@ -263,6 +323,14 @@ pub enum Unit {
     Millimetres,
     /// Minutes between two things.
     Minutes,
+    /// Seconds.
+    Seconds,
+    /// Days.
+    Days,
+    /// Pixels.
+    Pixels,
+    /// Hertz.
+    Hertz,
     /// Frames a second.
     Frames,
     /// Binary megabytes, told as gigabytes.
@@ -299,6 +367,30 @@ pub fn stops(id: &str) -> Option<Stops> {
             ],
             Unit::Memory,
             None,
+        ),
+        "general.live_weather_interval" => of(&[60.0, 120.0, 180.0, 240.0, 300.0], Unit::Seconds, None),
+        "general.odometer_days" => of(
+            &[0.0, 30.0, 90.0, 180.0, 365.0, 730.0, 1825.0, 3650.0],
+            Unit::Days,
+            Some("settings.never"),
+        ),
+        "graphics.monitor" => of(
+            &[0.0, 1.0, 2.0, 3.0, 4.0],
+            Unit::None,
+            Some("settings.monitor.window"),
+        ),
+        "graphics.texture_size" => of(&[512.0, 1024.0, 2048.0, 4096.0, 8192.0], Unit::Pixels, None),
+        "graphics.altitude" => of(
+            &[
+                0.0, 100.0, 200.0, 300.0, 500.0, 750.0, 1000.0, 1500.0, 2000.0, 3000.0,
+            ],
+            Unit::Metres,
+            Some("settings.sea"),
+        ),
+        "sound.mixing_rate" => of(
+            &[0.0, 44_100.0, 48_000.0, 96_000.0, 192_000.0],
+            Unit::Hertz,
+            Some("settings.as_device"),
         ),
         "graphics.max_fps" => of(
             &[0.0, 30.0, 50.0, 60.0, 90.0, 120.0, 144.0, 165.0, 240.0],
@@ -366,6 +458,10 @@ pub fn with_unit(value: f64, unit: Unit, language: Language) -> String {
         Unit::Metres => with_unit(value, 0, "m", language),
         Unit::Millimetres => with_unit(value, usize::from(value.fract().abs() > 0.004), "mm", language),
         Unit::Minutes => with_unit(value, 0, "min", language),
+        Unit::Seconds => with_unit(value, 0, "s", language),
+        Unit::Days => with_unit(value, 0, if polish { "dni" } else { "days" }, language),
+        Unit::Pixels => with_unit(value, 0, "px", language),
+        Unit::Hertz => with_unit(value, 0, "Hz", language),
         Unit::Frames => with_unit(value, 0, if polish { "kl./s" } else { "fps" }, language),
         Unit::Memory if value < 1024.0 => with_unit(value, 0, "MB", language),
         Unit::Memory => {
@@ -407,6 +503,7 @@ pub fn shown_number(setting: &Setting, value: f64, language: Language) -> String
     let unit = match (setting.id.as_str(), &setting.kind) {
         ("graphics.field_of_view", _) => Unit::Degrees,
         ("sound.head_radius", _) => Unit::Millimetres,
+        ("interface.brake_speed" | "interface.brake_step", _) => Unit::None,
         (_, SettingKind::Number { least, most, .. }) if *least >= 0.0 && *most <= 3.0 => Unit::Percent,
         _ => Unit::None,
     };

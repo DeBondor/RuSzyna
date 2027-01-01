@@ -379,6 +379,9 @@ impl Game {
             state.before(&mut self.ui);
         }
         let state = &mut self.settings_state;
+        if let Some(sound) = self.sound.as_ref().filter(|_| menu == Menu::Settings) {
+            state.sound_devices = sound.devices();
+        }
         let (room, asked) = settings::frame(&mut self.ui, state, &sections, menu);
         let own = match menu {
             Menu::Realism => realism::show(&mut self.ui, room, settings, rules),

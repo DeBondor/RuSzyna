@@ -527,7 +527,7 @@ mod tests {
                             Box::new(move |ui| {
                                 let mut state = settings::State::at(section);
                                 let (room, _) = settings::frame(ui, &mut state, sections, Menu::Settings);
-                                settings::show(ui, room, &state, settings, sections, &[]);
+                                settings::show(ui, room, &mut state, settings, sections, &[]);
                             }),
                         ));
                     }

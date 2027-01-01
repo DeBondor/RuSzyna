@@ -273,8 +273,8 @@ fn the_ini_of_the_original() {
     assert_eq!(imported.files, ["eu07.ini", "eu07_input-keyboard.ini"]);
     assert_eq!(
         imported.notices.len(),
-        1,
-        "a language which isn't there: {:?}",
+        2,
+        "a language which isn't there, and friction without a number: {:?}",
         imported.notices
     );
     assert!(

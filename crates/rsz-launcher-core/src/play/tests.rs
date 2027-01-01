@@ -456,3 +456,12 @@ proptest::proptest! {
         }
     }
 }
+
+/// Two with the same word drive through the same chances, whichever of the programs each has.
+#[test]
+fn a_word_is_a_seed_as_in_the_original() {
+    assert_eq!((seed_of("42"), seed_of("")), (42, 0));
+    assert_eq!(seed_of("abc"), 97 * 31 * 31 + 98 * 31 + 99);
+    assert_eq!(seed_of("-1"), 45 * 31 + 49);
+    assert!(seed_of("a word which is longer than four letters") <= u64::from(u32::MAX));
+}

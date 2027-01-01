@@ -257,7 +257,7 @@ pub fn scenery_model(content: &Content, path: &str, folder: &str) -> Option<Load
         &content.materials,
         path,
         folder,
-        Purpose::Scenery,
+        Purpose::Made(&content.making),
         &content.diagnostics,
     );
     match loaded {

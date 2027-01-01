@@ -10,6 +10,7 @@ use rsz_core::glam::{DMat4, DQuat, DVec3};
 use rsz_scenery::{Action, Animation, Entry, Item, Name};
 use rsz_vfs::Vfs;
 
+use crate::content::Making;
 use crate::content::models::{material_folder, model_file};
 use crate::content::trees::Trees;
 
@@ -78,7 +79,7 @@ fn shared(known: &mut HashSet<Arc<str>>, text: String) -> Arc<str> {
 
 impl Places {
     /// Finds the files of all models of a scenery. Those `trees` knows have none.
-    pub fn find(files: &Vfs, entries: &[Entry], trees: Option<&Trees>) -> Self {
+    pub fn find(files: &Vfs, entries: &[Entry], trees: Option<&Trees>, making: &Making) -> Self {
         let mut places = Self::default();
         let mut known: HashSet<Arc<str>> = HashSet::new();
         let mut paths: HashMap<Name, (Option<Arc<str>>, Arc<str>)> = HashMap::new();
@@ -134,7 +135,7 @@ impl Places {
         places.missing = missing.iter().map(ToString::to_string).collect();
         places.missing.sort();
         places.find_moved(entries, &names);
-        places.measure(files, trees);
+        places.measure(files, trees, making);
         places
     }
 
@@ -146,7 +147,7 @@ impl Places {
 
     /// Looks which models reach far: pieces of ground, viaducts, rows of houses. They are seen when their place isn't. The files are
     /// read for it, which has them in the memory of the system when they are needed.
-    fn measure(&mut self, files: &Vfs, trees: Option<&Trees>) {
+    fn measure(&mut self, files: &Vfs, trees: Option<&Trees>, making: &Making) {
         let mut paths: Vec<Arc<str>> = self
             .models
             .iter()
@@ -163,8 +164,7 @@ impl Places {
                     return Some((path, radius));
                 }
                 let model =
-                    rsz_model::eu07m::Rigged::load(files, &path, &rsz_model::LoadOptions::scenery(), &faults)
-                        .ok()?;
+                    rsz_model::eu07m::Rigged::load(files, &path, &making.of_scenery(), &faults).ok()?;
                 let bounds = model.model.bounds()?;
                 let radius = bounds.min.abs().max(bounds.max.abs()).length();
                 Some((path, radius))

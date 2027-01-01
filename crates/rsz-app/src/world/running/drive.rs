@@ -33,6 +33,8 @@ pub(super) struct Drive {
     reports: Option<UserDir>,
     /// None: they couldn't be read, so they aren't written either, or those of all earlier drives would be lost.
     odometers: Option<Day>,
+    /// So many days the state of a vehicle stays there with the vehicle not driven.
+    expiry: i32,
     vehicle: Option<ProfileVehicle>,
 }
 
@@ -118,8 +120,14 @@ impl Drive {
             profile,
             reports,
             odometers,
+            expiry: EXPIRY,
             vehicle: None,
         }
+    }
+
+    /// So many days the states of the odometers stay with the vehicle not driven, 0 for ever.
+    pub fn keep_odometers(&mut self, days: i32) {
+        self.expiry = days;
     }
 
     /// Notes what is driven. The last vehicle counts.
@@ -160,7 +168,7 @@ impl Drive {
                     .disk_path(ODOMETERS)
                     .map_err(|error| error.to_string())
                     .and_then(|path| {
-                        odometer_file::save(&mut ended.odometers, &path, day, EXPIRY)
+                        odometer_file::save(&mut ended.odometers, &path, day, self.expiry)
                             .map_err(|error| error.to_string())
                     });
                 if let Err(error) = saved {

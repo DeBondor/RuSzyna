@@ -442,6 +442,33 @@ fn a_page_opens_only_after_a_yes(cx: &mut TestAppContext) {
     assert_eq!(look.cx.opened_url().as_deref(), Some("https://example.org/a"));
 }
 
+/// Somebody else wrote the scenery and the address in it, so it isn't gone to at once.
+#[gpui_kit::test]
+fn a_page_among_the_papers_of_a_scenery_asks_first(cx: &mut TestAppContext) {
+    let mut look = open(Stand::Ready, cx);
+    let desk = look.desk.clone();
+    let chosen = ("szkolenie_pierwsza_jazda.scn".to_owned(), Default::default());
+    desk.update(look.cx, |desk, cx| {
+        desk.choice.scenery = Some(chosen);
+        desk.choice.train = None;
+        cx.notify();
+    });
+    look.go(Screen::Drive);
+    let paper = (0..4).find(|place| {
+        let id = ("document", *place as usize);
+        look.sees(id)
+            && look.window(|window, _| {
+                let label = window.find(id).label().unwrap_or_default().to_string();
+                label.contains("on the net")
+            })
+    });
+    let paper = paper.expect("the first scenery has a page") as usize;
+    look.click(("document", paper));
+    assert_eq!(look.cx.opened_url(), None);
+    look.click("yes");
+    assert_eq!(look.cx.opened_url().as_deref(), Some("https://example.org/line"));
+}
+
 #[gpui_kit::test]
 fn a_train_is_built_weighed_and_kept(cx: &mut TestAppContext) {
     let mut look = open(Stand::New, cx);

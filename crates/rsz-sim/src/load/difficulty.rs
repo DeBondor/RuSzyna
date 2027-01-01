@@ -36,6 +36,66 @@ fn put<T>(rule: &mut T, value: Option<T>) -> Set {
     }
 }
 
+/// Sets a number, brought between the two.
+fn number(rule: &mut f32, word: &str, least: f32, most: f32) -> Set {
+    let value = word.parse().ok().filter(|value: &f32| value.is_finite());
+    put(rule, value.map(|value| value.clamp(least, most)))
+}
+
+/// Sets what the weather does, by what stands behind `physics.weather.`.
+fn set_weather(weather: &mut rsz_dynamics::weather::Settings, key: &str, word: &str) -> Set {
+    let on = parse_bool(word);
+    match key {
+        "adhesion" => put(&mut weather.adhesion, on),
+        "airdensity" => put(&mut weather.air_density, on),
+        "arcs" => put(&mut weather.arcs, on),
+        "brakes" => put(&mut weather.brakes, on),
+        "glaze" => put(&mut weather.glaze, on),
+        "pantographs" => put(&mut weather.pantographs, on),
+        "rimehard" => put(&mut weather.rime_hard, on),
+        "rimesoft" => put(&mut weather.rime_soft, on),
+        "wetsnow" => put(&mut weather.wet_snow, on),
+        "wind" => put(&mut weather.wind, on),
+        "wireshadows" => put(&mut weather.wire_shadows, on),
+        "wirewind" => put(&mut weather.wire_wind, on),
+        "arcbrightness" => number(&mut weather.arc_brightness, word, 0.0, 4.0),
+        "brakeicecastiron" => number(&mut weather.brake_ice_cast_iron, word, 0.2, 1.0),
+        "brakeicecomposite" => number(&mut weather.brake_ice_composite, word, 0.2, 1.0),
+        "brakeicedisc" => number(&mut weather.brake_ice_disc, word, 0.2, 1.0),
+        "brakewetcastiron" => number(&mut weather.brake_wet_cast_iron, word, 0.3, 1.0),
+        "brakewetcomposite" => number(&mut weather.brake_wet_composite, word, 0.3, 1.0),
+        "brakewetdisc" => number(&mut weather.brake_wet_disc, word, 0.3, 1.0),
+        "breakglaze" => number(&mut weather.break_glaze, word, 0.0, 2.0),
+        "breakrimehard" => number(&mut weather.break_rime_hard, word, 0.0, 2.0),
+        "breakrimesoft" => number(&mut weather.break_rime_soft, word, 0.0, 2.0),
+        "breaktime" => number(&mut weather.break_time, word, 0.01, 0.5),
+        "breakwetsnow" => number(&mut weather.break_wet_snow, word, 0.0, 2.0),
+        "emulsion" => number(&mut weather.emulsion, word, 0.3, 1.0),
+        "ice" => number(&mut weather.ice, word, 0.1, 1.0),
+        "leaves" => number(&mut weather.leaves, word, 0.0, 2.0),
+        "leavesdry" => number(&mut weather.leaves_dry, word, 0.1, 1.0),
+        "leaveswet" => number(&mut weather.leaves_wet, word, 0.05, 1.0),
+        "minimum" => number(&mut weather.minimum, word, 0.05, 0.5),
+        "passrecovery" => number(&mut weather.pass_recovery, word, 30.0, 7200.0),
+        "sand" => number(&mut weather.sand, word, 0.0, 1.0),
+        "snow" => number(&mut weather.snow, word, 0.1, 1.0),
+        "trailingshare" => number(&mut weather.trailing_share, word, 0.0, 1.0),
+        "wet" => number(&mut weather.wet, word, 0.3, 1.0),
+        "windyaw" => number(&mut weather.wind_yaw, word, 0.0, 4.0),
+        "wirediameter" => number(&mut weather.wire_diameter, word, 0.008, 0.02),
+        "wireicebreaks" => number(&mut weather.wire_ice_breaks, word, 0.0, 4.0),
+        "wiretension" => number(&mut weather.wire_tension, word, 3000.0, 30_000.0),
+        _ => Set::Unknown,
+    }
+}
+
+impl Rules {
+    /// Sets the rule of a key of `eu07.ini`, which is in small letters. Whether there is such a rule and it can have the value.
+    pub fn set(&mut self, key: &str, value: &str) -> bool {
+        set_rule(self, key, value) == Set::Done
+    }
+}
+
 /// Sets the rule of a key, which is in small letters.
 pub(crate) fn set_rule(rules: &mut Rules, key: &str, value: &str) -> Set {
     let word = value.to_ascii_lowercase();
@@ -94,7 +154,14 @@ pub(crate) fn set_rule(rules: &mut Rules, key: &str, value: &str) -> Set {
         "ai.powerlessahead" => put(&mut drivers.powerless_ahead, switch),
         "livetraction" => put(&mut vehicles.live_wires, switch),
         "enabletraction" => put(&mut vehicles.wires_break, switch),
-        _ => Set::Unknown,
+        "catenary.arcing" => put(&mut vehicles.wire_arcs, switch),
+        "driverfigure.followsdirection" => put(&mut vehicles.figure_follows, switch),
+        "physics.snow" => put(&mut vehicles.snow, switch),
+        "physics.weather" => put(&mut physics.weather.enabled, switch),
+        key => match key.strip_prefix("physics.weather.") {
+            Some(key) => set_weather(&mut physics.weather, key, word),
+            None => Set::Unknown,
+        },
     }
 }
 

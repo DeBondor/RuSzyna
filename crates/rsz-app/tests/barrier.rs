@@ -83,6 +83,7 @@ fn begin() -> Option<Fixture> {
     let setup = Setup {
         settings,
         settings_dir: None,
+        lent: Vec::new(),
         keys: InputConfig::default(),
         safe_mode: SafeMode::Off,
         cache: None,

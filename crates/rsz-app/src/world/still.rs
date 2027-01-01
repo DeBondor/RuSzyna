@@ -481,6 +481,7 @@ impl World for StillWorld {
             | Act::Do { .. }
             | Act::LogPhysics { .. }
             | Act::Rules(_)
+            | Act::Own(_)
             | Act::EndDrive
             | Act::Save(_)
             | Act::Panels(_)

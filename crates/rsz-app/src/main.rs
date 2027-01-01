@@ -9,5 +9,7 @@ use clap::Parser;
 
 fn main() -> ExitCode {
     rsz_app::shell::console::join();
-    rsz_app::shell::start::run(rsz_app::shell::args::Args::parse())
+    rsz_app::shell::start::run(rsz_app::shell::args::Args::parse_from(
+        rsz_app::shell::args::classic(std::env::args_os()),
+    ))
 }

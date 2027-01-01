@@ -164,6 +164,29 @@ fn sceneries_and_their_trains() {
     );
 }
 
+/// Some sceneries name a page of the net among their documents.
+#[test]
+fn a_page_of_the_net_is_a_document_too() {
+    let setup = Setup::new();
+    write(
+        &setup.folder.path().join("game"),
+        &[(
+            "scenery/linked.scn",
+            "//$n Linked\r\n//$f en https://example.org/line/ The line\r\n//$f en docs/none.html The signals\r\n\
+             trainset none t 0 0\r\nendtrainset\r\n",
+        )],
+    );
+    let library = Library::load(&setup.vfs(), &setup.cache);
+    let documents = &library.scenery("linked.scn").unwrap().documents;
+    let found: Vec<_> = (documents.iter())
+        .map(|document| (document.path.as_str(), document.there))
+        .collect();
+    assert_eq!(
+        found,
+        [("https://example.org/line/", true), ("docs/none.html", false)]
+    );
+}
+
 /// A file as it is kept beside the packages when the file itself is gone: a head, then a frame of zstd which packs nothing.
 pub(crate) fn kept(name: &str, content: &str) -> Vec<u8> {
     let mut fields = Vec::new();

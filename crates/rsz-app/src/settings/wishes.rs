@@ -238,12 +238,17 @@ impl Wishes {
             made.upscaling.least_scale = least as f32;
         }
         let picture = &mut made.picture;
-        picture.motion_blur = (self.number("motion_blur").unwrap_or(0.0) * SHUTTER) as f32;
-        picture.fringes = (self.number("fringes").unwrap_or(0.0) * FRINGES) as f32;
-        picture.white = match self.word("white") {
-            Some("warm") => WhiteBalance::WARM,
-            _ => WhiteBalance::NEUTRAL,
-        };
+        if let Some(share) = self.number("motion_blur") {
+            picture.motion_blur = (share * SHUTTER) as f32;
+        }
+        if let Some(share) = self.number("fringes") {
+            picture.fringes = (share * FRINGES) as f32;
+        }
+        match self.word("white") {
+            Some("warm") => picture.white = WhiteBalance::WARM,
+            Some(_) => picture.white = WhiteBalance::NEUTRAL,
+            None => {}
+        }
         let high = Rendered::of(rsz_render::Quality::High);
         // what is switched on at a level which leaves it out is as at High
         let level = |level: u32, high: u32| if level > 0 { level } else { high };
@@ -285,7 +290,9 @@ impl Wishes {
             look.headlight_picture = on;
         }
         look.fixed_daylight = self.switch("fixed_daylight").unwrap_or(false);
-        look.small_casters = self.number("small_casters").unwrap_or(0.0) as f32;
+        if let Some(texels) = self.number("small_casters") {
+            look.small_casters = texels as f32;
+        }
         if let Some(on) = self.switch("fog_dark") {
             made.sky_volume.fog_dark = on;
         }

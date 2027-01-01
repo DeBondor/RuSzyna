@@ -853,6 +853,7 @@ impl World for RunningWorld {
             Act::Panels(act) => self.work_panels(act),
             Act::LogPhysics { vehicle, on } => self.log_physics(vehicle, on),
             Act::Rules(chosen) => self.change_rules(&chosen),
+            Act::Own(own) => self.take_own(own),
             Act::Report(language) => {
                 let written = match &self.drive {
                     Some(drive) => drive.export_report(&mut self.simulation, language),
@@ -1002,5 +1003,7 @@ mod clicks_tests;
 mod dials_tests;
 #[cfg(test)]
 mod moving_tests;
+#[cfg(test)]
+mod own_tests;
 #[cfg(test)]
 mod seen_tests;

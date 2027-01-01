@@ -65,6 +65,7 @@ fn begin_in(game: &std::path::Path, scenery: &str, vehicle: &str, keys: InputCon
     let setup = Setup {
         settings,
         settings_dir: Some(folders.settings.clone()),
+        lent: Vec::new(),
         keys,
         safe_mode: SafeMode::Off,
         cache: Some(folders.cache.clone()),

@@ -96,7 +96,7 @@ pub fn show(ui: &mut Ui, room: Rect, state: &mut State, config: &InputConfig) ->
 }
 
 /// Something to be typed, which counts once the button beside it is pressed: half an address is another one.
-fn field(
+pub(crate) fn field(
     ui: &mut Ui,
     room: &mut Rect,
     typed: &mut BTreeMap<String, String>,

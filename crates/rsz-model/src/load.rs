@@ -28,6 +28,8 @@ pub struct LoadOptions<'a> {
     /// animated, unless the `.mmd` file of the vehicle names it, and this is the place to say so: of a text model it
     /// decides also how the axes are turned.
     pub moves: &'a (dyn Fn(&str) -> bool + Sync),
+    /// The supports of overhead lines are seen twice as far ([`Model::assign_level_distances_with`]).
+    pub far_supports: bool,
 }
 
 impl LoadOptions<'static> {
@@ -36,6 +38,7 @@ impl LoadOptions<'static> {
         Self {
             role: Role::Scenery,
             moves: &|_| false,
+            far_supports: false,
         }
     }
 }
@@ -46,6 +49,7 @@ impl<'a> LoadOptions<'a> {
         Self {
             role: Role::Vehicle,
             moves,
+            far_supports: false,
         }
     }
 }
@@ -94,7 +98,7 @@ impl Model {
         diagnostics: &Diagnostics,
     ) -> Result<Model, LoadError> {
         let mut model = Self::load_file(files, path, options, diagnostics)?;
-        model.assign_level_distances(path);
+        model.assign_level_distances_with(path, options.far_supports);
         Ok(model)
     }
 
@@ -158,6 +162,29 @@ mod tests {
             "Parent: none Type: Group Name: {name} Anim: false Diffuse: 0 0 0 SelfIllum: false
              MaxDistance: 0 MinDistance: 0 Transform: 1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1"
         )
+    }
+
+    /// `gfx.catenary.far_supports`: chosen with the options, it holds for the poles and nothing else.
+    #[test]
+    fn supports_are_seen_from_further_away_when_it_is_wished() {
+        let mut files = MemoryFiles::default();
+        for folder in ["slupy", "przewody"] {
+            let path = format!("models/siec_trakcyjna/{folder}/one.t3d");
+            files.insert(&path, text("part_LOD0"));
+        }
+        let most = |folder: &str, far_supports| {
+            let options = LoadOptions {
+                far_supports,
+                ..LoadOptions::scenery()
+            };
+            let path = format!("models/siec_trakcyjna/{folder}/one");
+            let model = Model::load(&files, &path, &options, &Diagnostics::default()).expect("it is there");
+            let (_, part) = model.iter().next().expect("it has one part");
+            part.max_distance_squared.sqrt()
+        };
+        // its last level is seen until the whole vanishes
+        assert_eq!((most("slupy", false), most("slupy", true)), (500.0, 2000.0));
+        assert_eq!((most("przewody", false), most("przewody", true)), (500.0, 500.0));
     }
 
     #[test]

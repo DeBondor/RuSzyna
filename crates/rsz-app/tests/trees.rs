@@ -158,6 +158,7 @@ fn sit(folder: &Path, home: &Path, change: impl Fn(&mut Settings)) -> Option<Sea
     let setup = Setup {
         settings,
         settings_dir: None,
+        lent: Vec::new(),
         keys: InputConfig::default(),
         safe_mode: SafeMode::Off,
         cache: None,

@@ -82,7 +82,9 @@ impl Rigged {
                 };
                 match read(bytes.as_slice(), &own, options, Some(&store), diagnostics) {
                     Ok(mut rigged) => {
-                        rigged.model.assign_level_distances(path);
+                        rigged
+                            .model
+                            .assign_level_distances_with(path, options.far_supports);
                         return Ok(rigged);
                     }
                     Err(fault) => Some(fault),

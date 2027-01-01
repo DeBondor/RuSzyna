@@ -11,14 +11,14 @@ use rsz_launcher_core::play::{GameArgs, Weather};
 use rsz_launcher_core::run::{LogFile, RunMark, SafeMode, install_crash_hook};
 use rsz_launcher_core::saves::Saves;
 use rsz_launcher_core::sessions::scenery_of;
-use rsz_launcher_core::settings::{Settings, keys};
+use rsz_launcher_core::settings::{self, Settings, keys};
 use rsz_launcher_core::text::Message;
 use rsz_playtime::Plan;
 use rsz_vfs::UserDir;
 use rsz_weather::{Choice, Date, Kind};
 
-use crate::content::Wish;
 use crate::content::files::{OWN_SCENERY, mount, own_world};
+use crate::content::{Making, Wish};
 use crate::game::{Begin, Setup};
 use crate::loader::Files;
 use crate::session::lead::LeadWish;
@@ -134,6 +134,8 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
         script_data: None,
         no_winter: false,
         ground_in_memory: None,
+        making: Making::default(),
+        buckling: None,
     }
 }
 
@@ -157,6 +159,23 @@ fn take_saved(args: &mut GameArgs, id: &str, folders: Option<&Folders>) -> Resul
 pub fn settings_of(folders: Option<&Folders>) -> Settings {
     let settings = folders.and_then(|folders| Settings::load(&folders.settings).ok());
     settings.map(|(settings, _)| settings).unwrap_or_default()
+}
+
+/// A number nobody has chosen.
+pub fn any_seed() -> u64 {
+    use std::hash::{BuildHasher, RandomState};
+    // each of these has a key of its own from the system
+    RandomState::new().hash_one(std::process::id()) & u64::from(u32::MAX)
+}
+
+/// What files of settings of the original say, for this run alone. The last of them counts.
+fn lent(files: &[PathBuf]) -> Vec<(String, serde_json::Value)> {
+    let read = |file: &PathBuf| {
+        settings::read_lent(file)
+            .inspect_err(|failure| tracing::warn!("{failure}"))
+            .unwrap_or_default()
+    };
+    files.iter().flat_map(read).collect()
 }
 
 /// What a game begins with: the files, the wish and the maker of the world.
@@ -198,6 +217,8 @@ fn begin_with(
     visit: Option<VisitWish>,
 ) -> Result<Begin, Message> {
     let mut args = args.clone();
+    let settings = &crate::settings::lend(settings.clone(), &lent(&args.ini));
+    args.seed = args.seed.or_else(|| crate::settings::seed(settings));
     let saved = match args.saved.clone().filter(|_| visit.is_none()) {
         Some(id) => Some((take_saved(&mut args, &id, folders)?, id)),
         None => None,
@@ -350,6 +371,7 @@ pub fn setup(args: &GameArgs, folders: Option<&Folders>) -> Setup {
     }
     let pictures = folders.and_then(|folders| folders.data.subfolder("pictures").ok());
     Setup {
+        lent: lent(&args.ini),
         settings,
         settings_dir: folders.map(|folders| folders.settings.clone()),
         keys: own_keys,

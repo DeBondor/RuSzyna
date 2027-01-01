@@ -103,6 +103,7 @@ fn setup_high(folders: &Folders) -> Setup {
     Setup {
         settings,
         settings_dir: Some(folders.settings.clone()),
+        lent: Vec::new(),
         keys: InputConfig::default(),
         safe_mode: SafeMode::Off,
         cache: Some(folders.cache.clone()),
@@ -275,14 +276,14 @@ fn stand_in_guard_dies_in_one_effect_and_next_start_runs_without_it() {
 
     // Also verify Settings screen exposes the same one-press button when effects are left out.
     let mut s_ui = Ui::default();
-    let s_state = settings::State::default();
+    let mut s_state = settings::State::default();
     let sections = settings::all_sections(game.settings(), &[]);
     let room = Rect::new(228.0, 100.0, 484.0, 580.0);
     s_ui.begin(Vec2::new(1280.0, 720.0), UiInput::default(), 0.016);
     let _ = settings::show(
         &mut s_ui,
         room,
-        &s_state,
+        &mut s_state,
         game.settings(),
         &sections,
         game.left_out(),
@@ -300,7 +301,7 @@ fn stand_in_guard_dies_in_one_effect_and_next_start_runs_without_it() {
     let asked = settings::show(
         &mut s_ui,
         room,
-        &s_state,
+        &mut s_state,
         game.settings(),
         &sections,
         game.left_out(),

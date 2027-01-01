@@ -334,6 +334,39 @@ answer says so.
 The unit tests have a registry in memory (`src/program/registry.rs`) and never change that of the computer. The real one is tried by the job
 `dist` of the CI, which installs and removes a package.
 
+### From the `eu07.ini` of the original
+
+`settings::import` takes over every key which has a meaning here, with the files named by `include`, and tells the player of every other one: one
+notice for each reason (`settings::classic`: another renderer, no question for a player, chosen with the drive, done otherwise in the game, hardware
+which is gone, not there yet), and one for the values which say nothing. `taken_tests.rs` has a line of the original for each setting, and fails for a
+setting which is in neither list. `settings::read_lent` reads such a file for one run (`--ini`), without keeping anything.
+
+What is too special for a row of its own goes into two fields, as `key value; key value` with the keys of the original, checked and kept within
+their range (`settings::fine`):
+
+- `graphics.fine`:
+  `gfx.cabprobe` and `.interval`; `gfx.clouds` and `.distance`, `.interleave`, `.shadows`, `.shadows.range`, `.shadows.size`;
+  `gfx.contactshadows` and `.length`, `.range`; `gfx.extraeffects`; `gfx.fog` and `.lights`, `.quality`, `.range`, `.shadows`,
+  `.temporal.share`; `gfx.grass` and `.crops`, `.density`, `.distance`, `.fadedistance`, `.far`; `gfx.lights` `.glare.fade`, `.range`,
+  `.shadows`, `.shadows.lamps`, `.shadows.lamps.range`, `.shadows.lamps.size`; `gfx.particles` `.soft`; `gfx.postfx` `.ao`, `.ao.cab`,
+  `.ao.quality`, `.ao.radius`, `.ao.strength`, `.autoexposure`, `.chromaticaberration.enabled`, `.motionblur.enabled`,
+  `.motionblur.shutter`, `.whitebalance`, `.whitebalance.temperature`, `.whitebalance.tint`; `gfx.shadow` `.smallcasters`;
+  `gfx.skyvisibility` and `.fog`; `gfx.smoke` and `.fidelity`; `gfx.snow` and `.wake`; `gfx.ssr` and `.range`, `.roughness`; `gfx.stars`;
+  `gfx.water` `.realistic`; `insects`; `insects.density`; `insects.range`; `moths`; `moths.range`; `moths.share`; `ravens`;
+  `ravens.flocksize`; `ravens.interval`; `ravens.maxflocks`; `screens.cabframes`; `screens.externalframes`; `sparrows`;
+  `sparrows.crosschance`; `sparrows.crossinterval`; `sparrows.flushchance`; `splinefidelity`.
+- `realism.fine`:
+  `ai.brakesetting` `.cw1`; `ai.powerlessahead`; `ai.signalscope`; `catenary.arcing`; `controlcoupling.enginecheck`; `couplerphysics`;
+  `driverfigure.followsdirection`; `physics.bufferstops`; `physics.collisions` and `.flank`, `.road`, `.road.junctions`, `.road.yield`;
+  `physics.derailment` and `.trustlimits`; `physics.snow`; `physics.trackbuckling`; `physics.weather` `.adhesion`, `.airdensity`,
+  `.arcbrightness`, `.arcs`, `.brakeicecastiron`, `.brakeicecomposite`, `.brakeicedisc`, `.brakes`, `.brakewetcastiron`,
+  `.brakewetcomposite`, `.brakewetdisc`, `.breakglaze`, `.breakrimehard`, `.breakrimesoft`, `.breaktime`, `.breakwetsnow`, `.emulsion`,
+  `.glaze`, `.ice`, `.leaves`, `.leavesdry`, `.leaveswet`, `.minimum`, `.pantographs`, `.passrecovery`, `.rimehard`, `.rimesoft`, `.sand`,
+  `.snow`, `.trailingshare`, `.wet`, `.wetsnow`, `.wind`, `.windyaw`, `.wirediameter`, `.wireicebreaks`, `.wireshadows`, `.wiretension`,
+  `.wirewind`.
+
+A setting with a row of its own wins over them. A guest has the rules of the host.
+
 ### Settings, keys and the player
 
 `settings` describes every setting with its name, help, kind, limits and value, so a window can be made from it. A `value` of `null` follows the

@@ -2,16 +2,20 @@
 //! The settings. They come from `rsz-launcher-core` with their names, kinds and limits, and every change holds at once. The difficulty,
 //! the keys, the devices and what there is to say about the game are parts of them, as in the launcher: [`frame`] is around all.
 
+use std::collections::BTreeMap;
+
 use rsz_launcher_core::run::effects_message;
-use rsz_launcher_core::settings::{self, Section, Setting, SettingKind, Settings};
+use rsz_launcher_core::settings::{self, Choice, Section, Setting, SettingKind, Settings};
+use rsz_launcher_core::text::Message;
 use serde_json::Value as Json;
 
+use crate::devices::screen::field;
 use crate::screens::keys::bare;
 use crate::screens::page::{page, tall};
 use crate::screens::pages::Page;
 use crate::screens::{Ask, Menu};
-use crate::text::say_with_message;
-use crate::ui::canvas::Rect;
+use crate::text::{say, say_with_message};
+use crate::ui::canvas::{Align, Rect};
 use crate::ui::motion::PAGE;
 use crate::ui::widgets::Look;
 use crate::ui::{Id, PAD, ROW, Role, Ui, palette};
@@ -22,6 +26,34 @@ pub struct State {
     section: usize,
     search: String,
     advanced: bool,
+    /// What is being typed for a setting which takes a text, until it is set.
+    typed: BTreeMap<String, String>,
+    /// The devices the sound can be played on.
+    pub sound_devices: Vec<String>,
+}
+
+/// The setting for the device of the sound, which is chosen from those there are.
+const SOUND_DEVICE: &str = "sound.device";
+
+/// The device of the sound as a choice: the default one, those there are, and the one chosen also while it is away.
+fn device_choice(setting: &Setting, devices: &[String]) -> Setting {
+    let now = setting.value.as_str().unwrap_or_default();
+    let away = (!now.is_empty() && !devices.iter().any(|device| device == now)).then_some(now);
+    let named = devices.iter().map(String::as_str).chain(away);
+    let named = named.map(|device| Choice {
+        value: device.to_owned(),
+        name: Message::plain(device),
+    });
+    let default = Choice {
+        value: String::new(),
+        name: say("settings.default_device"),
+    };
+    Setting {
+        kind: SettingKind::Choice {
+            choices: std::iter::once(default).chain(named).collect(),
+        },
+        ..setting.clone()
+    }
 }
 
 impl State {
@@ -141,7 +173,19 @@ pub(crate) fn row(
                 }
             }
         }
+        // what is typed is kept by the page: see `show`
+        SettingKind::Text { .. } => {
+            let mut line = rect;
+            line.cut_left(ui.px(12.0));
+            let text = format!("{name}: {}", setting.value.as_str().unwrap_or_default());
+            ui.write(line, Role::CONTROL, palette::INK, Align::Left, &text);
+        }
     }
+    help(ui, room, setting);
+}
+
+/// What a setting does, under its row.
+fn help(ui: &mut Ui, room: &mut Rect, setting: &Setting) {
     if !says_all(&setting.id) {
         let help = ui.say(&setting.help).to_owned();
         let mut lines = *room;
@@ -303,12 +347,13 @@ pub fn frame(ui: &mut Ui, state: &mut State, sections: &[Section], now: Menu) ->
 pub fn show(
     ui: &mut Ui,
     room: Rect,
-    state: &State,
+    state: &mut State,
     settings: &Settings,
     sections: &[Section],
     left_out: &[&'static str],
 ) -> Option<Ask> {
     let mut asked = None;
+    let mut typed = std::mem::take(&mut state.typed);
     let usual = settings::sections(settings).len();
     let others = sections.get(usual..).unwrap_or_default();
     let found;
@@ -363,9 +408,22 @@ pub fn show(
             room.cut_top(ui.px(10.0));
         }
         for setting in list {
-            entry(ui, room, setting, false, &mut asked);
+            if setting.id == SOUND_DEVICE {
+                let setting = device_choice(setting, &state.sound_devices);
+                entry(ui, room, &setting, false, &mut asked);
+            } else if let SettingKind::Text { .. } = setting.kind {
+                let name = ui.say(&setting.name).to_owned();
+                let now = setting.value.as_str().unwrap_or_default();
+                if let Some(text) = field(ui, room, &mut typed, &setting.id, &name, now) {
+                    asked = Some(Ask::Set(setting.id.clone(), text.trim().into()));
+                }
+                help(ui, room, setting);
+            } else {
+                entry(ui, room, setting, false, &mut asked);
+            }
         }
     });
+    state.typed = typed;
     asked
 }
 

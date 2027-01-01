@@ -91,6 +91,50 @@ pub struct Wish {
     pub no_winter: bool,
     /// Bytes of the ground kept in memory, if not the usual.
     pub ground_in_memory: Option<usize>,
+    /// Which tracks buckle in the heat. None: as the player has set it, and for a guest and a saved drive it is told.
+    pub buckling: Option<rsz_track::Buckling>,
+    /// What the player chose for how it is made.
+    pub making: Making,
+}
+
+/// What the player chose for how the things of a scenery are made. It counts from the next loading.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Making {
+    /// Jointed rails have their gaps and fishplates.
+    pub rail_joints: bool,
+    /// The number of pieces curves are divided into, against the usual.
+    pub fidelity: f32,
+    /// The longest side of a texture, pixels.
+    pub texture_size: u32,
+    /// The poles of overhead lines are seen twice as far.
+    pub far_supports: bool,
+    /// They have their number plates.
+    pub pole_numbers: bool,
+    /// Frames from one picture of a screen drawn by a script to the next: in the cab of the player, and on other vehicles. None: the usual.
+    pub screen_frames: [Option<i32>; 2],
+}
+
+impl Default for Making {
+    fn default() -> Self {
+        Self {
+            rail_joints: true,
+            fidelity: 1.0,
+            texture_size: rsz_texture::Options::default().max_size,
+            far_supports: false,
+            pole_numbers: true,
+            screen_frames: [None; 2],
+        }
+    }
+}
+
+impl Making {
+    /// How a model of the scenery is read.
+    pub fn of_scenery(&self) -> rsz_model::LoadOptions<'static> {
+        rsz_model::LoadOptions {
+            far_supports: self.far_supports,
+            ..rsz_model::LoadOptions::scenery()
+        }
+    }
 }
 
 impl Wish {
@@ -105,6 +149,8 @@ impl Wish {
             temperature: self.temperature,
             now: self.now,
             script_data: self.script_data.clone(),
+            rail_joints: self.making.rail_joints,
+            buckling: self.buckling.unwrap_or_default(),
             ..Default::default()
         }
     }
@@ -198,6 +244,8 @@ pub struct Content {
     pub conditions: Conditions,
     /// As in [`Wish::no_winter`].
     pub no_winter: bool,
+    /// As in [`Wish::making`].
+    pub making: Making,
     /// The number all chance follows from.
     pub seed: u64,
     /// The faults of files read later on.
@@ -293,6 +341,9 @@ impl Content {
         watch.at(Stage::Tracks, 0.0);
         let settings = rsz_track::Settings {
             seed: wish.seed as u32,
+            rail_joints: wish.making.rail_joints,
+            fidelity: wish.making.fidelity,
+            buckling: wish.buckling.unwrap_or_default(),
             ..rsz_track::Settings::default()
         };
         // the lanes of the roads are tracks behind those of the entries, so these keep their numbers
@@ -318,7 +369,7 @@ impl Content {
         let kept = wish.kept.as_ref();
         let trees = Trees::grow(&files, named, tree_options, year_day, kept, watch);
         stop(watch)?;
-        let mut places = Places::find(&files, &entries, trees.as_ref());
+        let mut places = Places::find(&files, &entries, trees.as_ref(), &wish.making);
         let point_models = add_point_models(
             &files,
             &wish.scenery,
@@ -329,7 +380,7 @@ impl Content {
         );
         if !classic.is_empty() {
             // behind all others, whose numbers the events and the other players know
-            places.add(Places::find(&files, &classic, trees.as_ref()));
+            places.add(Places::find(&files, &classic, trees.as_ref(), &wish.making));
         }
         clock.note(Stage::Tracks);
         stop(watch)?;
@@ -361,7 +412,10 @@ impl Content {
         );
         let look = Arc::new(look);
         clock.note(Stage::Materials);
-        let structures = Structures::read(&files, &entries, weather.temperature.into(), &diagnostics);
+        let mut structures = Structures::read(&files, &entries, weather.temperature.into(), &diagnostics);
+        if let Some(line) = &mut structures.line {
+            line.catenary.number_plates = wish.making.pole_numbers;
+        }
         stop(watch)?;
 
         watch.at(Stage::Vehicles, 0.0);
@@ -397,6 +451,7 @@ impl Content {
             weather,
             conditions,
             no_winter: wish.no_winter,
+            making: wish.making,
             seed: wish.seed,
             diagnostics,
             report: Report::default(),
@@ -637,7 +692,7 @@ fn add_point_models(
     if generated.is_empty() {
         return Vec::new();
     }
-    let found = Places::find(files, &generated, None);
+    let found = Places::find(files, &generated, None, &Making::default());
     let start = places.models.len();
     places.add(found);
     numbers

@@ -196,6 +196,7 @@ impl Arrival {
             weather: self.terms.weather.clone(),
             temperature: self.terms.temperature,
             seed: self.terms.seed,
+            buckling: Some(self.terms.buckling),
             ..own
         }
     }

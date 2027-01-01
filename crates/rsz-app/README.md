@@ -27,9 +27,10 @@ ruszyna-game --headless-frames 20 --screenshot walk.png --camera 0,3,40,180,-5 -
 
 The options are those of `rsz_launcher_core::play::GameArgs` and, for pictures without a window, `shell::args::Args`:
 `--headless-frames`, `--screenshot`, `--camera x,y,z,yaw,pitch`, `--size`, `--view`, `--advance`, `--fly`, `--screen`,
-`--interface`, `--quality`, `--language`, `--torch`, `--pointer`, `--programs`, `--set id=value` for any setting, `--autopilot`,
+`--interface`, `--quality`, `--language`, `--torch`, `--pointer`, `--programs`, `--set id=value` for any setting,
+`--ini FILE` for the settings of an `eu07.ini` in this run alone, `--autopilot`,
 `--stand x,y,z,yaw,pitch` to put the player somewhere, and `--input` for keys, clicks and letters one after another; besides `--mute`.
-`--help` has them all. On Windows the game built with `--release` opens no terminal. It writes into the one it is started from, but PowerShell and `cmd`
+`--help` has them all. `-s`, `-v`, `-seed` and `-ini` of the original are understood as well. On Windows the game built with `--release` opens no terminal. It writes into the one it is started from, but PowerShell and `cmd`
 don't wait for its end; `start /wait` and Git Bash do.
 
 Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the views), and these of the game itself:
@@ -389,6 +390,9 @@ Settings: the levels of `graphics.*` go to the parts of the renderer in `setting
 single effects are `settings::wishes::Wishes`, kept in `picture.json` beside the settings; `Wishes::section` gives them in the types of the
 launcher's settings for a screen, and `Ask::Set` takes their ids. `lens.fixed_daylight` keeps the sky at half past ten; `graphics.winter_textures` off
 makes the winter an autumn with snow on it, from the next loading (`Content::season`). `--set ID=VALUE` sets any of both kinds for `--headless-frames`.
+`graphics.fine` is laid over the levels by `settings/fine.rs`, and the wishes over that. What counts from the next loading (rail joints, number plates,
+poles seen from afar, the size of textures, `splinefidelity`, the buckling of the tracks) goes with `content::Wish::making` and `buckling`;
+`realism.fine` goes with the rules. Without `general.random_seed` each drive in a window has another seed, and one without a window has 0.
 
 `tests/effects.rs` looks at the pictures of the whole game with the running world: snow, arcs, animals, glass, lamps, insects. Its ignored `tour` goes
 round a scenery of an installation and leaves pictures in `RSZ_APP_PICTURES`.

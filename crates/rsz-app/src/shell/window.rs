@@ -203,7 +203,8 @@ impl Shell<'_> {
     fn begin(&mut self, events: &ActiveEventLoop) -> Result<(), Message> {
         let mut setup = start::setup(&self.args.game, self.folders);
         setup.sound = !self.args.mute;
-        let settings = crate::settings::safe(setup.settings.clone(), setup.safe_mode);
+        let settings = crate::settings::lend(setup.settings.clone(), &setup.lent);
+        let settings = crate::settings::safe(settings, setup.safe_mode);
         let attributes = Window::default_attributes()
             .with_title("RuSzyna")
             .with_inner_size(window_size(&settings))
@@ -226,7 +227,14 @@ impl Shell<'_> {
             mark.renderer(&screen.gpu.name());
             mark.enter(Phase::Loading);
         }
-        let begin = start::begin(&self.args.game, self.folders, &setup.settings)?;
+        let mut args = self.args.game.clone();
+        let lent = crate::settings::lend(setup.settings.clone(), &setup.lent);
+        // by itself each drive is another one; pictures without a window and trials are always the same
+        args.seed = args
+            .seed
+            .or_else(|| crate::settings::seed(&lent))
+            .or_else(|| Some(start::any_seed()));
+        let begin = start::begin(&args, self.folders, &setup.settings)?;
         let mut game = Game::new(&screen.gpu, setup, begin)?;
         game.take_postcards();
         game.set_guard(Arc::clone(&screen.guard));
@@ -523,7 +531,12 @@ fn full_screen(window: &Window, settings: &Settings, full: bool) -> Option<Fulls
     if !full {
         return None;
     }
-    let monitor = window.current_monitor().or_else(|| window.primary_monitor());
+    // one which was unplugged since is no reason to have none
+    let chosen = (settings.graphics.monitor as usize).checked_sub(1);
+    let monitor = chosen
+        .and_then(|number| window.available_monitors().nth(number))
+        .or_else(|| window.current_monitor())
+        .or_else(|| window.primary_monitor());
     if settings.graphics.window != WindowMode::Fullscreen {
         return Some(Fullscreen::Borderless(monitor));
     }

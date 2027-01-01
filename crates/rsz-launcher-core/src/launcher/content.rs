@@ -324,7 +324,7 @@ impl Launcher {
 }
 
 /// Whether a link is an address of a web page, and nothing else.
-fn is_web_address(link: &str) -> bool {
+pub fn is_web_address(link: &str) -> bool {
     let lower = link.to_ascii_lowercase();
     let host = lower.strip_prefix("https://").or(lower.strip_prefix("http://"));
     host.is_some_and(|host| !host.is_empty() && !host.starts_with('/'))

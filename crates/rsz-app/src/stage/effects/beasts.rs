@@ -8,11 +8,11 @@ use rsz_core::Frame;
 use rsz_core::glam::DVec3;
 use rsz_render::animals::Animals;
 use rsz_render::frame::Instance as Drawn;
-use rsz_render::{ModelId, Quality, Renderer};
+use rsz_render::{ModelId, Renderer};
 use rsz_wildlife::insects::names::{Growth, of_model};
 use rsz_wildlife::insects::{Cover, Lamp, Soil, Tuft};
 use rsz_wildlife::{
-    Ambient, Budget, Clip, Falling, Instance, Kind, Level, Nearby, Points, Season, Sky, Train, Wire,
+    Ambient, Budget, Clip, Falling, Instance, Kind, Nearby, Points, Season, Sky, Train, Wire,
 };
 
 use super::Round;
@@ -47,10 +47,10 @@ pub struct Beasts {
 }
 
 impl Beasts {
-    /// None yet, and as many of the small ones as a quality allows.
-    pub fn new(seed: u64, quality: Quality) -> Self {
+    /// None yet, and as many of the small ones as the player wants.
+    pub fn new(seed: u64, budget: &Budget) -> Self {
         Self {
-            ambient: Ambient::new(seed, &budget(quality)),
+            ambient: Ambient::new(seed, budget),
             figures: Animals::new(NUMBERS),
             looked: false,
             all: Vec::new(),
@@ -66,9 +66,9 @@ impl Beasts {
         self.all.len()
     }
 
-    /// Another level of quality.
-    pub fn set_quality(&mut self, quality: Quality) {
-        self.ambient = Ambient::new(1, &budget(quality));
+    /// Another number of them.
+    pub fn set_budget(&mut self, budget: &Budget) {
+        self.ambient = Ambient::new(1, budget);
     }
 
     /// Goes on to a scene and adds what is seen of the animals.
@@ -230,15 +230,6 @@ impl Beasts {
         };
         self.ambient.update(f64::from(round.dt), &nearby);
     }
-}
-
-fn budget(quality: Quality) -> Budget {
-    Budget::of(match quality {
-        Quality::Low => Level::Low,
-        Quality::Medium => Level::Medium,
-        Quality::High => Level::High,
-        Quality::Ultra => Level::Ultra,
-    })
 }
 
 /// The weather as far as an animal cares.

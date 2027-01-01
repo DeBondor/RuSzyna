@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The command line: that of the launcher, and what the mode without a window needs.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -113,6 +114,37 @@ pub struct Args {
     #[cfg(feature = "diagnostics")]
     #[arg(long, value_name = "FILE", hide = true)]
     pub input_script: Option<PathBuf>,
+}
+
+/// The command line with the options of the original, `-s`, `-v`, `-seed` and `-ini`, as the ones here, so that an old shortcut goes on working.
+/// What follows each of them is its value, whatever it begins with.
+pub fn classic(line: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
+    let mut made = Vec::new();
+    let mut line = line.into_iter();
+    while let Some(word) = line.next() {
+        let (name, small) = match word.to_str() {
+            Some("-s") => ("--scenery=", true),
+            Some("-v") => ("--vehicle=", true),
+            Some("-seed") => ("--seed=", false),
+            Some("-ini") => ("--ini=", false),
+            _ => {
+                made.push(word);
+                continue;
+            }
+        };
+        let Some(value) = line.next() else {
+            made.push(word);
+            break;
+        };
+        let mut option = OsString::from(name);
+        // the names of sceneries and vehicles are in small letters there
+        match value.to_str().filter(|_| small) {
+            Some(value) => option.push(value.to_lowercase()),
+            None => option.push(value),
+        }
+        made.push(option);
+    }
+    made
 }
 
 /// A place to look from.
@@ -369,6 +401,36 @@ mod tests {
         let read = Args::try_parse_from(line).expect("the same words");
         assert_eq!(read.game, written);
         assert!(read.headless_frames.is_none() && !read.mute);
+    }
+
+    #[test]
+    fn the_options_of_the_original_still_work() {
+        let read = |words: &[&str]| {
+            let line = ["ruszyna-game"].iter().chain(words).map(OsString::from);
+            Args::try_parse_from(classic(line))
+        };
+        let args = read(&[
+            "-s",
+            "TD.scn",
+            "-v",
+            "-EP07-1001",
+            "-seed",
+            "ala",
+            "-ini",
+            "A.ini",
+            "-ini",
+            "b.ini",
+            "--mute",
+        ]);
+        let args = args.expect("a line of the original");
+        assert_eq!(args.game.scenery.as_deref(), Some("td.scn"));
+        assert_eq!(args.game.vehicle.as_deref(), Some("-ep07-1001"));
+        // 97 * 31 * 31 + 108 * 31 + 97, by seed_of() there
+        assert_eq!(args.game.seed, Some(96_662));
+        assert_eq!(args.game.ini, [PathBuf::from("A.ini"), PathBuf::from("b.ini")]);
+        assert!(args.mute);
+        assert_eq!(read(&["-seed", "0"]).expect("a number").game.seed, Some(0));
+        assert!(read(&["-s"]).is_err() && read(&["-edit"]).is_err());
     }
 
     #[test]

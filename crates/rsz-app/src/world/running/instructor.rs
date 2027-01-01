@@ -4,13 +4,13 @@
 use std::path::PathBuf;
 
 use rsz_core::VehicleId;
-use rsz_launcher_core::settings::Rules as Chosen;
+use rsz_launcher_core::settings::{PhysicsLog, Rules as Chosen};
 use rsz_sim::EndedLog;
 
 use super::RunningWorld;
 use crate::session::rules;
 use crate::text::{say, say_with};
-use crate::world::News;
+use crate::world::{News, Own};
 
 /// The folder of the logs among the player's data, named as in the original.
 const LOGS: &str = "physicslog";
@@ -44,6 +44,37 @@ impl RunningWorld {
         };
         self.news.extend(word.map(News::Say));
         self.reporter.hurry(&mut self.simulation, self.me);
+    }
+
+    /// What the player chose for themselves.
+    pub(super) fn take_own(&mut self, own: Own) {
+        let [speed, step] = own.brake_keys;
+        self.simulation.desks_mut().set_brake_keys(speed, step);
+        if let Some(drive) = &mut self.drive {
+            drive.keep_odometers(own.odometer_days);
+        }
+        let of = match own.physics_log {
+            PhysicsLog::Off => rsz_ai::PhysicsLog::Off,
+            PhysicsLog::Trains => rsz_ai::PhysicsLog::Trains,
+            PhysicsLog::All => rsz_ai::PhysicsLog::All,
+        };
+        if self.simulation.rules().drivers.physics_log == of {
+            return;
+        }
+        let word = match self.log_folder() {
+            None => Some(say("inspect.log_no_folder")),
+            Some(folder) => match self.simulation.log_physics(of, &folder) {
+                Ok(faults) => {
+                    for (file, fault) in faults {
+                        tracing::warn!("the log {file}: {fault}");
+                    }
+                    (of != rsz_ai::PhysicsLog::Off)
+                        .then(|| say_with("inspect.log_begun", &[("file", &folder.display().to_string())]))
+                }
+                Err(error) => Some(say_with("inspect.log_failed", &[("reason", &error.to_string())])),
+            },
+        };
+        self.news.extend(word.map(News::Say));
     }
 
     /// Other rules for the drive which runs.

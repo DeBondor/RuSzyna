@@ -5,6 +5,8 @@
 //! everybody who hasn't chosen otherwise. A wrong entry is left out with a word on it, and the rest counts. The keys are in a
 //! file of their own, `keys.toml`: see [`keys`].
 
+mod classic;
+pub mod fine;
 mod import;
 mod info;
 pub mod keys;
@@ -14,7 +16,7 @@ use rsz_vfs::UserDir;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
-pub use import::{Imported, import, read_ini};
+pub use import::{Imported, import, read_ini, read_lent};
 pub use info::{Choice, Section, Setting, SettingKind, is_valid, search, sections};
 pub use presets::{Realism, realism, set_realism, suggested_quality};
 
@@ -120,6 +122,26 @@ pub enum LaidModels {
     Ultra,
 }
 
+/// What floats in the air, for the colour of the sky and of the distance. The words are those of the original.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirKind {
+    /// By the place: that of the poles behind the polar circles, that of the countryside elsewhere.
+    Auto,
+    /// Clean land far from towns.
+    Continental,
+    /// The countryside.
+    Rural,
+    /// The soot of a town.
+    Urban,
+    /// The salt of the sea.
+    Maritime,
+    /// Dust.
+    Desert,
+    /// The clear air of the poles.
+    Polar,
+}
+
 /// How a picture drawn smaller is enlarged. The words are those of `rsz_render`, but for `dlss`, which only some builds have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -148,6 +170,9 @@ pub enum SoundOutput {
     /// Headphones, with the sound as it goes around a head.
     #[serde(rename = "headphones")]
     Headphones,
+    /// Two channels which hold all the sides, for a receiver which unfolds UHJ.
+    #[serde(rename = "uhj")]
+    Uhj,
     /// Four speakers in the corners.
     #[serde(rename = "quad")]
     Quad,
@@ -164,11 +189,12 @@ pub enum SoundOutput {
 
 impl SoundOutput {
     /// All of them, in the order they are shown.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Auto,
         Self::Mono,
         Self::Stereo,
         Self::Headphones,
+        Self::Uhj,
         Self::Quad,
         Self::Surround51,
         Self::Surround61,
@@ -182,12 +208,53 @@ impl SoundOutput {
             Self::Mono => "mono",
             Self::Stereo => "stereo",
             Self::Headphones => "headphones",
+            Self::Uhj => "uhj",
             Self::Quad => "quad",
             Self::Surround51 => "5.1",
             Self::Surround61 => "6.1",
             Self::Surround71 => "7.1",
         }
     }
+}
+
+/// How a sound is read at another pitch or rate than its own. The words are those of `rsz_audio::Resampler::name`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundResampler {
+    /// The sample before the place.
+    Nearest,
+    /// Between the two around it.
+    Linear,
+    /// A curve through four, which the library of the original takes unless told otherwise.
+    #[default]
+    Cubic,
+    /// Sixteen samples.
+    Sinc,
+}
+
+impl SoundResampler {
+    /// The word for it in the file of the settings.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Nearest => "nearest",
+            Self::Linear => "linear",
+            Self::Cubic => "cubic",
+            Self::Sinc => "sinc",
+        }
+    }
+}
+
+/// Whose physics is written down.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhysicsLog {
+    /// Nobody's.
+    #[default]
+    Off,
+    /// That of every train, by the vehicle which leads it.
+    Trains,
+    /// That of every vehicle somebody drives.
+    All,
 }
 
 macro_rules! sections {
@@ -216,6 +283,16 @@ sections! {
         scripts: bool = true,
         /// The player agreed that the game may ask a weather service on the internet for the weather of now.
         live_weather: bool = false,
+        /// Seconds between two questions for the weather of now.
+        live_weather_interval: u32 = 300,
+        /// With the weather of now the clock is that of now, too: the time can't go faster nor be set.
+        live_weather_clock: bool = true,
+        /// What all chance follows from: a number, or a word which stands for one. Empty: another one for each drive.
+        random_seed: String = String::new(),
+        /// The odometers of vehicles which weren't driven for so many days are forgotten.
+        odometer_days: u32 = 365,
+        /// Whose physics is written down while driving, for who examines it.
+        physics_log: PhysicsLog = PhysicsLog::Off,
         /// The drives of the player are recorded by the black box.
         recordings: bool = true,
         /// How many recordings are kept, the newest ones.
@@ -319,6 +396,22 @@ sections! {
         tree_simple_shadows: bool = false,
         /// The levels of generated trees pass into each other instead of changing at once.
         tree_fade: bool = false,
+        /// The screen of the computer the game fills, counted from 1; 0 for the one its window is on.
+        monitor: u32 = 0,
+        /// The longest side of a texture, pixels: larger ones are made smaller.
+        texture_size: u32 = 4096,
+        /// The poles of the overhead line have their number plates.
+        pole_numbers: bool = true,
+        /// Jointed rails have gaps and fishplates.
+        rail_joints: bool = true,
+        /// The poles of the overhead line are seen twice as far.
+        far_supports: bool = false,
+        /// How high over the sea the scenery lies, metres: for the colour of the sky.
+        altitude: u32 = 200,
+        /// What floats in the air.
+        air_kind: AirKind = AirKind::Auto,
+        /// The finer settings of the original by their keys: see [`fine::PICTURE`].
+        fine: String = String::new(),
     }
     /// The sound. The volumes are from 0 to 1.
     Sound {
@@ -350,6 +443,28 @@ sections! {
         microphone: bool = false,
         /// The most sounds heard at a time; the quieter ones wait.
         voices: u32 = 96,
+        /// The name of the device it plays on, empty for the default one of the system.
+        device: String = String::new(),
+        /// The strength of the Doppler effect, 1 as in nature.
+        doppler: f64 = 0.25,
+        /// Walls take the high tones, and not the volume alone. Off in the original, on here by decision (README of `rsz-audio`).
+        muffling: bool = true,
+        /// How fast the air takes the high tones over the distance, 0 for not at all.
+        air_absorption: f64 = 0.0,
+        /// Peaks are turned down before they come. Off, what is too loud is cut.
+        limiter: bool = true,
+        /// How a sound is read at another pitch than its own.
+        resampler: SoundResampler = SoundResampler::Cubic,
+        /// The rate it is mixed at, Hz; 0 for that of the device.
+        mixing_rate: u32 = 0,
+        /// Rails sing before a train.
+        rail_singing: bool = true,
+        /// The broadcast receivers of the cabs play stations from the internet.
+        receiver: bool = true,
+        /// The stations as they are sent, without the loudspeaker of the receiver.
+        receiver_clean: bool = false,
+        /// The file with the list of the stations.
+        receiver_stations: String = "fmradio.txt".to_owned(),
     }
     /// What is drawn over the picture.
     Interface {
@@ -361,6 +476,10 @@ sections! {
         hints: bool = true,
         /// The game stops when another program is in front.
         pause_in_background: bool = false,
+        /// How many times in a second a held key moves a brake lever over its whole way.
+        brake_speed: f64 = 3.0,
+        /// How far a key moves the handle of a brake valve with notches.
+        brake_step: f64 = 1.0,
     }
     /// The rules of the drive. In a common session the host chooses.
     Rules {
@@ -382,6 +501,10 @@ sections! {
         switch_damage: bool = false,
         /// Deer and wild boars come onto the line.
         animals: bool = true,
+        /// Somebody couples and uncouples for the player, too.
+        shunter: bool = true,
+        /// The finer rules of the original by their keys: see [`fine::RULES`].
+        fine: String = String::new(),
     }
 }
 
@@ -511,5 +634,7 @@ impl Settings {
     }
 }
 
+#[cfg(test)]
+mod taken_tests;
 #[cfg(test)]
 mod tests;

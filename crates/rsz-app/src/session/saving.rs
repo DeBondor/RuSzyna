@@ -26,7 +26,7 @@ use crate::text::{say, say_with};
 use crate::world::News;
 
 /// The first bytes of a drive of the game, and the version of what follows them.
-const MAGIC: &[u8; 8] = b"RSZGAME\x01";
+const MAGIC: &[u8; 8] = b"RSZGAME\x02";
 /// Unpacked it isn't larger than this. What a file says of its size is believed no further.
 const MOST: usize = 600 << 20;
 /// Quick rather than small: a state shrinks to a fifth or so, and nobody waits for it.
@@ -82,6 +82,7 @@ impl SavedGame {
             weather: self.terms.weather.clone(),
             temperature: self.terms.temperature,
             seed: self.terms.seed,
+            buckling: Some(self.terms.buckling),
             ..own
         }
     }

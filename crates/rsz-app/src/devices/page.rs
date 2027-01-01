@@ -329,6 +329,7 @@ mod tests {
                 let value = setting.value.as_f64().expect("a number");
                 (if value == *most { *least } else { *most }).into()
             }
+            SettingKind::Text { .. } => "another".into(),
             SettingKind::Choice { choices } => {
                 let mut values = choices.iter().map(|choice| Json::from(choice.value.clone()));
                 values.find(|value| *value != setting.value).expect("another")

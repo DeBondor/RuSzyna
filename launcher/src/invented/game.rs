@@ -374,6 +374,10 @@ fn scenery(root: &Path, number: usize, size: Size) -> io::Result<()> {
     if number % 9 == 4 {
         text.push_str("//$f pl docs/regulamin.pdf Regulamin stacji\n");
     }
+    // and one tells more on a page of the net
+    if number == 0 {
+        text.push_str("//$f en https://example.org/line The line on the net\n");
+    }
     // every eighth one is an old one
     if number % 8 == 7 {
         text.push_str("//$a\n");

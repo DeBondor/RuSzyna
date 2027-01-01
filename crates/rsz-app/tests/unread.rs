@@ -49,6 +49,7 @@ impl Seat {
         let setup = Setup {
             settings,
             settings_dir: None,
+            lent: Vec::new(),
             keys,
             safe_mode: SafeMode::Off,
             cache: None,

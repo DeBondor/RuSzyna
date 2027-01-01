@@ -120,6 +120,7 @@ fn play(world: &Path, scenery: &str, vehicle: &str, seconds: f64) -> Option<Hear
     let setup = Setup {
         settings,
         settings_dir: None,
+        lent: Vec::new(),
         keys: InputConfig::default(),
         safe_mode: SafeMode::Off,
         cache: None,

@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use super::fine::{self, Takes};
 use crate::text::{Message, plain, say};
 
 /// What a setting takes.
@@ -17,6 +18,10 @@ pub(super) enum Kind {
     Number(f64, f64, f64),
     /// One of these.
     Choice(&'static [&'static str]),
+    /// A name of at most so many letters.
+    Text(usize),
+    /// Entries of these finer settings.
+    Fine(&'static [(&'static str, Takes)]),
 }
 
 /// An entry of the list of settings.
@@ -60,6 +65,8 @@ const fn detail(id: &'static str, kind: Kind) -> Entry {
 
 /// The levels of quality, for the whole and for each kind of effects.
 const LEVELS: Kind = Kind::Choice(&["low", "medium", "high", "ultra"]);
+/// The most bytes of a field of finer settings: all of them at once fit.
+const LONGEST_FINE: usize = 8192;
 const VOLUME: Kind = Kind::Number(0.0, 1.0, 0.05);
 
 /// All settings, in the order they are shown and written in.
@@ -71,6 +78,11 @@ pub(super) const SETTINGS: &[Entry] = &[
     ),
     advanced("general.scripts", Kind::Switch),
     advanced("general.live_weather", Kind::Switch),
+    advanced("general.live_weather_interval", Kind::Whole(60, 300, 30)),
+    advanced("general.live_weather_clock", Kind::Switch),
+    advanced("general.random_seed", Kind::Text(64)),
+    advanced("general.odometer_days", Kind::Whole(0, 3650, 5)),
+    advanced("general.physics_log", Kind::Choice(&["off", "trains", "all"])),
     advanced("general.recordings", Kind::Switch),
     advanced("general.recordings_kept", Kind::Whole(1, 1000, 10)),
     advanced("general.recordings_size", Kind::Whole(64, 65_536, 256)),
@@ -133,6 +145,25 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("graphics.tree_translucency", Kind::Switch),
     advanced("graphics.tree_simple_shadows", Kind::Switch),
     advanced("graphics.tree_fade", Kind::Switch),
+    advanced("graphics.monitor", Kind::Whole(0, 16, 1)),
+    advanced("graphics.texture_size", Kind::Whole(64, 8192, 64)),
+    advanced("graphics.pole_numbers", Kind::Switch),
+    advanced("graphics.rail_joints", Kind::Switch),
+    advanced("graphics.far_supports", Kind::Switch),
+    advanced("graphics.altitude", Kind::Whole(0, 9000, 50)),
+    advanced(
+        "graphics.air_kind",
+        Kind::Choice(&[
+            "auto",
+            "continental",
+            "rural",
+            "urban",
+            "maritime",
+            "desert",
+            "polar",
+        ]),
+    ),
+    advanced("graphics.fine", Kind::Fine(fine::PICTURE)),
     simple("sound.enabled", Kind::Switch),
     simple(
         "sound.output",
@@ -141,6 +172,7 @@ pub(super) const SETTINGS: &[Entry] = &[
             "mono",
             "stereo",
             "headphones",
+            "uhj",
             "quad",
             "5.1",
             "6.1",
@@ -159,10 +191,26 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("sound.microphone", Kind::Switch),
     advanced("sound.head_radius", Kind::Number(60.0, 120.0, 0.5)),
     advanced("sound.voices", Kind::Whole(16, 512, 16)),
+    advanced("sound.device", Kind::Text(200)),
+    advanced("sound.doppler", Kind::Number(0.0, 10.0, 0.05)),
+    advanced("sound.muffling", Kind::Switch),
+    advanced("sound.air_absorption", Kind::Number(0.0, 10.0, 0.1)),
+    advanced("sound.limiter", Kind::Switch),
+    advanced(
+        "sound.resampler",
+        Kind::Choice(&["nearest", "linear", "cubic", "sinc"]),
+    ),
+    advanced("sound.mixing_rate", Kind::Whole(0, 192_000, 8000)),
+    advanced("sound.rail_singing", Kind::Switch),
+    simple("sound.receiver", Kind::Switch),
+    advanced("sound.receiver_clean", Kind::Switch),
+    advanced("sound.receiver_stations", Kind::Text(200)),
     simple("interface.scale", Kind::Number(0.75, 2.5, 0.05)),
     advanced("interface.background", Kind::Number(0.0, 1.0, 0.05)),
     simple("interface.hints", Kind::Switch),
     advanced("interface.pause_in_background", Kind::Switch),
+    advanced("interface.brake_speed", Kind::Number(0.1, 10.0, 0.1)),
+    advanced("interface.brake_step", Kind::Number(0.1, 3.0, 0.1)),
     advanced("realism.wire_power", Kind::Switch),
     advanced("realism.pantographs_break", Kind::Switch),
     advanced("realism.friction", Kind::Number(0.5, 1.5, 0.05)),
@@ -172,6 +220,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("realism.slippery_rails", Kind::Switch),
     advanced("realism.switch_damage", Kind::Switch),
     advanced("realism.animals", Kind::Switch),
+    advanced("realism.shunter", Kind::Switch),
+    advanced("realism.fine", Kind::Fine(fine::RULES)),
 ];
 
 pub(super) fn find(id: &str) -> Option<&'static Entry> {
@@ -208,6 +258,15 @@ impl Entry {
                 let number = value.as_f64().filter(|number| number.is_finite())?;
                 Some(number.clamp(least, most).into())
             }
+            Kind::Text(longest) => {
+                let text = value.as_str()?.trim();
+                let fits = text.chars().count() <= longest && !text.chars().any(char::is_control);
+                fits.then(|| text.into())
+            }
+            Kind::Fine(known) => {
+                let text = value.as_str().filter(|text| text.len() <= LONGEST_FINE)?;
+                fine::checked(known, text).ok().map(Json::from)
+            }
         }
     }
 }
@@ -233,6 +292,11 @@ pub enum SettingKind {
     Choice {
         /// All there are.
         choices: Vec<Choice>,
+    },
+    /// A name to be typed, or chosen from what the computer has.
+    Text {
+        /// The most letters.
+        longest: usize,
     },
 }
 
@@ -287,6 +351,10 @@ pub fn sections(settings: &super::Settings) -> Vec<Section> {
         let name = entry.id.split('.').next().unwrap_or_default();
         let kind = match entry.kind {
             Kind::Switch => SettingKind::Switch,
+            Kind::Text(longest) => SettingKind::Text { longest },
+            Kind::Fine(_) => SettingKind::Text {
+                longest: LONGEST_FINE,
+            },
             Kind::Whole(least, most, step) => SettingKind::Number {
                 least: least as f64,
                 most: most as f64,

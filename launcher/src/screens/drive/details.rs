@@ -3,6 +3,7 @@
 
 use gpui_kit::base::Button;
 use gpui_kit::px;
+use rsz_launcher_core::launcher::is_web_address;
 use rsz_launcher_core::library::Document;
 use rsz_launcher_core::text::Level;
 
@@ -33,6 +34,12 @@ pub fn document_name(document: &Document) -> String {
 
 impl Drive {
     fn open_document(&mut self, document: &Document, cx: &mut Context<Self>) {
+        if is_web_address(&document.path) {
+            // somebody else wrote the scenery, so the player is asked first
+            self.desk
+                .update(cx, |desk, cx| desk.open_page(&document.path, cx));
+            return;
+        }
         let request = Request::Document {
             path: document.path.clone(),
             addon: None,

@@ -43,7 +43,7 @@ if let MaterialName::File(name) = material_name("tex\\wall.dds")
 - **Passes.** `Passes::BySkin` and `Passes::ByMaterial` depend on the alpha channel of a texture, which is known to the crate
   that loads textures: `Passes::resolve` takes it.
 - **Supports seen from far.** `Model::assign_level_distances_with(path, true)` is `gfx.catenary.far_supports` of the original: poles,
-  gantries and beams change their level of detail twice as far away and are seen up to 2000 m. `Model::load` leaves it off.
+  gantries and beams change their level of detail twice as far away and are seen up to 2000 m. `Model::load` takes it from `LoadOptions::far_supports`, off unless the player wants it.
 - **Writing.** `e3d::write` makes files the original's format describes, in full or packed precision, for tools and tests.
 - **Hostile files.** All references are checked to be in the file, submodels to make a tree, and submodels which share vertices may
   not add up to more than four times what the file has. A binary model is refused at the first such fault. A text model and a

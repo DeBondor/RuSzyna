@@ -356,7 +356,7 @@ fn put_together<'p>(
                 language: language.clone(),
                 path: path.clone(),
                 label: label.clone(),
-                there: vfs.find(path).is_some(),
+                there: vfs.find(path).is_some() || crate::launcher::is_web_address(path),
             })
             .collect(),
         old: part.old,

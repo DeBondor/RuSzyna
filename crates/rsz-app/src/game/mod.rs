@@ -44,7 +44,7 @@ use crate::session::voice::Speech;
 use crate::session::{Again, SessionAct, SessionScene, Ways, screens as session};
 use crate::settings::wishes::Wishes;
 use crate::shell::guard::CardGuard;
-use crate::sound::{Mixing, Sound};
+use crate::sound::{Details, Mixing, Sound};
 use crate::text::{say, say_with_message};
 use crate::ui::canvas::Slot;
 use crate::ui::paint::Painter;
@@ -105,6 +105,8 @@ pub struct Begin {
 pub struct Setup {
     /// The settings of the player, as they are saved.
     pub settings: Settings,
+    /// Those which hold for this run alone, over the ones which are saved: by their ids.
+    pub lent: Vec<(String, serde_json::Value)>,
     /// Where they are saved.
     pub settings_dir: Option<UserDir>,
     /// The keys.
@@ -236,7 +238,8 @@ pub struct Game {
 impl Game {
     /// Begins to load. The graphics card has to be there already.
     pub fn new(gpu: &Gpu, setup: Setup, begin: Begin) -> Result<Self, Message> {
-        let settings = crate::settings::safe(setup.settings.clone(), setup.safe_mode);
+        let settings = crate::settings::lend(setup.settings.clone(), &setup.lent);
+        let settings = crate::settings::safe(settings, setup.safe_mode);
         let wishes = match (&setup.settings_dir, setup.safe_mode) {
             (Some(dir), SafeMode::Off) => Wishes::load(dir),
             _ => Wishes::default(),
@@ -517,7 +520,12 @@ impl Game {
         match menu {
             Menu::Pause | Menu::Quit | Menu::Drive => self.windows.report = None,
             Menu::Keys => self.keys_state = Some(keys::State::new(self.input.config().clone())),
-            Menu::Settings => self.settings_state = settings::State::default(),
+            Menu::Settings => {
+                self.settings_state = settings::State::default();
+                if let Some(sound) = &self.sound {
+                    sound.list_devices();
+                }
+            }
             Menu::Drives => self.list_drives(),
             Menu::Devices => self.look_for_ports(),
             _ => {}
@@ -587,9 +595,11 @@ impl Game {
         self.ui.set_look(self.language(), scale, ground);
         self.renderer.set_settings(self.of_renderer());
         let volumes = crate::settings::volumes(&self.settings);
+        let details = Details::of(&self.settings, self.language());
         if let Some(sound) = &mut self.sound {
             sound.set_volumes(&volumes);
             sound.set_mixing(&Mixing::of(&self.settings));
+            sound.set_details(&details);
         }
         self.allow_friends();
         self.allow_hours();
@@ -597,31 +607,43 @@ impl Game {
             // who takes the leave back is asked anew
             self.live.allow(false);
         }
+        self.live
+            .set_interval(self.settings.general.live_weather_interval.into());
         let reach = crate::settings::reach(&self.settings);
+        let own = crate::settings::own(&self.settings);
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state {
             play.stage.set_reach(&mut self.renderer, reach);
+            play.act(Act::Own(own));
             play.set_cab_shake(self.settings.general.cab_shake);
         }
     }
 
     fn set(&mut self, change: impl FnOnce(&mut Settings) -> rsz_launcher_core::text::Result<()>) {
-        let before = self.setup.settings.graphics.clone();
-        let rules = self.setup.settings.realism.clone();
+        let whole = self.setup.settings.clone();
+        let (before, rules) = (whole.graphics.clone(), whole.realism.clone());
         if let Err(failure) = change(&mut self.setup.settings) {
             tracing::warn!("{failure}");
             return;
         }
-        // what the player changes by hand holds, also in the safe mode
+        // what the player changes by hand holds, also in the safe mode and over what was lent
+        let now = &self.setup.settings;
+        self.setup.lent.retain(|(id, _)| now.get(id) == whole.get(id));
+        let lent = crate::settings::lend(now.clone(), &self.setup.lent);
         self.settings = if self.setup.safe_mode == SafeMode::Off {
-            self.setup.settings.clone()
+            lent
         } else {
-            let mut settings = crate::settings::safe(self.setup.settings.clone(), self.setup.safe_mode);
+            let mut settings = crate::settings::safe(lent, self.setup.safe_mode);
             settings.graphics.window = self.setup.settings.graphics.window;
             settings
         };
         let now = &self.setup.settings.graphics;
-        self.wants.window |= (before.window, before.width, before.height, before.vsync)
-            != (now.window, now.width, now.height, now.vsync);
+        self.wants.window |= (
+            before.window,
+            before.width,
+            before.height,
+            before.vsync,
+            before.monitor,
+        ) != (now.window, now.width, now.height, now.vsync, now.monitor);
         if let Some(dir) = &self.setup.settings_dir
             && let Err(failure) = self.setup.settings.save(dir)
         {
@@ -862,9 +884,12 @@ impl Game {
                 // in the session of somebody else the weather is theirs
                 let place = loaded.content.weather.place.filter(|_| !self.ways.visits);
                 self.live = LiveWeather::new(place);
+                self.live
+                    .set_interval(self.settings.general.live_weather_interval.into());
                 let reach = crate::settings::reach(&self.settings);
                 let mut play = Play::new(loaded, &mut self.renderer, reach, self.setup.cache.clone());
                 play.set_cab_shake(self.settings.general.cab_shake);
+                play.act(Act::Own(crate::settings::own(&self.settings)));
                 let own = self.setup.settings_dir.as_ref();
                 let kept = own.and_then(|own| own.subfolder("screens").ok());
                 play.keep_in(kept.as_ref(), self.settings.general.scripts);
@@ -893,6 +918,7 @@ impl Game {
         let mut sound = Sound::new(Some(files.clone()));
         sound.set_volumes(&crate::settings::volumes(&self.settings));
         sound.set_mixing(&Mixing::of(&self.settings));
+        sound.set_details(&Details::of(&self.settings, self.language()));
         if was_open {
             sound.open();
         }

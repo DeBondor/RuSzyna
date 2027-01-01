@@ -69,6 +69,7 @@ fn begin_in(wish: Wish, home: tempfile::TempDir, maker: impl WorldMaker + 'stati
     let setup = Setup {
         settings,
         settings_dir: Some(folders.settings.clone()),
+        lent: Vec::new(),
         keys: InputConfig::default(),
         safe_mode: SafeMode::Off,
         cache: Some(folders.cache.clone()),

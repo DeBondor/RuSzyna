@@ -103,6 +103,10 @@ pub struct Reach {
     pub laid: Option<laid::Reach>,
     /// Blades of grass on sceneries which know nothing of them. Nothing: none.
     pub grass: Option<f64>,
+    /// How many small animals there are.
+    pub animals: rsz_wildlife::Budget,
+    /// The air the sky is seen through.
+    pub air: sky::Air,
 }
 
 impl Reach {
@@ -123,6 +127,8 @@ impl Reach {
             rails: rails::Reach::of(quality, factor),
             laid: Some(laid::Reach::of(quality, factor, tracks * factor)),
             grass: None,
+            animals: crate::settings::fine::animals("", quality),
+            air: sky::Air::default(),
         }
     }
 }
@@ -366,7 +372,7 @@ impl Stage {
             glass: HashMap::new(),
             wipers: Arc::default(),
             fields: HashMap::new(),
-            effects: Effects::new(content.seed, reach.quality),
+            effects: Effects::new(content.seed, &reach.animals),
             marks: 0,
             ground: HashMap::new(),
             ground_squares: content.ground.squares().collect(),
@@ -424,8 +430,8 @@ impl Stage {
 
     /// Another reach from now on.
     pub fn set_reach(&mut self, renderer: &mut Renderer, reach: Reach) {
-        if self.reach.quality != reach.quality {
-            self.effects.set_quality(reach.quality);
+        if self.reach.animals != reach.animals {
+            self.effects.set_animals(&reach.animals);
         }
         if reach.rails.is_some() != self.reach.rails.is_some() {
             // the squares of tracks are made otherwise now
@@ -441,6 +447,11 @@ impl Stage {
         }
         self.reach = reach;
         self.looked_from = None;
+    }
+
+    /// The air the player wants the sky to be seen through.
+    pub fn air(&self) -> sky::Air {
+        self.reach.air
     }
 
     /// What the walking has to be told since this was asked last.
@@ -1382,6 +1393,7 @@ fn read_texture(
     let file = content.files.find(path)?;
     let options = rsz_texture::Options {
         color: colour,
+        max_size: content.making.texture_size,
         ..rsz_texture::Options::default()
     };
     let loaded = rsz_texture::load_file(&file.disk_path(), &options)
@@ -1403,7 +1415,11 @@ fn read_stones(
     let read = |name: &str| {
         let path = name.rsplit_once(':').map_or(name, |(path, _)| path);
         let file = content.files.find(path)?;
-        let loaded = rsz_texture::load_file(&file.disk_path(), &rsz_texture::Options::default());
+        let options = rsz_texture::Options {
+            max_size: content.making.texture_size,
+            ..rsz_texture::Options::default()
+        };
+        let loaded = rsz_texture::load_file(&file.disk_path(), &options);
         loaded.ok()?.texture.decode(0, 0)?.ok()
     };
     let mut picture = read(name)?;

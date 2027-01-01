@@ -78,6 +78,10 @@ pub struct Wish {
     pub script_data: Option<PathBuf>,
     /// The scenery lies on a globe. No, unless the player says so.
     pub planet: PlanetSettings,
+    /// Jointed track has its joints, and the wheels knock at them (`gfx.railjoints`).
+    pub rail_joints: bool,
+    /// Which tracks buckle in the heat (`physics.trackbuckling`), unless the scenery says so itself.
+    pub buckling: rsz_track::Buckling,
     /// The road vehicles are left out, but for those of these names (`test.roadtraffic` of a test run without the assets): a road doesn't
     /// join the rails, so the trains neither meet nor see them. None: all vehicles are there.
     pub without_road_traffic: Option<Vec<String>>,
@@ -97,6 +101,8 @@ impl Default for Wish {
             now: None,
             script_data: None,
             planet: PlanetSettings::default(),
+            rail_joints: true,
+            buckling: rsz_track::Buckling::default(),
             without_road_traffic: None,
         }
     }
@@ -477,10 +483,11 @@ impl Content {
         let usual = rsz_track::Settings::default();
         let track_settings = rsz_track::Settings {
             hidden_events: settings.by_track_name.unwrap_or(usual.hidden_events),
+            rail_joints: wish.rail_joints,
             seed: wish.seed as u32,
             buckling: settings
                 .buckling
-                .map_or(usual.buckling, |buckling| match buckling {
+                .map_or(wish.buckling, |buckling| match buckling {
                     config::Buckling::Off => rsz_track::Buckling::Off,
                     config::Buckling::Scenery => rsz_track::Buckling::Scenery,
                     config::Buckling::Automatic => rsz_track::Buckling::Automatic,

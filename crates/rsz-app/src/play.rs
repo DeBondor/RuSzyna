@@ -934,7 +934,11 @@ impl Play {
             time: self.time,
             elapsed: seconds as f32,
             stands: scene.pace.paused || scene.pace.speed == 0.0,
-            sky: sky::sky_as(&scene.weather, renderer.settings().look.fixed_daylight),
+            sky: sky::sky_as(
+                &scene.weather,
+                renderer.settings().look.fixed_daylight,
+                self.stage.air(),
+            ),
             fog: sky::fog(&scene.weather),
             weather,
             shade: OPEN,

@@ -92,6 +92,17 @@ pub enum Thing {
     Person(WalkerId),
 }
 
+/// What the player chose for themselves in a running world.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Own {
+    /// How many times in a second a held key moves a brake lever over its whole way, and how far that of a valve with notches.
+    pub brake_keys: [f64; 2],
+    /// Whose physics is written down.
+    pub physics_log: rsz_launcher_core::settings::PhysicsLog,
+    /// The odometers of vehicles which weren't driven for so many days are forgotten.
+    pub odometer_days: i32,
+}
+
 /// What the player does to the world. Whether anything comes of it is for the world to say.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -131,6 +142,8 @@ pub enum Act {
         /// To begin.
         on: bool,
     },
+    /// What the player chose for themselves, whoever the rules are of.
+    Own(Own),
     /// The player chose other rules for the drive which runs. In a session only the host can.
     Rules(Box<rsz_launcher_core::settings::Rules>),
     /// The drive is over: the recording ends, and [`News::Ended`] has the driving log.

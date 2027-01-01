@@ -34,7 +34,7 @@ use crate::screens::keys::KeyMap;
 use crate::text::{tr, trf};
 use crate::theme::{look, u};
 use crate::ui::choice::select;
-use crate::ui::input::{field, name, search_state};
+use crate::ui::input::{field, field_state, name, search_state};
 use crate::ui::motion::{PAGE, appeared};
 use crate::ui::page::{is_two, parts, work};
 use crate::ui::states::{failed, notices, waiting};
@@ -91,6 +91,13 @@ impl Part {
     }
 }
 
+/// A field for a setting which is a text.
+struct TextField {
+    state: Entity<InputState>,
+    value: String,
+    _watching: Subscription,
+}
+
 /// The settings.
 pub struct SettingsScreen {
     desk: Entity<Desk>,
@@ -104,6 +111,8 @@ pub struct SettingsScreen {
     program: OwnProgram,
     /// Each bar has the keyboard for itself.
     amounts: HashMap<String, FocusHandle>,
+    /// The fields to type into, each with the value it was given last.
+    fields: HashMap<String, TextField>,
     line: Line,
     turn: Turn,
     language: Language,
@@ -152,6 +161,7 @@ impl SettingsScreen {
             devices,
             program: OwnProgram::default(),
             amounts: HashMap::new(),
+            fields: HashMap::new(),
             line: Line::default(),
             turn: Turn::default(),
             language: look(cx).language,
@@ -307,7 +317,10 @@ impl SettingsScreen {
         let mut groups: Vec<_> = grouped(id, settings)
             .into_iter()
             .map(|(heading, settings)| {
-                let rows: Vec<_> = settings.iter().map(|setting| self.row(setting, cx)).collect();
+                let rows: Vec<_> = settings
+                    .iter()
+                    .map(|setting| self.row(setting, window, cx))
+                    .collect();
                 group(heading.map(|key| tr(cx, key)), rows)
             })
             .collect();

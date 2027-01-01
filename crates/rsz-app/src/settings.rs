@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What the settings of the player mean for the renderer, the window and the sound.
 
+pub mod fine;
 pub mod wishes;
 
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{
-    AntiAliasing, Graphics, LaidModels, Quality, Settings, TreeSeason, Upscaling,
+    AirKind, AntiAliasing, Graphics, LaidModels, Quality, Settings, TreeSeason, Upscaling,
 };
+use rsz_render::sky::Aerosol;
 use rsz_render::upscaling::Method;
+use rsz_track::Buckling;
 use rsz_trees::TreeOptions;
 
+use crate::content::Making;
+use crate::session::rules;
 use crate::sound::Volumes;
 use crate::stage::Reach;
+use crate::stage::sky::Air;
 
 /// The share of the time of a frame the card may work, so that some is left for the rest.
 const SHARE: f64 = 0.9;
@@ -92,6 +98,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     let own = &settings.graphics;
     let mut made = of_level(quality(settings));
     effects(own, &mut made);
+    fine::over(&own.fine, &mut made);
     if let Some(aliasing) = own.anti_aliasing {
         made.anti_aliasing = match aliasing {
             AntiAliasing::None => rsz_render::AntiAliasing::None,
@@ -167,7 +174,45 @@ pub fn within_card(
 pub fn loading(wish: crate::content::Wish, settings: &Settings) -> crate::content::Wish {
     crate::content::Wish {
         no_winter: !settings.graphics.winter_textures,
+        making: making(&settings.graphics),
+        buckling: wish.buckling.or(Some(buckling(&settings.realism.fine))),
         ..wish
+    }
+}
+
+/// Which tracks buckle, by the finer rules. It is settled when the tracks are laid, so it isn't among the rules of a drive.
+fn buckling(fine: &str) -> Buckling {
+    let found = rsz_launcher_core::settings::fine::pairs(fine).filter(|(key, _)| *key == rules::BUCKLING);
+    match found.last().and_then(|(_, words)| words.first().copied()) {
+        Some("off") => Buckling::Off,
+        Some("auto") => Buckling::Automatic,
+        _ => Buckling::Scenery,
+    }
+}
+
+fn making(own: &Graphics) -> Making {
+    Making {
+        rail_joints: own.rail_joints,
+        fidelity: fine::splines(&own.fine).unwrap_or(1.0),
+        texture_size: own.texture_size,
+        far_supports: own.far_supports,
+        pole_numbers: own.pole_numbers,
+        screen_frames: fine::screens(&own.fine),
+    }
+}
+
+/// The number all chance follows from, if the player has set one.
+pub fn seed(settings: &Settings) -> Option<u64> {
+    let word = settings.general.random_seed.trim();
+    (!word.is_empty()).then(|| rsz_launcher_core::play::seed_of(word))
+}
+
+/// What the player chose for themselves in a running world.
+pub fn own(settings: &Settings) -> crate::world::Own {
+    crate::world::Own {
+        brake_keys: [settings.interface.brake_speed, settings.interface.brake_step],
+        physics_log: settings.general.physics_log,
+        odometer_days: settings.general.odometer_days.try_into().unwrap_or(i32::MAX),
     }
 }
 
@@ -218,6 +263,19 @@ pub fn reach(settings: &Settings) -> Reach {
         |level| rsz_render::Settings::of(level_of(level)).nature,
     );
     reach.grass = (graphics.grass_everywhere && nature.grass).then_some(f64::from(nature.grass_reach));
+    reach.animals = fine::animals(&graphics.fine, quality(settings));
+    reach.air = Air {
+        altitude: graphics.altitude as f32,
+        kind: match graphics.air_kind {
+            AirKind::Auto => None,
+            AirKind::Continental => Some(Aerosol::Continental),
+            AirKind::Rural => Some(Aerosol::Rural),
+            AirKind::Urban => Some(Aerosol::Urban),
+            AirKind::Maritime => Some(Aerosol::Maritime),
+            AirKind::Desert => Some(Aerosol::Desert),
+            AirKind::Polar => Some(Aerosol::Polar),
+        },
+    };
     reach
 }
 
@@ -238,6 +296,16 @@ pub fn volumes(settings: &Settings) -> Volumes {
         ]
         .map(|volume| volume as f32),
     }
+}
+
+/// The settings with those over them which hold for one run alone.
+pub fn lend(mut settings: Settings, lent: &[(String, serde_json::Value)]) -> Settings {
+    for (id, value) in lent {
+        if let Err(failure) = settings.set(id, value) {
+            tracing::warn!("{failure}");
+        }
+    }
+    settings
 }
 
 /// Leaves out what may keep the game from starting. The settings the player has stay as they are.
@@ -338,16 +406,87 @@ mod tests {
         assert!(reach(&settings).objects > usual.objects);
     }
 
+    /// What is chosen for the making of a scenery gets as far as the loaders of the simulation and of the models.
+    #[test]
+    fn what_is_chosen_for_the_loading_reaches_the_loaders() {
+        let load = |own: crate::content::Wish, settings: &Settings| loading(own, settings);
+        let mut settings = Settings::default();
+        let usual = load(crate::content::Wish::default(), &settings);
+        assert_eq!(usual.making, Making::default(), "nothing is chosen");
+        assert_eq!(usual.of_simulation().buckling, Buckling::Scenery);
+
+        for (id, value) in [
+            ("graphics.rail_joints", serde_json::json!(false)),
+            ("graphics.far_supports", serde_json::json!(true)),
+            ("graphics.pole_numbers", serde_json::json!(false)),
+            ("graphics.texture_size", serde_json::json!(512)),
+            (
+                "graphics.fine",
+                serde_json::json!("splinefidelity 2; screens.cabframes 7"),
+            ),
+            ("realism.fine", serde_json::json!("physics.trackbuckling auto")),
+        ] {
+            settings.set(id, &value).unwrap();
+        }
+        let chosen = load(crate::content::Wish::default(), &settings);
+        let making = chosen.making;
+        assert_eq!(
+            (making.fidelity, making.texture_size, making.pole_numbers),
+            (2.0, 512, false)
+        );
+        assert_eq!(making.screen_frames[0], Some(7));
+        assert!(making.of_scenery().far_supports);
+        let simulated = chosen.of_simulation();
+        assert!(!simulated.rail_joints);
+        assert_eq!(simulated.buckling, Buckling::Automatic);
+
+        // who visits somebody, and who goes on with a saved drive, has the tracks of that one
+        let told = crate::content::Wish {
+            buckling: Some(Buckling::Off),
+            ..Default::default()
+        };
+        assert_eq!(load(told, &settings).of_simulation().buckling, Buckling::Off);
+    }
+
+    #[test]
+    fn what_holds_in_a_running_world_is_handed_on() {
+        let mut settings = Settings::default();
+        assert_eq!(seed(&settings), None, "a new one each time");
+        let lent = [
+            ("general.random_seed".to_owned(), serde_json::json!("77")),
+            ("general.odometer_days".to_owned(), serde_json::json!(30)),
+            ("general.physics_log".to_owned(), serde_json::json!("trains")),
+            ("interface.brake_speed".to_owned(), serde_json::json!(2.0)),
+            ("interface.brake_step".to_owned(), serde_json::json!(0.5)),
+            ("graphics.altitude".to_owned(), serde_json::json!(900)),
+            ("graphics.air_kind".to_owned(), serde_json::json!("polar")),
+            ("nothing.at.all".to_owned(), serde_json::json!(1)),
+        ];
+        settings = lend(settings, &lent);
+        assert_eq!(seed(&settings), Some(77));
+        let own = own(&settings);
+        assert_eq!((own.brake_keys, own.odometer_days), ([2.0, 0.5], 30));
+        assert_eq!(own.physics_log, rsz_launcher_core::settings::PhysicsLog::Trains);
+        let air = reach(&settings).air;
+        assert_eq!((air.altitude, air.kind), (900.0, Some(Aerosol::Polar)));
+        assert_eq!(
+            reach(&Settings::default()).air,
+            Air::default(),
+            "the air of before without a choice"
+        );
+    }
+
     /// All that the settings become: the renderer, the reach, the volumes, the mixer and the rules of a drive.
     fn all_of(settings: &Settings) -> String {
         format!(
-            "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+            "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
             of_renderer(settings),
             trees(settings),
             loading(crate::content::Wish::default(), settings),
             reach(settings),
             volumes(settings),
             crate::sound::Mixing::of(settings),
+            crate::sound::Details::of(settings, rsz_launcher_core::text::Language::Polish),
             crate::session::rules::of(&settings.realism)
         )
     }
@@ -363,6 +502,7 @@ mod tests {
             "graphics.vsync",
             "graphics.max_fps",
             "graphics.field_of_view",
+            "graphics.monitor",
             "sound.captions",
             "sound.in_background",
             "sound.microphone",
@@ -376,6 +516,11 @@ mod tests {
                 let values: Vec<serde_json::Value> = match &setting.kind {
                     SettingKind::Switch => vec![true.into(), false.into()],
                     SettingKind::Number { least, most, .. } => vec![(*least).into(), (*most).into()],
+                    SettingKind::Text { .. } => match setting.id.as_str() {
+                        "graphics.fine" => vec!["".into(), "gfx.grass no".into()],
+                        "realism.fine" => vec!["".into(), "physics.snow yes".into()],
+                        _ => vec!["".into(), "another".into()],
+                    },
                     SettingKind::Choice { choices } => {
                         choices.iter().map(|choice| choice.value.clone().into()).collect()
                     }

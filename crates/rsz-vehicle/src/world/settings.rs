@@ -32,6 +32,9 @@ pub struct Settings {
     pub replicas_collide: bool,
     /// Pantographs strike arcs as the wire has it, not only on ice (`catenary.arcing`): the breaks on ice give none then.
     pub wire_arcs: bool,
+    /// With one desk for both ways the figure of a player turns with the reverser (`driverfigure.followsdirection`); else it
+    /// looks the way of the cab it sits in.
+    pub figure_follows: bool,
 }
 
 impl Default for Settings {
@@ -48,6 +51,7 @@ impl Default for Settings {
             networked: false,
             replicas_collide: true,
             wire_arcs: false,
+            figure_follows: true,
         }
     }
 }

@@ -24,7 +24,7 @@ use rsz_render::picture::{Carried, PictureInput};
 use rsz_render::sky_volume::CloudLayer;
 use rsz_render::upscaling::UpscalingInput;
 use rsz_render::windscreen::WindscreenInput;
-use rsz_render::{ModelId, Quality, Renderer};
+use rsz_render::{ModelId, Renderer};
 
 use super::Source;
 use super::objects::Objects;
@@ -93,14 +93,14 @@ pub struct Effects {
 
 impl Effects {
     /// Nothing of it yet.
-    pub fn new(seed: u64, quality: Quality) -> Self {
+    pub fn new(seed: u64, animals: &rsz_wildlife::Budget) -> Self {
         Self {
             ground: Ground::default(),
             glass: Glass::default(),
             smoke: Smoke::default(),
             lights: Lights::default(),
             shelters: Shelters::default(),
-            beasts: Beasts::new(seed, quality),
+            beasts: Beasts::new(seed, animals),
             layers: Vec::new(),
             carried: Vec::new(),
             still: 0,
@@ -112,9 +112,9 @@ impl Effects {
         self.glass.has_wipers()
     }
 
-    /// Another level of quality.
-    pub fn set_quality(&mut self, quality: Quality) {
-        self.beasts.set_quality(quality);
+    /// Another number of small animals.
+    pub fn set_animals(&mut self, animals: &rsz_wildlife::Budget) {
+        self.beasts.set_budget(animals);
     }
 
     /// Something of the scenery which stands still came, went or was changed.

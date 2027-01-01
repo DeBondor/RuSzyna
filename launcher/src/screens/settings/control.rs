@@ -20,7 +20,12 @@ const BESIDE: usize = 32;
 
 impl SettingsScreen {
     /// The row of a setting.
-    pub(super) fn row(&mut self, setting: &Setting, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn row(
+        &mut self,
+        setting: &Setting,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         if setting.id == "graphics.width" {
             return self.size_row(cx);
         }
@@ -35,7 +40,7 @@ impl SettingsScreen {
         let about: Vec<_> = sentence.into_iter().chain(costs).collect();
         let about = (!about.is_empty()).then(|| SharedString::from(about.join(" ")));
         let undo = is_changed(setting).then(|| vec![setting.id.clone()]);
-        let control = self.control(setting, name.clone(), cx);
+        let control = self.control(setting, name.clone(), window, cx);
         self.whole_row(&setting.id, name, about, undo, control, cx)
     }
 
@@ -111,7 +116,13 @@ impl SettingsScreen {
     }
 
     /// The control of a setting.
-    fn control(&mut self, setting: &Setting, name: SharedString, cx: &mut Context<Self>) -> AnyElement {
+    fn control(
+        &mut self,
+        setting: &Setting,
+        name: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let language = look(cx).language;
         let id = setting.id.clone();
         let element = ElementId::from(SharedString::from(setting.id.clone()));
@@ -207,6 +218,57 @@ impl SettingsScreen {
                 let bar = amount.show(&focus, move |value, up| stepped(&of_step, value, up), take, cx);
                 any(div().id(element).w(u(CONTROL)).child(bar))
             }
+            SettingKind::Text { .. } => {
+                let state = self.text_field(setting, name, window, cx);
+                any(div()
+                    .id(element)
+                    .w(u(CONTROL))
+                    .child(field("text", None, &state, window, cx)))
+            }
         }
+    }
+
+    /// The field of a setting which is a text. What is typed counts when the player leaves it or presses Enter.
+    fn text_field(
+        &mut self,
+        setting: &Setting,
+        label: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let value = setting.value.as_str().unwrap_or_default();
+        if let Some(own) = self.fields.get_mut(&setting.id) {
+            if own.value != value {
+                // put back, or brought into shape by the core
+                own.value = value.to_owned();
+                let value = value.to_owned();
+                own.state.update(cx, |state, cx| {
+                    state.set_value(value, window, cx);
+                });
+            }
+            return own.state.clone();
+        }
+        let state = field_state(label, value, window, cx);
+        let id = setting.id.clone();
+        let watching = cx.subscribe(&state, move |settings, state, event: &InputEvent, cx| {
+            if !matches!(event, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                return;
+            }
+            let typed = state.read(cx).value().to_string();
+            let Some(own) = settings.fields.get_mut(&id) else {
+                return;
+            };
+            if own.value != typed {
+                own.value.clone_from(&typed);
+                settings.change(&id, typed.into(), cx);
+            }
+        });
+        let own = TextField {
+            state: state.clone(),
+            value: value.to_owned(),
+            _watching: watching,
+        };
+        self.fields.insert(setting.id.clone(), own);
+        state
     }
 }

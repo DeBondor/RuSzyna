@@ -17,7 +17,7 @@ pub enum OutputMode {
     Stereo,
     /// Headphones: the sound reaches the two ears as around a head, see the crate's README.
     Headphones,
-    /// Two channels which hold all the sides, for a decoder of UHJ. Not in [`OutputMode::ALL`]: only by its name.
+    /// Two channels which hold all the sides, for a decoder of UHJ.
     Uhj,
     /// Four speakers in the corners.
     Quad,
@@ -64,11 +64,12 @@ impl OutputMode {
     ];
 
     /// The modes in the order for a list in the settings.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Auto,
         Self::Mono,
         Self::Stereo,
         Self::Headphones,
+        Self::Uhj,
         Self::Quad,
         Self::Surround51,
         Self::Surround61,

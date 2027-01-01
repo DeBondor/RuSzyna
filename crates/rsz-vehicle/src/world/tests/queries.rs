@@ -290,3 +290,40 @@ fn the_odometers_of_the_vehicles_with_a_cab_are_kept() {
     assert!(kept > 1234.15 && kept < 1234.25, "{kept}");
     assert_eq!((store.len(), store.updated("engine")), (1, Some(today)));
 }
+
+/// `driverfigure.followsdirection`: with one desk for both ways a player turns round with the reverser, unless it is switched off.
+#[test]
+fn the_figure_of_a_player_turns_with_the_reverser_if_it_may() {
+    let mut scene = Scene::line(800.0);
+    let mut single = stock();
+    let own = std::sync::Arc::get_mut(&mut single).expect("nobody else has it");
+    own.mmd.internal.single_desk = true;
+    let id = scene.put_with("engine", "line", 300.0, |placing| placing.stock = single);
+    let crew = |person| {
+        Some(Crew {
+            person,
+            primary: true,
+            ..Crew::default()
+        })
+    };
+    scene.world.set_crew(id, crew(true));
+    let body = scene.world.fleet.vehicle_mut(id).expect("there");
+    body.state.cab.occupied = 1;
+    body.state.controllers.direction_absolute = -1;
+    let seen = |scene: &Scene| {
+        let shown = scene.world.shown(id, false).into_iter();
+        let figures = shown
+            .filter(|part| part.visible && part.name.ends_with("_on") && part.name.starts_with("mechanik"));
+        figures.map(|part| part.name).collect::<Vec<_>>()
+    };
+    assert_eq!(seen(&scene), ["mechanik2_on"]);
+    scene.world.settings.figure_follows = false;
+    assert_eq!(seen(&scene), ["mechanik1_on"]);
+    scene.world.settings.figure_follows = true;
+    scene.world.set_crew(id, crew(false));
+    assert_eq!(
+        seen(&scene),
+        ["mechanik1_on"],
+        "the computer looks out of its cab"
+    );
+}

@@ -170,10 +170,23 @@ impl Default for Details {
 
 impl Details {
     /// By the settings, for a player who reads this language.
-    pub fn of(_settings: &Settings, language: Language) -> Self {
+    pub fn of(settings: &Settings, language: Language) -> Self {
+        let own = &settings.sound;
         Self {
             language,
-            ..Self::default()
+            device: Some(own.device.trim().to_owned()).filter(|name| !name.is_empty()),
+            doppler: own.doppler as f32,
+            muffling: own.muffling,
+            air_absorption: own.air_absorption as f32,
+            limiter: own.limiter,
+            resampler: Resampler::from_name(own.resampler.word()).unwrap_or_default(),
+            mixing_rate: own.mixing_rate,
+            receiver: ReceiverOptions {
+                enabled: own.receiver,
+                clean: own.receiver_clean,
+                stations: own.receiver_stations.as_str().into(),
+            },
+            rail_singing: own.rail_singing,
         }
     }
 }
@@ -261,6 +274,20 @@ impl Sound {
         if self.output.is_none() {
             let output = Output::with_backend(backend, self.audio.mixer(), self.device.clone());
             self.output = Some(output);
+        }
+    }
+
+    /// The devices it can be played on, as they were last listed. Empty until it is open.
+    pub fn devices(&self) -> Vec<String> {
+        self.output
+            .as_ref()
+            .map_or_else(Vec::new, |output| output.status().devices)
+    }
+
+    /// Lists them anew; they are there a moment later.
+    pub fn list_devices(&self) {
+        if let Some(output) = &self.output {
+            output.list_devices();
         }
     }
 

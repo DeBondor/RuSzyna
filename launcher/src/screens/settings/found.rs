@@ -141,7 +141,7 @@ impl SettingsScreen {
                         // they are chosen together
                         "graphics.height" if has_width => {}
                         "graphics.height" => rows.push(any(self.size_row(cx))),
-                        _ => rows.push(any(self.row(setting, cx))),
+                        _ => rows.push(any(self.row(setting, window, cx))),
                     }
                 }
             }

@@ -157,6 +157,14 @@ impl From<Role> for rsz_net::roles::Role {
     }
 }
 
+/// The number a word stands for, or the number it is. The same one as in the original, so that two who play them can agree on a word.
+pub fn seed_of(word: &str) -> u64 {
+    word.parse().unwrap_or_else(|_| {
+        let add = |hash: u32, letter: u8| hash.wrapping_mul(31).wrapping_add(letter.into());
+        word.bytes().fold(0_u32, add).into()
+    })
+}
+
 /// What the game is started with. `rsz-app` takes it into its own command line with `#[command(flatten)]`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Args)]
 #[serde(default)]
@@ -191,9 +199,12 @@ pub struct GameArgs {
     /// The temperature, degrees Celsius
     #[arg(long, value_name = "DEGREES", allow_negative_numbers = true)]
     pub temperature: Option<f64>,
-    /// The number all chance follows from, so that a drive can be repeated
-    #[arg(long, value_name = "NUMBER")]
+    /// What all chance follows from, so that a drive can be repeated: a number, or a word which stands for one
+    #[arg(long, value_name = "NUMBER", value_parser = |word: &str| Ok::<_, std::convert::Infallible>(seed_of(word)))]
     pub seed: Option<u64>,
+    /// An eu07.ini whose settings hold for this run alone, over those of the player. May be given several times
+    #[arg(long, value_name = "FILE")]
+    pub ini: Vec<PathBuf>,
     /// Let others in
     #[arg(long, conflicts_with = "join")]
     pub host: bool,
@@ -268,6 +279,9 @@ impl GameArgs {
         add("continue", text(&self.saved));
         add("safe-mode", self.safe_mode.map(|level| level.word().into()));
         add("home", path(&self.home));
+        for file in &self.ini {
+            add("ini", Some(file.clone().into_os_string()));
+        }
         for (name, given) in [
             ("--on-foot", self.on_foot),
             ("--host", self.host),
