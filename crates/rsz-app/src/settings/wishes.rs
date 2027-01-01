@@ -37,7 +37,7 @@ enum Kind {
 
 /// All there are: the name in the section, what it takes, whether it goes by the quality until the player says otherwise, and whether only those
 /// who look for it need it.
-const ALL: [(&str, Kind, bool, bool); 20] = [
+const ALL: [(&str, Kind, bool, bool); 22] = [
     (
         "upscaler",
         Kind::Choice(&["off", "blend", "fsr", "dlss"]),
@@ -63,6 +63,8 @@ const ALL: [(&str, Kind, bool, bool); 20] = [
     ("fog_dark", Kind::Switch, true, true),
     ("fixed_daylight", Kind::Switch, false, true),
     ("small_casters", Kind::Whole(0.0, 16.0, 1.0), false, true),
+    ("shadow_rank", Kind::Whole(1.0, 3.0, 1.0), true, true),
+    ("plant_shade", Kind::Switch, false, true),
 ];
 
 /// The wishes of the player. What isn't in here goes by the quality, or is off.
@@ -279,6 +281,10 @@ impl Wishes {
         if let Some(on) = self.switch("glare_fade") {
             lamps.glare_fade = on;
         }
+        if let Some(rank) = self.number("shadow_rank") {
+            made.shadow_rank = rank as i32;
+        }
+        made.nature.plant_shade = self.switch("plant_shade").unwrap_or(false);
         let look = &mut made.look;
         if let Some(on) = self.switch("cab_eye") {
             look.cab_eye = on;

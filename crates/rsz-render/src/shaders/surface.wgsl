@@ -320,6 +320,18 @@ fn screen_texel(uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     return 0.25 * sum;
 }
 
+// the colour of a plant at a place of the world, lighter or darker and of another green in patches of some metres
+// (shaders/vk14/plant_shade.glsl). The place repeats every 1024 m, and the waves with it: their lengths are the nearest which do
+fn plant_shade(albedo: vec3f, at: vec2f) -> vec3f {
+    let turn = 6.2831853 / 1024.0;
+    let light = 1.0 + 0.12 * sin(dot(at, vec2f(86.0, 34.0) * turn) + 2.0 * sin(dot(at, vec2f(-28.0, 77.0) * turn)));
+    let hue = sin(dot(at, vec2f(37.0, -83.0) * turn) + 2.0 * sin(dot(at, vec2f(67.0, 21.0) * turn)));
+    let most = max(albedo.r, max(albedo.g, albedo.b));
+    let least = min(albedo.r, min(albedo.g, albedo.b));
+    let green = clamp((most - least) / max(most, 1e-4) * 2.0, 0.0, 1.0);
+    return albedo * mix(vec3f(1.0), light * vec3f(1.0 + 0.14 * hue, 1.0 + 0.04 * hue, 1.0 - 0.2 * hue), green);
+}
+
 // ways of drawing: all of it, with holes, translucent
 const SOLID = 0u;
 const HOLES = 1u;
@@ -415,7 +427,10 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     }
 
     let own_alpha = alpha;
-    let albedo = texel.rgb * in.colour.rgb;
+    var albedo = texel.rgb * in.colour.rgb;
+    if (WITH_PLANTS && (features & NORMAL) != 0u && (features & (SUNLESS | SHADOWLESS)) != 0u && !inside) {
+        albedo = plant_shade(albedo, in.place.xz + frame.anchor.xz);
+    }
 
     if ((features & (NORMAL | DETAIL)) != 0u) {
         var local = map_normal(bumps.rg);
@@ -485,7 +500,9 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     let spot = Spot(in.clip.xy, far, w, uv, uv_dx * sharp, uv_dy * sharp, place_dx, place_dy, tangent, across, features);
     // the effects, each in a file of its own
     if ((features & WATER) != 0u) {
-        s = plain_water(s);
+        if ((features & GLOSS) == 0u) {
+            s = plain_water(s);
+        }
         var water = Covered(s, 0.0);
         if (WITH_LAKE) {
             water = lake(s, spot, alpha);
@@ -522,14 +539,19 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     if (WITH_OCCLUSION) {
         s.occlusion *= scene_occlusion(s, spot);
     }
-    s.roughness = steady_roughness(dpdx(s.normal), dpdy(s.normal), s.roughness);
+    let normal_dx = dpdx(s.normal);
+    let normal_dy = dpdy(s.normal);
+    s.roughness = steady_roughness(normal_dx, normal_dy, s.roughness);
+    if (s.varnish_weight > 0.0) {
+        s.varnish_roughness = steady_roughness(normal_dx, normal_dy, s.varnish_roughness);
+    }
     var colour = vec4f(shade(s, in.clip.xy, w), alpha);
     if (WITH_LAKE && (features & WATER) != 0u) {
         colour = lake_light(colour, s, spot);
     }
     var result = Shaded(vec4f(through_air(colour.rgb, in.place), colour.a), s.normal, s.roughness, s.albedo);
     if (screen) {
-        result.colour = vec4f(screen_light(albedo) * in.fade_emission.y, own_alpha);
+        result.colour = vec4f(screen_light(albedo * in.fade_emission.y), own_alpha);
         result.roughness = 1.0;
     }
     return result;

@@ -210,6 +210,9 @@ pub struct Instance {
     /// Where in its movement it is, if that is kept in textures (the shader `vat`). `None`: by its place, or by its turn, as the material
     /// says.
     pub moment: Option<Moment>,
+    /// Which of the looks of its materials it has, if they have several ([`Resources::vary`](crate::Resources::vary)): this and the number
+    /// of the group of the submodel, over and over again.
+    pub variant: u32,
 }
 
 /// A moment of a movement kept in textures.
@@ -236,6 +239,7 @@ impl Instance {
             shadows: true,
             presence: 1.0,
             moment: None,
+            variant: 0,
         }
     }
 }

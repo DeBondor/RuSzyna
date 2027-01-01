@@ -4,15 +4,27 @@
 mod common;
 
 use common::*;
-use glam::{DVec3, Vec2, Vec3, Vec4};
+use glam::{DMat4, DVec3, Vec2, Vec3, Vec4};
 use rsz_model::{Material, Slot, TextureBinding};
-use rsz_render::frame::{Instance, SubmodelState};
+use rsz_render::frame::{Instance, SubmodelState, Surrounding};
 use rsz_render::material::{Features, MaterialDesc, Role};
 use rsz_render::picture::WhiteBalance;
 use rsz_render::*;
 
 /// A material as a file has it: named textures, each of one colour, and parameters.
 fn made(stage: &mut Stage, shader: &str, textures: &[(&str, [u8; 4])], params: &[(&str, f32)]) -> MaterialId {
+    let desc = described(stage, shader, textures, params);
+    assert!(desc.features.has(Features::PBR));
+    stage.renderer.resources.material(desc)
+}
+
+/// What the file of a material of any shader comes to.
+fn described(
+    stage: &mut Stage,
+    shader: &str,
+    textures: &[(&str, [u8; 4])],
+    params: &[(&str, f32)],
+) -> MaterialDesc {
     let named = |name: &str| Slot::Named(name.to_owned());
     let file = Material {
         shader: Some(shader.to_owned()),
@@ -39,9 +51,7 @@ fn made(stage: &mut Stage, shader: &str, textures: &[(&str, [u8; 4])], params: &
         resources.supply_texture(texture, PreparedTexture::plain(colour));
         Some(texture)
     });
-    let desc = desc.expect("a known shader");
-    assert!(desc.features.has(Features::PBR));
-    resources.material(desc)
+    desc.expect("a known shader")
 }
 
 /// The middle of a plate of a material which faces the south and the sun.
@@ -416,4 +426,278 @@ fn nothing_behind_a_thing_cut_out_of_its_texture_comes_over_it() {
     assert!(is_blue(blended), "else this proves nothing: {blended:?}");
     let cut_out = picture(Features::CUT_OUT);
     assert!(is_red(cut_out), "{cut_out:?}");
+}
+
+/// The middle of the picture of a screen of a colour on a plate of a material, whose submodel shines so strongly.
+fn screen_seen(stage: &mut Stage, colour: [u8; 4], emission: f32, sky: sky::Sky) -> [i32; 3] {
+    let canvas = stage.renderer.resources.canvas(16, 16);
+    assert!(stage.renderer.resources.paint(canvas, &colour.repeat(256)));
+    let black = stage.colour([5, 5, 5, 255]);
+    let screen = stage.model("screen", plate(Vec2::splat(6.0)), black);
+    let states = [SubmodelState {
+        screen: Some(canvas),
+        emission: Some(emission),
+        ..SubmodelState::default()
+    }];
+    let instances = [Instance {
+        states: states.into(),
+        ..thing(1, screen, at(0.0, 0.0, 5.0))
+    }];
+    let frame = Frame {
+        camera: north(),
+        sky,
+        instances: &instances,
+        ..Frame::default()
+    };
+    stage.shoot(&frame).middle()
+}
+
+#[test]
+fn a_dimmed_screen_shows_its_picture_darker() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    for sky in [noon(), night()] {
+        let seen = screen_seen(&mut stage, [200, 120, 60, 255], 0.5, sky);
+        // half of the light of the picture, as a picture has it
+        for (channel, wanted) in [146, 86, 41].into_iter().enumerate() {
+            assert!((seen[channel] - wanted).abs() <= 6, "{seen:?}");
+        }
+    }
+}
+
+#[test]
+fn a_screen_without_light_is_lit_as_all_else() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let painted = [200, 120, 60, 255];
+    let model = stage.plate(Vec2::splat(6.0), painted);
+    for sky in [noon(), night()] {
+        let instances = [thing(1, model, at(0.0, 0.0, 5.0))];
+        let plain = stage.shoot(&Frame {
+            camera: north(),
+            sky,
+            instances: &instances,
+            ..Frame::default()
+        });
+        let (plain, seen) = (plain.middle(), screen_seen(&mut stage, painted, 0.0, sky));
+        for channel in 0..3 {
+            assert!((plain[channel] - seen[channel]).abs() <= 2, "{plain:?} {seen:?}");
+        }
+    }
+}
+
+#[test]
+fn a_material_of_a_high_rank_casts_no_shadow() {
+    let mut seen = Vec::new();
+    for (rank, most) in [(None, 3), (Some(0), 3), (Some(3), 3), (Some(4), 3), (Some(3), 2)] {
+        let settings = Settings {
+            shadow_rank: most,
+            ..plain_settings()
+        };
+        let Some(mut stage) = Stage::new((32, 32), settings) else {
+            return;
+        };
+        let ground = stage.colour([128, 128, 128, 255]);
+        let ground = stage.model("ground", floor(30.0), ground);
+        let mut instances = vec![thing(1, ground, at(0.0, -2.0, 0.0))];
+        if let Some(rank) = rank {
+            let desc = described(&mut stage, "default_1", &[("diffuse", GREY)], &[]);
+            let cover = stage.renderer.resources.material(MaterialDesc {
+                shadow_rank: rank,
+                ..desc
+            });
+            let cover = stage.model("cover", floor(12.0), cover);
+            instances.push(thing(2, cover, at(0.0, 3.0, 0.0)));
+        }
+        let picture = stage.shoot(&Frame {
+            camera: Camera::looking_at(DVec3::ZERO, DVec3::new(0.0, -2.0, 4.0)),
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        });
+        seen.push(picture.middle().iter().sum::<i32>());
+    }
+    let [open, under, at_most, over, over_less] = seen[..] else {
+        unreachable!("five pictures");
+    };
+    assert!(under < open - 60, "a cover shades the ground: {seen:?}");
+    assert!((at_most - under).abs() <= 3, "{seen:?}");
+    assert!((over - open).abs() <= 3, "{seen:?}");
+    assert!((over_less - open).abs() <= 3, "{seen:?}");
+}
+
+#[test]
+fn the_picture_of_the_gloss_of_water_counts() {
+    for lakes in [false, true] {
+        let mut settings = plain_settings();
+        if lakes {
+            settings.ground = rsz_render::ground::GroundSettings::of(Quality::High);
+        }
+        let Some(mut stage) = Stage::new((32, 32), settings) else {
+            return;
+        };
+        let mut water = |gloss: [u8; 4]| {
+            let textures = [
+                ("normalmap", FLAT),
+                ("dudvmap", GREY),
+                ("diffuse", [60, 90, 110, 255]),
+                ("specgloss", gloss),
+            ];
+            let desc = described(&mut stage, "water_specgloss", &textures, &[("glossiness", 200.0)]);
+            let material = stage.renderer.resources.material(desc);
+            let (water, bed) = (
+                stage.model("lake", floor(30.0), material),
+                stage.colour([20, 20, 20, 255]),
+            );
+            let bed = stage.model("bed", floor(30.0), bed);
+            let instances = [
+                thing(1, water, at(0.0, -2.0, 0.0)),
+                thing(2, bed, at(0.0, -4.0, 0.0)),
+            ];
+            let frame = Frame {
+                camera: Camera::looking_at(DVec3::ZERO, DVec3::new(0.0, -2.0, 4.0)),
+                sky: noon(),
+                instances: &instances,
+                ..Frame::default()
+            };
+            stage.shoot(&frame).middle()
+        };
+        let (dull, bright) = (water([0, 0, 0, 255]), water([255, 255, 0, 255]));
+        let apart: i32 = (0..3)
+            .map(|channel| (dull[channel] - bright[channel]).abs())
+            .sum();
+        // without it the two are the same; looked down on at such an angle, water reflects little
+        assert!(apart > 10, "lakes {lakes}: {dull:?} {bright:?}");
+    }
+}
+
+/// The middle of a plate with the sun before or behind it.
+fn in_the_sun(stage: &mut Stage, material: MaterialId, sunny: bool, place: Surrounding) -> i32 {
+    let model = stage.model(&format!("side {material:?}"), plate(Vec2::splat(3.0)), material);
+    let (camera, transform) = if sunny {
+        (north(), at(0.0, 0.0, 5.0))
+    } else {
+        let back = DMat4::from_rotation_y(std::f64::consts::PI);
+        (
+            Camera::looking_at(DVec3::ZERO, DVec3::NEG_Z),
+            at(0.0, 0.0, -5.0) * back,
+        )
+    };
+    let instances = [Instance {
+        place,
+        ..thing(1, model, transform)
+    }];
+    let picture = stage.shoot(&Frame {
+        camera,
+        sky: noon(),
+        instances: &instances,
+        ..Frame::default()
+    });
+    picture.middle().iter().sum()
+}
+
+#[test]
+fn the_sun_raises_the_light_on_a_sunless_surface_as_much_as_its_shadow_would_take() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let mut of = |grey: u8| {
+        let textures = [("diffuse", [grey, grey, grey, 255]), ("normalmap", FLAT)];
+        let desc = described(&mut stage, "sunlessnormalmap", &textures, &[]);
+        stage.renderer.resources.material(desc)
+    };
+    // a tenth, and a little over twice as much
+    let (dark, light) = (of(89), of(127));
+    let lit = in_the_sun(&mut stage, dark, true, Surrounding::Open);
+    let twice = in_the_sun(&mut stage, light, false, Surrounding::Open);
+    assert!(lit > twice, "{lit} {twice}");
+}
+
+#[test]
+fn the_sun_comes_in_through_windows_only_inside() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let textures = [("diffuse", GREY), ("normalmap", FLAT)];
+    let desc = described(&mut stage, "sunlessnormalmap", &textures, &[]);
+    let material = stage.renderer.resources.material(desc);
+    let inside = in_the_sun(&mut stage, material, false, Surrounding::Inside);
+    let open = in_the_sun(&mut stage, material, false, Surrounding::Open);
+    assert!(inside > open + 20, "{inside} {open}");
+}
+
+#[test]
+fn a_hollow_keeps_the_sky_off_its_varnish() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let mut of = |hollow: u8, coat: f32| {
+        let textures = [("diffuse", [10, 10, 10, 255]), ("orm", [hollow, 255, 0, 255])];
+        let material = made(&mut stage, "pbr_coat", &textures, &[("coat", coat)]);
+        seen(&mut stage, material, noon()).iter().sum::<i32>()
+    };
+    let (open, hollow, bare) = (of(255, 1.0), of(0, 1.0), of(0, 0.0));
+    assert!(open > hollow + 10, "{open} {hollow}");
+    assert!((hollow - bare).abs() <= 6, "{hollow} {bare}");
+}
+
+#[test]
+fn plants_are_not_all_of_one_green() {
+    for (shader, on, varies) in [
+        ("sunlessnormalmap", true, true),
+        ("shadowlessnormalmap", true, true),
+        ("sunlessnormalmap", false, false),
+        ("normalmap", true, false),
+    ] {
+        let mut settings = plain_settings();
+        settings.nature.plant_shade = on;
+        let Some(mut stage) = Stage::new((64, 64), settings) else {
+            return;
+        };
+        let textures = [("diffuse", [70, 110, 40, 255]), ("normalmap", FLAT)];
+        let desc = described(&mut stage, shader, &textures, &[("reflection", 0.0)]);
+        let material = stage.renderer.resources.material(desc);
+        let model = stage.model("plants", plate(Vec2::splat(20.0)), material);
+        let instances = [thing(1, model, at(0.0, 0.0, 20.0))];
+        let picture = stage.shoot(&Frame {
+            camera: north(),
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        });
+        let row: Vec<i32> = (4..60).map(|x| picture.brightness(x, 32)).collect();
+        let apart = row.iter().max().unwrap_or(&0) - row.iter().min().unwrap_or(&0);
+        assert_eq!(apart > 15, varies, "{shader} {on}: {apart}");
+    }
+}
+
+#[test]
+fn things_of_one_material_have_looks_of_their_own() {
+    let Some(mut stage) = Stage::new((32, 32), plain_settings()) else {
+        return;
+    };
+    let looks = [[200, 30, 30, 255], [30, 160, 30, 255], [30, 30, 220, 255]].map(|own| stage.colour(own));
+    stage.renderer.resources.vary(looks[0], looks.to_vec());
+    let model = stage.model("box", plate(Vec2::splat(3.0)), looks[0]);
+    for (variant, is) in [
+        (0, is_red as fn([i32; 3]) -> bool),
+        (1, is_green),
+        (2, is_blue),
+        (4, is_green),
+        (u32::MAX, is_red),
+    ] {
+        let instances = [Instance {
+            variant,
+            ..thing(1, model, at(0.0, 0.0, 5.0))
+        }];
+        let picture = stage.shoot(&Frame {
+            camera: north(),
+            sky: noon(),
+            instances: &instances,
+            ..Frame::default()
+        });
+        assert!(is(picture.middle()), "{variant}: {:?}", picture.middle());
+    }
 }

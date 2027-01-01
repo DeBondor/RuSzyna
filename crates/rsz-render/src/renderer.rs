@@ -732,6 +732,7 @@ impl Renderer {
             shadows: &maps.all,
             occluders: self.effects.picture.occluders(),
             tree_shadow_levels: settings.nature.tree_shadow_levels,
+            shadow_rank: settings.shadow_rank,
             tree_level_fade: settings.nature.tree_level_fade,
         };
         self.collector.lays_depth = self.needs.early_depth;

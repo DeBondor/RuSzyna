@@ -68,6 +68,8 @@ pub(crate) struct MaterialLook {
     pub two_sided: bool,
     /// Its textures move the corners, so shadows need it too.
     pub moves: bool,
+    /// [`MaterialDesc::shadow_rank`].
+    pub shadow_rank: i32,
     /// What is behind it is seen bent.
     pub water: bool,
     /// Those the program finds in its numbers: without the ones whose textures there are not.
@@ -80,6 +82,8 @@ pub(crate) struct MaterialSlot {
     /// That of its description.
     pub colour: Option<Tint>,
     pub look: MaterialLook,
+    /// Its looks, if it has several: [`Resources::vary`].
+    looks: Option<Box<[MaterialId]>>,
     pub group: Option<wgpu::BindGroup>,
     generations: Option<([u32; TEXTURES], u32)>,
     /// The features in its numbers on the card.
@@ -171,8 +175,8 @@ pub struct Resources {
     grey: wgpu::TextureView,
     /// Drawn on what has a colour but no material.
     pub(crate) plain: MaterialId,
-    /// The materials of the screens, by their texture.
-    screens: HashMap<TextureId, MaterialId>,
+    /// The materials of the screens, by their texture, and by the material under it those which don't shine.
+    screens: HashMap<(TextureId, Option<MaterialId>), MaterialId>,
     /// How much of each bone the corners of the models follow which bend.
     pub(crate) weights: WeightStore,
     /// How the corners of the generated trees go in the wind.
@@ -303,12 +307,20 @@ impl Resources {
             colour: desc.colour.map(|colour| Tint::new(colour.truncate())),
             desc,
             look: MaterialLook::default(),
+            looks: None,
             group: None,
             generations: None,
             sent: Features::NONE,
             checked: 0,
         });
         MaterialId(self.materials.len() as u32 - 1)
+    }
+
+    /// Gives a material its other looks: an instance has one of `looks`, by [`Instance::variant`](crate::frame::Instance::variant).
+    pub fn vary(&mut self, material: MaterialId, looks: Vec<MaterialId>) {
+        if let Some(slot) = self.materials.get_mut(material.index()) {
+            slot.looks = (looks.len() > 1).then(|| looks.into());
+        }
     }
 
     /// The model of a name. The same name gives the same model.
@@ -485,6 +497,18 @@ impl Resources {
         }
     }
 
+    /// The look of a material for a number: itself, unless it has several.
+    pub(crate) fn look_for(&self, material: MaterialId, variant: u32) -> MaterialId {
+        match self
+            .materials
+            .get(material.index())
+            .and_then(|slot| slot.looks.as_deref())
+        {
+            Some(looks) => looks[variant as usize % looks.len()],
+            None => material,
+        }
+    }
+
     /// The material is needed by this frame.
     pub(crate) fn see_material(&mut self, id: MaterialId, distance: f32) -> MaterialLook {
         let frame = self.frame;
@@ -509,17 +533,21 @@ impl Resources {
             .unwrap_or_default()
     }
 
-    /// The material of a screen with a texture.
-    pub(crate) fn screen_material(&mut self, texture: TextureId) -> MaterialId {
-        if let Some(&material) = self.screens.get(&texture) {
+    /// The material of a screen with a texture. `under`: that of its submodel, when it doesn't shine and is lit as all else.
+    pub(crate) fn screen_material(&mut self, texture: TextureId, under: Option<MaterialId>) -> MaterialId {
+        if let Some(&material) = self.screens.get(&(texture, under)) {
             return material;
         }
-        let desc = MaterialDesc {
-            opacity: Some(0.004),
-            ..MaterialDesc::of_texture(texture)
+        let under_it = under.and_then(|under| self.materials.get(under.index()));
+        let mut desc = match under_it {
+            Some(slot) if !slot.desc.features.has(Features::COLOURED) => {
+                slot.desc.clone().with(Role::Diffuse, texture)
+            }
+            _ => MaterialDesc::of_texture(texture),
         };
+        desc.opacity = Some(0.004);
         let material = self.material(desc);
-        self.screens.insert(texture, material);
+        self.screens.insert((texture, under), material);
         material
     }
 
@@ -683,6 +711,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
             holes: false,
             two_sided,
             moves,
+            shadow_rank: desc.shadow_rank,
             water: false,
             features: desc.features,
         };
@@ -702,6 +731,7 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
             && texture.is_none_or(|texture| texture.holes),
         two_sided,
         moves,
+        shadow_rank: desc.shadow_rank,
         water,
         features: desc.features,
     }

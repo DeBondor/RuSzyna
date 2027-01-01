@@ -61,4 +61,5 @@ let png = thumbnail_file(path, 256, &Options::default())?.to_png()?; // for the 
 - Of `.dds`: arrays, volumes, cube maps without all the faces, the YUV and the signed plain layouts.
 - Right-to-left `.tga` are read as left-to-right, as in the original.
 - Compressing: textures which have to be decoded take 4 to 8 times the memory.
-- Sharpening for the trait `#` (it is only reported), streaming and the cache of textures: the matter of the renderer.
+- The trait `#` (sharpening) is only reported: the original keeps it, too, and nothing reads it there.
+  Streaming and the cache of textures: the matter of the renderer.

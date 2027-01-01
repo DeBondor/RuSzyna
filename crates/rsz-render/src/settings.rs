@@ -49,6 +49,9 @@ pub struct Settings {
     pub shadow_size: u32,
     /// Distance the shadows end at, metres.
     pub shadow_distance: f32,
+    /// Materials with a higher rank than this, 1 to 3, cast no shadow of the sun or a lamp
+    /// ([`MaterialDesc::shadow_rank`](crate::material::MaterialDesc::shadow_rank)).
+    pub shadow_rank: i32,
     /// Headlights and lamps which cast shadows at a time, 0 to 8: the strongest ones near the camera.
     pub lamp_shadows: u32,
     /// The most lamps lit at a time, the rest being the weakest and the farthest.
@@ -130,6 +133,7 @@ impl Settings {
             shadow_cascades: 4,
             shadow_size: 2048,
             shadow_distance: 600.0,
+            shadow_rank: 3,
             lamp_shadows: 2,
             lamps: 512,
             lamp_distance: 400.0,
@@ -273,6 +277,7 @@ impl Settings {
         self.shadow_cascades = self.shadow_cascades.min(4);
         self.shadow_size = self.shadow_size.clamp(256, 8192);
         self.shadow_distance = finite(self.shadow_distance, 300.0).clamp(10.0, 10_000.0);
+        self.shadow_rank = self.shadow_rank.clamp(1, 3);
         self.lamp_shadows = self.lamp_shadows.min(8);
         self.lamps = self.lamps.min(4096);
         self.anisotropy = self.anisotropy.clamp(1, 16);

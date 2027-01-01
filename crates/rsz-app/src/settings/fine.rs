@@ -161,6 +161,7 @@ fn set(made: &mut Rendered, key: &str, words: &[&str]) {
         "gfx.postfx.whitebalance.tint" if picture.white != WhiteBalance::NEUTRAL => {
             picture.white.tint = number
         }
+        "gfx.shadow.rank.cutoff" => made.shadow_rank = number as i32,
         "gfx.shadow.smallcasters" => look.small_casters = number,
         "gfx.skyvisibility" => {
             lamps.dark_places = [

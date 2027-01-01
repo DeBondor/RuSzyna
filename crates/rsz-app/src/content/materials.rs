@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use rsz_core::Rng;
 use rsz_core::glam::Vec2;
 use rsz_model::{
     Conditions, Material, MaterialFile, MaterialName, Skins, TEXTURE_EXTENSIONS, material_name, search_paths,
@@ -108,6 +109,8 @@ impl Opacity {
 pub struct Materials {
     files: Vfs,
     conditions: Conditions,
+    /// What the sets in brackets in the files are drawn by.
+    seed: u64,
     diagnostics: Arc<Diagnostics>,
     known: Mutex<HashMap<(String, String), Found>>,
     /// Whether the texture of a file has holes one sees through.
@@ -152,6 +155,7 @@ impl Materials {
         Self {
             files,
             conditions,
+            seed: 0,
             diagnostics,
             known: Mutex::default(),
             holes: Mutex::default(),
@@ -159,6 +163,14 @@ impl Materials {
             missing: Mutex::default(),
             to_log: AtomicU32::new(0),
         }
+    }
+
+    /// The same with other draws: where a file has several names in brackets, one is taken for the whole game. It goes by this number and
+    /// the path of the file, so that it doesn't matter which thread reads it, when, and how often.
+    #[must_use]
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self
     }
 
     /// The material of a name found in a model, a scenery or a skin. `folder` is where it is looked for first, with a slash at
@@ -189,7 +201,11 @@ impl Materials {
             return None;
         };
         let (path, material) = match MaterialFile::find(&self.files, folder, &name, &self.diagnostics).ok()? {
-            Some((path, file)) => (path, file.resolve(&self.conditions, None)),
+            Some((path, file)) => {
+                let mut dice = Rng::named(self.seed, &path.to_ascii_lowercase());
+                let material = file.resolve(&self.conditions, Some(&mut dice));
+                (path, material)
+            }
             None => {
                 let file = texture_file(&self.files, folder, &name)?;
                 // the letters after a colon say how the texture is taken, and stay with it. Behind an extension they went with that
@@ -317,6 +333,27 @@ mod tests {
             assert_eq!(taken.traits, wanted.traits, "{name}");
         }
         assert_eq!(materials.take_missing(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_set_in_brackets_is_drawn_once_for_a_game() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let textures = folder.path().join("textures");
+        std::fs::create_dir_all(&textures).expect("a folder in it");
+        for name in ["a", "b", "c"] {
+            std::fs::write(textures.join(format!("{name}.dds")), "").expect("a texture");
+        }
+        std::fs::write(textures.join("lot.mat"), "texture1: [ a b c ]").expect("a material");
+        let layer = Layer::scan(LayerSource::installation(folder.path())).expect("a layer");
+        let files = Vfs::new(vec![layer.into()]).expect("one layer");
+        let drawn = |seed: u64| {
+            let materials = Materials::new(files.clone(), Conditions::default(), Arc::default());
+            let spec = materials.with_seed(seed).find("", "lot").expect("it is there");
+            spec.colour_texture().expect("one of them").to_owned()
+        };
+        let all: std::collections::BTreeSet<String> = (0..40).map(drawn).collect();
+        assert_eq!(all.len(), 3, "{all:?}");
+        assert_eq!(drawn(7), drawn(7));
     }
 
     #[test]

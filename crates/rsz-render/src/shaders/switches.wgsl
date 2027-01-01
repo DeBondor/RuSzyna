@@ -30,6 +30,8 @@ override WITH_CAB_LIGHT: bool = false;
 override WITH_GLASS: bool = false;
 // small shadows where things touch
 override WITH_CONTACT: bool = false;
+// E: plants of models are not all of one green
+override WITH_PLANTS: bool = false;
 
 // What a pipeline knows of everything it draws (kinds.rs). It changes no pixel: what would do nothing is left out of the program.
 

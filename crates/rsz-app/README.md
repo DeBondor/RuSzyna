@@ -388,7 +388,9 @@ models whose own piece of such a texture has none, or a roof with a window in an
 
 Settings: the levels of `graphics.*` go to the parts of the renderer in `settings.rs`. The upscaler, the frame rate to hold, the marks of a lens and
 single effects are `settings::wishes::Wishes`, kept in `picture.json` beside the settings; `Wishes::section` gives them in the types of the
-launcher's settings for a screen, and `Ask::Set` takes their ids. `lens.fixed_daylight` keeps the sky at half past ten; `graphics.winter_textures` off
+launcher's settings for a screen, and `Ask::Set` takes their ids. `lens.shadow_rank` is the `shadow.rank.cutoff` of the original:
+materials of a higher `shadow_rank:` cast no shadow. `lens.plant_shade`
+makes the plants of a scenery lighter and darker from place to place, and is off as there. `lens.fixed_daylight` keeps the sky at half past ten; `graphics.winter_textures` off
 makes the winter an autumn with snow on it, from the next loading (`Content::season`). `--set ID=VALUE` sets any of both kinds for `--headless-frames`.
 `graphics.fine` is laid over the levels by `settings/fine.rs`, and the wishes over that. What counts from the next loading (rail joints, number plates,
 poles seen from afar, the size of textures, `splinefidelity`, the buckling of the tracks) goes with `content::Wish::making` and `buckling`;

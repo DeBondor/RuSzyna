@@ -49,6 +49,8 @@ switches! {
     GLASS = 12,
     /// `contact_of_sun` and `contact_of_lamp`.
     CONTACT = 13,
+    /// `plant_shade`.
+    PLANTS = 14,
 }
 
 impl Switches {

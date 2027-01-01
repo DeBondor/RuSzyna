@@ -71,6 +71,7 @@ pub const PICTURE: &[(&str, Takes)] = &[
         Takes::Number(4000.0, 25_000.0),
     ),
     ("gfx.postfx.whitebalance.tint", Takes::Number(-1.0, 1.0)),
+    ("gfx.shadow.rank.cutoff", Takes::Number(1.0, 3.0)),
     ("gfx.shadow.smallcasters", Takes::Number(0.0, 16.0)),
     ("gfx.skyvisibility", LEVEL),
     ("gfx.skyvisibility.fog", Takes::Switch),

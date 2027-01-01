@@ -74,6 +74,8 @@ pub(crate) struct Eye<'a> {
     pub occluders: &'a Occluders,
     /// Those of the settings: `NatureSettings`.
     pub tree_shadow_levels: bool,
+    /// Materials with a higher rank cast no shadows of lamps and the sun.
+    pub shadow_rank: i32,
     pub tree_level_fade: bool,
 }
 
@@ -645,9 +647,12 @@ impl Collector {
                 skin.unwrap_or(resources.plain)
             }
         };
+        let emission = state.and_then(|state| state.emission);
+        // one without any light is a picture lit as all else
+        let shines = screen.is_some() && emission.is_none_or(|emission| emission > 0.0);
         let material = match screen {
-            Some(texture) => resources.screen_material(texture),
-            None => material,
+            Some(texture) => resources.screen_material(texture, (!shines).then_some(material)),
+            None => resources.look_for(material, instance.variant.wrapping_add(part.variant)),
         };
         let distance = centre.length();
         let look = resources.see_material(material, (distance - radius).max(0.0));
@@ -680,7 +685,6 @@ impl Collector {
         } else {
             0.0
         };
-        let emission = state.and_then(|state| state.emission);
         let colour = match (state.and_then(|state| state.colour), slot.colour) {
             (Some(colour), _) => Tint::new(colour).with(None),
             (None, Some(colour)) => colour.with(Some(
@@ -741,10 +745,10 @@ impl Collector {
                 None => chance_of(&instance.transform),
             } << 2;
         }
-        if screen.is_some() {
+        if shines {
             flags |= SCREEN;
         }
-        let emission = emission.unwrap_or(if screen.is_some() { 1.0 } else { own_light });
+        let emission = emission.unwrap_or(if shines { 1.0 } else { own_light });
         let record = self.records.len() as u32;
         // the bones take the corners to the surroundings of the camera, now and then
         let (now, before) = if bones.is_some() {
@@ -769,7 +773,7 @@ impl Collector {
         let model = instance.model.0;
         let page = placed.place.map_or(0, |place| place.page);
         let inside = instance.place == Surrounding::Inside;
-        let known = Known::of(look.features, inside, screen.is_some(), bones.is_some());
+        let known = Known::of(look.features, inside, shines, bones.is_some());
         self.list(
             eye,
             look,
@@ -833,7 +837,11 @@ impl Collector {
         if !opaque {
             return;
         }
+        let unshaded = look.shadow_rank > eye.shadow_rank;
         for (index, map) in eye.shadows.iter().enumerate().take(64) {
+            if unshaded && map.casts.is_of_light() {
+                continue;
+            }
             if casts >> index & 1 != 0 && radius > map.least && map.volume.sees(centre, radius) {
                 let draw = Draw::new(Draw::key(way, true, material.0, model, part), known, page, record);
                 if let Some(list) = self.casting.get_mut(index) {

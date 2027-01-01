@@ -30,6 +30,10 @@ fn darkness(place: vec3f, normal: vec3f) -> vec2f {
     return vec2f(1.0);
 }
 
+fn cab_share(place: vec3f) -> f32 {
+    return 0.0;
+}
+
 fn cab_ambient(s: Surface, ambient: vec3f) -> vec3f {
     return ambient;
 }

@@ -113,6 +113,8 @@ pub struct Part {
     pub half: Vec3,
     /// The number of the skeleton it bends by.
     pub skeleton: Option<u32>,
+    /// The group of its submodel ([`Model::variant_groups`]), where the looks of its material are told apart by it.
+    pub variant: u32,
 }
 
 /// A light of a model.
@@ -246,6 +248,7 @@ struct Likeness {
     surface: PartSurface,
     passes: Passes,
     numbers: [u32; 8],
+    variant: u32,
 }
 
 /// How the corners of a part of a generated tree go in the wind, and whether it is of leaves which have the shade of their tree.
@@ -303,6 +306,12 @@ impl PreparedModel {
         // corners which belong to lamps are parted at the end, so that the numbers of the submodels stay
         let mut of_lamps: Vec<(usize, &[LightVertex], usize)> = Vec::new();
         let rest = model.rest_transforms();
+        // the same look for a thing as a whole, another one for the next. Parts of skins stay together, for all of them are of one
+        let groups = if materials.varied.is_empty() {
+            Vec::new()
+        } else {
+            model.variant_groups()
+        };
         // the ranges of distance of a submodel hold for all under it
         let mut ranges: Vec<(f32, f32)> = Vec::with_capacity(model.len());
         // the submodel each one moves with: itself, or the nearest one above it which can move; `None` is the model
@@ -369,7 +378,11 @@ impl PreparedModel {
                     if submodel.passes == Passes::None || geometry.indices().is_empty() {
                         continue;
                     }
-                    let part = part_of(submodel, index, range, materials, anchor);
+                    let mut part = part_of(submodel, index, range, materials, anchor);
+                    if matches!(part.surface, PartSurface::Material(material) if materials.varied.contains(&material))
+                    {
+                        part.variant = groups.get(id.index()).copied().unwrap_or(0);
+                    }
                     let number = |corner: usize| {
                         geometry
                             .user_data()
@@ -585,6 +598,7 @@ impl PreparedModel {
             radius: 0.0,
             half: Vec3::ZERO,
             skeleton: None,
+            variant: 0,
         };
         self.push(part, packed, indices);
         self.surround();
@@ -774,6 +788,7 @@ fn part_of(
         radius: 0.0,
         half: Vec3::ZERO,
         skeleton: None,
+        variant: 0,
     }
 }
 
@@ -793,6 +808,7 @@ fn likeness(part: &Part) -> Likeness {
         surface: part.surface,
         passes: part.passes,
         numbers: numbers.map(f32::to_bits),
+        variant: part.variant,
     }
 }
 

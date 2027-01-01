@@ -57,6 +57,7 @@ fn painted(stage: &mut Stage, colours: &[(&str, [u8; 4])], wind: bool) -> ModelM
     });
     ModelMaterials {
         named: named.collect::<HashMap<_, _>>(),
+        ..ModelMaterials::default()
     }
 }
 
@@ -88,7 +89,11 @@ fn grown(stage: &mut Stage, name: &str, made_as: MadeAs, wind: bool) -> ModelId 
             resources.material(desc.on_generated_tree(wind)),
         );
     }
-    let model = PreparedModel::tree(&tree.model, &ModelMaterials { named });
+    let materials = ModelMaterials {
+        named,
+        ..ModelMaterials::default()
+    };
+    let model = PreparedModel::tree(&tree.model, &materials);
     stage.supply(&format!("{name} {wind} {made_as:?}"), model)
 }
 

@@ -108,6 +108,7 @@ fn square(stage: &mut Stage, name: &str, textures: [Vec<u8>; 3], random: f32) ->
     model.add(None, submodel);
     let materials = ModelMaterials {
         named: [("moving".to_owned(), material)].into(),
+        ..ModelMaterials::default()
     };
     stage.supply(
         name,

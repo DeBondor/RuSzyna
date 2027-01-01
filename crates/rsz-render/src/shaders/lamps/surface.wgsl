@@ -150,9 +150,14 @@ fn in_cab(at: vec3f) -> f32 {
     return 1.0 - smoothstep(0.1, 0.4, max(out.x, max(out.y, out.z)));
 }
 
+// how much a place from the camera is in the cab whose walls give light
+fn cab_share(place: vec3f) -> f32 {
+    return in_cab(cab_place(place));
+}
+
 // the light from all sides on a surface in a cab; `ambient` is that without the effect
 fn cab_ambient(s: Surface, ambient: vec3f) -> vec3f {
-    let share = in_cab(cab_place(s.place));
+    let share = cab_share(s.place);
     if (share <= 0.0) {
         return ambient;
     }

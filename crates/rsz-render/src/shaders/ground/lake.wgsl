@@ -123,6 +123,11 @@ fn lake(given: Surface, spot: Spot, alpha: f32) -> Covered {
     s.normal = normalize(s.flat_normal + waves);
     s.roughness = clamp(sqrt(sqrt(2.0 / (abs(material.glossiness) + 2.0))) * 0.5, 0.06, 1.0);
     s.specularity = 0.25;
+    if ((spot.features & GLOSS) != 0u) {
+        // its texture says more of it, but it is never smoother than that
+        s.roughness = max(given.roughness, s.roughness);
+        s.specularity = given.specularity;
+    }
     s.metal = 0.0;
     s.varnish = false;
     s.matte_surface = false;

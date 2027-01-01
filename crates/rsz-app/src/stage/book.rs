@@ -44,6 +44,9 @@ pub enum Use {
     Grown(Look),
 }
 
+/// The most looks of a material. A file with more names is wrong.
+const MOST_LOOKS: usize = 256;
+
 /// The materials made so far.
 #[derive(Default)]
 pub struct Book {
@@ -51,6 +54,8 @@ pub struct Book {
     known: HashMap<(usize, Use), (Arc<MaterialSpec>, MaterialId)>,
     /// The pictures of the fields of the wipers of the materials of wet glass.
     fields: HashMap<MaterialId, TextureId>,
+    /// Those which have several looks.
+    varied: HashSet<MaterialId>,
     colours: HashMap<[u32; 3], MaterialId>,
     unknown_shaders: HashSet<String>,
 }
@@ -102,31 +107,54 @@ impl Book {
     /// The same for what it is needed for.
     pub fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, needed: Use) -> MaterialId {
         let address = (Arc::as_ptr(spec) as usize, needed);
+        if let Some((_, id)) = self.known.get(&address) {
+            return *id;
+        }
+        // a file may have several textures for one place, for things which are not to look all alike
+        let looks = spec.material.variants().clamp(1, MOST_LOOKS) as u32;
+        let looks: Vec<MaterialId> = (0..looks)
+            .map(|variant| self.look(resources, spec, needed, variant))
+            .collect();
+        let id = looks[0];
+        if looks.len() > 1 {
+            resources.vary(id, looks);
+            self.varied.insert(id);
+        }
+        self.known.insert(address, (Arc::clone(spec), id));
+        id
+    }
+
+    /// One of the looks of a material.
+    fn look(
+        &mut self,
+        resources: &mut Resources,
+        spec: &Arc<MaterialSpec>,
+        needed: Use,
+        variant: u32,
+    ) -> MaterialId {
         let colour = match needed {
             Use::Ballast { stones: true, .. } => spec.colour_texture(),
             _ => None,
         };
-        if let Some((_, id)) = self.known.get(&address) {
-            return *id;
-        }
         let mut texture = |name: &str, role: Role| {
             let file = spec.textures.get(name)?.as_ref()?;
             let name = texture_name(file, name);
             let name = colour.map_or_else(|| name.clone(), |colour| stones_name(&name, colour, role));
             Some(resources.texture(&name, role))
         };
-        let mut desc = MaterialDesc::from_file(&spec.material, 0, &mut texture).unwrap_or_else(|error| {
-            if self.unknown_shaders.insert(error.0.clone()) {
-                tracing::warn!("{}: {error}", spec.name);
-            }
-            // its first texture says more than nothing
-            let first = spec.material.textures.first();
-            let name = first.map(|binding| spec.material.texture_name(binding, 0));
-            match name.and_then(|name| texture(name, Role::Diffuse)) {
-                Some(id) => MaterialDesc::of_texture(id),
-                None => plain([0.5; 3]),
-            }
-        });
+        let mut desc =
+            MaterialDesc::from_file(&spec.material, variant, &mut texture).unwrap_or_else(|error| {
+                if self.unknown_shaders.insert(error.0.clone()) {
+                    tracing::warn!("{}: {error}", spec.name);
+                }
+                // its first texture says more than nothing
+                let first = spec.material.textures.first();
+                let name = first.map(|binding| spec.material.texture_name(binding, variant));
+                match name.and_then(|name| texture(name, Role::Diffuse)) {
+                    Some(id) => MaterialDesc::of_texture(id),
+                    None => plain([0.5; 3]),
+                }
+            });
         match needed {
             Use::Plain => {}
             Use::Whole => desc.features = desc.features | Features::WHOLE,
@@ -165,7 +193,6 @@ impl Book {
         let field = desc.textures[Role::Mask as usize].filter(|_| needed == Use::Glass);
         let id = resources.material(desc);
         self.fields.extend(field.map(|field| (id, field)));
-        self.known.insert(address, (Arc::clone(spec), id));
         id
     }
 
@@ -213,7 +240,9 @@ impl Book {
                 named.insert(name.clone(), self.make(resources, spec, needed));
             }
         }
-        ModelMaterials { named }
+        let varied = named.values().copied();
+        let varied = varied.filter(|id| self.varied.contains(id)).collect();
+        ModelMaterials { named, varied }
     }
 
     /// Those of a skin on a tree, with whether each is of leaves.
@@ -278,6 +307,36 @@ mod tests {
             Some((true, "textures/a.dds", "textures/b.dds:st"))
         );
         assert_eq!(read_stones_name("textures/b.dds"), None);
+    }
+
+    #[test]
+    fn a_material_with_several_textures_is_made_with_each() {
+        let Ok(gpu) = rsz_render::Gpu::headless(&rsz_render::GpuOptions::default()) else {
+            println!("SKIPPED, there is no graphics card");
+            return;
+        };
+        let mut renderer =
+            rsz_render::Renderer::new(&gpu, rsz_render::Settings::of(rsz_render::Quality::Low));
+        let spec = |names: &[&str]| {
+            let mut material = rsz_model::Material::of_texture(names[0].to_owned());
+            material.textures[0].names = names.iter().map(|name| (*name).to_owned()).collect();
+            let textures = names
+                .iter()
+                .map(|name| ((*name).to_owned(), Some(format!("{name}.dds"))));
+            Some(Arc::new(MaterialSpec {
+                name: names[0].into(),
+                material,
+                textures: textures.collect(),
+            }))
+        };
+        let mut loaded = LoadedModel::of_model(rsz_model::Model::default());
+        loaded
+            .materials
+            .push(("box".into(), spec(&["red", "blue", "white"])));
+        loaded.materials.push(("frame".into(), spec(&["rust"])));
+        let mut book = Book::default();
+        let made = book.of_model(&mut renderer.resources, &loaded);
+        assert_eq!(made.varied, [made.named["box"]].into());
     }
 
     #[test]

@@ -136,13 +136,14 @@ materials take 7 MB each at Medium and High, 2 MB at Low and 29 MB at Ultra. For
 - Grass is pressed down and bent by what passes. The original had nothing of the kind.
 - On old ground the blades take the colour of the texture they stand on, not fixed colours by its name.
 - Where two tracks pass into each other the place of each pixel decides, not numbers in the corners.
+- Plants which are models of the scenery are in shades by their place with `NatureSettings::plant_shade`, off as in the original. There it is a
+  part of `gfx.grass.light`, here on its own, and never in a cab, whose walls have the same shader.
 
 ## Missing
 
 - **Who calls it.** `rsz-app` does not hand anything over yet: squares of heights, old ground gathered around the camera, which materials
   are on trees, passings of ballast, pushers.
 - Far land beyond the squares that are given. A square may be of any size, so coarse ones of some kilometres would do; nobody makes them.
-- The grass of the scenery's own models in shades by their place (`plant_shade.glsl`).
 - Butterflies and flies over the meadow.
 - Only the first three neighbours' colours and normals pass into a track; its gloss and holes stay its own.
 - Shadows of blades fall only near the camera and only at Ultra. The ground casts none from lamps.

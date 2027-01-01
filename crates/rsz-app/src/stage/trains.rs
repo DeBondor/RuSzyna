@@ -76,6 +76,13 @@ struct Drawn {
     loads: Vec<(Option<Name>, Option<ModelId>)>,
 }
 
+/// Which looks the materials of a vehicle have, where there are several: the same for its name in each game of a seed (`hash_string`).
+fn variant_of(name: &str, seed: u32) -> u32 {
+    name.bytes().fold(2_166_136_261 ^ seed, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
+    })
+}
+
 /// What is kept of the vehicles from picture to picture.
 #[derive(Default)]
 pub struct Trains {
@@ -324,6 +331,7 @@ impl Trains {
                 presence(away, CABS + CAB_FADES, CAB_FADES)
             };
             let whole = presence(away, SEEN, FADES);
+            let variant = variant_of(&vehicle.name, view.content.seed as u32);
             let main = models.iter().find(|(which, _)| *which == VehicleModel::Main);
             let had = last.get(&vehicle.id);
             let wet =
@@ -367,6 +375,7 @@ impl Trains {
                         _ => Surrounding::Open,
                     },
                     presence: if is_cab { cab_presence } else { whole },
+                    variant,
                     ..Instance::new(id, *model, transform)
                 });
             }
@@ -391,6 +400,7 @@ impl Trains {
                 let place = DMat4::from_translation(adapter.place) * DMat4::from_rotation_y(turn);
                 instances.push(Instance {
                     skins,
+                    variant,
                     ..Instance::new(id, model, pose.matrix() * place)
                 });
             }
@@ -761,6 +771,15 @@ fn mark_of(content: &Content, kind: &VehicleKind) -> u64 {
 mod tests {
     use super::*;
     use rsz_core::glam::DQuat;
+
+    #[test]
+    fn the_looks_of_a_vehicle_go_by_its_name() {
+        // the numbers of FNV-1a of 32 bits
+        assert_eq!(variant_of("", 0), 0x811c_9dc5);
+        assert_eq!(variant_of("a", 0), 0xe40c_292c);
+        assert_eq!(variant_of("foobar", 0), 0xbf9c_f968);
+        assert_ne!(variant_of("foobar", 1), variant_of("foobar", 0));
+    }
 
     #[test]
     fn a_lamp_goes_with_its_vehicle() {

@@ -141,6 +141,8 @@ pub struct MaterialDesc {
     pub opacity: Option<f32>,
     /// The surface shines when the light around is below this. `None`: by the submodel.
     pub self_illumination: Option<f32>,
+    /// It casts no shadow of a lamp or the sun when this is over [`Settings::shadow_rank`](crate::Settings::shadow_rank).
+    pub shadow_rank: i32,
 }
 
 impl Default for MaterialDesc {
@@ -158,6 +160,7 @@ impl Default for MaterialDesc {
             effects: Vec3::ZERO,
             opacity: None,
             self_illumination: None,
+            shadow_rank: 0,
         }
     }
 }
@@ -193,9 +196,16 @@ impl Shader {
             (2, "wipermask", Role::Mask),
             (3, "normalmap", Role::Normal),
         ];
+        let water: &[_] = &[
+            (0, "normalmap", Role::Normal),
+            (1, "dudvmap", Role::Extra),
+            (2, "diffuse", Role::Diffuse),
+            (3, "specgloss", Role::Gloss),
+        ];
+        let track: &[_] = &[DIFFUSE, (4, "normalmap", Role::Normal)];
         let (features, reflection, textures) = match name {
-            "colored" => (F::COLOURED, 0.0, plain),
-            "default" | "default_0" | "default_1" => (F::MATTE, 0.0, plain),
+            "colored" | "default_0" => (F::COLOURED, 0.0, plain),
+            "default" | "default_1" => (F::MATTE, 0.0, plain),
             "default_2" | "reflmap" | "reflectionmap" => (
                 F::REFLECTION,
                 1.0,
@@ -240,13 +250,19 @@ impl Shader {
             "pbr_detail" => (F::NORMAL | F::PBR | F::DETAIL, 1.0, pbr_detail),
             "pbr_coat" => (F::NORMAL | F::PBR, 1.0, pbr_coat),
             "pbr_parallax" => (F::NORMAL | F::PBR | F::PARALLAX, 1.0, pbr_parallax),
-            "water" | "water_specgloss" => (
-                F::NORMAL | F::WATER,
-                1.0,
+            "water" => (F::NORMAL | F::WATER, 1.0, &water[..3]),
+            "water_specgloss" => (F::NORMAL | F::WATER | F::GLOSS, 1.0, water),
+            // the neighbours of a track are told otherwise here (`MaterialDesc::passing`), so these show its own textures
+            "trackblend" => (F::MATTE, 0.0, plain),
+            "trackblend_normalmap" => (F::NORMAL, 0.0, track),
+            "trackblend_parallax" => (F::NORMAL | F::PARALLAX, 0.0, track),
+            "trackblend_specgloss" => (
+                F::NORMAL | F::GLOSS,
+                0.0,
                 &[
-                    (0u8, "normalmap", Role::Normal),
-                    (1, "dudvmap", Role::Extra),
-                    (2, "diffuse", Role::Diffuse),
+                    DIFFUSE,
+                    (3, "normalmap", Role::Normal),
+                    (6, "specgloss", Role::Gloss),
                 ] as &[_],
             ),
             "rain_windscreen" | "snow_windscreen" | "bugs_windscreen" => (F::WIPED, 1.0, glass),
@@ -314,6 +330,7 @@ impl MaterialDesc {
             glossiness: material.glossiness,
             opacity: material.opacity,
             self_illumination: material.self_illumination,
+            shadow_rank: material.shadow_rank,
             ..Self::default()
         };
         let coated = name == "pbr_coat";
@@ -337,6 +354,24 @@ impl MaterialDesc {
         }
         for (slot, value) in &material.params {
             desc.set(slot, *value, coated);
+        }
+        if name.starts_with("trackblend_") {
+            // how it is lit: as `normalmap`, `sunlessnormalmap` or `shadowlessnormalmap`
+            let lighting = material.params.iter().find_map(|(slot, value)| match slot {
+                Slot::Number(2) => Some(value.x),
+                Slot::Named(name) if name.eq_ignore_ascii_case("blendlighting") => Some(value.x),
+                _ => None,
+            });
+            desc.features = desc.features
+                | match lighting.unwrap_or(0.0).round() {
+                    2.0 => Features::SUNLESS,
+                    3.0 => Features::SHADOWLESS,
+                    _ => Features::NONE,
+                };
+        }
+        if name == "default_detail" {
+            // a scale is all its shader knows of the pattern
+            desc.relief.y = 1.0;
         }
         if let Some(colour) = desc.colour.filter(|_| desc.features.has(Features::WATER)) {
             // 1 and how murky the water is, for the lakes
@@ -434,6 +469,8 @@ impl MaterialDesc {
 pub struct ModelMaterials {
     /// By the name in [`rsz_model::Surface::Material`].
     pub named: std::collections::HashMap<String, MaterialId>,
+    /// Those of them which have several looks ([`Resources::vary`](crate::Resources::vary)).
+    pub varied: std::collections::HashSet<MaterialId>,
 }
 
 #[cfg(test)]
@@ -519,6 +556,77 @@ mod tests {
     fn a_missing_normal_map_switches_its_features_off() {
         let (desc, _) = read(&material(Some("parallax_specgloss"), &["d"], &[]));
         assert_eq!(desc.features, Features::NONE);
+    }
+
+    #[test]
+    fn the_first_default_shader_is_that_of_a_colour() {
+        let (desc, _) = read(&material(Some("default_0"), &["d"], &[]));
+        assert_eq!(desc.features, Features::COLOURED);
+        let (desc, _) = read(&material(Some("default_1"), &["d"], &[]));
+        assert_eq!(desc.features, Features::MATTE);
+    }
+
+    #[test]
+    fn a_pattern_without_normals_has_a_scale_alone() {
+        let mut file = material(Some("default_detail"), &["d", "dn"], &[]);
+        file.params = vec![(Slot::Number(2), Vec4::new(8.0, 0.0, 0.0, 0.0))];
+        let (desc, _) = read(&file);
+        assert_eq!(desc.relief.truncate().truncate().to_array(), [8.0, 1.0]);
+        file.params = vec![(Slot::Named("detail_height_scale".into()), Vec4::splat(5.0))];
+        assert_eq!(read(&file).0.relief.y, 1.0, "the shader has no such parameter");
+    }
+
+    #[test]
+    fn the_gloss_of_water_is_in_its_fourth_texture() {
+        let (desc, asked) = read(&material(Some("water_specgloss"), &["n", "dudv", "d", "s"], &[]));
+        assert_eq!(asked[3], ("s".to_owned(), Role::Gloss));
+        assert!(
+            desc.features
+                .has(Features::WATER | Features::GLOSS | Features::NORMAL)
+        );
+        let (desc, asked) = read(&material(Some("water"), &["n", "dudv", "d", "s"], &[]));
+        assert_eq!(asked.len(), 3);
+        assert!(!desc.features.has(Features::GLOSS));
+    }
+
+    #[test]
+    fn the_shaders_of_passing_tracks_show_the_track_itself() {
+        let textures = ["d", "d1", "d2", "d3", "n", "n1", "n2", "n3"];
+        let (desc, asked) = read(&material(Some("trackblend"), &textures, &[]));
+        assert_eq!(desc.features, Features::MATTE);
+        assert_eq!(asked, [("d".to_owned(), Role::Diffuse)]);
+        for (lighting, more) in [
+            (1.0, Features::NONE),
+            (2.0, Features::SUNLESS),
+            (3.0, Features::SHADOWLESS),
+        ] {
+            let params = [("blendlighting", Vec4::splat(lighting))];
+            let (desc, asked) = read(&material(Some("trackblend_normalmap"), &textures, &params));
+            assert_eq!(desc.features, Features::NORMAL | more);
+            assert_eq!(asked[1], ("n".to_owned(), Role::Normal));
+        }
+        let gloss = ["d", "d1", "d2", "n", "n1", "n2", "s"];
+        let (desc, asked) = read(&material(Some("trackblend_specgloss"), &gloss, &[]));
+        assert_eq!(desc.features, Features::NORMAL | Features::GLOSS);
+        assert_eq!(
+            asked[1..],
+            [("n".to_owned(), Role::Normal), ("s".to_owned(), Role::Gloss)]
+        );
+        let mut file = material(Some("trackblend_parallax"), &textures, &[]);
+        file.params = vec![(Slot::Number(2), Vec4::new(3.0, 0.05, 0.01, 0.0))];
+        let (desc, _) = read(&file);
+        assert_eq!(
+            desc.features,
+            Features::NORMAL | Features::PARALLAX | Features::SHADOWLESS
+        );
+        assert_eq!((desc.relief.z, desc.relief.w), (0.05, 0.01));
+    }
+
+    #[test]
+    fn the_rank_of_the_shadow_comes_along() {
+        let mut file = material(None, &["wall"], &[]);
+        file.shadow_rank = 4;
+        assert_eq!(read(&file).0.shadow_rank, 4);
     }
 
     #[test]

@@ -391,7 +391,8 @@ impl Content {
             weather: rsz_model::Weather::Clear,
             snow_textures: false,
         };
-        let materials = Materials::new(files.clone(), conditions, Arc::clone(&diagnostics));
+        let materials =
+            Materials::new(files.clone(), conditions, Arc::clone(&diagnostics)).with_seed(wish.seed);
         let ground_materials: Vec<Option<Arc<MaterialSpec>>> = ground
             .surfaces
             .par_iter()

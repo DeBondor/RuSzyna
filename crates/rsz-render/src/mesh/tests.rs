@@ -205,3 +205,36 @@ fn corners_are_packed() {
     assert_eq!(vertex.tangent, [0, 127, 0, 0]);
     assert_eq!(size_of::<GpuVertex>(), 32);
 }
+
+#[test]
+fn only_what_has_several_looks_is_kept_apart_by_its_group() {
+    let mut model = Model::default();
+    let root = model.add(None, Submodel::new("wagon", Kind::Group));
+    for (number, name) in ["box", "box", "frame", "frame"].into_iter().enumerate() {
+        let part = with(mesh(name, Vec3::ZERO), |s| {
+            s.surface = Surface::Material(name.into());
+            s.transform = Mat4::from_translation(vec3(6.0 * number as f32 + 1.0, 0.0, 0.0));
+        });
+        model.add(Some(root), part);
+    }
+    let named = [
+        ("box".to_owned(), MaterialId(1)),
+        ("frame".to_owned(), MaterialId(2)),
+    ];
+    let plain = ModelMaterials {
+        named: named.into(),
+        ..ModelMaterials::default()
+    };
+    let parts = |materials: &ModelMaterials| PreparedModel::new(&model, materials, &JOIN_ALL).parts;
+    assert_eq!(parts(&plain).len(), 2, "joined by their materials");
+    let varied = parts(&ModelMaterials {
+        varied: [MaterialId(1)].into(),
+        ..plain
+    });
+    let groups: Vec<u32> = (varied.iter())
+        .filter(|part| part.surface == PartSurface::Material(MaterialId(1)))
+        .map(|part| part.variant)
+        .collect();
+    assert_eq!(varied.len(), 3, "the frames are still joined");
+    assert_ne!(groups[0], groups[1]);
+}

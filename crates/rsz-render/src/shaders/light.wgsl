@@ -239,6 +239,17 @@ fn cluster_of(pixel: vec2f, distance: f32) -> u32 {
     return tile.x + CLUSTERS.x * (tile.y + CLUSTERS.y * u32(slice));
 }
 
+// the highlight of a ball lies at its point nearest to the reflected ray, and is spread by its size
+fn ball_highlight(way: vec3f, far: f32, radius: f32, normal: vec3f, view: vec3f, f0: vec3f, roughness: f32) -> vec3f {
+    let mirrored = reflect(-view, normal);
+    let to_ray = dot(way, mirrored) * mirrored - way;
+    let nearest = way + to_ray * clamp(radius * inverseSqrt(max(dot(to_ray, to_ray), 1e-8)), 0.0, 1.0);
+    let alpha = roughness * roughness;
+    let wide = clamp(alpha + 0.5 * radius / far, 1e-4, 1.0);
+    let energy = (alpha / wide) * (alpha / wide);
+    return energy * highlight(normalize(nearest), normal, view, f0, roughness, 16.0);
+}
+
 struct Lit {
     diffuse: vec3f,
     specular: vec3f,
@@ -311,17 +322,11 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
         let colour = lamp.colour_radius.rgb * strength;
         lit.diffuse += colour * diffuse;
         if (!s.matte_surface) {
-            // the highlight of a ball lies at its point nearest to the reflected ray
-            let mirrored = reflect(-view, s.normal);
-            let to_ray = dot(way, mirrored) * mirrored - way;
-            let nearest = way + to_ray * clamp(radius * inverseSqrt(max(dot(to_ray, to_ray), 1e-8)), 0.0, 1.0);
-            let alpha = s.roughness * s.roughness;
-            let wide = clamp(alpha + 0.5 * radius / far, 1e-4, 1.0);
-            let energy = (alpha / wide) * (alpha / wide);
-            lit.specular += colour * (falloff * energy * s.highlight)
-                * highlight(normalize(nearest), s.normal, view, f0, s.roughness, 16.0);
+            lit.specular += colour * (falloff * s.highlight)
+                * ball_highlight(way, far, radius, s.normal, view, f0, s.roughness);
             if (s.varnish_weight > 0.0) {
-                lit.varnish += colour * falloff * highlight(light, s.normal, view, vec3f(0.04), s.varnish_roughness, 16.0);
+                lit.varnish += colour * falloff
+                    * ball_highlight(way, far, radius, s.normal, view, vec3f(0.04), s.varnish_roughness);
             }
         }
     }
@@ -359,6 +364,20 @@ fn steady_roughness(dx: vec3f, dy: vec3f, roughness: f32) -> f32 {
     let variance = 0.25 * (dot(dx, dx) + dot(dy, dy));
     let a2 = pow(roughness, 4.0);
     return max(sqrt(sqrt(clamp(a2 + min(2.0 * variance, 0.18), 0.0, 1.0))), 0.045);
+}
+
+// what a surface mirrors besides the scene: the surroundings, and the walls inside
+fn mirrored_around(s: Surface, mirrored: vec3f, roughness: f32, open: f32, ambient: vec3f) -> vec3f {
+    var around = surroundings(mirrored, roughness) * open;
+    if (s.inside || s.sunless) {
+        // the walls around are not in the map
+        around = mix(around, ambient, 0.7);
+        if (WITH_CAB_LIGHT) {
+            let walls = cab_reflection(s, mirrored, roughness);
+            around = mix(around, walls.rgb, walls.a);
+        }
+    }
+    return around;
 }
 
 // all the light a surface sends to the camera. `s.roughness` is already steady
@@ -427,19 +446,21 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
         passes = 0.0;
     }
 
+    // a varnish over all: what it mirrors, and what comes through it. The scene is looked for once, for the layer which shows more of it
+    var coat = vec3f(0.0);
+    var coat_through = 1.0;
+    var coat_leads = false;
+    if (s.varnish_weight > 0.0) {
+        coat = reflectance(vec3f(0.04), s.varnish_roughness, facing) * s.varnish_weight;
+        coat_through = 1.0 - s.varnish_weight * (0.04 + 0.96 * pow(1.0 - facing, 5.0));
+        coat_leads = dot(coat, vec3f(1.0)) >= dot(from_map, vec3f(1.0)) * coat_through;
+    }
+
     var around = vec3f(0.0);
     if (map_share > 0.0) {
         let mirrored = reflect(-view, s.normal);
-        around = surroundings(mirrored, map_roughness) * open.x;
-        if (s.inside || s.sunless) {
-            // the walls around are not in the map
-            around = mix(around, ambient, 0.7);
-            if (WITH_CAB_LIGHT) {
-                let walls = cab_reflection(s, mirrored, map_roughness);
-                around = mix(around, walls.rgb, walls.a);
-            }
-        }
-        if (WITH_REFLECTIONS) {
+        around = mirrored_around(s, mirrored, map_roughness, open.x, ambient);
+        if (WITH_REFLECTIONS && !coat_leads) {
             let found = scene_reflection(s, pixel, mirrored, map_roughness);
             around = mix(around, found.rgb, found.a);
         }
@@ -450,8 +471,11 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
 
     var diffuse = ambient * s.occlusion;
     if (s.sunless) {
-        // the sun adds no light of its own: it raises that of the cab where it falls
-        diffuse *= 1.0 + clamp(sun_nl * passes * luminance(sun) / SUN_SCALE, 0.0, 1.0) * 2.0;
+        // the sun adds no light of its own: it raises that of the cab where it falls, by as much as its shadow takes elsewhere in the
+        // original, whose shadows get lighter as clouds cover the sky
+        let tone = pow(min(0.25 + 0.75 * max(frame.sun_disc.w, 0.0), 1.0), 2.2);
+        let raise = (1.0 - tone) / max(tone, 0.25);
+        diffuse *= 1.0 + clamp(sun_nl * passes * luminance(sun) / SUN_SCALE, 0.0, 1.0) * raise;
     } else {
         diffuse += sun * sun_nl * passes;
         if (s.leaves > 0.0) {
@@ -462,9 +486,13 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
             result += sun * highlight(sun_way, s.normal, view, f0, s.roughness, 1e6) * (passes * s.highlight) * bounces;
         }
     }
-    if (s.inside || s.sunless) {
-        // the sun coming in through the windows
-        diffuse += sun * 0.1 * max(sun_way.y, 0.1);
+    if (s.inside) {
+        // the sun coming in through the windows, where the walls don't tell what it does
+        var bounced = 0.1 * s.occlusion;
+        if (WITH_CAB_LIGHT) {
+            bounced *= 1.0 - cab_share(s.place);
+        }
+        diffuse += sun * bounced;
     }
 
     var lamp = Lit(vec3f(0.0), vec3f(0.0), vec3f(0.0));
@@ -475,15 +503,22 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
     result += lamp.specular * bounces + diffuse * albedo + s.emission;
 
     if (s.varnish_weight > 0.0) {
-        let coat = reflectance(vec3f(0.04), s.varnish_roughness, facing) * s.varnish_weight;
-        let through = 1.0 - s.varnish_weight * (0.04 + 0.96 * pow(1.0 - facing, 5.0));
-        var mirrored = surroundings(reflect(-view, s.normal), s.varnish_roughness) * open.x;
-        if (WITH_REFLECTIONS) {
-            let found = scene_reflection(s, pixel, reflect(-view, s.normal), s.varnish_roughness);
+        let way = reflect(-view, s.normal);
+        // a hollow keeps the surroundings off it, and so does the surface itself where the ray would go into it
+        let level = clamp(1.0 + dot(way, s.flat_normal), 0.0, 1.0);
+        let hidden = level * level
+            * clamp(pow(facing + s.occlusion, exp2(-16.0 * s.varnish_roughness - 1.0)) - 1.0 + s.occlusion, 0.0, 1.0);
+        var mirrored = mirrored_around(s, way, s.varnish_roughness, open.x, ambient) * (map_light * hidden);
+        if (WITH_REFLECTIONS && coat_leads) {
+            let found = scene_reflection(s, pixel, way, s.varnish_roughness);
             mirrored = mix(mirrored, found.rgb, found.a);
         }
-        let shine = sun * highlight(sun_way, s.normal, view, vec3f(0.04), s.varnish_roughness, 1e6) * passes;
-        result = result * through + mirrored * coat * map_light + (shine + lamp.varnish) * s.varnish_weight;
+        var shine = lamp.varnish;
+        if (!s.sunless) {
+            shine += sun * highlight(sun_way, s.normal, view, vec3f(0.04), s.varnish_roughness, 1e6) * passes;
+        }
+        result = result * coat_through + (ambient * (even_share * hidden) + mirrored * map_share) * coat
+            + shine * s.varnish_weight;
     }
     return result;
 }

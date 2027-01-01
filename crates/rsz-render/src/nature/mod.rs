@@ -81,6 +81,8 @@ pub struct NatureSettings {
     pub tree_level_fade: bool,
     /// Tracks pass into their neighbours of another ballast.
     pub track_passing: bool,
+    /// Plants which are models of the scenery are lighter and darker, and of another green, from place to place.
+    pub plant_shade: bool,
 }
 
 impl NatureSettings {
@@ -103,6 +105,7 @@ impl NatureSettings {
             tree_shadow_levels: false,
             tree_level_fade: false,
             track_passing: true,
+            plant_shade: false,
         };
         match quality {
             Quality::Low => Self {
@@ -255,6 +258,9 @@ impl Effect for Nature {
         }
         if settings.track_passing {
             switches = switches | Switches::TRACK;
+        }
+        if settings.plant_shade {
+            switches = switches | Switches::PLANTS;
         }
         Needs {
             switches,

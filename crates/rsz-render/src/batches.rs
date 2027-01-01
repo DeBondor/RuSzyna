@@ -55,12 +55,15 @@ impl Known {
     /// The switches whose functions do nothing for such a surface.
     pub fn needless(self) -> Switches {
         let lit_from_walls = self.0 & Self::INSIDE != 0 || self.has(Features::SUNLESS);
+        let plant =
+            self.has(Features::NORMAL) && (self.has(Features::SUNLESS) || self.has(Features::SHADOWLESS));
         [
             (self.has(Features::WATER), Switches::LAKE),
             (self.has(Features::WIPED), Switches::GLASS),
             (self.has(Features::SWAYS), Switches::SWAY),
             (self.has(Features::PASSES), Switches::TRACK),
             (lit_from_walls, Switches::CAB_LIGHT),
+            (plant, Switches::PLANTS),
         ]
         .into_iter()
         .filter(|(needed, _)| !needed)

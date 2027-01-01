@@ -50,6 +50,8 @@ The documentation of the crate begins with a whole example which runs.
   Normal, gloss, detail, height, reflection and roughness maps, leaves, water, cab glass with drops, corners moved by textures
   (`vat`: animals, people on platforms), with the moment by the place, by the turn, or by `Instance::moment`. The physical ones (`mat_pbr*`) have
   occlusion, roughness and metal, light of their own, a second pattern, a height map, or varnish; what a file leaves out is rough and no metal.
+  A material may have several looks (`Resources::vary`): each thing has one by `Instance::variant` and the group of the submodel. One with
+  a higher `shadow_rank` than `Settings::shadow_rank` casts no shadow.
 - **Light.** Sun or moon with up to four cascades of shadows that do not swim, light of the sky by direction, up to 512 lamps in
   clusters, of which up to 8 cast shadows, beams in fog and rain.
 - **Sky.** Scattering in the air, sun, moon with its phase and 9000 stars by time and place, clouds, haze, fog on the ground. The
@@ -68,6 +70,7 @@ The documentation of the crate begins with a whole example which runs.
   which are the screens in cabs (`Renderer::draw_canvas`, or `Resources::paint` for ready pixels).
 - **Terrain.** `terrain::cut` cuts triangles into chunks with origins of their own; `Scenery` keeps still things and wires by sections.
 - **Screens** in cabs keep their colours in any light, exposure and white balance, and small letters keep their edges.
+  `SubmodelState::emission` dims the picture, and at 0 it is lit as all else.
   `Resources::brush` gives a `CanvasBrush`, with which another thread fills a canvas.
 - **Several views in a frame.** `Renderer::render_views` draws the same world from other places too: `Camera::in_mirror`, `Camera::of_slopes` for
   the eyes of a headset, `Camera::through_window` for a monitor beside the first or an eye which moves before the screen. They share the
@@ -168,8 +171,9 @@ the program of the card.
 | `OCCLUSION`, `REFLECTIONS` | `scene_occlusion`, `scene_reflection` | `picture/surface.wgsl` | uniform 0, `occlusion_map`, `reflection_map` |
 | `AIR`, `CLOUD_SHADE`, `CLOUDS` | `volume_fog`, `volume_cloud_shade`, `volume_clouds` | `sky_volume/volume.wgsl` | uniform 1, `air_map`, `cloud_shade_map`, `cloud_map` |
 | `SWAY`, `TRACK` | `sway`, `track_blend` | `nature/surface.wgsl` | uniform 2, `track_maps` |
+| `PLANTS` | `plant_shade` | `surface.wgsl` | |
 | `GROUND`, `LAKE` | `ground_cover`; `lake`, `lake_light` | `ground/surface.wgsl`, `ground/lake.wgsl` | uniform 3, `ground_cells`, `ground_maps` |
-| `LAMP_SHADOWS`, `DARKNESS`, `CAB_LIGHT` | `lamp_shade`, `darkness`, `cab_ambient`, `cab_reflection` | `lamps/surface.wgsl` | uniform 4, `lamp_shadow_maps`, `dark_maps`, `cab_map` |
+| `LAMP_SHADOWS`, `DARKNESS`, `CAB_LIGHT` | `lamp_shade`, `darkness`, `cab_ambient`, `cab_reflection`, `cab_share` | `lamps/surface.wgsl` | uniform 4, `lamp_shadow_maps`, `dark_maps`, `cab_map` |
 | `GLASS` | `glass` | `windscreen/surface.wgsl` | uniform 5, `glass_maps` |
 | `CONTACT` | `contact_of_sun`, `contact_of_lamp` | `contact/surface.wgsl` | `scene_depth`, `Frame::contact` |
 

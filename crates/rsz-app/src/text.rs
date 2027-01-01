@@ -939,6 +939,22 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Things smaller than so many points of the map of the shadows of the sun cast none. 0: all do. More makes the picture faster.",
         "Przedmioty mniejsze niż tyle punktów mapy cieni słońca nie rzucają cienia. 0: rzucają wszystkie. Im więcej, tym szybszy obraz.",
     ),
+    ("lens.shadow_rank", "Rank of shadows", "Ranga cieni"),
+    (
+        "lens.shadow_rank.help",
+        "Materials say how much their shadow matters, from 1 on. Those with a higher number than this cast none. Less is faster.",
+        "Materiały mówią, jak ważny jest ich cień, od 1 w górę. Te o numerze wyższym od tego nie rzucają cienia. Im mniej, tym szybciej.",
+    ),
+    (
+        "lens.plant_shade",
+        "Plants in shades of green",
+        "Rośliny w odcieniach zieleni",
+    ),
+    (
+        "lens.plant_shade.help",
+        "The plants of a scenery are lighter and darker from place to place, so that a meadow isn't of one green.",
+        "Rośliny scenerii są miejscami jaśniejsze i ciemniejsze, dzięki czemu łąka nie jest jednolicie zielona.",
+    ),
     ("lens.clouds_in_depth", "Clouds in depth", "Przestrzenne chmury"),
     (
         "lens.clouds_in_depth.help",

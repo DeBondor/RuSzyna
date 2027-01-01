@@ -35,6 +35,11 @@ pub(crate) enum Casts {
 }
 
 impl Casts {
+    /// Whether the map is of the shadows of a light, and not of what is over or around a place.
+    pub fn is_of_light(self) -> bool {
+        matches!(self, Casts::All | Casts::Still | Casts::Moving)
+    }
+
     /// Whether a thing goes into the map.
     pub fn take(self, still: bool, inside: bool) -> bool {
         match self {
