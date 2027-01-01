@@ -124,6 +124,9 @@ pub struct Settings {
     pub line_dust: LineDustSettings,
     /// Reflections followed by rays.
     pub rays: RaySettings,
+    /// A picture can be made between each two frames, for windows which ask for it ([`Renderer::pair`](crate::Renderer::pair)): off at every
+    /// level of quality.
+    pub frame_generation: bool,
 }
 
 impl Default for Settings {
@@ -178,6 +181,7 @@ impl Settings {
             contact: ContactSettings::of(quality),
             line_dust: LineDustSettings::default(),
             rays: RaySettings::nothing(),
+            frame_generation: false,
         };
         match quality {
             Quality::Low => Self {

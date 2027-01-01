@@ -438,6 +438,17 @@ impl Game {
             if let Some(commands) = commands {
                 self.renderer.hand_in(commands);
             }
+            // the interface lies on the picture made before this one as it is, too
+            if let Some(made) = self.renderer.made_beside(target.view) {
+                let made = Target {
+                    view: &made,
+                    ..*target
+                };
+                let commands = self.painter.draw(&gpu, &mut self.ui.canvas, &made, None);
+                if let Some(commands) = commands {
+                    self.renderer.hand_in(commands);
+                }
+            }
         }
     }
 
@@ -507,6 +518,8 @@ impl Game {
         let meter = &mut self.meter;
         meter.seconds += (seconds - meter.seconds) * 0.05;
         meter.work += (work - meter.work) * 0.05;
+        let made = f64::from(u8::from(self.renderer.has_made()));
+        meter.made += (made - meter.made) * 0.05;
         meter.since += seconds;
         if meter.since > 2.0 {
             (meter.since, meter.worst) = (0.0, 0.0);
@@ -547,10 +560,15 @@ fn numbers(play: &Play, renderer: &Renderer, stats: &rsz_render::Stats, meter: &
     let holdings = renderer.resources.holdings();
     let mb = |bytes: u64| bytes / (1 << 20);
     let counts = stats.counts;
+    let rate = 1.0 / meter.seconds.max(1e-4);
+    let rates = if renderer.has_pairs() {
+        format!("{rate:.0} fps drawn  {:.0} fps shown", rate * (1.0 + meter.made))
+    } else {
+        format!("{rate:.0} fps")
+    };
     let mut lines = vec![
         format!(
-            "{:.0} fps  {:.1} ms (max {:.1})  cpu {:.1} ms",
-            1.0 / meter.seconds.max(1e-4),
+            "{rates}  {:.1} ms (max {:.1})  cpu {:.1} ms",
             meter.seconds * 1000.0,
             meter.worst * 1000.0,
             meter.work * 1000.0

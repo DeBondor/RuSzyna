@@ -7,7 +7,8 @@ pub mod wishes;
 
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{
-    AirKind, AntiAliasing, Graphics, LaidModels, LineDust, Quality, Settings, TreeSeason, Upscaling,
+    AirKind, AntiAliasing, FrameGeneration, Graphics, LaidModels, LineDust, Quality, Settings, TreeSeason,
+    Upscaling,
 };
 use rsz_render::sky::Aerosol;
 use rsz_render::upscaling::Method;
@@ -142,6 +143,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     made.lamp_shadows = own.lamp_shadows.unwrap_or(made.lamp_shadows);
     made.reflections = own.reflections.unwrap_or(made.reflections);
     made.rays.on = own.ray_tracing;
+    made.frame_generation = own.frame_generation != FrameGeneration::Off;
     made.clouds = own.clouds.unwrap_or(made.clouds);
     made.beams = own.beams.unwrap_or(made.beams);
     made.bloom = own.bloom.unwrap_or(made.bloom);
@@ -532,6 +534,7 @@ mod tests {
             "graphics.height",
             "graphics.vsync",
             "graphics.max_fps",
+            "graphics.low_latency",
             "graphics.field_of_view",
             "graphics.headset",
             "graphics.headset_height",

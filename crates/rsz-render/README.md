@@ -233,8 +233,8 @@ the camera and the normals stay as on the plane, where the difference is less th
 
 ## The frame as upscalers need it
 
-DLSS, FSR, temporal anti-aliasing, ray reconstruction and frame generation come later (steps G2 to G6 in `docs/PLAN.md`,
-section 7.1), but they shape the frame, so the core is built for them from the first day:
+DLSS, FSR, temporal anti-aliasing, ray reconstruction and frame generation (`src/between`) are steps G2 to G6 of `docs/PLAN.md`,
+section 7.1. They shape the frame, so the core is built for them from the first day:
 
 - **Two sizes.** The scene is drawn at a render size which may be smaller than the output and may change from frame to
   frame. Post-processing after the upscaler, the interface and text are drawn at the output size.
@@ -344,7 +344,7 @@ Two builds are compared by drawing their frames in turn in one program: single r
 
 - **Never measured on integrated graphics**: there was none. The software adapter of Windows draws 20 instances at 320x180 in 38 ms at
   Low, which only shows that it works there.
-- What each effect lacks is in its README. Shadows and light of the surroundings by ray tracing, frame generation, ray reconstruction and DLSS on a real card are for later.
+- What each effect lacks is in its README. Shadows and light of the surroundings by ray tracing, ray reconstruction and DLSS on a real card are for later.
 - Ice on wires, and wires that sway by themselves.
 - Levels of detail change at once unless the application fades with `Instance::presence`.
 - Finding the thing under the mouse: the application does it with the geometry of `rsz-model`.

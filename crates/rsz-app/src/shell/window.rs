@@ -2,6 +2,8 @@
 //! The window: it passes on what happens, holds the pointer, keeps the beat of the pictures, and gets the graphics card back when it is
 //! lost.
 
+mod pairs;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -10,7 +12,7 @@ use rsz_core::glam::Vec2;
 use rsz_input::{GilrsPads, Key, PadSource};
 use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::run::Phase;
-use rsz_launcher_core::settings::{Settings, WindowMode};
+use rsz_launcher_core::settings::{FrameGeneration, Settings, WindowMode};
 use rsz_launcher_core::text::Message;
 use rsz_render::{CardFaults, DeviceMaker, Gpu, GpuOptions, Target};
 use rsz_xr::Headset;
@@ -23,6 +25,7 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 use crate::devices::Ports;
 use crate::game::{Event, Game, Progress};
+use crate::pace::pairing::Pairing;
 use crate::pace::{Count, FramePacer, frame_time};
 use crate::shell::args::Args;
 use crate::shell::card_times::CardTimes;
@@ -38,6 +41,9 @@ use crate::xr;
 const EARLY: Duration = Duration::from_micros(1200);
 /// Pictures behind other windows, or in one which is folded up, come this seldom.
 const HIDDEN: Duration = Duration::from_millis(100);
+
+/// So many pictures may wait for the screen.
+const WAITING: u32 = 2;
 
 /// What draws into the window.
 struct Screen {
@@ -100,7 +106,7 @@ impl Screen {
             config.format = *format;
         }
         config.present_mode = present_mode(settings, false);
-        config.desired_maximum_frame_latency = 2;
+        config.desired_maximum_frame_latency = WAITING;
         let lost = Arc::new(AtomicBool::new(false));
         let (told, why) = (Arc::clone(&lost), Arc::clone(&faults));
         gpu.device.set_device_lost_callback(move |reason, message| {
@@ -165,7 +171,9 @@ impl Screen {
 
 /// A headset has a beat of its own, and the window may not hold it up.
 fn present_mode(settings: &Settings, is_worn: bool) -> wgpu::PresentMode {
-    if settings.graphics.vsync && !is_worn {
+    // a picture between two others is in the middle only by the beat of the screen
+    let beat = settings.graphics.vsync || settings.graphics.frame_generation != FrameGeneration::Off;
+    if beat && !is_worn {
         wgpu::PresentMode::AutoVsync
     } else {
         wgpu::PresentMode::AutoNoVsync
@@ -181,6 +189,11 @@ struct Shell<'a> {
     game: Option<Game>,
     pads: Option<GilrsPads>,
     pacer: FramePacer,
+    pairing: Pairing,
+    /// A picture of the screen, seconds, and when it was asked for.
+    refresh: Option<(f64, Instant)>,
+    /// The next picture isn't begun before this, for the controls to be as new as they can.
+    hold: Option<Instant>,
     /// The pictures of a window which is only tried: how many, how long the processor had to do, and how long the card.
     count: Count,
     /// All of it, milliseconds.
@@ -215,6 +228,9 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
         game: None,
         pads: None,
         pacer: FramePacer::default(),
+        pairing: Pairing::default(),
+        refresh: None,
+        hold: None,
         count: Count::default(),
         work: Vec::new(),
         parts: PartTimes::default(),
@@ -409,6 +425,11 @@ impl Shell<'_> {
         }
         let size = window.inner_size();
         self.hidden = size.width == 0 || size.height == 0;
+        if !self.hidden && self.pairing.is_on() && pairs::can_pair(game) {
+            self.draw_pair(now, seconds, &pads);
+            self.obey(events);
+            return;
+        }
         // With VSync the next target comes when the screen has shown another picture: what the player wants is asked after that wait. Else
         // the last picture is still on its way to the card while the world of the next one is prepared.
         let ahead = !self.hidden && screen.config.present_mode != wgpu::PresentMode::AutoVsync;
@@ -453,14 +474,20 @@ impl Shell<'_> {
             self.parts.add(game.measured());
             self.card.add(game.renderer().times());
         }
+        let worked = worked + begun.elapsed();
         window.pre_present_notify();
         game.renderer().show(texture);
+        if ahead && !game.is_worn() && game.settings().graphics.low_latency {
+            // what the player does meanwhile is in the next picture
+            game.renderer().catch_up();
+        }
         self.recovery.picture(now);
         if game.progress() == Some(Progress::Playing)
             && let Some(mark) = &mut self.mark
         {
             mark.enter(Phase::Running);
         }
+        self.follow_pace(seconds, worked, Duration::ZERO);
         self.obey(events);
     }
 
@@ -498,6 +525,8 @@ impl Shell<'_> {
             if let Some(screen) = &mut self.screen {
                 // no picture may be on its way into a surface which is made anew
                 game.renderer().settle();
+                screen.config.desired_maximum_frame_latency = WAITING;
+                self.pairing.forget();
                 let mode = present_mode(&settings, game.is_worn());
                 screen.present_as(mode);
             }
@@ -745,7 +774,7 @@ impl ApplicationHandler for Shell<'_> {
         } else {
             frame_time(limit)
         };
-        self.next = self.pacer.next_frame(Instant::now(), frame);
+        self.next = self.pacer.next_frame(Instant::now(), frame).max(self.hold.take());
         events.set_control_flow(match self.next {
             Some(next) => ControlFlow::WaitUntil(next - EARLY),
             None => ControlFlow::Poll,

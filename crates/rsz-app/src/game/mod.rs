@@ -150,6 +150,8 @@ struct Meter {
     work: f64,
     worst: f64,
     since: f64,
+    /// Share of the frames which had a picture made before them.
+    made: f64,
 }
 
 /// The file of a picture which was saved, or why it wasn't.
@@ -601,6 +603,15 @@ impl Game {
         self.renderer.measure(shown);
     }
 
+    /// Whether the world goes on before the eyes of the player, so that there is something between two pictures of it.
+    pub fn goes_on(&self) -> bool {
+        let State::Playing(play) = &self.state else {
+            return false;
+        };
+        let pace = play.scene().pace;
+        !pace.paused && pace.speed != 0.0 && self.menus.iter().all(|menu| menu.is_window())
+    }
+
     /// The settings of the renderer, by all the player chose.
     fn of_renderer(&self) -> rsz_render::Settings {
         self.for_eyes(made_for(&self.renderer.gpu, &self.settings, &self.wishes))
@@ -692,7 +703,15 @@ impl Game {
             before.height,
             before.vsync,
             before.monitor,
-        ) != (now.window, now.width, now.height, now.vsync, now.monitor);
+            before.frame_generation,
+        ) != (
+            now.window,
+            now.width,
+            now.height,
+            now.vsync,
+            now.monitor,
+            now.frame_generation,
+        );
         if let Some(dir) = &self.setup.settings_dir
             && let Err(failure) = self.setup.settings.save(dir)
         {

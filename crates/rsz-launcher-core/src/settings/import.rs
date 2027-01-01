@@ -184,6 +184,18 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     take("graphics.headset", switch("vr.enabled"));
     // the original draws less far to get there, and here the picture gets smaller
     take("graphics.max_fps", number("fpslimit"));
+    // the original makes up to three pictures between, with the help of NVIDIA
+    let generated = ini.of("gfx.framegeneration", |word| match word {
+        "off" | "no" | "1" => Some("off"),
+        "x2" | "x3" | "x4" => Some("x2"),
+        _ => None,
+    });
+    take("graphics.frame_generation", generated.map(Json::from));
+    let reflex = ini.of("gfx.reflex", |word| match word {
+        "boost" | "2" => Some(true),
+        _ => fine::switch(word),
+    });
+    take("graphics.low_latency", reflex.map(Json::from));
     take("graphics.dynamic_fps", number("targetfps"));
     take("graphics.field_of_view", number("fieldofview"));
     let samples = ini.number("multisampling").map(|level| match level as i64 {

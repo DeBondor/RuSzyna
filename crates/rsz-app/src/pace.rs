@@ -5,6 +5,8 @@
 //! The pictures are put on a steady beat instead of sleeping off what is left of each one, so a sleep which takes too long is
 //! made up for by the next one, and the rate comes to the limit on average.
 
+pub mod pairing;
+
 use std::time::{Duration, Instant};
 
 /// Keeps the beat.

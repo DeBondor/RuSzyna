@@ -50,6 +50,7 @@ extern crate self as rsz_render;
 pub mod animals;
 pub mod avatar;
 mod batches;
+mod between;
 mod bending;
 mod buffers;
 pub mod camera;
@@ -108,6 +109,7 @@ pub mod upscale;
 pub mod upscaling;
 pub mod windscreen;
 
+pub use between::{Page, Pair};
 pub use camera::Camera;
 pub use collect::Counts;
 pub use eyes::{EyeInput, Panel};

@@ -7,6 +7,7 @@ mod data;
 mod finishing;
 mod gather;
 mod making;
+mod pair;
 pub(crate) mod painter;
 mod passes;
 mod range;
@@ -17,6 +18,7 @@ use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 
 use crate::avatar::body::Body;
+use crate::between::{Moment, PLAIN};
 use crate::buffers::Growing;
 use crate::camera::{View, jitter};
 use crate::collect::{Collector, Counts, Eye};
@@ -54,6 +56,7 @@ use canvases::Canvases;
 use finishing::Finisher;
 use gather::{Buffers, Maps, ShadowsOf};
 use painter::Painter;
+use pair::Pairs;
 use passes::{Recorder, WORTH_HALVING};
 use range::{Range, Took};
 pub use views::{ExtraView, ViewTarget};
@@ -162,6 +165,7 @@ pub struct Renderer {
     /// The frames the card may still have to draw, the oldest first.
     given: std::collections::VecDeque<wgpu::SubmissionIndex>,
     finisher: Finisher,
+    pairs: Pairs,
     /// Batches from which the scene is drawn in two passes.
     halves_from: usize,
     /// Seconds since the brightness of the picture was looked at.
@@ -224,7 +228,7 @@ impl Renderer {
         };
         let mut timers = Timers::default();
         timers.switch(gpu, detail(false, &needs));
-        Self {
+        let mut renderer = Self {
             kinds: Kinds::new(gpu, &pipelines.models),
             pipelines,
             resolve: resolve_for(gpu, shape),
@@ -262,6 +266,7 @@ impl Renderer {
             ],
             given: Default::default(),
             finisher: Finisher::new(),
+            pairs: Pairs::default(),
             halves_from: WORTH_HALVING,
             since_exposed: 0.0,
             past: None,
@@ -276,7 +281,10 @@ impl Renderer {
             left_out,
             settings,
             gpu: gpu.clone(),
-        }
+        };
+        let settings = renderer.settings.clone();
+        renderer.set_pairs(&settings);
+        renderer
     }
 
     /// The settings in use.
@@ -329,6 +337,7 @@ impl Renderer {
             });
         }
         self.timers.switch(&self.gpu, detail(self.measuring, &self.needs));
+        self.set_pairs(&settings);
         self.settings = settings;
     }
 
@@ -887,12 +896,34 @@ impl Renderer {
             at_once: look.cut,
             fixed: (!settings.auto_exposure).then(|| fixed_exposure(&light, sun_share, sky_share)),
         };
-        recorder.finish(
-            target,
-            (turn.own_exposure && !waits).then_some(exposure),
-            settings.bloom,
-        );
-        recorder.eye(&mut self.eyes, target);
+        let exposure = (turn.own_exposure && !waits).then_some(exposure);
+        let pair = turn.first.then(|| self.pairs.begin(target.view)).flatten();
+        if let (Some(wanted), Some(between)) = (pair, &mut self.pairs.between) {
+            let clean = Target {
+                view: &between.next(&gpu, shown),
+                format: PLAIN,
+                size: shown,
+            };
+            recorder.finish(&clean, exposure, settings.bloom);
+            let moment = Moment {
+                drawn,
+                shown,
+                depth: &recorder.canvases.one.depth,
+                motion: &recorder.canvases.one.motion,
+                near: camera.near,
+                half: Vec2::new(half * aspect, half),
+                cut: look.cut,
+            };
+            let mark = recorder.timers.start(&mut recorder.encoder, "between");
+            self.pairs.made = between.take(&gpu, &mut recorder.encoder, &moment, wanted);
+            recorder.timers.stop(&mut recorder.encoder, mark);
+            if let Some(made) = between.pages().made().filter(|_| self.pairs.made) {
+                recorder.interface(&mut self.painter, &Target { view: &made, ..*target });
+            }
+        } else {
+            recorder.finish(target, exposure, settings.bloom);
+            recorder.eye(&mut self.eyes, target);
+        }
         recorder.interface(&mut self.painter, target);
         let windscreen_crashed = recorder.effects.windscreen.is_crashed();
         let (mut encoder, parts) = (recorder.encoder, recorder.parts);

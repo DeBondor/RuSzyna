@@ -235,6 +235,7 @@ pub fn effect_label(key: &str) -> Message {
         "windscreen" => say!("setting.graphics.windscreen"),
         "contact shadows" => say!("effect.contact_shadows"),
         "line dust" => say!("setting.graphics.line_dust"),
+        "frame generation" => say!("setting.graphics.frame_generation"),
         "ray tracing" => say!("setting.graphics.ray_tracing"),
         "scene" => say!("effect.scene"),
         other => Message::plain(other),

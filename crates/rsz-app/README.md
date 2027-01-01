@@ -60,6 +60,17 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | Ctrl + wheel | the picture is magnified, and stays so; the middle button does it while held |
 | Ctrl + digit | to a kept place of the free camera, or keeps this one |
 
+### Two pictures for a frame
+
+With `graphics.frame_generation` the window gets two pictures for a drawn frame: the one between it and the last one, then its own
+(`shell/window/pairs.rs`; how it is made is in [`between`](../rsz-render/src/between/README.md)). The screen keeps the beat (VSync), as `wgpu` has no
+other clock for pictures. `pace/pairing.rs` decides from frame to frame: nothing is made while the computer keeps up with the screen by itself, in menus, in a
+pause, while loading, after a jump of the camera or the clock, and below 8 frames a second. The counter of frames shows both numbers.
+
+What it costs, by a simulated screen (`pace/pairing/tests.rs`): at most half as many frames are drawn as the screen shows pictures, and what the controls do is seen up to
+a picture and a half of the screen later. `graphics.low_latency` reads the controls later and takes most of that back where there is time to spare; without VSync it
+lets no more than one frame wait for the card.
+
 ## Driven by a tool
 
 A build with the Cargo feature `diagnostics`, which is off by default, can be looked at and driven by a program on the same computer. Without the

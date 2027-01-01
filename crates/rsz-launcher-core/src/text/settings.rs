@@ -555,6 +555,32 @@ pub(super) const TEXTS: super::Table = &[
         "A lower limit makes a laptop quieter. 0 is no limit.",
         "Niższy limit ucisza laptopa. 0 oznacza brak limitu.",
     ),
+    (
+        "setting.graphics.frame_generation",
+        "Frame generation",
+        "Generowanie klatek",
+    ),
+    (
+        "setting.graphics.frame_generation.help",
+        "Between each two drawn frames another one is made of both, so the picture moves more smoothly when the computer draws fewer frames than the screen shows. It costs graphics card time, the picture follows your controls later, and edges of moving things may blur. The game always waits for the screen (VSync) then, and no frames are made while the computer keeps up with the screen by itself.",
+        "Między każdymi dwiema narysowanymi klatkami powstaje z nich jeszcze jedna, więc obraz porusza się płynniej, gdy komputer rysuje mniej klatek, niż pokazuje ekran. Kosztuje to czas karty graficznej, obraz później reaguje na sterowanie, a krawędzie ruchomych rzeczy mogą się rozmywać. Gra zawsze czeka wtedy na ekran (VSync), a dopóki komputer sam za nim nadąża, klatki nie powstają.",
+    ),
+    ("setting.graphics.frame_generation.off", "Off", "Wyłączone"),
+    (
+        "setting.graphics.frame_generation.x2",
+        "Twice as many frames",
+        "Dwa razy więcej klatek",
+    ),
+    (
+        "setting.graphics.low_latency",
+        "Quicker answer to the controls",
+        "Szybsza reakcja na sterowanie",
+    ),
+    (
+        "setting.graphics.low_latency.help",
+        "The game reads the controls as late as it can, so that no frame waits in a queue. It helps when the graphics card is the limit and VSync is off, and with frame generation. It may cost a few frames when the processor is the limit.",
+        "Gra odczytuje sterowanie najpóźniej, jak się da, żeby klatki nie czekały w kolejce. Pomaga, gdy ogranicza karta graficzna, a VSync jest wyłączony, oraz przy generowaniu klatek. Gdy ogranicza procesor, może kosztować kilka klatek.",
+    ),
     ("setting.graphics.field_of_view", "Field of view", "Pole widzenia"),
     (
         "setting.graphics.field_of_view.help",

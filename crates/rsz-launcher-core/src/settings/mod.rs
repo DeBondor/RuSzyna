@@ -155,6 +155,17 @@ pub enum LineDust {
     DustAndSnow,
 }
 
+/// Pictures made between the drawn ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FrameGeneration {
+    /// Only what is drawn is shown.
+    #[default]
+    Off,
+    /// One between each two: twice as many are shown.
+    X2,
+}
+
 /// How a picture drawn smaller is enlarged. The words are those of `rsz_render`, but for `dlss`, which only some builds have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -347,6 +358,10 @@ sections! {
         vsync: bool = true,
         /// The most pictures a second, 0 for no limit.
         max_fps: u32 = 0,
+        /// Pictures are made between the drawn ones, so that more are shown than the computer can draw.
+        frame_generation: FrameGeneration = FrameGeneration::Off,
+        /// The controls are read as late as they can be, so that no frame made of them stands in a queue.
+        low_latency: bool = false,
         /// How wide the player sees, degrees from the top to the bottom.
         field_of_view: f64 = 45.0,
         /// The game is seen through a headset for virtual reality, if there is one.

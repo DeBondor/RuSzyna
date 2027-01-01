@@ -32,7 +32,7 @@ const LEFT: &[(&str, &str)] = &[
          gfx.postfx.autoexposure.max gfx.postfx.autoexposure.max.cab gfx.postfx.autoexposure.min \
          gfx.postfx.autoexposure.speed.bright gfx.postfx.autoexposure.speed.dark gfx.postfx.bloom.intensity \
          gfx.postfx.bloom.threshold gfx.postfx.motionblur.format gfx.precipitation.flakes gfx.precipitation.gpu \
-         gfx.precipitation.particles gfx.reflections.framerate gfx.reflex gfx.resource.move gfx.resource.sweep gfx.retina gfx.shadergamma \
+         gfx.precipitation.particles gfx.reflections.framerate gfx.resource.move gfx.resource.sweep gfx.retina gfx.shadergamma \
          gfx.shaders.binaries gfx.shading gfx.shadow.angle.min gfx.shadow.blend gfx.shadow.cascade.interval gfx.shadow.sdsm \
          gfx.shadow.sdsm.split gfx.shadows.cab.range gfx.skinning.gpu gfx.skippipeline gfx.skiprendering gfx.skyvisibility.sun \
          gfx.skyvisibility.tunnels gfx.smoke.gpu gfx.smoke.lighting gfx.stars.brightness gfx.sun.disc gfx.textures.releasedistance \
@@ -82,7 +82,7 @@ const LEFT: &[(&str, &str)] = &[
     ),
     (
         "settings.left.missing",
-        "extraviewport fireworks gfx.framegeneration isolatedtrainnumber \
+        "extraviewport fireworks isolatedtrainnumber \
          python.displaywindows python.viewport rendercab screens.display ui.viewports wireframe",
     ),
     ("settings.left.monitor", "fullscreenmonitor"),

@@ -491,6 +491,8 @@ impl Effects {
             } else {
                 globe
             },
+            all_moves: all.all_moves || settings.frame_generation,
+            times: all.times || settings.frame_generation,
             ..all
         }
     }

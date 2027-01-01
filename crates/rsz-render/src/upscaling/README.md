@@ -116,7 +116,7 @@ works or costs anything until the temporal anti-aliasing is chosen.
 
 ## Missing
 
-- DLSS on a real card, see above; DLSS ray reconstruction; frame generation of either kind; XeSS; MetalFX.
+- DLSS on a real card, see above; DLSS ray reconstruction; NVIDIA's frame generation (AMD's is in `../between`); XeSS; MetalFX.
 - Integrated graphics and cards of other makers were not there to measure on, and no Apple computer: naga writes the shaders for Metal, no
   more.
 - Shadows which move over still ground leave short trails: their movement is not known, and the search for changed light finds them late.

@@ -91,10 +91,21 @@ impl Renderer {
         self.finisher.after(move || queue.present(texture));
     }
 
+    /// Waits until the card has begun the last frame, so that the next one doesn't stand in a queue: whatever it is made of may be asked for
+    /// that much later. The card never stands still for it, but the processor can't prepare the next frame while the last one is given away.
+    pub fn catch_up(&mut self) {
+        self.settle();
+        self.wait_for(1);
+    }
+
     /// Waits until the card has done all frames but the last few. A window does so by itself; pictures without one would be given to the
     /// card faster than it draws them, and what each brings to it stays in memory until then.
     pub(super) fn wait_for_card(&mut self) {
-        while self.given.len() >= MOST_AHEAD {
+        self.wait_for(MOST_AHEAD - 1);
+    }
+
+    fn wait_for(&mut self, left: usize) {
+        while self.given.len() > left {
             let wait = wgpu::PollType::Wait {
                 submission_index: self.given.pop_front(),
                 timeout: Some(std::time::Duration::from_secs(2)),
