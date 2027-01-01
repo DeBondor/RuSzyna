@@ -41,6 +41,8 @@ pub struct Scene {
     pub models: Arc<BTreeMap<InstanceId, ModelChange>>,
     /// What an instructor has put onto the tracks. Another `Arc` whenever one came or went.
     pub obstacles: Arc<[ObstacleScene]>,
+    /// How the disconnectors of the overhead line stand, in the order of the catenary. Another `Arc` whenever one was switched.
+    pub disconnectors: Option<Arc<[rsz_track::catenary::Switch]>>,
     /// The models which events hide or move, for they are no part of the ground to walk on.
     pub changing: Arc<HashSet<InstanceId>>,
     /// Those of them near the player with something to bump into, as they stand now, by their numbers for the walkers. Another `Arc` for
@@ -51,6 +53,8 @@ pub struct Scene {
     /// The state of the tracks once it differs from the scenery: which switches are set and how far their blades are. Another
     /// `Arc` whenever something of it which is seen changed.
     pub tracks: Option<Arc<rsz_track::State>>,
+    /// The tracks and wires which events have hidden or shown. Another `Arc` whenever one of them changed.
+    pub shown: Arc<rsz_sim::objects::Shown>,
     /// How far trains have cleared the tracks of the snow which was brought, by the tracks. None yet: nobody has. Another `Arc` once a
     /// second at most.
     pub swept: Option<Arc<BTreeMap<TrackId, Cleared>>>,

@@ -4,8 +4,9 @@
 use rsz_scenery::{Entry, Item};
 use rsz_sim::load::line::read_line;
 use rsz_text::Diagnostics;
-use rsz_track::catenary::powerline::{Catalog, PowerLines};
+use rsz_track::catenary::powerline::PowerLines;
 use rsz_track::catenary::{Catenary, Poles, Ropes, Weather, WireShape};
+use rsz_track::power_lines::{LampInstance, LampModels, PowerCatalog};
 use rsz_vfs::Vfs;
 
 /// The lines made by types.
@@ -27,6 +28,10 @@ pub struct Structures {
     pub line: Option<TypedLine>,
     /// The power lines.
     pub power: PowerLines,
+    /// The models of the lamps on their poles, where the catalogues name some.
+    pub lamps: LampModels,
+    /// Those of all poles, in the order of the poles.
+    hung: Vec<LampInstance>,
     /// How strongly each span of each of them is drawn, pascals.
     stresses: Vec<Vec<f64>>,
 }
@@ -47,12 +52,17 @@ impl Structures {
             }
         });
         let is_power = |entry: &Entry| matches!(&entry.item, Item::Other { kind, .. } if matches!(&**kind, "powerline" | "powerpole"));
-        let power = if entries.iter().any(is_power) {
-            let catalog = Catalog::open(files, "data/powerline_catalog.txt").unwrap_or_default();
-            PowerLines::new(entries, &catalog, diagnostics)
-        } else {
-            PowerLines::default()
-        };
+        let (mut power, mut lamps) = (PowerLines::default(), LampModels::default());
+        if entries.iter().any(is_power) {
+            // the folders of all models are looked through for the catalogues which lie there
+            let catalog = PowerCatalog::open(files, files).unwrap_or_default();
+            for remark in &catalog.remarks {
+                tracing::warn!("{remark}");
+            }
+            power = PowerLines::new(entries, &catalog.catalog, diagnostics);
+            lamps = LampModels::hang(&mut power, &catalog, files, diagnostics);
+        }
+        let hung = lamps.instances(&power).collect();
         let stresses = power
             .lines
             .iter()
@@ -61,8 +71,17 @@ impl Structures {
         Self {
             line,
             power,
+            lamps,
+            hung,
             stresses,
         }
+    }
+
+    /// The lamps of a pole which are models.
+    pub fn lamps_of(&self, pole: usize) -> &[LampInstance] {
+        let first = self.hung.partition_point(|lamp| lamp.pole < pole);
+        let count = self.hung[first..].partition_point(|lamp| lamp.pole == pole);
+        &self.hung[first..first + count]
     }
 
     /// How strongly a span of a power line is drawn. Nothing where nothing hangs.

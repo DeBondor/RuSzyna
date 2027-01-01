@@ -18,6 +18,7 @@ use crate::content::ground::height_in;
 use crate::content::materials::MaterialSpec;
 use crate::stage::book::{Book, Use};
 use crate::stage::land::{Cell, cell_distance, cell_of};
+use crate::stage::line::swept::{Covers, add_beams};
 
 /// So much farther away a chunk keeps the level it has.
 const SLACK: f64 = 1.15;
@@ -92,6 +93,8 @@ pub struct Materials {
     surfaces: [MaterialId; 4],
     /// The ballast by its name: as the scenery has it, and without the sleepers painted on it.
     ballast: HashMap<Name, [MaterialId; 2]>,
+    /// Those of the models of sleepers and timbers the scenery names.
+    beams: Covers,
     grey: MaterialId,
 }
 
@@ -108,9 +111,11 @@ impl Materials {
             });
             Some((name.clone(), made))
         });
+        let ballast = ballast.collect();
         Self {
             surfaces,
-            ballast: ballast.collect(),
+            ballast,
+            beams: Covers::of_beams(&content.look, &content.materials, book, resources, grey),
             grey,
         }
     }
@@ -297,6 +302,7 @@ pub fn part(content: &Content, look: &Look, chunk: ChunkId, level: Level, materi
     for (heaps, model) in heaps.into_iter().zip(&mut models) {
         finish(heaps, model);
     }
+    add_beams(&mut models[2], &built.models, &materials.beams);
     Part {
         origin: built.origin,
         models,

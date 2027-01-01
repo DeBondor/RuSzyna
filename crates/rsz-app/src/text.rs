@@ -368,6 +368,29 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("look.switch_branch", "Set aside", "Ustawiona na bok"),
     ("look.door", "Door", "Drzwi"),
     ("look.door_open", "Open", "Otwarte"),
+    (
+        "look.disconnector",
+        "Disconnector {name} ({card})",
+        "Odłącznik {name} ({card})",
+    ),
+    ("look.disconnector_closed", "Closed", "Zamknięty"),
+    ("look.disconnector_open", "Open", "Otwarty"),
+    ("look.disconnector_earthed", "Earthed", "Uszyniony"),
+    (
+        "look.disconnector_to_closed",
+        "Left click: close",
+        "Lewy przycisk myszy: zamknij",
+    ),
+    (
+        "look.disconnector_to_open",
+        "Left click: open",
+        "Lewy przycisk myszy: otwórz",
+    ),
+    (
+        "look.disconnector_to_earthed",
+        "Left click: earth",
+        "Lewy przycisk myszy: uszynij",
+    ),
     ("look.door_closed", "Closed", "Zamknięte"),
     (
         "look.lamps",

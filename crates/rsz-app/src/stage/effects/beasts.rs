@@ -175,7 +175,7 @@ impl Beasts {
             }
         }
         self.wires.clear();
-        for wire in &round.content.wires {
+        for wire in round.content.wires.iter().filter(|wire| wire.visible) {
             let [start, end] = wire.contact;
             if start.distance(round.eye).min(end.distance(round.eye)) < WIRES {
                 self.wires.push(Wire { start, end });

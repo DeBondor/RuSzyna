@@ -488,6 +488,10 @@ impl Play {
         });
         match found.map(|found| found.thing) {
             Some(Thing::Model(model)) => self.act(click::on_model(model, shift, true)),
+            Some(Thing::Disconnector(index)) => self.act(Act::Do {
+                action: Box::new(rsz_sim::Action::Disconnector { index: index as u32 }),
+                afar: true,
+            }),
             // whoever is on foot may still reach what is next to the camera
             _ if !self.scene.drives => self.use_picked(),
             _ => {}

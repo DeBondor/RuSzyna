@@ -65,6 +65,9 @@ use lights::Around;
 use line::ahead::Ahead;
 use line::built::{self, Built};
 use line::growth::{self, Growth, Piece};
+use line::laid::{self, Laid};
+use line::lamps;
+use line::levers::Levers;
 use line::rails::{self, Rails};
 use line::wires::Wires;
 use objects::{Objects, SkinKey};
@@ -96,6 +99,8 @@ pub struct Reach {
     pub quality: rsz_render::Quality,
     /// Rails, sleepers and fastenings in 3D. Nothing: as the original draws them.
     pub rails: Option<rails::Reach>,
+    /// What lies along curves: platforms, walls, fences. Nothing: it isn't drawn.
+    pub laid: Option<laid::Reach>,
     /// Blades of grass on sceneries which know nothing of them. Nothing: none.
     pub grass: Option<f64>,
 }
@@ -116,6 +121,7 @@ impl Reach {
             objects: objects * factor,
             quality,
             rails: rails::Reach::of(quality, factor),
+            laid: Some(laid::Reach::of(quality, factor, tracks * factor)),
             grass: None,
         }
     }
@@ -149,6 +155,10 @@ enum Source {
     Table(TrackId),
     /// A square of what was built along the line.
     Built(usize),
+    /// A square of what lies along curves.
+    Laid(usize),
+    /// A lamp of poles of power lines, lit or dark.
+    PoleLamp(usize, bool),
     /// Somebody of the installation, as a player looks.
     Person(PersonLook),
 }
@@ -174,6 +184,9 @@ enum Answer {
     Blades(TrackId, Option<PreparedModel>),
     Table(TrackId, Option<PreparedModel>),
     Built(usize, Detail, u32, Box<built::Part>),
+    /// What lies along curves was made, and a square of it for the card.
+    LaidAll(Box<laid::Made>),
+    Laid(usize, Detail, u32, Box<PreparedModel>),
     Growth(Piece, Option<Arc<Ground>>),
     /// The tracks were bent: how they look now, and which chunks are others.
     Bent(u32, Arc<Look>, Vec<ChunkId>),
@@ -214,6 +227,8 @@ struct TrackCell {
     steel_section: Option<SectionId>,
     ballast: Option<(ModelId, DVec3)>,
     ballast_section: Option<SectionId>,
+    /// What was hidden when it was made.
+    shown: Arc<rsz_sim::objects::Shown>,
 }
 
 struct Switch {
@@ -261,6 +276,8 @@ pub struct Stage {
     rails: Rails,
     wires: Wires,
     built: Built,
+    laid: Laid,
+    levers: Levers,
     growth: Growth,
     /// Where the player's train goes.
     ahead: Ahead,
@@ -269,6 +286,8 @@ pub struct Stage {
     /// How often the tracks were bent.
     bent: u32,
     track_state: Option<Arc<rsz_track::State>>,
+    /// The tracks and wires events have hidden or shown.
+    shown: Arc<rsz_sim::objects::Shown>,
     switches: HashMap<TrackId, Switch>,
     walk: HashMap<footing::Cell, Option<Arc<Footing>>>,
     /// The last asking for each square to walk on, and how many there were.
@@ -358,6 +377,8 @@ impl Stage {
             rails,
             wires: Wires::default(),
             built: Built::new(&content),
+            laid: Laid::default(),
+            levers: Levers::new(content.structures.line.as_ref().map(|line| &line.catenary)),
             growth,
             ahead: Ahead::default(),
             passings: Vec::new(),
@@ -371,6 +392,7 @@ impl Stage {
                 .collect(),
             bent: 0,
             track_state: None,
+            shown: Arc::default(),
             switches: HashMap::new(),
             walk: HashMap::new(),
             walk_asked: HashMap::new(),
@@ -558,6 +580,12 @@ impl Stage {
             eye,
             &mut self.instances,
         );
+        self.levers.update(
+            scene.disconnectors.as_ref(),
+            dt.into(),
+            &mut renderer.resources,
+            &mut self.instances,
+        );
         self.laps.lap("stage: switches and wires");
         let wets_glass = renderer.settings().windscreen.water;
         let view = trains::View {
@@ -577,7 +605,7 @@ impl Stage {
             &mut self.lamps,
             &mut self.shelters,
         );
-        self.lamps.extend(self.built.lamps(lights::is_dark(around)));
+        self.light_poles(renderer, around, dt);
         for kind in self.trains.take_unread() {
             let content = Arc::clone(&self.content);
             // the vehicle isn't drawn before it is there
@@ -800,6 +828,18 @@ impl Stage {
                     self.ask_built(number, detail, version, rank);
                 }
             }
+            Source::Laid(number) => {
+                if let Some((detail, version)) = self.laid.again(number) {
+                    self.ask_laid(number, detail, version, rank);
+                }
+            }
+            Source::PoleLamp(number, is_lit) => self.jobs.give(rank, move || {
+                let Some(lamp) = content.structures.lamps.models.get(number) else {
+                    return Some(Answer::NoModel(id));
+                };
+                let loaded = lamps::load(lamp, is_lit, &content.materials);
+                Some(Answer::Read(id, loaded, source, Known::default()))
+            }),
         }
     }
 
@@ -837,12 +877,13 @@ impl Stage {
                 Arc::clone(&self.rails.chunks),
             )
         });
+        let shown = Arc::clone(&self.shown);
         self.jobs.give(rank, move || {
             let rails = rails.as_ref().map(|(look, materials, chunks)| {
                 let chunks = chunks.get(&cell).map(Vec::as_slice).unwrap_or_default();
                 (&**look, &**materials, chunks)
             });
-            let part = land::track_part(&content, &lines, &materials, grey, cell, rails);
+            let part = land::track_part(&content, &lines, &materials, grey, cell, rails, &shown);
             Some(Answer::Tracks(cell, Box::new(part)))
         });
     }
@@ -882,6 +923,19 @@ impl Stage {
         }
     }
 
+    fn ask_laid(&mut self, number: usize, detail: Detail, version: u32, rank: f32) {
+        if let Some(order) = self.laid.order(number) {
+            self.jobs.give(rank, move || {
+                Some(Answer::Laid(
+                    number,
+                    detail,
+                    version,
+                    Box::new(order.make(detail)),
+                ))
+            });
+        }
+    }
+
     fn ask_growth(&mut self, piece: Piece, rank: f32) {
         let (content, soil) = (Arc::clone(&self.content), Arc::clone(self.growth.soil()));
         let grid = Arc::clone(&self.grid);
@@ -911,18 +965,20 @@ impl Stage {
         });
     }
 
-    /// The heat bent tracks, or they were laid straight again: these.
+    /// The heat bent tracks or they were laid straight again, or an event hid or showed them: these.
     fn ask_bent(&mut self, tracks: Vec<TrackId>) {
         self.bent += 1;
         let (content, version) = (Arc::clone(&self.content), self.bent);
-        let state = self.track_state.clone();
+        let (state, shown) = (self.track_state.clone(), Arc::clone(&self.shown));
         self.jobs.give(1.0, move || {
             let mut network = content.network.clone();
             if let Some(state) = &state {
                 network.restore(state);
             }
-            let mut look = look_of(&content.network, &content.entries, &content.track_textures);
+            let files = (&content.files, &content.along, &*content.diagnostics);
+            let mut look = look_of(&content.network, &content.entries, &content.track_textures, files);
             let changed = look.refresh(&network, &tracks);
+            look.leave_out(|track| !land::is_shown(&shown, track));
             Some(Answer::Bent(version, Arc::new(look), changed))
         });
     }
@@ -1049,6 +1105,14 @@ impl Stage {
             }
             Answer::Built(number, detail, version, part) => {
                 self.take_built(renderer, number, detail, version, *part);
+            }
+            Answer::LaidAll(made) => {
+                self.laid.take(*made, &mut self.book, resources, self.grey);
+                // the squares of it are asked for with the next look around
+                self.looked_from = None;
+            }
+            Answer::Laid(number, detail, version, model) => {
+                self.take_laid(renderer, number, detail, version, *model);
             }
             Answer::Bent(version, look, chunks) => {
                 if version != self.bent {
@@ -1266,6 +1330,8 @@ pub(crate) mod ids {
     pub const SWITCH: u64 = 1 << 44;
     pub const TABLE: u64 = 1 << 45;
     pub const WIRE: u64 = 1 << 46;
+    pub const LAMP: u64 = 1 << 47;
+    pub const LEVER: u64 = 1 << 48;
 }
 
 /// Whether a model is that of a cab.

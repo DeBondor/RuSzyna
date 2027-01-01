@@ -5,6 +5,9 @@
 //! scenery. Near the camera they are put into every frame, so that the wind sways them and the ice makes them thicker, and what is within
 //! reach of the hand is round.
 
+use std::sync::Arc;
+
+use rsz_core::WireId;
 use rsz_core::glam::{DMat4, DQuat, DVec3, Vec3, Vec4};
 use rsz_dynamics::weather::{Settings as WeatherPhysics, sway_profile, wire_sway};
 use rsz_render::frame::{Instance, Wire};
@@ -12,6 +15,7 @@ use rsz_render::material::{Features, MaterialDesc};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::{ModelId, PreparedModel, Resources};
 use rsz_scenery::{Traction, WireMaterial};
+use rsz_sim::objects::Shown;
 use rsz_track::catenary::solid::Material;
 use rsz_track::mesh::wire_lines;
 
@@ -43,6 +47,24 @@ pub enum StrandId {
     Typed(u32),
     /// A span of a power line: the line and the number of the span.
     Power(u32, u32),
+}
+
+impl StrandId {
+    /// Whether it is seen: as the scenery says, or as an event has said since. Events know only those of the older kind.
+    pub fn is_seen(self, content: &Content, shown: &Shown) -> bool {
+        match self {
+            Self::Span(number) => {
+                let own = || {
+                    content
+                        .wires
+                        .get(number as usize)
+                        .is_some_and(|span| span.visible)
+                };
+                shown.wires.get(&WireId(number)).copied().unwrap_or_else(own)
+            }
+            Self::Typed(_) | Self::Power(..) => true,
+        }
+    }
 }
 
 /// A straight piece of a wire.
@@ -285,6 +307,8 @@ pub struct Wires {
     looked_from: Option<DVec3>,
     /// The ice their colours were worked out with.
     ice: [f32; 4],
+    /// Which of them events have hidden or shown.
+    shown: Arc<Shown>,
     lines: Vec<Wire>,
     /// A round one for each colour.
     round: Vec<([u8; 3], ModelId)>,
@@ -294,6 +318,12 @@ impl Wires {
     /// The lines of the last [`Wires::update`].
     pub fn lines(&self) -> &[Wire] {
         &self.lines
+    }
+
+    /// Takes over what events have hidden or shown.
+    pub fn show(&mut self, shown: &Arc<Shown>) {
+        self.shown = Arc::clone(shown);
+        self.looked_from = None;
     }
 
     fn look(&mut self, content: &Content, lines: &Lines, eye: DVec3) {
@@ -307,6 +337,9 @@ impl Wires {
         let mut old = std::mem::take(&mut self.strands);
         let near = lines.wires_near(eye, NEAR + 2.0 * STEP);
         for id in near {
+            if !id.is_seen(content, &self.shown) {
+                continue;
+            }
             let known = old.iter().position(|known| known.id == id);
             let strand = match known {
                 Some(place) => old.swap_remove(place),

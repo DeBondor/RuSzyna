@@ -43,6 +43,7 @@ use crate::content::vehicle::VehicleKind;
 use crate::devices::programs::Board;
 use crate::session::Party;
 use crate::session::saving::{SaveWish, Saver};
+use crate::stage::line::levers;
 use crate::text::{plain, say, say_with};
 use crate::world::looks;
 use crate::world::scene::{
@@ -124,6 +125,7 @@ pub struct RunningWorld {
     models: Arc<BTreeMap<InstanceId, ModelChange>>,
     /// What an instructor has put down.
     obstacles: Arc<[ObstacleScene]>,
+    disconnectors: Option<Arc<[rsz_track::catenary::Switch]>>,
     /// Whether each track-side protection point model is currently hidden by its memory cell.
     hidden_points: Vec<bool>,
     /// Buttons pressed by hand, to be let go after the next frame.
@@ -188,6 +190,7 @@ impl RunningWorld {
             swept_at: f64::NEG_INFINITY,
             models: Arc::default(),
             obstacles: Arc::default(),
+            disconnectors: None,
             hidden_points: vec![false; content.point_models.len()],
             pressed: Vec::new(),
             cab: None,
@@ -418,6 +421,7 @@ impl RunningWorld {
                 model: *model,
                 shift: false,
             }),
+            Thing::Disconnector(index) => self.attempt(&Action::Disconnector { index: *index as u32 }),
             Thing::Track(track) => {
                 let is_switch = self
                     .simulation
@@ -482,6 +486,7 @@ impl RunningWorld {
                 (say("look.door"), vec![say(state)])
             }
             Thing::Track(id) => looks::track(self.simulation.network(), *id)?,
+            Thing::Disconnector(index) => levers::describe(&self.simulation, *index)?,
             Thing::Model(id) => {
                 let lights = self.models.get(id).and_then(|change| change.lights.as_deref());
                 looks::model(&self.content, *id, lights)?
@@ -898,6 +903,7 @@ impl World for RunningWorld {
         self.with_outside(Outside::serve);
         self.reporter.answer(&self.simulation, self.me);
         self.follow_obstacles();
+        levers::follow(&mut self.disconnectors, &self.simulation);
         let share = if self.halfway && self.moved { 0.5 } else { 1.0 };
         let view = self.simulation.view();
         let vehicles = view.vehicles().filter_map(|seen| {
@@ -932,6 +938,7 @@ impl World for RunningWorld {
         scene.vehicles.sort_by_key(|vehicle| vehicle.id);
         scene.models = Arc::clone(&self.models);
         scene.obstacles = Arc::clone(&self.obstacles);
+        scene.disconnectors.clone_from(&self.disconnectors);
         scene.changing = Arc::clone(self.simulation.content().footing.changing());
         let things = self.simulation.folk().ground().things();
         scene.things = things.map(|(id, chunk)| (id, Arc::clone(chunk))).collect();
@@ -941,6 +948,9 @@ impl World for RunningWorld {
             self.tracks = Some(Arc::new(network.seen()));
         }
         scene.tracks = self.tracks.clone();
+        if !Arc::ptr_eq(&scene.shown, self.simulation.objects().shown()) {
+            scene.shown = Arc::clone(self.simulation.objects().shown());
+        }
         if network.sweeps() != self.sweeps && (network.time() - self.swept_at).abs() >= SWEPT_EVERY {
             (self.sweeps, self.swept_at) = (network.sweeps(), network.time());
             self.swept = Some(Arc::new(network.swept()));

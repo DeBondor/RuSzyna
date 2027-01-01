@@ -116,6 +116,10 @@ pub(super) const SETTINGS: &[Entry] = &[
     detail("graphics.lamp_light", LEVELS),
     detail("graphics.windscreen", LEVELS),
     detail("graphics.track", LEVELS),
+    detail(
+        "graphics.laid_models",
+        Kind::Choice(&["off", "low", "medium", "high", "ultra"]),
+    ),
     advanced("graphics.grass_everywhere", Kind::Switch),
     advanced("graphics.trees_for_flat", Kind::Switch),
     advanced("graphics.winter_textures", Kind::Switch),

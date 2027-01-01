@@ -4,6 +4,7 @@
 //! somebody moved are put into every frame anew while something of them changes; after a while without a change they stand in a section, too.
 
 mod lively;
+mod obstacles;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -25,6 +26,7 @@ use crate::stage::line::rails::is_part;
 use crate::stage::{SLACK, Source, ids, scenery_wires};
 use crate::world::scene::{ModelChange, Scene};
 use lively::{Lively, Shown};
+use obstacles::Obstacles;
 
 /// Grass sways in the wind within this distance, metres, by blocks of this side.
 const SWAYS: f64 = 60.0;
@@ -72,6 +74,8 @@ pub struct Objects {
     models: HashMap<Arc<str>, ModelId>,
     changed: Arc<BTreeMap<InstanceId, ModelChange>>,
     lines: Option<SectionId>,
+    /// What an instructor has put down.
+    obstacles: Obstacles,
     /// Models of parts of switches are left out, for the tracks have their own.
     without_parts: bool,
 }
@@ -126,6 +130,7 @@ impl Objects {
             models: HashMap::new(),
             changed: Arc::default(),
             lines: None,
+            obstacles: Obstacles::default(),
             without_parts: false,
         }
     }
@@ -440,6 +445,7 @@ impl Objects {
                 square.calm = (!calm.is_empty()).then(|| renderer.scenery.add_changing(&gpu, calm));
             }
         }
+        self.add_obstacles(renderer, &mut view, &mut asked, instances);
         asked
     }
 

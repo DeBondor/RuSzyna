@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use rsz_core::glam::{DMat4, DQuat, DVec3, Vec3};
-use rsz_render::frame::{Lamp, LampShape};
+use rsz_render::frame::{Instance, Lamp, LampShape};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::{MaterialId, ModelId, PreparedModel, Resources, SectionId};
 use rsz_track::catenary::Detail;
@@ -16,6 +16,9 @@ use rsz_track::road::{Cover, RoadMesh, RoadPoint, StopLine, crosswalk, stop_line
 
 use crate::content::Content;
 use crate::stage::book::{Book, Use};
+use crate::stage::lights::Around;
+use crate::stage::line::lamps::{Body, OnPole, PoleLights, SquareLamps};
+use crate::stage::line::levers;
 use crate::stage::line::wires::of_solid;
 
 /// The side of the squares, metres.
@@ -62,7 +65,7 @@ struct Square {
     items: Vec<Item>,
     shown: Option<(Detail, Vec<ModelId>, SectionId)>,
     asked: Option<(Detail, u32)>,
-    lamps: Vec<(Lamp, bool)>,
+    lamps: SquareLamps,
 }
 
 /// The squares. Which there are never changes.
@@ -72,6 +75,7 @@ pub struct Built {
     version: u32,
     solids: HashMap<String, MaterialId>,
     colours: HashMap<[u32; 3], MaterialId>,
+    lights: PoleLights,
 }
 
 /// The shapes of a square: with shadows and without.
@@ -79,8 +83,8 @@ pub struct Part {
     origin: DVec3,
     solids: Vec<Shape>,
     roads: Vec<RoadMesh>,
-    /// The lamps on the poles, and whether they are on all day.
-    lamps: Vec<(Lamp, bool)>,
+    /// The lamps on the poles.
+    lamps: Vec<OnPole>,
 }
 
 fn sphere(points: impl Iterator<Item = DVec3>) -> Option<(DVec3, DVec3)> {
@@ -167,10 +171,12 @@ impl Built {
             items,
             shown: None,
             asked: None,
-            lamps: Vec::new(),
+            lamps: SquareLamps::default(),
         };
+        let poles = content.structures.power.poles.iter();
         Self {
             squares: squares.into_values().map(square).collect(),
+            lights: PoleLights::new(poles.map(|pole| pole.what.lights)),
             ..Self::default()
         }
     }
@@ -207,6 +213,7 @@ impl Built {
                 None => {
                     square.asked = None;
                     drop.extend(square.shown.take().map(|(_, models, section)| (models, section)));
+                    drop.extend(square.lamps.take().map(|section| (Vec::new(), section)));
                 }
                 Some((detail, _)) if now != Some(detail) => {
                     self.version += 1;
@@ -253,22 +260,42 @@ impl Built {
         detail: Detail,
         models: Vec<ModelId>,
         section: SectionId,
-        lamps: Vec<(Lamp, bool)>,
+        lamps: Vec<OnPole>,
     ) -> Option<(Vec<ModelId>, SectionId)> {
         let square = self.squares.get_mut(number)?;
-        square.lamps = lamps;
+        square.lamps.replace(lamps);
         square.asked = None;
         let old = square.shown.replace((detail, models, section));
         old.map(|(_, models, section)| (models, section))
     }
 
-    /// The lamps which are on.
-    pub fn lamps(&self, dark: bool) -> impl Iterator<Item = Lamp> + '_ {
-        let there = self.squares.iter().filter(|square| square.shown.is_some());
-        let lamps = there.flat_map(|square| &square.lamps);
-        lamps
-            .filter(move |(_, always)| dark || *always)
-            .map(|(lamp, _)| *lamp)
+    /// Lets the lamps go on and off. Of each square whose lamps have a model and aren't on the card as they are now, `put` gets the
+    /// instances and gives the section they are in; what it gets besides is the section they were in.
+    pub fn light(
+        &mut self,
+        around: Around,
+        dt: f32,
+        mut model: impl FnMut(usize, bool) -> ModelId,
+        mut put: impl FnMut(Option<SectionId>, Vec<Instance>) -> Option<SectionId>,
+    ) {
+        for square in &mut self.squares {
+            if square.lamps.step(&mut self.lights, around, dt) {
+                let mut bodies = Vec::new();
+                square.lamps.bodies(&self.lights, |id, body, is_lit| {
+                    bodies.push(Instance::new(id, model(body.model, is_lit), body.at));
+                });
+                let old = square.lamps.put(None);
+                let new = put(old, bodies);
+                square.lamps.put(new);
+            }
+        }
+    }
+
+    /// The lights of the lamps which are on.
+    pub fn lamps(&self) -> impl Iterator<Item = Lamp> + '_ {
+        self.squares
+            .iter()
+            .flat_map(|square| square.lamps.lights(&self.lights))
     }
 
     /// The models of a square for the card: what casts shadows and what doesn't.
@@ -341,7 +368,7 @@ impl Part {
     }
 
     /// Its lamps.
-    pub fn take_lamps(&mut self) -> Vec<(Lamp, bool)> {
+    pub fn take_lamps(&mut self) -> Vec<OnPole> {
         std::mem::take(&mut self.lamps)
     }
 }
@@ -441,11 +468,21 @@ pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
                 if let Some(built) = power.models.get(*shape).map(|built| &built[level]) {
                     let at = DMat4::from_rotation_translation(pole.what.turn(), pole.what.at - origin);
                     placed(&built.shapes, at, &mut solids);
-                    // 0 is off, 1 on, all else in the dark, as with the lights of a model
-                    if pole.what.lights >= 1.0 && detail != Detail::Far {
-                        let always = pole.what.lights < 2.0;
-                        let lit = built.lights.iter();
-                        lamps.extend(lit.map(|light| (lamp(light, pole.what.turn(), pole.what.at), always)));
+                    if detail != Detail::Far && !built.lights.is_empty() {
+                        let lights = built.lights.iter();
+                        let bodies = content.structures.lamps_of(index).iter();
+                        lamps.push(OnPole {
+                            pole: index,
+                            lights: lights
+                                .map(|light| lamp(light, pole.what.turn(), pole.what.at))
+                                .collect(),
+                            bodies: bodies
+                                .map(|lamp| Body {
+                                    model: lamp.model,
+                                    at: lamp.at,
+                                })
+                                .collect(),
+                        });
                     }
                 }
             }
@@ -482,8 +519,8 @@ fn of_line(
             out.extend(catenary.bracket(index, origin, detail));
             out.extend(catenary.guy_shape(index, origin, detail));
             if detail != Detail::Far {
-                let state = |number: usize| catenary.disconnectors[number].1.state;
-                out.extend(catenary.fixtures(index, &state, origin, detail));
+                // the blades of the disconnectors are drawn by themselves
+                out.extend(levers::fixtures(catenary, index, origin, detail));
             }
         }
         Item::Anchor(index) => out.extend(catenary.device_shape(index, origin, detail)),

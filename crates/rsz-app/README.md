@@ -172,6 +172,14 @@ still; in the original they shake as well. The setting `general.cab_shake` goes 
 - **Wires.** Those within 110 m are put into every frame and sway by the formula of the physics, thicker and paler with ice, each span in the gust which goes over it; within 15 m they are
   round. The others are lines of the scenery.
 - **Built** squares of 120 m have three details: poles, brackets, tensioners, portals, power poles with lamps, roads, junctions, barriers.
+  A lamp on a pole is the model the catalogue of its lamps names (`powerline_catalog.txt`, in `data` or beside the models), lit or dark by the
+  submodels `light_on` and `light_off`; one without a model is a plain housing. They go on at dusk, blink or stay off as the pole says (`stage::lights`).
+- **Laid** (`line::swept`, `line::laid`). What a scenery bends along a track or a road (bridges, buildings, platforms, walls: `sweep`), and the models of sleepers and
+  timbers a track names, in squares with three details by distance. `graphics.laid_models` says how far each goes; "off" draws no sweeps.
+  A track without a rail profile of its own takes `railprofile_default` of the installation where there is one, as in the original.
+- **Obstacles** an instructor put onto a track are drawn from `Scene::obstacles` with the model given (`stage::objects::obstacles`).
+- **Disconnectors** of an overhead line (`stage::line::levers`) have a blade each, drawn apart from the pole: it goes over in 1.5 s. One points at it
+  from as far as one sees it, the label says how it stands and what a click does, and the click is `Action::Disconnector`, also of a guest in a session.
 - **Ground of heights** is `rsz_render::nature::GroundTile`: squares of 250 m nearer than 700 m, of a kilometre beyond. The feet walk on the same heights.
 - **Grass in every scenery** is `graphics.grass_everywhere`, off by default as in the original. Trees sway by the names of their models.
 - **Generated trees** (`content::trees`, the crate `rsz-trees`). A model named `treegenx/<species>_h<height>_<form>_v<number>` has no file: all such trees

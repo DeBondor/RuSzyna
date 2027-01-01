@@ -10,6 +10,7 @@ use rsz_render::frame::{Instance, Wire};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::{MaterialId, ModelId, PreparedModel};
 use rsz_scenery::{Name, TrackKind, Way};
+use rsz_sim::objects::Shown;
 use rsz_track::Blades;
 use rsz_track::look::{ChunkId, Look};
 use rsz_track::mesh::{Mesher, Part, Piece, RailProfile};
@@ -17,6 +18,7 @@ use rsz_track::mesh::{Mesher, Part, Piece, RailProfile};
 use crate::content::Content;
 use crate::content::ground::Square;
 use crate::stage::line::rails::{Materials, is_drawn, plain};
+use crate::stage::line::swept::USUAL;
 use crate::stage::line::wires::{Strand, StrandId};
 
 /// The side of the squares of tracks, wires and models, metres.
@@ -169,6 +171,8 @@ pub struct TrackPart {
     pub wires: Vec<Wire>,
     /// Where the models of sleepers go: the model, its skin and the places in the world.
     pub sleepers: Vec<(Name, Option<Name>, Vec<DMat4>)>,
+    /// What is hidden in it.
+    pub shown: Arc<Shown>,
 }
 
 /// Adds pieces of one material as one mesh, which is one thing to draw.
@@ -192,6 +196,11 @@ pub type Rails<'r> = (&'r Look, &'r Materials, &'r [ChunkId]);
 /// The materials of the tracks, by the names of the textures.
 pub type TrackMaterials = Arc<HashMap<Name, MaterialId>>;
 
+/// Whether no event has hidden a track. One the scenery itself hides has no textures, so that showing it shows nothing, as in MaSzyna.
+pub fn is_shown(shown: &Shown, track: TrackId) -> bool {
+    shown.tracks.get(&track).copied().unwrap_or(true)
+}
+
 /// Makes the models of the tracks of a square.
 pub fn track_part(
     content: &Content,
@@ -200,6 +209,7 @@ pub fn track_part(
     grey: MaterialId,
     cell: Cell,
     in_3d: Option<Rails<'_>>,
+    shown: &Arc<Shown>,
 ) -> TrackPart {
     let height = height_near(content, lines, cell).or_else(|| {
         let (look, _, chunks) = in_3d?;
@@ -217,17 +227,18 @@ pub fn track_part(
         ballast: PreparedModel::default(),
         wires: Vec::new(),
         sleepers: Vec::new(),
+        shown: Arc::clone(shown),
     };
     let tracks = lines.tracks.get(&cell).map(Vec::as_slice).unwrap_or_default();
     if !tracks.is_empty() {
         let info = |name: &str| content.texture_info(name);
         let mesher = Mesher::new(&content.network, &info);
-        let usual = RailProfile::default();
+        let usual = usual_profile(content);
         // the pieces of one material make one mesh
         let mut beds: BTreeMap<MaterialId, Vec<Piece>> = BTreeMap::new();
         let mut rails: BTreeMap<MaterialId, Vec<Piece>> = BTreeMap::new();
         for id in tracks {
-            let Some(track) = content.network.track(*id) else {
+            let Some(track) = content.network.track(*id).filter(|_| is_shown(shown, *id)) else {
                 continue;
             };
             let profile = track
@@ -239,7 +250,7 @@ pub fn track_part(
             let pieces = if apart {
                 Vec::new()
             } else {
-                mesher.track(*id, profile.unwrap_or(&usual), origin)
+                mesher.track(*id, profile.unwrap_or(usual), origin)
             };
             for piece in pieces {
                 let material = piece.texture.as_ref().and_then(|name| materials.get(name));
@@ -276,7 +287,9 @@ pub fn track_part(
         [part.steel, part.ballast] = plain(look, chunks, materials, origin);
     }
     for id in lines.wires.get(&cell).map(Vec::as_slice).unwrap_or_default() {
-        Strand::of(content, *id).lines(&mut part.wires);
+        if id.is_seen(content, shown) {
+            Strand::of(content, *id).lines(&mut part.wires);
+        }
     }
     part
 }
@@ -323,6 +336,12 @@ fn rail_lines(content: &Content, id: TrackId, wires: &mut Vec<Wire>) {
     }
 }
 
+/// The profile of the rails of a track which names none.
+fn usual_profile(content: &Content) -> &RailProfile {
+    static OURS: std::sync::LazyLock<RailProfile> = std::sync::LazyLock::new(RailProfile::default);
+    content.profiles.get(USUAL).unwrap_or(&OURS)
+}
+
 /// The blades of a switch as they lie now, around its middle.
 pub fn blades(
     content: &Content,
@@ -340,12 +359,10 @@ pub fn blades(
     let profile = track
         .rail_profile
         .as_ref()
-        .and_then(|name| content.profiles.get(name));
+        .and_then(|name| content.profiles.get(name))
+        .unwrap_or(usual_profile(content));
     let mut model = PreparedModel::default();
-    let pieces = match profile {
-        Some(profile) => mesher.blades_at(id, state, profile, track.middle),
-        None => mesher.blades_at(id, state, &RailProfile::default(), track.middle),
-    };
+    let pieces = mesher.blades_at(id, state, profile, track.middle);
     for piece in &pieces {
         let material = piece.texture.as_ref().and_then(|name| materials.get(name));
         add(
@@ -371,9 +388,9 @@ pub fn table(
         .rail_profile
         .as_ref()
         .and_then(|name| content.profiles.get(name));
-    let usual = RailProfile::default();
+    let usual = usual_profile(content);
     let mut model = PreparedModel::default();
-    for piece in &mesher.track(id, own.unwrap_or(&usual), track.middle) {
+    for piece in &mesher.track(id, own.unwrap_or(usual), track.middle) {
         let material = piece.texture.as_ref().and_then(|name| materials.get(name));
         add(
             &mut model,

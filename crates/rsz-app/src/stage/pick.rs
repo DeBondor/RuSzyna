@@ -117,6 +117,9 @@ impl Stage {
                 offer(distance, Thing::Model(InstanceId::from(number)));
             }
         }
+        if let Some((distance, disconnector)) = self.levers.hit(eye, way) {
+            offer(distance, Thing::Disconnector(disconnector));
+        }
         if let Some((distance, track)) = self.track_under(eye, way) {
             offer(distance, Thing::Track(track));
         }

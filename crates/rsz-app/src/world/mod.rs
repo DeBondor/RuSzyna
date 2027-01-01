@@ -86,6 +86,8 @@ pub enum Thing {
     Model(InstanceId),
     /// A track.
     Track(TrackId),
+    /// A disconnector of the overhead line, by its place among those of the catenary.
+    Disconnector(usize),
     /// Somebody else.
     Person(WalkerId),
 }

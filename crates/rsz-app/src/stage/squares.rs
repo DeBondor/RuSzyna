@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use rsz_scenery::{Name, TrackKind};
+use rsz_sim::objects::Shown;
 use rsz_track::buckle::Lobes;
 use rsz_track::look::{ChunkId, Level};
 
@@ -121,6 +122,8 @@ impl Stage {
         for (models, section) in gone {
             self.drop_models(renderer, models, Some(section));
         }
+        self.keep_laid(renderer, eye);
+        self.levers.look_around(eye);
         let gpu = renderer.gpu.clone();
         for (cell, kept) in &mut self.tracks {
             if let Kept::There(tracks) = kept {
@@ -138,6 +141,71 @@ impl Stage {
             self.sources.remove(&model);
             renderer.resources.model_missing(model);
         }
+    }
+
+    /// What lies along curves, if the player wants it.
+    fn keep_laid(&mut self, renderer: &mut Renderer, eye: DVec3) {
+        if self.laid.begin(self.reach.laid) {
+            let content = Arc::clone(&self.content);
+            self.jobs.give(-1.0, move || {
+                Some(Answer::LaidAll(Box::new(laid::make(&content)?)))
+            });
+        }
+        let mut gone = Vec::new();
+        for (number, detail, version, away) in self.laid.plan(self.reach.laid, eye, &mut gone) {
+            self.ask_laid(number, detail, version, away);
+        }
+        for (model, section) in gone {
+            self.drop_models(renderer, vec![model], Some(section));
+        }
+    }
+
+    /// A square of it was made.
+    pub(super) fn take_laid(
+        &mut self,
+        renderer: &mut Renderer,
+        number: usize,
+        detail: Detail,
+        version: u32,
+        model: PreparedModel,
+    ) {
+        if !self.laid.wants(number, version) {
+            return;
+        }
+        let there = (model.triangles() > 0).then(|| {
+            let id = renderer.resources.model(&format!("laid/{number}/{detail:?}"));
+            renderer.resources.supply_model(id, model);
+            self.sources.insert(id, Source::Laid(number));
+            let gpu = renderer.gpu.clone();
+            // from where the smallest things are left out no shadow is seen
+            let place = land::placed(id, self.laid.origin(number), detail != Detail::Far);
+            (id, renderer.scenery.add(&gpu, vec![place], &[]))
+        });
+        if let Some((old, section)) = self.laid.put(number, detail, there) {
+            let gone = Some(old).filter(|old| there.is_none_or(|(id, _)| id != *old));
+            self.drop_models(renderer, gone.into_iter().collect(), Some(section));
+        }
+    }
+
+    /// The lamps on the poles of power lines go on and off.
+    pub(super) fn light_poles(&mut self, renderer: &mut Renderer, around: lights::Around, dt: f32) {
+        let Renderer {
+            gpu,
+            resources,
+            scenery,
+            ..
+        } = renderer;
+        let sources = &mut self.sources;
+        let model = |number: usize, is_lit: bool| {
+            let id = resources.model(&format!("lamp of a pole/{number}/{is_lit}"));
+            sources.entry(id).or_insert(Source::PoleLamp(number, is_lit));
+            id
+        };
+        self.built.light(around, dt, model, |old, bodies| {
+            old.into_iter().for_each(|old| scenery.remove(old));
+            (!bodies.is_empty()).then(|| scenery.add_changing(gpu, bodies))
+        });
+        self.lamps.extend(self.built.lamps());
     }
 
     /// A square of what was built along the line was made.
@@ -259,10 +327,22 @@ impl Stage {
 
     pub(super) fn take_tracks(&mut self, renderer: &mut Renderer, cell: Cell, part: TrackPart) {
         let (gpu, name) = (renderer.gpu.clone(), format!("tracks/{}/{}", cell.0, cell.1));
-        let old = match self.tracks.remove(&cell) {
+        if part.shown != self.shown {
+            // an event has come between, and a later answer needn't come later
+            self.ask_tracks(cell, 1.0);
+            return;
+        }
+        let mut old = match self.tracks.remove(&cell) {
             Some(Kept::There(old)) => Some(old),
             _ => None,
         };
+        if let Some(before) = old.take_if(|old| old.shown != part.shown) {
+            // another set of tracks and wires, where else only their models are others
+            let sections = [before.bed, before.steel_section, before.ballast_section];
+            for section in sections.into_iter().flatten() {
+                renderer.scenery.remove(section);
+            }
+        }
         let bed = renderer.resources.model(&format!("{name}/bed"));
         let steel = renderer.resources.model(&format!("{name}/steel"));
         let mut instances = Vec::new();
@@ -304,6 +384,7 @@ impl Stage {
             ballast_section: old.as_ref().and_then(|old| old.ballast_section),
             steel: has_steel.then_some((steel, part.origin)),
             steel_section: old.and_then(|old| old.steel_section),
+            shown: part.shown,
         };
         let eye = self.looked_from.unwrap_or_default();
         let whole = self.rails.is_whole(cell);
@@ -350,6 +431,9 @@ impl Stage {
                 self.ask_bent(before.into_keys().chain(now.into_keys()).collect());
             }
         }
+        if !Arc::ptr_eq(&self.shown, &scene.shown) {
+            self.follow_shown(&scene.shown);
+        }
         let near: Vec<TrackId> = self
             .content
             .network
@@ -358,6 +442,7 @@ impl Stage {
             .filter(|id| {
                 let track = self.content.network.track(*id);
                 track.is_some_and(|track| track.kind == TrackKind::Switch && track.look.is_some())
+                    && land::is_shown(&self.shown, *id)
             })
             .collect();
         self.switches.retain(|id, _| near.contains(id));
@@ -384,6 +469,33 @@ impl Stage {
         }
     }
 
+    /// Takes over which tracks and wires events have hidden or shown, and has their squares made anew.
+    fn follow_shown(&mut self, shown: &Arc<Shown>) {
+        let before = std::mem::replace(&mut self.shown, Arc::clone(shown));
+        self.wires.show(shown);
+        let tracks: Vec<TrackId> = (shown.tracks.iter())
+            .filter(|(track, seen)| before.tracks.get(track) != Some(seen))
+            .map(|(track, _)| *track)
+            .collect();
+        let wires = (shown.wires.iter()).filter(|(wire, seen)| before.wires.get(wire) != Some(seen));
+        let mut cells: HashSet<Cell> = wires
+            .filter_map(|(wire, _)| self.content.wires.get(wire.0 as usize))
+            .map(|span| land::cell_of((span.contact[0] + span.contact[1]) * 0.5))
+            .collect();
+        cells.extend((tracks.iter()).filter_map(|track| {
+            let track = self.content.network.track(*track)?;
+            Some(land::cell_of(track.middle))
+        }));
+        for cell in cells {
+            if matches!(self.tracks.get(&cell), Some(Kept::There(_) | Kept::Asked)) {
+                self.ask_tracks(cell, 1.0);
+            }
+        }
+        if !tracks.is_empty() && self.reach.rails.is_some() {
+            self.ask_bent(tracks);
+        }
+    }
+
     pub(super) fn add_switches(&mut self, eye: DVec3) {
         for (id, switch) in &self.switches {
             let Some(model) = switch.model.filter(|_| switch.place.distance(eye) < BLADES * 2.0) else {
@@ -400,7 +512,7 @@ impl Stage {
             let Some(track) = self.content.network.track(id) else {
                 continue;
             };
-            if track.middle.distance(eye) > self.reach.tracks {
+            if track.middle.distance(eye) > self.reach.tracks || !land::is_shown(&self.shown, id) {
                 continue;
             }
             if let Some(model) = table.model {

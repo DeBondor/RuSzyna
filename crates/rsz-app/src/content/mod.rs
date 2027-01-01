@@ -37,7 +37,7 @@ use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Model, Name, Node, Tract
 use rsz_sim::load::start::{Asked, Settings};
 use rsz_text::{Diagnostics, Location, Severity};
 use rsz_track::Network;
-use rsz_track::look::{Look, SleeperKind, Sleepers};
+use rsz_track::look::{Look, SleeperKind, Sleepers, Sources};
 use rsz_track::mesh::{RailProfile, TextureInfo};
 use rsz_track::road::{RoadPlan, Roads};
 use rsz_track::wayside::{TrackPoints, track_points};
@@ -54,6 +54,7 @@ use crate::content::reading::{Platforms, Reading};
 use crate::content::structures::Structures;
 use crate::content::trees::Trees;
 use crate::content::vehicle::{Kinds, VehicleKind, key_of};
+use crate::stage::line::swept::{self, Found};
 pub use watch::{Progress, Stage, Watch};
 
 /// The most faults of each kind written to the log.
@@ -181,7 +182,9 @@ pub struct Content {
     ratios: Mutex<HashMap<String, f32>>,
     /// How the tracks look in 3D.
     pub look: Arc<Look>,
-    /// The profiles of rails, by their names.
+    /// The files of models and profiles the scenery names for its tracks, for who makes the look anew.
+    pub along: Found,
+    /// The profiles of rails, by their names, and the usual one where the installation has it.
     pub profiles: HashMap<Name, RailProfile>,
     /// The trains, and the vehicles by themselves.
     pub trains: Vec<TrainEntry>,
@@ -348,8 +351,15 @@ impl Content {
             .map(|spec| spec.as_ref().is_some_and(|spec| materials.has_holes(spec)))
             .collect();
         let (track_materials, track_textures) = of_tracks(&files, &network, &materials);
-        let profiles = profiles(&files, &network);
-        let look = Arc::new(look_of(&network, &entries, &track_textures));
+        let along = Found::default();
+        let profiles = profiles(&files, &network, &along);
+        let look = look_of(
+            &network,
+            &entries,
+            &track_textures,
+            (&files, &along, &diagnostics),
+        );
+        let look = Arc::new(look);
         clock.note(Stage::Materials);
         let structures = Structures::read(&files, &entries, weather.temperature.into(), &diagnostics);
         stop(watch)?;
@@ -378,6 +388,7 @@ impl Content {
             track_materials,
             track_textures,
             look,
+            along,
             ratios: Mutex::default(),
             profiles,
             trains,
@@ -567,7 +578,8 @@ fn take_trains(entries: &[Entry]) -> Vec<LooseTrain> {
 fn take_wires(entries: &[Entry]) -> Vec<Traction> {
     // they stay among the entries too, for whoever joins them: a span has few bytes
     let spans = entries.iter().filter_map(|entry| match &entry.item {
-        Item::Traction(span) if span.visible => Some((**span).clone()),
+        // the unseen too: events know them by their place among all, and may show them
+        Item::Traction(span) => Some((**span).clone()),
         _ => None,
     });
     spans.collect()
@@ -719,17 +731,30 @@ fn of_tracks(files: &Vfs, network: &Network, materials: &Materials) -> TrackLook
 }
 
 /// How the tracks look, with sleepers where the ballast or the scenery says that there are any.
-pub fn look_of(network: &Network, entries: &[Entry], textures: &HashMap<Name, TextureInfo>) -> Look {
+pub fn look_of(
+    network: &Network,
+    entries: &[Entry],
+    textures: &HashMap<Name, TextureInfo>,
+    (files, along, diagnostics): (&Vfs, &Found, &Diagnostics),
+) -> Look {
     let info = |name: &str| textures.get(name).copied().unwrap_or_default();
     let options = rsz_track::look::Options {
         sleepers: Sleepers::ByBallast(None),
         ..rsz_track::look::Options::default()
     };
-    Look::new(network, entries, &info, options)
+    let sources = Sources {
+        models: &|name| along.model(files, name, diagnostics),
+        profiles: &|name| along.profile(files, name),
+    };
+    Look::with_sources(network, entries, &info, sources, options)
 }
 
-fn profiles(files: &Vfs, network: &Network) -> HashMap<Name, RailProfile> {
-    let mut profiles = HashMap::new();
+fn profiles(files: &Vfs, network: &Network, along: &Found) -> HashMap<Name, RailProfile> {
+    let named = network
+        .tracks()
+        .iter()
+        .filter_map(|track| track.rail_profile.as_ref());
+    let mut profiles = swept::profiles(files, along, named);
     for name in network
         .tracks()
         .iter()

@@ -107,6 +107,19 @@ pub enum TreeSeason {
     Winter,
 }
 
+/// How finely what a scenery bends along curves is drawn: bridges, buildings, platforms, walls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(missing_docs)] // the names say it
+pub enum LaidModels {
+    /// Not at all, which costs nothing.
+    Off,
+    Low,
+    Medium,
+    High,
+    Ultra,
+}
+
 /// How a picture drawn smaller is enlarged. The words are those of `rsz_render`, but for `dlss`, which only some builds have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -284,6 +297,8 @@ sections! {
         windscreen: Option<Quality> = None,
         /// The level of rails, sleepers and what holds them: how far each of their finer forms goes.
         track: Option<Quality> = None,
+        /// How far the finer forms go of what a scenery lays along curves: bridges, buildings, platforms, walls.
+        laid_models: Option<LaidModels> = None,
         /// Grass grows also on sceneries which know nothing of it, by the names of their textures.
         grass_everywhere: bool = false,
         /// Old flat trees are drawn as generated ones.

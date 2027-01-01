@@ -218,7 +218,7 @@ impl StillWorld {
                 let kind = &self.vehicles.get(id.index())?.standing.kind;
                 (looks::control(kind, submodel)?, Vec::new())
             }
-            Thing::Person(_) => return None,
+            Thing::Person(_) | Thing::Disconnector(_) => return None,
         };
         Some(Looked { thing, name, facts })
     }

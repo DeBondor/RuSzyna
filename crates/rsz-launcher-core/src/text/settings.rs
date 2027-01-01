@@ -476,6 +476,21 @@ pub(super) const TEXTS: super::Table = &[
         "Jak daleko szyny, podkłady i przytwierdzenia są rysowane w 3D. Na najniższym poziomie tor wygląda jak w MaSzynie.",
     ),
     (
+        "setting.graphics.laid_models",
+        "Models bent along the track",
+        "Modele wygięte wzdłuż toru",
+    ),
+    (
+        "setting.graphics.laid_models.help",
+        "How far bridges, buildings, platforms and walls which sceneries bend along the track are drawn in full. Lower levels leave small parts out sooner. Off: they aren't drawn.",
+        "Jak daleko mosty, budynki, perony i mury, które scenerie wyginają wzdłuż toru, są rysowane w całości. Niższe poziomy wcześniej pomijają drobne części. Wyłączone: nie są rysowane.",
+    ),
+    ("setting.graphics.laid_models.off", "Off", "Wyłączone"),
+    ("setting.graphics.laid_models.low", "Low", "Niska"),
+    ("setting.graphics.laid_models.medium", "Medium", "Średnia"),
+    ("setting.graphics.laid_models.high", "High", "Wysoka"),
+    ("setting.graphics.laid_models.ultra", "Ultra", "Najwyższa"),
+    (
         "setting.graphics.grass_everywhere",
         "Grass in every scenery",
         "Trawa w każdej scenerii",

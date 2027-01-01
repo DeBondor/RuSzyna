@@ -4,7 +4,9 @@
 pub mod wishes;
 
 use rsz_launcher_core::run::SafeMode;
-use rsz_launcher_core::settings::{AntiAliasing, Graphics, Quality, Settings, TreeSeason, Upscaling};
+use rsz_launcher_core::settings::{
+    AntiAliasing, Graphics, LaidModels, Quality, Settings, TreeSeason, Upscaling,
+};
 use rsz_render::upscaling::Method;
 use rsz_trees::TreeOptions;
 
@@ -197,6 +199,19 @@ pub fn reach(settings: &Settings) -> Reach {
     let mut reach = Reach::of(quality(settings), detail);
     if let Some(level) = graphics.track {
         reach.rails = Reach::of(level_of(level), detail).rails;
+    }
+    if let Some(chosen) = graphics.laid_models {
+        let level = match chosen {
+            LaidModels::Off => None,
+            LaidModels::Low => Some(rsz_render::Quality::Low),
+            LaidModels::Medium => Some(rsz_render::Quality::Medium),
+            LaidModels::High => Some(rsz_render::Quality::High),
+            LaidModels::Ultra => Some(rsz_render::Quality::Ultra),
+        };
+        // how far the tracks are seen goes by the quality of all
+        let far = reach.tracks;
+        let own = level.and_then(|level| Reach::of(level, detail).laid);
+        reach.laid = own.map(|own| crate::stage::line::laid::Reach { far, ..own });
     }
     let nature = graphics.nature.map_or_else(
         || of_renderer(settings).nature,
