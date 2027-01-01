@@ -23,6 +23,7 @@ serde.workspace = true
 postcard.workspace = true
 thiserror.workspace = true
 blake3.workspace = true
+getrandom = "0.4.4"
 # the interpreter of the player's installation is a library, loaded while running: the build needs no Python
 libloading = "0.8.9"
 

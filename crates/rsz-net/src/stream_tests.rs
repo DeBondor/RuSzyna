@@ -3,6 +3,7 @@ use super::*;
 use crate::fleet::tests::vehicle;
 use crate::packet::Packet;
 use rsz_core::{Rng, TrackId};
+use std::collections::HashMap;
 
 fn motion(train: u32, time: f64, speed: f64, x: f64) -> TrainMotion {
     TrainMotion {
@@ -163,6 +164,48 @@ fn the_last_word_arrives_though_a_third_is_lost() {
             assert_eq!(side.levels[&(VehicleId(train), number)], value);
         }
     }
+}
+
+#[test]
+fn that_a_train_has_stopped_is_told_until_it_is_known() {
+    let fleet = fleet(2);
+    let (mut board, mut stream, mut side) = (Board::default(), PeerStream::default(), Side::new());
+    // the other train has always stood: that's told once
+    board.set_train(motion(1, 0.0, 0.0, 5.0), HOST);
+    let mut underway: Vec<(f64, Ack)> = Vec::new();
+    let (mut known, mut told, mut told_later) = (None, 0, 0);
+    for step in 0..500 {
+        let now = f64::from(step) * 0.01;
+        let speed = if step < 200 { 10.0 } else { 0.0 };
+        board.set_train(motion(0, now, speed, 0.1 * f64::from(step.min(200))), HOST);
+        for packet in stream.take(&request(now, &[DVec3::ZERO], 40_000.0), &board, &fleet) {
+            told += u32::from((200..300).contains(&step));
+            told_later += u32::from(step >= 300);
+            // the first two after it stopped are lost
+            if !(200..215).contains(&step) {
+                side.take(&packet);
+            }
+        }
+        if side
+            .trains
+            .get(&VehicleId(0))
+            .is_some_and(|(motion, _)| motion.speed == 0.0)
+        {
+            known.get_or_insert(step);
+        }
+        underway.extend(side.keeper.take(None).map(|ack| (now + 0.2, ack)));
+        underway.retain(|(comes, ack)| {
+            if *comes <= now {
+                stream.acknowledge(ack);
+            }
+            *comes > now
+        });
+    }
+    assert!(known.is_some_and(|step| step < 230), "{known:?}");
+    // five times in the 0.4 s until the word of it is back, once more for each of the two which were lost, and then no more
+    assert!((3..=7).contains(&told), "{told}");
+    assert_eq!(told_later, 0);
+    assert_eq!(side.trains[&VehicleId(1)].1, 1);
 }
 
 #[test]

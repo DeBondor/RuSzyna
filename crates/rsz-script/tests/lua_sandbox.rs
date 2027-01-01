@@ -731,3 +731,53 @@ proptest::proptest! {
         proptest::prop_assert!(back.is_ok(), "{:?}", back.err());
     }
 }
+
+/// Each gives a text; it is what LuaJIT gives.
+const JUMPS: [(&str, &str); 7] = [
+    // the usual one: on to the next turn, also from within another loop
+    (
+        "local s = '' for i = 1, 5 do local odd = i % 2 == 1 if odd then goto continue end
+         for j = 1, 3 do if j > i / 2 then goto continue end s = s .. i .. j .. ' ' end
+         s = s .. '! ' ::continue:: end return s",
+        "21 41 42 ",
+    ),
+    // out of loops which lie in each other
+    (
+        "local s = '' for i = 1, 3 do while true do repeat if i == 2 then goto out end s = s .. i until true break end end
+         ::out:: return s .. 'x'",
+        "1x",
+    ),
+    // backwards
+    ("local n = 0 ::again:: n = n + 1 if n < 5 then goto again end return tostring(n)", "5"),
+    // backwards from within a loop, and a break which leaves the loop around the label
+    (
+        "local s, n = '', 0 while true do ::again:: n = n + 1 for i = 1, 2 do if n < 3 then goto again end end
+         s = s .. n if n > 4 then break end end return s",
+        "345",
+    ),
+    // two labels, and one name in two blocks
+    (
+        "local s = '' do goto a s = s .. 'no' ::a:: s = s .. 'a' end do goto a ::b:: s = s .. 'b' goto c ::a:: goto b end ::c:: return s",
+        "",
+    ),
+    ("do goto l1 end ::l1:: ; do goto l1 ::l1:: end return 'l'", "l"),
+    // every turn has variables of its own
+    (
+        "local f = {} for i = 1, 3 do local x = i * 10 if i == 2 then goto next end f[#f + 1] = function() return x end ::next:: end
+         return f[1]() .. ' ' .. f[2]()",
+        "10 30",
+    ),
+];
+
+#[test]
+fn goto_goes_where_luajit_goes() {
+    for (script, expected) in JUMPS {
+        let value = Scene::new().value(script);
+        if expected.is_empty() {
+            // two jumps of one block which cross each other can't be put into loops
+            assert!(value.starts_with("error: "), "{script}: {value}");
+        } else {
+            assert_eq!(value, expected, "{script}");
+        }
+    }
+}

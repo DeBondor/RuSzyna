@@ -104,6 +104,22 @@ pub enum TrainCommand {
     },
 }
 
+/// Subcommands of `obstacle`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ObstacleCommand {
+    /// The obstacles which are there, and the kinds to choose from.
+    List,
+    /// Puts one down.
+    Put {
+        /// Where.
+        place: DVec3,
+        /// A name of the scenery's list of obstacles, or the model as in a scenery (`node ... endmodel`).
+        model: String,
+    },
+    /// Takes one away, by its number.
+    Remove(u32),
+}
+
 /// Target of a `radio-stop` command.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RadioStopTarget {
@@ -171,6 +187,17 @@ pub enum AdminCommand {
     Event(String),
     /// Train management (`put`, `move`, `remove`, `list`).
     Train(TrainCommand),
+    /// Sets one lamp of a model of the scenery.
+    Lamp {
+        /// The name of the model.
+        model: String,
+        /// Which lamp, from 0.
+        lamp: u8,
+        /// 0 off, 1 on, 2 blinking.
+        state: u8,
+    },
+    /// Obstacles on the tracks (`put`, `remove`, `list`).
+    Obstacle(ObstacleCommand),
     /// Send a radio-stop signal.
     RadioStop(RadioStopTarget),
     /// Change a player's role.
@@ -275,6 +302,8 @@ pub fn parse_command(line: &str) -> Result<Option<AdminCommand>, String> {
             Ok(Some(AdminCommand::Event(name)))
         }
         "train" => parse_train(rest).map(|t| Some(AdminCommand::Train(t))),
+        "lamp" => parse_lamp(rest).map(Some),
+        "obstacle" => parse_obstacle(rest).map(|o| Some(AdminCommand::Obstacle(o))),
         "radio-stop" | "radiostop" => parse_radio_stop(rest).map(|r| Some(AdminCommand::RadioStop(r))),
         "role" => {
             let tokens = tokenize(rest)?;
@@ -462,6 +491,56 @@ fn parse_train(rest: &str) -> Result<TrainCommand, String> {
     }
 }
 
+fn parse_lamp(rest: &str) -> Result<AdminCommand, String> {
+    let usage = || "usage: lamp <model> <0..7> <off|on|blink>".to_owned();
+    let tokens = tokenize(rest)?;
+    let [model, lamp, state] = tokens.as_slice() else {
+        return Err(usage());
+    };
+    let lamp = lamp.parse().ok().filter(|lamp| *lamp < 8).ok_or_else(usage)?;
+    let state = match state.to_ascii_lowercase().as_str() {
+        "off" | "0" => 0,
+        "on" | "1" => 1,
+        "blink" | "2" => 2,
+        _ => return Err(usage()),
+    };
+    Ok(AdminCommand::Lamp {
+        model: model.clone(),
+        lamp,
+        state,
+    })
+}
+
+fn parse_obstacle(rest: &str) -> Result<ObstacleCommand, String> {
+    let usage = || "usage: obstacle <list | put <x> <y> <z> <name-or-model> | remove <number>>".to_owned();
+    let (sub, tail) = split_first_word(rest);
+    match sub.to_ascii_lowercase().as_str() {
+        "" | "list" => Ok(ObstacleCommand::List),
+        "put" => {
+            let (x, tail) = split_first_word(tail);
+            let (y, tail) = split_first_word(tail);
+            let (z, model) = split_first_word(tail);
+            let number = |text: &str| text.parse().ok().filter(|number: &f64| number.abs() < 1e7);
+            let (Some(x), Some(y), Some(z)) = (number(x), number(y), number(z)) else {
+                return Err(usage());
+            };
+            let model = unquote(model);
+            if model.is_empty() {
+                return Err(usage());
+            }
+            Ok(ObstacleCommand::Put {
+                place: DVec3::new(x, y, z),
+                model,
+            })
+        }
+        "remove" | "delete" | "rm" => {
+            let number = tail.trim().trim_start_matches('#').parse();
+            number.map(ObstacleCommand::Remove).map_err(|_| usage())
+        }
+        _ => Err(usage()),
+    }
+}
+
 fn parse_radio_stop(rest: &str) -> Result<RadioStopTarget, String> {
     let trimmed = rest.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("all") {
@@ -504,6 +583,8 @@ pub fn help_text(topic: Option<&str>) -> String {
         Some("weather") => "weather [status | preset <kind|random> [sec] | overcast <0..2> | fog <m> | temp <C> | metar <text>]".into(),
         Some("event") => "event <name-or-id> - launch a scenery event".into(),
         Some("train") => "train <list | put <file|trainset-text> | move <vehicle> <track> <offset> | remove <vehicle>>".into(),
+        Some("lamp") => "lamp <model> <0..7> <off|on|blink> - set one lamp of a model of the scenery; drivers go by the signal's memory cell and aren't told".into(),
+        Some("obstacle") => "obstacle <list | put <x> <y> <z> <name-or-model> | remove <number>> - a name is one of obstaclebank.txt, a model is written as in a scenery".into(),
         Some("radio-stop") => "radio-stop [all | <vehicle> | <x> <y> <z>] - trigger radio-stop globally or near a place".into(),
         Some("role") => "role <player-id-or-name> <passenger|driver|shunter|conductor|dispatcher|moderator> - set role".into(),
         Some("status") => "status - show uptime, frame count, simulation time, step timing, memory, and bandwidth".into(),
@@ -524,6 +605,8 @@ pub fn help_text(topic: Option<&str>) -> String {
             "  weather [status|preset|overcast|fog|temp|metar] Inspect or set weather",
             "  event <name-or-id>               Launch a scenery event",
             "  train <list|put|move|remove>     Manage trains",
+            "  lamp <model> <n> <off|on|blink>  Set a lamp of a model",
+            "  obstacle <list|put|remove>       Manage obstacles",
             "  radio-stop [all|vehicle|x y z]   Send radio-stop",
             "  role <player> <role>             Change player role",
             "  status                           Server health and metrics",
@@ -708,6 +791,30 @@ mod tests {
                 muted: true,
             })
         );
+        assert_eq!(
+            parse_command("lamp \"Semafor A\" 2 blink").unwrap(),
+            Some(AdminCommand::Lamp {
+                model: "Semafor A".into(),
+                lamp: 2,
+                state: 2,
+            })
+        );
+        assert!(parse_command("lamp a 8 on").is_err() && parse_command("lamp a 1 dim").is_err());
+        assert_eq!(
+            parse_command("obstacle put 1 2.5 -3 node -1 0 none model 0 0 0 0 a.t3d none endmodel").unwrap(),
+            Some(AdminCommand::Obstacle(ObstacleCommand::Put {
+                place: DVec3::new(1.0, 2.5, -3.0),
+                model: "node -1 0 none model 0 0 0 0 a.t3d none endmodel".into(),
+            }))
+        );
+        assert_eq!(
+            parse_command("obstacle remove #4").unwrap(),
+            Some(AdminCommand::Obstacle(ObstacleCommand::Remove(4)))
+        );
+        assert!(
+            parse_command("obstacle put 1 nan 3 tree").is_err()
+                && parse_command("obstacle put 1 2 3").is_err()
+        );
         assert!(parse_command("admit").is_err());
         assert_eq!(parse_command("stop").unwrap(), Some(AdminCommand::Stop));
         assert_eq!(parse_command("help").unwrap(), Some(AdminCommand::Help(None)));
@@ -716,7 +823,7 @@ mod tests {
     proptest! {
         #[test]
         fn hostile_command_lines_never_panic(
-            word in "(|kick|ban|time|weather|weather metar|train put|train move|radio-stop|role|save|help) ?",
+            word in "(|kick|ban|time|weather|weather metar|train put|train move|lamp|obstacle put|radio-stop|role|save|help) ?",
             line in ".*"
         ) {
             let _ = parse_command(&format!("{word}{line}"));

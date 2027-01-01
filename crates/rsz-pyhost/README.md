@@ -95,7 +95,6 @@ The real installation, release build, 6 processes at once on a computer with oth
 - Linux: see above. There is also no Python 3.14 for it in the installation at hand (2.7 in a zip), so where it lies is a guess.
 - Screens in Lua and WebAssembly are `rsz-script`'s.
 - `scripts/mcp_probe.py` and `mcp_bridge.py` can't work: they need sockets and threads.
-- Random numbers of the system: `os.urandom` and `secrets` fail in the sandbox. `random` works.
-- Fonts of Windows which the game doesn't have: the process can't read them. None of the screens above fails for that.
+- Fonts of the system on Linux: only those of the game are found there. On Windows the game hands them over by the names of their files.
 - The name `file_on_disk` of the original's base class, which no script uses: files are found in any case anyway.
 - Which commands a screen may give isn't decided here but in `displays::commands` of `rsz-app`.

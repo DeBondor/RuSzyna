@@ -23,6 +23,8 @@ const JUMP: f64 = 0.5;
 const JUMP_OF_GUESS: f64 = 0.03;
 /// An answer is a good one when it leaves no more than this open, s.
 const GOOD_ANSWER: f64 = 0.15;
+/// After so many answers it's no guess any more either: a slow line has no good ones, and the clock would leap for as long as one plays.
+const ENOUGH_ANSWERS: usize = 8;
 /// A welcome isn't on its way for longer than this, or the clock of the host isn't the one it was before the connection was lost, s.
 const LONGEST_WELCOME: f64 = 15.0;
 
@@ -123,7 +125,7 @@ impl SessionClock {
         }
         self.time = self.time.max(now + self.offset);
         if self.guess && !self.answers.is_empty() {
-            self.guess = self.most() - self.least() > GOOD_ANSWER;
+            self.guess = self.answers.len() < ENOUGH_ANSWERS && self.most() - self.least() > GOOD_ANSWER;
         }
     }
 
@@ -305,6 +307,43 @@ mod tests {
         let before = clock.time();
         clock.advance(0.54);
         assert!(clock.time() - before < 0.2 * 1.06);
+    }
+
+    #[test]
+    fn a_guess_ends_on_a_slow_line_too() {
+        // there and back it takes 0.2 s at the best: no answer leaves less open than that. After a minute the way there gets shorter
+        let mut line = Rng::named(7, "line");
+        let mut clock = SessionClock::default();
+        clock.start(0.0, 0.25);
+        let (mut leaps, mut last) = (Vec::new(), None);
+        let mut answers: Vec<(f64, f64, f64)> = Vec::new();
+        let (mut next, mut pings) = (0.25, 0);
+        for step in 13..6000 {
+            let now = f64::from(step) * 0.02;
+            if now >= next {
+                pings += 1;
+                next = now + if pings < 8 { 0.1 } else { 0.5 };
+                let there = if now < 60.0 { 0.15 } else { 0.05 };
+                let asked = now + there + line.range(0.0, 0.2);
+                answers.push((asked + 0.15 + line.range(0.0, 0.2), now, asked));
+            }
+            answers.retain(|(comes, sent, session)| {
+                if *comes <= now {
+                    clock.sample(*sent, *session, now);
+                }
+                *comes > now
+            });
+            clock.advance(now);
+            if let Some(last) = last.replace(clock.time()) {
+                leaps.push((now, clock.time() - last - 0.02));
+            }
+        }
+        // the first two seconds put it right; whoever plays by then sees no leap
+        for (now, leap) in leaps {
+            assert!(now < 2.5 || leap.abs() < 0.0011, "{leap} at {now}");
+        }
+        // half of the difference between the two ways can't be told
+        assert!((clock.time() - 119.98).abs() < 0.08, "{}", clock.time());
     }
 
     #[test]

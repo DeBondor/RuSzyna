@@ -884,12 +884,29 @@ impl Simulation {
     }
 
     /// Gives a whole train a speed at once, towards the front of one of its vehicles \[m/s\]: for experiments and tests.
+    ///
+    /// A train which is led so frame by frame has the acceleration of that and not the one of its forces alone, as the other machines
+    /// carry its way on by it. A speed which no train comes to in a frame is a blow, which leaves the acceleration.
     pub fn push_train(&mut self, vehicle: VehicleId, speed: f64) {
+        /// No train pulls nor brakes harder \[m/s2\].
+        const HARDEST: f64 = 3.0;
         for (id, same_way) in placing::train_of(&self.rail, vehicle) {
             let velocity = if same_way { speed } else { -speed };
+            let body = |vehicle: &rsz_physics::Vehicle| {
+                (vehicle.state.body.velocity, vehicle.state.body.acceleration)
+            };
+            let before = self.rail.vehicles.fleet_mut().vehicle(id).map(body);
             let order = rsz_physics::VehicleCommand::SetVelocity { velocity };
             if let Err(error) = self.rail.vehicles.command(id, order) {
                 tracing::warn!("{error}");
+                continue;
+            }
+            // the forces have changed the speed since the last push: what they did counts as well
+            let gained = before.map(|(before, by_forces)| (velocity - before) / FRAME + by_forces);
+            if let Some(gained) = gained.filter(|gained| gained.abs() <= HARDEST)
+                && let Some(vehicle) = self.rail.vehicles.fleet_mut().vehicle_mut(id)
+            {
+                vehicle.state.body.smooth_acceleration = gained;
             }
         }
     }

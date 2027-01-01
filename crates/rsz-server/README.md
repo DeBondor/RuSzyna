@@ -11,6 +11,8 @@ every train nobody drives, runs the events, the weather and the drivers of the p
 - **Saving**: every few minutes, on another thread; after a crash the next start goes on from the newest save which can be read.
 - **Restarts** at times of the day, told to the players before.
 - **Commands** on the console, and the same ones through a port on 127.0.0.1 with a token.
+- **The same files for everybody**: whoever has another scenery or other vehicles than the server isn't let in and is told which files differ.
+  `session.same_files = false` lets them in.
 - **A log** in files of a limited size, without the addresses of players unless `logging.player_addresses` is on. Not even `RUST_LOG` turns them
   on. What players say to everybody is in it, what they say to a few isn't.
 
@@ -136,12 +138,6 @@ and fell behind its time; the server says so in its log.
   the key files; the unit above is written by the manual and not tried either.
 - **Never tried over the internet or in a local network**: every test is on 127.0.0.1. No run was longer than some minutes.
 - **Not covered by a test**: a stop by a signal of the system, a restart at its time and `mode = "reload"`, and being found in the local network.
-- **No comparison of the files** of the players with those of the server: the fingerprints are made by `sessions::content` of `rsz-launcher-core`, which
-  would bring the launcher along. Whoever plays with other files than the server sees other things.
-- **Trains which players drive while it is saved** come back standing still where they were, as trains of another machine: nobody moves them, neither
-  physics nor the computer, until a player sits down in one. `rsz-sim` has to make them its own in `Simulation::restore`.
-- **A role of their own is lost** by a player whose game breaks down before the world is there and who comes back at once: `rsz-net` lets them in without asking.
 - After `load` and a restart with `mode = "reload"` everybody has to join again; there is no message by which they could stay.
-- Objects can't be placed and lamps can't be set by a command: `rsz-sim` has no such action.
-- The console and the log speak English only.
+- The console and the log speak English only, as the log of the original does.
 

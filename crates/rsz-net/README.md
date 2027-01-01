@@ -18,6 +18,8 @@ bytes, and a switch, a signal or an event a number with values.
 - **What moves.** Snapshots by datagrams, near trains more often than far ones, within a limit for each player and one
   for all. Late reports are bridged by the speed and the acceleration, and the error is worn off, not jumped over. Trains near
   an own one are shown at the present.
+  That a train stopped is told again until it is known. When the line gets worse or better, the time others are shown at goes slower or
+  faster so gently that no train is seen to jerk. What goes into which packet doesn't depend on chance: the same line gives the same ride.
 - **What happens.** Switches, signals, memory cells, events, vehicles and the clock, in order and surely. A wish which isn't granted
   comes back with the reason.
 - **The weather** is the same on every machine to the bit: the host tells its `Setup`, each `Command` with the step it holds from, and

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Who comes in and may do what, by the control port.
 
-use rsz_net::client::Ended;
+use rsz_net::bounded::List;
+use rsz_net::client::{ClientEvent, ClientStage, Ended};
+use rsz_net::content::PartKind;
 use rsz_net::message::{Moderation, Refusal};
 use rsz_server::control::ControlClient;
 use rsz_sim::walker_of;
@@ -52,6 +54,14 @@ fn every_command_works_through_the_control_port() {
             ("train list", "tek4-007"),
             (&put, "placed 1: extra-1"),
             ("train move EXTRA-1 te_b_t3_3330 90", "moved"),
+            ("lamp te_prz_rogatka1 1 on", "lamp 1 of te_prz_rogatka1 is on"),
+            ("obstacle", "0 obstacle(s)"),
+            (
+                "obstacle put 10 0 20 node -1 0 none model 0 0 0 0 testowo/zuraw.t3d none endmodel",
+                "put down #1",
+            ),
+            ("obstacle list", "#1 obstacle at 10.0 0.0 20.0"),
+            ("obstacle remove 1", "taken away"),
             ("radio-stop EXTRA-1", "from 1 place"),
             ("radio-stop", "place(s)"),
             ("train remove EXTRA-1", "taken away"),
@@ -65,6 +75,9 @@ fn every_command_works_through_the_control_port() {
             "event nothing_of_the_kind",
             "train remove EXTRA-1",
             "train put rubbish",
+            "lamp nothing_of_the_kind 0 on",
+            "obstacle put 0 0 0 rubbish",
+            "obstacle remove 1",
             "load nothing",
             "unban a",
             "admit Nobody",
@@ -217,5 +230,75 @@ fn who_is_asked_about_waits_for_the_answer() {
     assert_eq!(two.ended, Some(Ended::Refused(Refusal::Declined)));
     assert_eq!(role_of(&server, one.number()), "Passenger");
     assert!(order(&server, "requests").contains("0 wait"));
+    server.stop();
+}
+
+#[test]
+fn a_role_is_kept_by_who_comes_back_before_the_world_was_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config(dir.path());
+    let key = [8; 32];
+    let public = *iroh::SecretKey::from_bytes(&key).public().as_bytes();
+    let role = rsz_server::config::ConfigRole::Dispatcher;
+    config
+        .roles
+        .by_key
+        .insert(rsz_server::config::encode_hex_key(&public), role);
+    let server = start(config);
+    // let in, and then their game breaks down while it reads the scenery: nobody says goodbye
+    let broken = Guest::join(&server.invitation, "Late", Some(key));
+    until(10, "they are let in", || {
+        broken.client.lock().stage() == ClientStage::Loading
+    });
+    let first = broken.number();
+    assert_eq!(role_of(&server, first), "Dispatcher");
+    std::mem::forget(broken);
+    let back = guest(&server, "Late", Some(key));
+    assert_eq!(role_of(&server, back.number()), "Dispatcher");
+    server.stop();
+}
+
+#[test]
+fn players_need_the_same_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start(config(dir.path()));
+    let wrong = Guest::join(&server.invitation, "Other", None);
+    let mut refusal = None;
+    until(10, "somebody with other files is told why not", || {
+        let mut session = wrong.client.lock();
+        while let Some(event) = session.next_event() {
+            match event {
+                ClientEvent::Welcome(welcome) => {
+                    let mut own = welcome.content.clone();
+                    assert!(own.parts.iter().any(|part| part.kind == PartKind::Scenery));
+                    let mut parts = own.parts.into_vec();
+                    let changed = parts
+                        .iter_mut()
+                        .find(|part| part.kind == PartKind::Vehicles)
+                        .expect("the vehicles count");
+                    changed.hash[0] ^= 1;
+                    own.parts = List::first(parts);
+                    session.ready(own);
+                }
+                ClientEvent::Ended(why) => refusal = Some(why),
+                _ => {}
+            }
+        }
+        refusal.is_some()
+    });
+    let Some(Ended::Refused(Refusal::Content(differences))) = refusal else {
+        panic!("{refusal:?}");
+    };
+    assert_eq!(differences.count, 1);
+    // who has the same comes in
+    assert!(guest(&server, "Same", None).is_playing());
+    server.stop();
+    // and on a server which doesn't ask for it everybody does
+    let mut lax = config(dir.path());
+    lax.session.same_files = false;
+    let server = start(lax);
+    let other = guest(&server, "Other", None);
+    let wanted = other.client.lock().welcome().unwrap().content.clone();
+    assert!(wanted.parts.is_empty());
     server.stop();
 }

@@ -74,6 +74,8 @@ struct JitterDelay {
     /// How old the newest report had become each time another one came, s.
     ages: VecDeque<f64>,
     delay: f64,
+    /// By how much slower than the world the shown time goes.
+    slower: f64,
 }
 
 impl JitterDelay {
@@ -82,6 +84,8 @@ impl JitterDelay {
     const LONGEST: f64 = 1.5;
     /// The most by which the shown time goes slower or faster while the delay changes: of 100 km/h it's 3.
     const SLOWEST: f64 = 0.03;
+    /// How fast that comes and goes, 1/s: the speed of what is shown changes with it, of 100 km/h by 1.4 m/s2.
+    const SLOWING: f64 = 0.05;
 
     fn new(playout: Playout) -> Self {
         let delay = match playout {
@@ -92,6 +96,7 @@ impl JitterDelay {
             playout,
             ages: VecDeque::new(),
             delay,
+            slower: 0.0,
         }
     }
 
@@ -122,9 +127,12 @@ impl JitterDelay {
     /// Goes on by `step` seconds of the world: the delay changes so slowly that nobody sees it. Returns by how much slower
     /// than the world the shown time goes meanwhile.
     fn step(&mut self, step: f64) -> f64 {
-        let slower = (0.5 * (self.wanted() - self.delay)).clamp(-Self::SLOWEST, Self::SLOWEST);
-        self.delay += slower * step.max(0.0);
-        slower
+        let step = step.max(0.0);
+        let wanted = (0.5 * (self.wanted() - self.delay)).clamp(-Self::SLOWEST, Self::SLOWEST);
+        let most = Self::SLOWING * step;
+        self.slower += (wanted - self.slower).clamp(-most, most);
+        self.delay += self.slower * step;
+        self.slower
     }
 }
 
@@ -508,7 +516,19 @@ fn between(first: &TrainMotion, second: &TrainMotion, time: f64) -> Along {
         // a train which stands isn't told of: it has set off just before the second report, not long ago
         start = start.max(second.time - (2.0 * way.abs() / second.speed.abs()).max(0.02));
     }
-    let length = second.time - start;
+    let mut end = second.time;
+    if second.speed.abs() <= STANDING && first.speed.abs() > STANDING {
+        // likewise it has stood for a while when the second report says so: it has braked as evenly as that way at that speed takes
+        end = end.min(first.time + (2.0 * way.abs() / first.speed.abs()).max(0.02));
+    }
+    if time >= end {
+        return Along {
+            place: second.travelled,
+            speed: second.speed,
+            acceleration: second.acceleration,
+        };
+    }
+    let length = end - start;
     // right at the first report it goes as that says: it doesn't stand
     if time < start || length <= 0.0 {
         return Along {

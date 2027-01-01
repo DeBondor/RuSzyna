@@ -85,6 +85,29 @@ fn read(game: &Game, python: &Python, arguments: &Arguments) -> Answer {
     }
 }
 
+/// A font of the system, by the name of its file.
+fn font(game: &Game, python: &Python, arguments: &Arguments) -> Answer {
+    let Some(name) = arguments.text(0) else {
+        return wrong();
+    };
+    match game.ask(&Report::Font(name.clone()))? {
+        Order::Content(Ok(content)) => give(python.bytes(&content)),
+        Order::Content(Err(refusal)) => Err(refused(refusal, &name)),
+        _ => astray(),
+    }
+}
+
+fn random(game: &Game, python: &Python, arguments: &Arguments) -> Answer {
+    let Some(count) = arguments.number(0).and_then(|count| u32::try_from(count).ok()) else {
+        return wrong();
+    };
+    match game.ask(&Report::Random(count))? {
+        Order::Content(Ok(content)) if content.len() == count as usize => give(python.bytes(&content)),
+        Order::Content(_) => Err((FORBIDDEN, "the system gives no random numbers".to_owned())),
+        _ => astray(),
+    }
+}
+
 fn look(game: &Game, python: &Python, arguments: &Arguments) -> Answer {
     let Some(path) = arguments.text(0) else {
         return wrong();
@@ -182,8 +205,10 @@ impl Host {
             .map_err(|error| format!("the interpreter doesn't start: {error}"))?;
         // it lives as long as the process
         let python: &'static Python = Box::leak(Box::new(python));
-        let functions: [(&'static str, &'static std::ffi::CStr, Native<Game>); 6] = [
+        let functions: [(&'static str, &'static std::ffi::CStr, Native<Game>); 8] = [
             ("read", c"read", read),
+            ("font", c"font", font),
+            ("random", c"random", random),
             ("look", c"look", look),
             ("names", c"names", names),
             ("keep", c"keep", keep),

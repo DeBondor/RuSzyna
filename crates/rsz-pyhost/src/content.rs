@@ -5,6 +5,7 @@
 //! The process of the screens can open nothing itself. Its `open` ends here, in the game, so the rule on what is read
 //! is kept by code no script can reach.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rsz_vfs::{Vfs, VfsPath};
@@ -37,6 +38,11 @@ const READABLE: [&str; 14] = [
     "terrain",
     "textures",
 ];
+
+/// The endings of the files which are fonts.
+const FONTS: [&str; 4] = ["ttf", "ttc", "otf", "otc"];
+/// The most random bytes given at once.
+const MOST_RANDOM: u32 = 64 << 10;
 
 /// Where the files of the game come from. Paths are relative to its folder, with `/` between their parts and already
 /// checked. Called by the threads of the hosts, never by that of the game.
@@ -107,6 +113,18 @@ fn is_readable(path: &VfsPath) -> bool {
 pub(crate) struct Library {
     pub content: Arc<dyn Content>,
     pub kept: Arc<KeptFiles>,
+    /// The folders of the fonts of the system.
+    pub fonts: Vec<PathBuf>,
+}
+
+/// Bytes from the system, which nobody can foresee: the process of the screens may not ask it.
+pub(crate) fn random(count: u32) -> Result<Vec<u8>, Refusal> {
+    if count > MOST_RANDOM {
+        return Err(Refusal::TooLarge);
+    }
+    let mut bytes = vec![0; count as usize];
+    getrandom::fill(&mut bytes).map_err(|_| Refusal::Unreadable)?;
+    Ok(bytes)
 }
 
 impl Library {
@@ -124,6 +142,24 @@ impl Library {
             });
         }
         self.content.read(path.as_str(), LARGEST_FILE)
+    }
+
+    /// A font of the system, by the name of its file and nothing else: no folder, no other kind of file.
+    pub fn font(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+        let path = inside(name).ok_or(Refusal::Forbidden)?;
+        let ending = path.key().rsplit_once('.').map(|(_, ending)| ending);
+        if name.contains(['/', '\\']) || !ending.is_some_and(|ending| FONTS.contains(&ending)) {
+            return Err(Refusal::Forbidden);
+        }
+        for folder in &self.fonts {
+            let file = folder.join(path.as_str());
+            match std::fs::metadata(&file) {
+                Ok(found) if found.is_file() && found.len() > LARGEST_FILE => return Err(Refusal::TooLarge),
+                Ok(found) if found.is_file() => return std::fs::read(&file).map_err(|_| Refusal::Unreadable),
+                _ => {}
+            }
+        }
+        Err(Refusal::Missing)
     }
 
     pub fn look(&self, path: &str) -> Option<Kind> {
@@ -236,7 +272,46 @@ pub(crate) mod tests {
         Library {
             content: Arc::new(Memory::new(&files)),
             kept: Arc::new(KeptFiles::in_memory()),
+            fonts: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_font_of_the_system_is_given_by_its_name_only() {
+        let folder = tempfile::tempdir().unwrap();
+        let fonts = folder.path().join("fonts");
+        std::fs::create_dir(&fonts).unwrap();
+        std::fs::write(fonts.join("some.ttf"), "font").unwrap();
+        std::fs::write(fonts.join("list.ini"), "secret").unwrap();
+        std::fs::write(folder.path().join("other.ttf"), "secret").unwrap();
+        let library = Library {
+            fonts: vec![folder.path().join("none"), fonts.clone()],
+            ..library()
+        };
+        assert_eq!(library.font("some.ttf").as_deref(), Ok(b"font".as_slice()));
+        assert_eq!(library.font("none.ttf"), Err(Refusal::Missing));
+        let whole = fonts.join("some.ttf").to_string_lossy().into_owned();
+        for name in [
+            "list.ini",
+            "some",
+            "../other.ttf",
+            "..\\other.ttf",
+            "fonts/../some.ttf",
+            "some.ttf:stream",
+            "con.ttf",
+            "",
+            whole.as_str(),
+        ] {
+            assert_eq!(library.font(name), Err(Refusal::Forbidden), "{name}");
+        }
+    }
+
+    #[test]
+    fn random_bytes_are_others_each_time() {
+        let (one, other) = (random(32).unwrap(), random(32).unwrap());
+        assert!(one.len() == 32 && one != other);
+        assert_eq!(random(0), Ok(Vec::new()));
+        assert_eq!(random(u32::MAX), Err(Refusal::TooLarge));
     }
 
     #[test]

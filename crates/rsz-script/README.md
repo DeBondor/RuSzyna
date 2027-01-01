@@ -141,7 +141,7 @@ and precompiled code is refused. `read_file` reads below the scenery folder, or 
 
 ### Differences from LuaJIT in the original
 
-- No `goto`. `\x`, `\u{}` and `\z` in strings, `%s` of anything in `string.format` and a yield through `pcall` work as there.
+- `goto` works, but for two jumps of one block which cross each other, or one over a `local` of a `repeat` loop. `\x`, `\u{}` and `\z` in strings, `%s` of anything in `string.format` and a yield through `pcall` work as there.
 - There is no `lua.fulllibraries` setting which opens everything.
 - A find function which finds nothing gives `nil`; the original gives no value at all, which `tostring` refuses.
 - A `pcall` in a coroutine runs in a coroutine of its own, so fewer than 200 can be inside of each other.
@@ -193,7 +193,7 @@ cargo test --release -p rsz-script --test installation --test lua_same_everywher
 
 ## Missing
 
-- `goto` and the numbers `1LL`, `1i` of LuaJIT.
+- The numbers `1LL`, `1i` of LuaJIT: they belong to its interface to C, which the original closes to scripts.
 - Which commands a screen may give isn't decided here, nor are their names checked: `displays::commands` of `rsz-app` does.
 - The state of a screen isn't saved: after loading a game its script starts anew, as in the original whenever the cab is left.
 - The steps left to the renderer: `rsz-render` doesn't do them yet, so leave `leaves_post` off.

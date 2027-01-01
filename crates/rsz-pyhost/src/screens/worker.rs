@@ -13,6 +13,7 @@ use super::board::{Job, LogLine, Outcome};
 use super::growth::Growth;
 use super::text::{Cause, Darkness};
 use super::{HostState, Shared};
+use crate::content::random;
 use crate::pictures::{Pictures, Region};
 use crate::protocol::{LONGEST_ORDER, LONGEST_REPORT, Order, Report, receive, send};
 use crate::sys::{self, Process, ProcessLimits};
@@ -396,6 +397,8 @@ impl Running {
         loop {
             let answer = match receive::<Report>(&mut self.output, LONGEST_REPORT)? {
                 Report::Read(path) => Order::Content(shared.library.read(&path)),
+                Report::Font(name) => Order::Content(shared.library.font(&name)),
+                Report::Random(count) => Order::Content(random(count)),
                 Report::Look(path) => Order::Kind(shared.library.look(&path)),
                 Report::List(path) => Order::Names(shared.library.names(&path)),
                 Report::Keep { path, content } => {

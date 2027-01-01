@@ -29,7 +29,7 @@ pub(crate) enum Order {
     },
     /// These renderers aren't needed any more.
     Forget(Vec<u32>),
-    /// The answer to [`Report::Read`].
+    /// The answer to [`Report::Read`], [`Report::Font`] and [`Report::Random`].
     Content(Result<Vec<u8>, Refusal>),
     /// The answer to [`Report::Look`].
     Kind(Option<Kind>),
@@ -48,6 +48,10 @@ pub(crate) enum Report {
     Unable { confined: bool, reason: String },
     /// Asks for a file.
     Read(String),
+    /// Asks for a font of the system, by the name of its file.
+    Font(String),
+    /// Asks for so many bytes nobody can foresee.
+    Random(u32),
     /// Asks what is under a path.
     Look(String),
     /// Asks what is in a folder.

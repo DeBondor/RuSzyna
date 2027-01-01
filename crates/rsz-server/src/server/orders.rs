@@ -60,6 +60,8 @@ impl ServerLoop {
             AdminCommand::Weather(command) => self.weather(command),
             AdminCommand::Event(name) => self.event(&name),
             AdminCommand::Train(command) => self.train(command),
+            AdminCommand::Lamp { model, lamp, state } => self.lamp(&model, lamp, state),
+            AdminCommand::Obstacle(command) => self.obstacle(command),
             AdminCommand::RadioStop(target) => self.radio_stop(&target),
             AdminCommand::Status => Ok(self.status()),
             AdminCommand::Stop => {

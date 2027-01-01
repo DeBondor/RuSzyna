@@ -13,13 +13,16 @@ use crate::packet::{Ack, Levels, MAX_LEVELS, Record, SnapshotWriter, TrainMotion
 use crate::rate::RateLimit;
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PlayerId, VehicleId, WalkerId};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 /// Two snapshots to a machine are at least this far apart, s.
 const TICK: f64 = 0.05;
 /// A train is told of as it starts and stops, and as its speed becomes another one than the others have it go on by [m/s].
 const SOONEST: f64 = 0.045;
 const SPEED_SLACK: f64 = 0.1;
+/// That a train has stopped is told again after this time until the other side has it, s: nothing more comes of it, so there they would have it
+/// roll on till the loss is noticed.
+const STOPPED_AGAIN: f64 = 0.1;
 /// With this much waiting on the ordered way everything goes half as often, with that much the levels stay away, bytes.
 const SLOW_LINK: usize = 32 * 1024;
 const CLOGGED_LINK: usize = 128 * 1024;
@@ -65,13 +68,13 @@ const GONE_KEPT: f64 = 60.0;
 /// The most pieces of all channels together.
 const MOST_PIECES: usize = 20_000;
 
-/// The newest of everything which moves, whoever told it.
+/// The newest of everything which moves, whoever told it. In order: what goes out in one packet with what may not depend on chance.
 #[derive(Default)]
 pub struct Board {
-    trains: HashMap<VehicleId, TrainEntry>,
-    levels: HashMap<VehicleId, LevelsEntry>,
-    walkers: HashMap<WalkerId, WalkerEntry>,
-    pieces: HashMap<(ChannelId, u32), PieceEntry>,
+    trains: BTreeMap<VehicleId, TrainEntry>,
+    levels: BTreeMap<VehicleId, LevelsEntry>,
+    walkers: BTreeMap<WalkerId, WalkerEntry>,
+    pieces: BTreeMap<(ChannelId, u32), PieceEntry>,
     /// Grows with every change.
     revision: u64,
 }
@@ -296,7 +299,7 @@ impl Board {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Key {
     Train(VehicleId),
     Levels(VehicleId),
@@ -308,6 +311,8 @@ enum Key {
 struct Known {
     revision: u64,
     at: f64,
+    /// A train which went and stands, and the other side may not have it yet.
+    stopped: bool,
     motion: Option<TrainMotion>,
     levels: BTreeMap<u8, u64>,
 }
@@ -346,7 +351,7 @@ pub struct StreamRequest<'a> {
 
 /// What one machine has been told.
 pub struct PeerStream {
-    known: HashMap<Key, Known>,
+    known: BTreeMap<Key, Known>,
     flights: VecDeque<Flight>,
     number: u32,
     budget: RateLimit,
@@ -362,7 +367,7 @@ pub struct PeerStream {
 impl Default for PeerStream {
     fn default() -> Self {
         Self {
-            known: HashMap::new(),
+            known: BTreeMap::new(),
             flights: VecDeque::new(),
             number: 0,
             budget: RateLimit::new(0.0, 4096.0),
@@ -460,27 +465,32 @@ impl PeerStream {
         };
         let mut found = Vec::new();
         // half a tick early rather than half a tick late: the ticks don't fall on the intervals
-        let mut consider =
-            |key: Key, known: Option<&Known>, revision: u64, interval: f64, early: bool, distance: f64| {
-                let near = 1000.0 / (1000.0 + distance);
-                let priority = match known {
-                    // never told, or lost: at once, the near ones before the others
-                    None => 100.0 * near,
-                    Some(known) if known.revision == 0 => 10.0 * near,
-                    Some(known) if known.revision >= revision && now - known.at < request.refresh => return,
-                    Some(known) if known.revision >= revision => near,
-                    Some(known) => {
-                        let interval = if early { SOONEST } else { interval } * slower;
-                        let passed = now - known.at;
-                        if passed < interval - 0.5 * TICK {
-                            return;
-                        }
-                        passed / interval * near
+        let mut consider = |key: Key,
+                            known: Option<&Known>,
+                            revision: u64,
+                            interval: f64,
+                            early: bool,
+                            again: f64,
+                            distance: f64| {
+            let near = 1000.0 / (1000.0 + distance);
+            let priority = match known {
+                // never told, or lost: at once, the near ones before the others
+                None => 100.0 * near,
+                Some(known) if known.revision == 0 => 10.0 * near,
+                Some(known) if known.revision >= revision && now - known.at < again => return,
+                Some(known) if known.revision >= revision => near,
+                Some(known) => {
+                    let interval = if early { SOONEST } else { interval } * slower;
+                    let passed = now - known.at;
+                    if passed < interval - 0.5 * TICK {
+                        return;
                     }
-                };
-                found.push(Candidate { key, priority });
+                    passed / interval * near
+                }
             };
-        let mut distances = HashMap::new();
+            found.push(Candidate { key, priority });
+        };
+        let mut distances = BTreeMap::new();
         for (train, entry) in &board.trains {
             // the train may lie to either side of its reference vehicle
             let distance = nearest(entry.motion.position, fleet.length(*train));
@@ -496,12 +506,19 @@ impl PeerStream {
                     || (told.speed == 0.0) != (entry.motion.speed == 0.0)
                     || told.run != entry.motion.run
             });
+            let has_stopped = known.is_some_and(|known| known.stopped);
+            let again = if has_stopped {
+                STOPPED_AGAIN - 0.5 * TICK
+            } else {
+                request.refresh
+            };
             consider(
                 key,
                 known,
                 entry.revision,
                 train_intervals(distance).0,
                 early,
+                again,
                 distance,
             );
         }
@@ -522,6 +539,7 @@ impl PeerStream {
                     entry.revision,
                     train_intervals(distance).1,
                     false,
+                    request.refresh,
                     distance,
                 );
             }
@@ -545,6 +563,7 @@ impl PeerStream {
                 entry.revision,
                 walker_interval(distance),
                 false,
+                request.refresh,
                 distance,
             );
         }
@@ -561,7 +580,8 @@ impl PeerStream {
             }
             let distance = entry.place.map_or(0.0, |place| nearest(place, 0.0));
             let interval = piece_interval(entry.place, distance);
-            consider(key, known, entry.revision, interval, false, distance);
+            let refresh = request.refresh;
+            consider(key, known, entry.revision, interval, false, refresh, distance);
         }
         let all = distances.len() + board.levels.len() + board.walkers.len() + board.pieces.len();
         if self.known.len() > 2 * all + 64 {
@@ -636,6 +656,8 @@ impl PeerStream {
         let known = self.known.entry(key).or_default();
         known.revision = revision;
         known.at = now;
+        let went = known.motion.is_some_and(|told| told.speed != 0.0);
+        known.stopped = (known.stopped || went) && motion.is_some_and(|motion| motion.speed == 0.0);
         known.motion = motion;
         flight.things.push((key, revision));
         Some(size)
@@ -656,6 +678,11 @@ impl PeerStream {
             let before = ack.newest - flight.number;
             if before == 0 || (before <= 64 && ack.mask & 1 << (before - 1) != 0) {
                 self.came += 1;
+                for (key, revision) in &flight.things {
+                    if let Some(known) = self.known.get_mut(key) {
+                        known.stopped &= known.revision != *revision;
+                    }
+                }
             } else if before > REORDERED {
                 self.lose(&flight);
             } else {

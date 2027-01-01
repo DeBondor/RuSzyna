@@ -6,7 +6,7 @@ use crate::motion::{Playout, ShownTrain, ShownWalker, TrainBuffer, WalkerBuffer}
 use crate::packet::{TrainMotion, WalkerMotion};
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, PlayerId, VehicleId, WalkerId};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// A connection of the host, by a number of the transport.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -110,11 +110,11 @@ impl<T> Inbox<T> {
 
 /// The trains and people of other machines, as they are to be shown on this one.
 pub struct Replicas {
-    trains: HashMap<VehicleId, TrainBuffer>,
-    walkers: HashMap<WalkerId, WalkerBuffer>,
+    trains: BTreeMap<VehicleId, TrainBuffer>,
+    walkers: BTreeMap<WalkerId, WalkerBuffer>,
     playout: Playout,
     /// Shown at the present because a train of this machine is near.
-    near: HashSet<VehicleId>,
+    near: BTreeSet<VehicleId>,
     near_at: f64,
     /// The moment of the world the trains were shown at last, if the game chooses it.
     frame: Option<f64>,
@@ -126,10 +126,10 @@ const NEAR: f64 = 300.0;
 impl Replicas {
     pub(crate) fn new(playout: Playout) -> Self {
         Self {
-            trains: HashMap::new(),
-            walkers: HashMap::new(),
+            trains: BTreeMap::new(),
+            walkers: BTreeMap::new(),
             playout,
-            near: HashSet::new(),
+            near: BTreeSet::new(),
             near_at: f64::NEG_INFINITY,
             frame: None,
         }

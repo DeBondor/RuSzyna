@@ -169,6 +169,52 @@ fn modules_of_the_game_and_names_of_the_screens_before_are_found() {
     assert_eq!(game.say("scripts/modules"), "42 2 left by the first");
 }
 
+const FONTS_AND_CHANCE: &str = r#"
+import os, random, secrets, uuid
+
+class chance(abstractscreenrenderer):
+	def _render(self, state):
+		print(len(os.urandom(100000)), os.urandom(16) != os.urandom(16), len(secrets.token_hex(8)))
+		print(0 <= secrets.randbelow(5) < 5, random.SystemRandom().random() < 1, uuid.uuid4() != uuid.uuid4())
+		for name in ("C:/Windows/Fonts/OfThe.ttf", "ofthe", "none.ttf", "list.ini"):
+			try:
+				print(name, ImageFont.truetype(name, 20).getname()[0] != "")
+			except OSError as error:
+				print(name, error)
+		return Image.new("RGB", (1, 1))
+"#;
+
+#[test]
+fn a_screen_has_chance_and_the_fonts_of_the_system() {
+    let Some(installation) = installation() else {
+        return;
+    };
+    let shipped = std::fs::read_dir(installation.join("fonts")).unwrap();
+    let is_font = |path: &std::path::PathBuf| path.extension().is_some_and(|ending| ending == "ttf");
+    let font = shipped
+        .map(|file| file.unwrap().path())
+        .find(is_font)
+        .expect("a font");
+    let place = tempfile::tempdir_in(folder()).unwrap();
+    std::fs::copy(font, place.path().join("ofthe.ttf")).unwrap();
+    std::fs::write(place.path().join("list.ini"), "secret").unwrap();
+    let settings = rsz_pyhost::Settings {
+        fonts: vec![place.path().to_owned()],
+        ..settings(installation)
+    };
+    let mut game = Game::new(settings, Files::new(&[("scripts/chance.py", FONTS_AND_CHANCE)]));
+    let said = game.say("scripts/chance");
+    let expected = [
+        "100000 True 16",
+        "True True True",
+        "C:/Windows/Fonts/OfThe.ttf True",
+        "ofthe True",
+        "none.ttf cannot open resource",
+        "list.ini cannot open resource",
+    ];
+    assert_eq!(said.lines().collect::<Vec<_>>(), expected);
+}
+
 const WRITER: &str = r#"
 import os
 

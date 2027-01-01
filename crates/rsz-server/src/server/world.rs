@@ -9,11 +9,12 @@ use rsz_net::HOST;
 use rsz_net::message::RadioSignal;
 use rsz_net::radio::{CHANNELS, RadioKind};
 use rsz_sim::Action;
+use rsz_sim::signals::Instruction;
 use rsz_weather::Command;
 
 use super::run::ServerLoop;
 use super::setup::read_vehicle_set;
-use crate::command::{RadioStopTarget, TimeCommand, TrainCommand, WeatherCommand};
+use crate::command::{ObstacleCommand, RadioStopTarget, TimeCommand, TrainCommand, WeatherCommand};
 
 /// Trains nearer to each other than this get one radio-stop \[m\]. It reaches 2 km.
 const ONE_STOP: f64 = 500.0;
@@ -246,6 +247,64 @@ impl ServerLoop {
             live.bridge.step(&mut self.simulation, &mut session);
         }
         Ok(())
+    }
+
+    /// `setlight` of the original.
+    pub(super) fn lamp(&mut self, wanted: &str, lamp: u8, state: u8) -> Result<String, String> {
+        let names = &self.setup.content.model_names;
+        let model = names
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+            .map(|(_, model)| *model)
+            .ok_or_else(|| format!("no model matching '{wanted}'"))?;
+        self.act(&Action::Instruct(Instruction::Lamp { model, lamp, state }))?;
+        let state = ["off", "on", "blinking"][usize::from(state.min(2))];
+        Ok(format!("lamp {lamp} of {wanted} is {state}"))
+    }
+
+    /// `insertmodel` and `deletemodel` of the original.
+    pub(super) fn obstacle(&mut self, command: ObstacleCommand) -> Result<String, String> {
+        match command {
+            ObstacleCommand::List => {
+                let there = self.simulation.dispatch().obstacles();
+                let mut lines = vec![format!("{} obstacle(s)", there.len())];
+                lines.extend(there.iter().map(|one| {
+                    let DVec3 { x, y, z } = one.position;
+                    let hit = if one.hit { " (hit)" } else { "" };
+                    format!("  #{} {} at {x:.1} {y:.1} {z:.1}{hit}", one.number, one.name)
+                }));
+                let kinds = self.simulation.obstacle_kinds();
+                if !kinds.is_empty() {
+                    let names: Vec<&str> = kinds.iter().map(|(name, _)| name.as_str()).collect();
+                    lines.push(format!("to choose from: {}", names.join(", ")));
+                }
+                Ok(lines.join("\n"))
+            }
+            ObstacleCommand::Put { place, model } => {
+                let kinds = self.simulation.obstacle_kinds();
+                let kind = kinds
+                    .into_iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(&model));
+                let (name, model) = kind.unwrap_or_else(|| ("obstacle".to_owned(), model));
+                self.act(&Action::Instruct(Instruction::Obstacle {
+                    name,
+                    model,
+                    position: place,
+                }))?;
+                let number = self
+                    .simulation
+                    .dispatch()
+                    .obstacles()
+                    .last()
+                    .map_or(0, |one| one.number);
+                tracing::info!(number, "obstacle put down by a command");
+                Ok(format!("put down #{number}"))
+            }
+            ObstacleCommand::Remove(number) => {
+                self.act(&Action::Instruct(Instruction::Clear(number)))?;
+                Ok("the obstacle is taken away".into())
+            }
+        }
     }
 
     /// The radio-stop as `globalradiostop` gives it, at each of the places (`simulation.cpp`).

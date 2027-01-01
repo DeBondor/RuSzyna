@@ -14,6 +14,8 @@ rsz-core.workspace = true
 rsz-text.workspace = true
 rsz-sim.workspace = true
 rsz-net.workspace = true
+# what players need the same of, by the rules of the game
+rsz-launcher-core = { path = "../rsz-launcher-core" }
 rsz-vfs.workspace = true
 rsz-weather.workspace = true
 rsz-scenery.workspace = true

@@ -40,7 +40,7 @@ const RETRIES: [f64; 4] = [0.2, 1.0, 2.0, 4.0];
 /// Trying to come in for the first time isn't repeated more often.
 const FIRST_TRIES: u32 = 2;
 /// Things which stand are told again after this time, s, in case the host couldn't make anything of them the first time.
-const REFRESH: f64 = 2.0;
+const REFRESH: f64 = 1.0;
 
 /// How somebody joins.
 #[derive(Clone, Debug)]

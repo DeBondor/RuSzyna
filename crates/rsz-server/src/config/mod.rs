@@ -92,6 +92,8 @@ pub struct SessionSection {
     pub default_role: ConfigRole,
     /// Whether the server must manually approve every join request.
     pub ask_to_join: bool,
+    /// Whether players need the same files as the server: the scenery with all it includes, and the definitions of its vehicles.
+    pub same_files: bool,
     /// Maximum number of players (2..=64).
     pub max_players: usize,
     /// Maximum number of players in one cab.
@@ -128,6 +130,7 @@ impl Default for SessionSection {
             password: None,
             default_role: ConfigRole::Driver,
             ask_to_join: false,
+            same_files: true,
             max_players: 32,
             max_crew: 2,
             collisions: false,

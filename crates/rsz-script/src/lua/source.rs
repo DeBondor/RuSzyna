@@ -4,10 +4,13 @@
 //! - `a ^ b` becomes a call of a function of ours: the library's calls the `pow` of the system, which differs between systems.
 //! - Hexadecimal numbers become decimal ones: the library reads them with a type of C which has 32 bits on Windows.
 //! - `\x41`, `\u{41}` and `\z` in strings, which LuaJIT has and 5.1 hasn't, become what 5.1 knows.
+//! - `goto` and its labels, which 5.1 hasn't either, become loops which are left (see [`Blocks`]).
 //!
 //! Every line keeps its number. Text which isn't Lua is left alone: the library says what is wrong with it.
 
 use std::borrow::Cow;
+
+use super::jumps::Blocks;
 
 /// Deeper than the library itself lets a script nest (200).
 const MAX_DEPTH: usize = 250;
@@ -34,9 +37,9 @@ struct Token {
 
 /// The text isn't Lua as far as this module can tell.
 #[derive(Debug)]
-struct NotLua;
+pub(super) struct NotLua;
 
-type Parsed<T = ()> = Result<T, NotLua>;
+pub(super) type Parsed<T = ()> = Result<T, NotLua>;
 
 const KEYWORDS: [&str; 21] = [
     "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil",
@@ -161,13 +164,14 @@ fn tokens(text: &str) -> Parsed<Vec<Token>> {
     Ok(tokens)
 }
 
-/// Goes over a script by the grammar of Lua 5.1 and notes what each `^` stands between.
+/// Goes over a script by the grammar of Lua 5.1 and notes what each `^` stands between, and where it jumps.
 struct Parser<'a> {
     text: &'a str,
     tokens: Vec<Token>,
     at: usize,
     depth: usize,
     powers: Vec<Power>,
+    blocks: Blocks,
 }
 
 /// The places of an operation `a ^ b` in the text.
@@ -235,8 +239,20 @@ impl Parser<'_> {
     fn block(&mut self) -> Parsed {
         self.deeper(|parser| {
             while !["", "end", "else", "elseif", "until"].contains(&parser.text()) {
+                if let Some(name) = parser.label()? {
+                    parser.blocks.label(name);
+                    let mark = parser.token();
+                    if parser.take(";") {
+                        // it isn't a statement of 5.1
+                        parser.blocks.drop((mark.start, mark.end));
+                    }
+                    continue;
+                }
                 let last = parser.text() == "return" || parser.text() == "break";
+                let is_local = parser.text() == "local";
+                parser.blocks.begin(parser.token().start, is_local);
                 parser.statement()?;
+                parser.blocks.end(parser.last_end());
                 parser.take(";");
                 if last {
                     break;
@@ -251,9 +267,70 @@ impl Parser<'_> {
         self.need("end")
     }
 
+    /// The block of a loop, up to the word after it.
+    fn looped(&mut self, end: &str) -> Parsed {
+        self.blocks.open_loop(end == "until");
+        self.block()?;
+        self.blocks.close();
+        self.need(end)
+    }
+
+    /// A block which is neither a loop nor a function.
+    fn inner(&mut self) -> Parsed {
+        self.blocks.open();
+        self.block()?;
+        self.blocks.close();
+        Ok(())
+    }
+
+    /// Whether `::` is there, which is one mark for LuaJIT.
+    fn has_colons(&self, at: usize) -> bool {
+        let pair = self.tokens.get(at..at + 2);
+        pair.is_some_and(|pair| {
+            pair[0].end == pair[1].start && &self.text[pair[0].start..pair[1].end] == "::"
+        })
+    }
+
+    fn is_label(&self) -> bool {
+        self.has_colons(self.at)
+    }
+
+    /// Goes past `::name::`, if it's there, and gives where it is and where its name is.
+    fn label(&mut self) -> Parsed<Option<[(usize, usize); 2]>> {
+        if !self.is_label() {
+            return Ok(None);
+        }
+        if !self.has_colons(self.at + 3) {
+            return Err(NotLua);
+        }
+        let start = self.token().start;
+        self.at += 2;
+        let name = self.token();
+        self.name()?;
+        self.at += 2;
+        Ok(Some([(start, self.last_end()), (name.start, name.end)]))
+    }
+
     fn statement(&mut self) -> Parsed {
         match self.text() {
-            "break" => self.step(),
+            "break" => {
+                let token = self.token();
+                self.blocks.leave(None, (token.start, token.end));
+                self.step();
+            }
+            // a name like any other unless another one follows
+            "goto"
+                if self
+                    .tokens
+                    .get(self.at + 1)
+                    .is_some_and(|next| next.kind == Kind::Name) =>
+            {
+                let start = self.token().start;
+                self.step();
+                let name = self.token();
+                self.name()?;
+                self.blocks.leave(Some((name.start, name.end)), (start, name.end));
+            }
             "return" => {
                 self.step();
                 if !["", "end", "else", "elseif", "until", ";"].contains(&self.text()) {
@@ -262,18 +339,18 @@ impl Parser<'_> {
             }
             "do" => {
                 self.step();
-                self.closed_block()?;
+                self.inner()?;
+                self.need("end")?;
             }
             "while" => {
                 self.step();
                 self.expression(0)?;
                 self.need("do")?;
-                self.closed_block()?;
+                self.looped("end")?;
             }
             "repeat" => {
                 self.step();
-                self.block()?;
-                self.need("until")?;
+                self.looped("until")?;
                 self.expression(0)?;
             }
             "if" => {
@@ -281,13 +358,13 @@ impl Parser<'_> {
                     self.step();
                     self.expression(0)?;
                     self.need("then")?;
-                    self.block()?;
+                    self.inner()?;
                     if self.text() != "elseif" {
                         break;
                     }
                 }
                 if self.take("else") {
-                    self.block()?;
+                    self.inner()?;
                 }
                 self.need("end")?;
             }
@@ -304,7 +381,7 @@ impl Parser<'_> {
                     self.expressions()?;
                 }
                 self.need("do")?;
-                self.closed_block()?;
+                self.looped("end")?;
             }
             "function" => {
                 self.step();
@@ -363,7 +440,10 @@ impl Parser<'_> {
             }
             self.need(")")?;
         }
-        self.closed_block()
+        self.blocks.open_function();
+        self.closed_block()?;
+        self.blocks.close();
+        Ok(())
     }
 
     fn expressions(&mut self) -> Parsed {
@@ -456,7 +536,8 @@ impl Parser<'_> {
                     self.need("]")?;
                     false
                 }
-                (_, ":") => {
+                // two of them begin a label
+                (_, ":") if !self.is_label() => {
                     self.step();
                     self.name()?;
                     self.arguments()?;
@@ -569,6 +650,7 @@ pub fn portable(text: &str) -> (Cow<'_, str>, bool) {
         at: 0,
         depth: 0,
         powers: Vec::new(),
+        blocks: Blocks::new(),
     };
     if parser.block().is_err() || parser.token().kind != Kind::End {
         return (text.into(), false);
@@ -577,13 +659,21 @@ pub fn portable(text: &str) -> (Cow<'_, str>, bool) {
     while text.contains(&name) {
         name.push('_');
     }
-    // the end of the text replaced, what comes in its place; the closing parentheses of a place before the opening ones
+    let blocks = std::mem::replace(&mut parser.blocks, Blocks::new());
+    let Ok(jumps) = blocks.edits(text) else {
+        return (text.into(), false);
+    };
+    // the end of the text replaced, what comes in its place; the closing parentheses of a place before the opening ones, and what a jump needs
+    // between them
     let mut edits: Vec<(usize, u8, usize, Cow<str>)> = Vec::new();
     for power in &parser.powers {
         // in parentheses of its own: `return f()` would take the place of the script's function in the errors
-        edits.push((power.left, 1, power.left, format!("({name}(").into()));
-        edits.push((power.mark, 1, power.mark + 1, ",".into()));
+        edits.push((power.left, 3, power.left, format!("({name}(").into()));
+        edits.push((power.mark, 3, power.mark + 1, ",".into()));
         edits.push((power.right_end, 0, power.right_end, "))".into()));
+    }
+    for (start, order, end, new) in jumps {
+        edits.push((start, order, end, new.into()));
     }
     for token in &parser.tokens {
         let word = &text[token.start..token.end];
@@ -595,7 +685,7 @@ pub fn portable(text: &str) -> (Cow<'_, str>, bool) {
             _ => None,
         };
         if let Some(changed) = changed {
-            edits.push((token.start, 2, token.end, changed.into()));
+            edits.push((token.start, 4, token.end, changed.into()));
         }
     }
     if edits.is_empty() {
@@ -708,7 +798,10 @@ mod tests {
         for text in [
             "return 2^",
             "x = = 2^3",
-            "goto a ::a:: x = 2^2",
+            "goto b ::a:: x = 2^2",
+            "::a:: ::a:: x = 2^2",
+            "goto a local y ::a:: x = 2^2",
+            "local f = function() goto a end ::a:: x = 2^2",
             "return 'a\n^'",
             "[[",
             "--[[",
@@ -717,6 +810,23 @@ mod tests {
             &deep,
         ] {
             assert_eq!(portable(text), (text.into(), false));
+        }
+    }
+
+    #[test]
+    fn a_jump_leaves_a_loop() {
+        for (text, expected) in [
+            (
+                "for i = 1, 3 do if i == 2 then goto next end f(i) ::next:: end",
+                "for i = 1, 3 do repeat if i == 2 then do break end end f(i) until true  end",
+            ),
+            (
+                "goto a ::a:: x = 2^2",
+                "repeat do break end until true  x = P(2,2)",
+            ),
+            ("goto = 1 a.goto = goto", "goto = 1 a.goto = goto"),
+        ] {
+            assert_eq!(body(text), expected, "{text}");
         }
     }
 
@@ -729,7 +839,7 @@ mod tests {
         #[test]
         fn neither_are_words_of_lua(words in proptest::collection::vec(proptest::sample::select(vec![
             "if", "then", "end", "x", "^", "2", "(", ")", "=", "return", "'\\x41'", "'\\z'", "{", "}", "[", "]", ",",
-            "function", "do", "--[[", "]]", "\n", "0x1F", "..", ".", ":", "-", "not", "local", "for", "in", "é",
+            "function", "do", "goto", "goto x", "::x::", "break", "while", "until", "repeat", "--[[", "]]", "\n", "0x1F", "..", ".", ":", "-", "not", "local", "for", "in", "é",
         ]), 0..40)) {
             let text = words.join(" ");
             let (changed, _) = portable(&text);

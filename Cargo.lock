@@ -4867,6 +4867,7 @@ name = "rsz-pyhost"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "getrandom 0.4.4",
  "image",
  "libc",
  "libloading 0.8.9",
@@ -4981,6 +4982,7 @@ dependencies = [
  "iroh",
  "proptest",
  "rsz-core",
+ "rsz-launcher-core",
  "rsz-net",
  "rsz-scenery",
  "rsz-sim",

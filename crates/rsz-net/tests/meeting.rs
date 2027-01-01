@@ -331,13 +331,20 @@ fn falters(play: &Play) -> usize {
 
 #[test]
 fn a_bad_line_is_no_reason_to_take_a_train() {
+    // whatever the line loses
+    for seed in 14..22 {
+        drive_on_an_awful_line(seed);
+    }
+}
+
+fn drive_on_an_awful_line(seed: u64) {
     // a quarter of an hour of a line on which every fifth packet is lost, with gaps of five seconds
     let awful = LineQuality {
         loss: 0.2,
         jitter: 0.2,
         ..FAR
     };
-    let mut play = Play::new(config(), trains(2, 1), 14);
+    let mut play = Play::new(config(), trains(2, 1), seed);
     let one = play.enter(1, awful);
     play.take(one, 0);
     play.set_speed(Some(one), 0, 20.0);
@@ -362,7 +369,7 @@ fn a_bad_line_is_no_reason_to_take_a_train() {
     play.run(60.0);
     play.net.host.set_clock(1.0, false, None);
     play.run(60.0);
-    assert_eq!(falters(&play), 0);
+    assert_eq!(falters(&play), 0, "line {seed}");
     assert_eq!(play.net.host.simulator(VehicleId(0)), play.player(one));
 }
 

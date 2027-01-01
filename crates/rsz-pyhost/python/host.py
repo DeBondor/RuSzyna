@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: MPL-2.0
 """The side of the screens in Python: files which come from the game instead of the disk, and the calls of the renderers.
 
-The process has no right to open anything, so whatever a script opens is asked of the game: `read`, `look`, `names` and `keep`
-are functions of the process (`host/mod.rs`), as are `log` and `led_post`. What stands here is convenience and not protection:
+The process has no right to open anything, so whatever a script opens is asked of the game: `read`, `font`, `random`, `look`,
+`names` and `keep` are functions of the process (`host/mod.rs`), as are `log` and `led_post`. What stands here is convenience and not protection:
 a script which goes round it finds a system that refuses.
 """
 import builtins
 import errno
+import importlib
 import importlib.machinery
 import io
 import ntpath
+import operator
 import os
 import posixpath
 import stat
@@ -166,6 +168,27 @@ def _give_files_of_the_game():
 	# where a script looks for a place of the player's; it becomes a folder among the files kept for the scripts
 	for name in ("APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOME", "XDG_DATA_HOME", "TEMP", "TMP"):
 		os.environ[name] = "player"
+
+
+# --- random numbers of the system
+
+# at most so many are asked for at once
+MOST_RANDOM = 64 << 10
+_random = random
+
+
+def _urandom(size, /):
+	size = operator.index(size)
+	if size < 0:
+		raise ValueError("negative argument not allowed")
+	return b"".join(_random(min(MOST_RANDOM, size - done)) for done in range(0, size, MOST_RANDOM))
+
+
+def _give_random_numbers():
+	"""The system refuses them to the process. `secrets` and `uuid` go by these, too."""
+	os.urandom = _urandom
+	# it has taken the function out of `os` already, if Pillow has loaded it
+	importlib.import_module("random")._urandom = _urandom
 
 
 # --- modules beside the scripts
@@ -362,6 +385,14 @@ def _versions():
 	return sys.version.split()[0], PIL.__version__
 
 
+def _font_of_the_system(name):
+	"""Named with its ending or without, as Pillow takes it."""
+	try:
+		return font(name if ntpath.splitext(name)[1] else name + ".ttf")
+	except OSError:
+		raise OSError("cannot open resource") from None
+
+
 def _start(base):
 	from PIL import DdsImagePlugin, Image, ImageFont, TgaImagePlugin  # noqa: F401
 
@@ -377,15 +408,16 @@ def _start(base):
 		content = fonts.get(path)
 		if content is None:
 			if not _isfile(path):
-				# perhaps one of the system
-				return truetype(ntpath.basename(path), *args, **kwargs)
-			content = fonts[path] = read(path)
+				content = fonts[path] = _font_of_the_system(ntpath.basename(path))
+			else:
+				content = fonts[path] = read(path)
 		return truetype(io.BytesIO(content), *args, **kwargs)
 
 	ImageFont.truetype = font_of_the_game
 	sys.meta_path.append(_Finder)
 	sys.stdout, sys.stderr = _Log(0), _Log(1)
 	_give_files_of_the_game()
+	_give_random_numbers()
 	return _Host(base)
 
 

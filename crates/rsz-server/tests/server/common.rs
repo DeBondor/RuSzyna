@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use rsz_core::glam::DVec3;
 use rsz_core::{Frame, VehicleId};
+use rsz_launcher_core::sessions::answer;
 use rsz_net::client::{ClientEvent, ClientSession, ClientStage, Ended};
 use rsz_net::code::Invitation;
-use rsz_net::content::Manifest;
 use rsz_net::net::{Client, JoinConfig, NetConfig, Reach};
 use rsz_server::config::{ConfigReach, ServerConfig};
 use rsz_server::server::{RunningServer, StartOptions, build_vfs};
@@ -142,7 +142,7 @@ impl Guest {
                     let terms = Terms::from_bytes(&welcome.settings).expect("the terms are told");
                     assert_eq!(terms.scenery, SCENERY);
                     self.bridge = Some(ClientBridge::new(content(), terms));
-                    session.ready(Manifest::default());
+                    session.ready(answer(&welcome.content, &content().files, "", &[]));
                     break;
                 }
                 events.push(event);

@@ -9,9 +9,13 @@ use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, PlayerId};
+use rsz_launcher_core::library::Scenery;
+use rsz_launcher_core::sessions;
+use rsz_launcher_core::train::Car;
 use rsz_net::HOST;
+use rsz_net::bounded::List;
 use rsz_net::code::Invitation;
-use rsz_net::content::Manifest;
+use rsz_net::content::{Manifest, PartKind};
 use rsz_net::host::{HostConfig, HostSession};
 use rsz_net::net::{Host, NetConfig};
 use rsz_net::roles::Permission;
@@ -155,18 +159,6 @@ fn tidy_up(simulation: &mut Simulation) {
     for player in people {
         simulation.leave(player);
     }
-    let away: Vec<&str> = simulation
-        .vehicles()
-        .vehicles()
-        .filter(|vehicle| vehicle.is_replica())
-        .map(|vehicle| vehicle.name())
-        .collect();
-    if !away.is_empty() {
-        tracing::warn!(
-            vehicles = away.join(" "),
-            "players drove these when it was saved: they stand still where they were until somebody takes a cab in them"
-        );
-    }
 }
 
 /// The server itself is a player of the simulation, for all that is asked for goes by the rights of one. Its person is a remote one, which
@@ -202,6 +194,50 @@ pub(super) fn read_vehicle_set(path: &Path) -> Result<String, ServerError> {
 pub(super) struct Live {
     pub host: Host,
     pub bridge: HostBridge,
+}
+
+/// What others need to have for this scenery: it with all it includes, and the definitions of the vehicles which are on its tracks. By the
+/// same rules as a game which leads a session, for the players answer by those.
+fn needed(content: &Content, simulation: &Simulation) -> Manifest {
+    let cars: Vec<Car> = simulation
+        .vehicles()
+        .vehicles()
+        .map(|vehicle| &vehicle.stock)
+        .map(|stock| Car {
+            folder: stock
+                .folder
+                .trim_matches('/')
+                .trim_start_matches("dynamic/")
+                .to_owned(),
+            model: stock.type_name.clone(),
+            ..Car::default()
+        })
+        .collect();
+    let scenery = Scenery {
+        file: content.scenery.clone(),
+        ..Scenery::default()
+    };
+    match sessions::offer(&content.files, &scenery, &cars, "", &[]) {
+        Ok(mut manifest) => {
+            // which game and which add-ons the files of the server come from isn't known here
+            manifest.parts = List::first(
+                manifest
+                    .parts
+                    .into_vec()
+                    .into_iter()
+                    .filter(|part| matches!(part.kind, PartKind::Scenery | PartKind::Vehicles))
+                    .collect(),
+            );
+            manifest
+        }
+        Err(error) => {
+            tracing::warn!(
+                "the files of the players aren't compared with those here: {}",
+                error.message.en
+            );
+            Manifest::default()
+        }
+    }
 }
 
 /// What every session of this server is opened with.
@@ -249,7 +285,11 @@ impl Setup {
             role: session.default_role.into(),
             scenario: config.server.scenery.clone(),
             settings: terms.to_bytes(),
-            content: Manifest::default(),
+            content: if session.same_files {
+                needed(&self.content, simulation)
+            } else {
+                Manifest::default()
+            },
             kept_for: session.kept_for_seconds,
             crew: session.max_crew,
             player_rate: session.player_rate_kbps * 1024.0,

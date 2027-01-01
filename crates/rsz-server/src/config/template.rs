@@ -50,6 +50,9 @@ default_role = "driver"
 ask_to_join = false
 # Maximum simultaneous players (2..=64).
 max_players = 32
+# Players need the same scenery files and vehicle definitions as the server; who has others is told what differs (true is recommended:
+# with false they see other things than the server simulates).
+same_files = true
 # Maximum players allowed in a single cab at once.
 max_crew = 2
 # Train-to-train collisions between players (false is recommended on public servers).

@@ -400,3 +400,51 @@ fn a_moment_right_at_a_report_is_nothing_special() {
         shown.travelled
     );
 }
+
+#[test]
+fn a_train_which_has_stopped_between_two_reports_stood_before_the_second() {
+    // braked at 1 m/s2 from 0.14 m/s: it stands after 0.14 s, and the next report is of 0.24 s
+    let (first, second) = (report(0.0, 5.0, 0.14, -1.0), report(0.24, 5.0098, 0.0, 0.0));
+    for step in 0..=24 {
+        let time = f64::from(step) * 0.01;
+        let braked = time.min(0.14);
+        let shown = between(&first, &second, time);
+        assert!(
+            (shown.place - (5.0 + 0.14 * braked - 0.5 * braked * braked)).abs() < 1e-6,
+            "{time}: {shown:?}"
+        );
+        assert!((shown.speed - (0.14 - braked)).abs() < 1e-6, "{time}: {shown:?}");
+    }
+    // one which braked later than that isn't said to have stood
+    let second = report(0.24, 5.03, 0.0, 0.0);
+    assert!(between(&first, &second, 0.2).speed > 0.01);
+}
+
+#[test]
+fn the_delay_changes_without_a_jolt() {
+    let mut buffer = TrainBuffer::new(Playout::Past {
+        least: 0.06,
+        most: 0.5,
+    });
+    // at 8 m/s, told ten times in a second; after five seconds the news takes 0.3 s longer
+    let (mut told, mut last, mut most) = (0, None::<f64>, 0.0_f64);
+    for frame in 0..1000 {
+        let now = f64::from(frame) * 0.02;
+        let late = if now < 5.0 { 0.05 } else { 0.35 };
+        while f64::from(told) * 0.1 + late <= now {
+            let time = f64::from(told) * 0.1;
+            buffer.add(report(time, 8.0 * time, 8.0, 0.0), now);
+            told += 1;
+        }
+        buffer.advance(now);
+        if let Some(shown) = buffer.shown().filter(|_| now > 1.0)
+            && let Some(last) = last.replace(shown.speed)
+        {
+            most = most.max((shown.speed - last).abs());
+        }
+    }
+    let delay = buffer.shown().expect("it is shown").delay;
+    assert!(delay > 0.35, "{delay}");
+    // 1 m/s2
+    assert!(most < 0.02, "{most} m/s from one frame to the next");
+}

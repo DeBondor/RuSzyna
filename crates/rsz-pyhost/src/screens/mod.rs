@@ -64,6 +64,8 @@ pub struct Settings {
     pub installation: PathBuf,
     /// A folder of ours for the copy of the interpreter, some 36 MB.
     pub cache: PathBuf,
+    /// The folders with the fonts of the system, for a screen which names one the game doesn't have.
+    pub fonts: Vec<PathBuf>,
     /// The processes among which the screens are spread. Each draws one picture at a time.
     pub hosts: usize,
     /// The most screens drawn at once; the others keep their last picture.
@@ -86,11 +88,21 @@ impl Settings {
             }),
             installation: installation.into(),
             cache: cache.into(),
+            fonts: fonts_of_the_system(),
             hosts: (cores / 4).clamp(1, 3),
             most_at_once: 12,
             limits: Limits::default(),
         }
     }
+}
+
+/// Where Windows has its fonts: for everybody, and for this player.
+fn fonts_of_the_system() -> Vec<PathBuf> {
+    [("WINDIR", "Fonts"), ("LOCALAPPDATA", "Microsoft/Windows/Fonts")]
+        .into_iter()
+        .filter_map(|(variable, folder)| Some(PathBuf::from(std::env::var_os(variable)?).join(folder)))
+        .filter(|folder| folder.is_absolute())
+        .collect()
 }
 
 /// What a process of the screens does.
@@ -242,6 +254,7 @@ impl Screens {
             library: Library {
                 content,
                 kept: Arc::new(kept),
+                fonts: settings.fonts.clone(),
             },
             wake: Condvar::new(),
             quit: AtomicBool::new(false),
