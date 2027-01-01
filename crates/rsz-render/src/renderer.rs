@@ -8,8 +8,8 @@ mod data;
 mod finishing;
 mod gather;
 mod making;
-mod pair;
 pub(crate) mod painter;
+mod pair;
 mod passes;
 mod range;
 mod unseen;
@@ -919,7 +919,13 @@ impl Renderer {
             self.pairs.made = between.take(&gpu, &mut recorder.encoder, &moment, wanted);
             recorder.timers.stop(&mut recorder.encoder, mark);
             if let Some(made) = between.pages().made().filter(|_| self.pairs.made) {
-                recorder.interface(&mut self.painter, &Target { view: &made, ..*target });
+                recorder.interface(
+                    &mut self.painter,
+                    &Target {
+                        view: &made,
+                        ..*target
+                    },
+                );
             }
         } else {
             recorder.finish(target, exposure, settings.bloom);

@@ -80,9 +80,7 @@ mod text;
 mod under;
 
 pub use besides::Place;
-pub use dispatch::{
-    Dispatched, LockedRoute, ObstacleMark, ProposedRoute, RouteEnd, RoutePart, RouteState,
-};
+pub use dispatch::{Dispatched, LockedRoute, ObstacleMark, ProposedRoute, RouteEnd, RoutePart, RouteState};
 pub use draw::DrawOptions;
 pub use legend::legend;
 pub use map::{HIGHLIGHT_DISTANCE, Live, Map, Options, VehicleMark, route_place, train_label};

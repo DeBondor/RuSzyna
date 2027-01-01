@@ -57,7 +57,10 @@ fn the_half_moon_is_bright_on_the_side_of_the_sun() {
     let way = Vec2::new(sun.x, sun.y).normalize();
     let (lit, dark, beside) = (at(&half, way, 6.0), at(&half, -way, 6.0), at(&half, way, 40.0));
     assert!(lit > dark + 40.0 && lit > beside + 40.0, "{lit} {dark} {beside}");
-    assert!(dark > beside - 8.0, "the air before its dark part shines: {dark} {beside}");
+    assert!(
+        dark > beside - 8.0,
+        "the air before its dark part shines: {dark} {beside}"
+    );
     // the full one on both
     let (full, _) = moon(&mut stage, 25);
     let (one, other) = (at(&full, way, 6.0), at(&full, -way, 6.0));
