@@ -41,6 +41,7 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | F3 | hides all of the interface, and shows it again |
 | Tab | the map |
 | F10 | the trains, and the events the scenery has on keys |
+| Ctrl+Shift+F12 | the debug window (the command `DebugToggle`, which can be given another key) |
 | E at a vehicle | what can be done there by hand |
 | O on foot | the window of the conductor: the doors of the train, the signal to go, the next stops |
 | E on foot | sit down, stand up, open; a click opens and uses things, but never sits down or stands up |
@@ -53,8 +54,28 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 | F12 | a picture; with Shift without the interface |
 | [ ] | the vehicle the cameras look at; in the laptop layout they move the camera down and up at the controls instead |
 | arrows, Page Up, Page Down | at the controls: the head about the cab, or the camera of the view from outside; quicker with Shift |
+| Ctrl + left, right | at the controls: the head out of the window while held, back along the train; with Shift besides, to the side |
+| left click in a view from outside | the model of the scenery under the pointer does what the scenery has for it, as far as 1250 m; with Shift the second thing |
 | Ctrl + wheel | the picture is magnified, and stays so; the middle button does it while held |
 | Ctrl + digit | to a kept place of the free camera, or keeps this one |
+
+## Driven by a tool
+
+A build with the Cargo feature `diagnostics`, which is off by default, can be looked at and driven by a program on the same computer. Without the
+feature nothing of it is in the program, and its options are unknown; with it, but without the options, nothing is opened.
+
+```
+cargo build -p rsz-app --features diagnostics
+ruszyna-game --diagnostics-port 7007                         # 0 takes a free port; the log tells which
+ruszyna-game --headless-frames 3600 --diagnostics-port 0     # without a window, and so without --screenshot
+ruszyna-game --input-script selftest.txt                     # input from a file
+```
+
+It listens on 127.0.0.1 only. A tool says `auth <token>` first: the one of `--diagnostics-token`, or the one the game makes and writes to the log
+(`diagnostics: token ...`). The commands are in the [README of rsz-diagnostics](../rsz-diagnostics/README.md), and `tools/diagnostics/ruszyna_mcp.py`
+offers them to MCP clients. For 5 seconds after a mouse command of a tool the player's own mouse is ignored, and what a tool holds is let go when it
+is gone. A script begins once the scenery is there; from its first input on the player's own keys and mouse are ignored. `command` does what the key
+of the command does, so `pausetoggle` opens the menu. `tests/diagnostics.rs` plays both in Testowo (`--features diagnostics -- --ignored`).
 
 ## Windows of a drive
 
@@ -68,9 +89,10 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 | timetable | `screens/timetable.rs` | in the upper right corner the time and the next stop; as a column (F2) planned and real times, delay, mass, length, radio; or the card of a SKSRJ timetable |
 | task | `screens/task.rs` | a page of the pause: the assignment, the orders, what was said last |
 | conductor | `screens/conductor.rs` | going on duty, the doors by their sides with the platform marked, the signal to go with the time until it may be given, the next stops |
-| map | `screens/map.rs` | `rsz-map` from above and as a schematic, stations with a search, orders by the rights of the player, "go there" on foot |
+| map | `screens/map.rs` | `rsz-map` from above and as a schematic, stations with a search, orders by the rights of the player, "go there" on foot; a route from a signal to another one or to a track, with why it can't be set, and back (`screens/map/card.rs`); for an instructor single lamps, obstacles, end signals, commands to a driver and the repair of a coupler (`screens/map/tools.rs`) |
 | trains | `screens/trains.rs` | look at one, take one over within 50 m of the camera, give one's own to the computer |
 | a vehicle | `screens/vehicle.rs` | from the list of trains, and on through the vehicles of its train: all values of `vehicleparams.cpp` in groups, five times a second; buttons for the radio-stop, repair, the start, the main reservoir, the brake pipe, the releasers, 500 m on or back; the switch of its physics log, which goes to `physicslog` in the player's folder |
+| debug | `screens/debug.rs`, `debug/lay.rs` | the twelve pages of `rsz-panels`, made on the thread of the world (`world/running/panels.rs`) ten times a second and only while the window is open; a guest reads, and every change goes by the rights of the session |
 | at the vehicle | `screens/hands.rs` | coupler, hoses, adapter, hand brake, releaser, cock, setting, with why not |
 | difficulty | `screens/realism.rs` | sets and single rules, which hold at once in the drive which runs (`Act::Rules`); locked when the host chose them |
 | the drive | `screens/drive.rs` | mark, points lost, numbers, stops, events. On leaving it goes into `profile::Drives`. The report is a page in the folder `reports`, written by the world for `Act::Report`, from here or from the pause |
@@ -78,7 +100,7 @@ What they show is plain data in `Scene::facts`, made by `world::running::facts` 
 How much of the picture the interface may cover is in `docs/DESIGN.md` ("In the game"), and `screens::hud::tests::at_rest_the_window_stays_free` keeps it so. The pause and its
 pages are one panel at the left edge (`screens/page.rs`), the windows of a drive stand at the right one.
 
-The map, the trains, the panel of a vehicle and the list at one are windows (`Menu::is_window`): the world goes on, and the keys of the vehicle work beside them.
+The map, the trains, the panel of a vehicle, the debug window and the list at one are windows (`Menu::is_window`): the world goes on, and the keys of the vehicle work beside them.
 A key the player or the layout has given to something else isn't taken by the game (`game::hands::is_given`). The panels are kept in `panels.json` beside the settings. **A page of the settings for another part of the game**: implement
 `screens::pages::Page` (a `Section` of `rsz-launcher-core`: ids, names, kinds, values) and give it to `Game::add_page`; nothing else is needed.
 Pages whose entries `rsz-launcher-core` has already are there by themselves. The interface is laid out for 960x540 pixels at a scale of 1: on a
@@ -101,7 +123,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `discord` | what friends see in Discord: `words` makes the lines and pictures of a moment, `game::friends` finds the moment and answers who asks to come. The line itself is `rsz-discord`. |
 | `game::hours` | the time at Steam, counted by `rsz-playtime` in a process of its own (`--playtime`). |
 | `live` | the weather of now, from Open-Meteo. Nothing is asked before the player agrees. |
-| `shell` | window, pacing of the frames, a lost card (`recovery`: five tries with growing pauses, then the drive is saved and the game ends), the guard against crashes of the graphics driver (`guard`), the log, the terminal the game was started from (`console`), `--headless-frames`. |
+| `shell` | window, pacing of the frames, a lost card (`recovery`: five tries with growing pauses, then the drive is saved and the game ends), the guard against crashes of the graphics driver (`guard`), the log, the terminal the game was started from (`console`), `--headless-frames`, and in builds for tests `diagnostics` (see [Driven by a tool](#driven-by-a-tool)). |
 
 `tests/running.rs` sits down in a locomotive and drives it off by nothing but the keys the panel names; with `-- --ignored` it does the same
 in four vehicles of an installation. `tests/testowo.rs` walks through Testowo without a card, `tests/pictures.rs` draws it (and passes without a card),
@@ -152,6 +174,13 @@ still; in the original they shake as well. The setting `general.cab_shake` goes 
 - **Built** squares of 120 m have three details: poles, brackets, tensioners, portals, power poles with lamps, roads, junctions, barriers.
 - **Ground of heights** is `rsz_render::nature::GroundTile`: squares of 250 m nearer than 700 m, of a kilometre beyond. The feet walk on the same heights.
 - **Grass in every scenery** is `graphics.grass_everywhere`, off by default as in the original. Trees sway by the names of their models.
+- **Generated trees** (`content::trees`, the crate `rsz-trees`). A model named `treegenx/<species>_h<height>_<form>_v<number>` has no file: all such trees
+  of a scenery are grown while it loads, on all processors, and kept in `cache/trees` of the player, 256 MB at most; the stage reads
+  them there on its own threads, and bodies bump into the trunk. `graphics.trees_for_flat`, off by default as in the original, puts one in the
+  place of each old tree of two crossed pictures (`tree.inc`, `treesmall.inc`, `treebig.inc`): `ClassicFiles` gives these three files another text, and
+  the scenery is kept apart for it, in `cache/sceneries-trees`. The trees so made come behind all models of the scenery itself, whose numbers
+  events and other players know. `graphics.tree_*` say how they are made (season, leaves, detail, wind, light through leaves), from the next loading
+  on, and which level casts the shadow and how the levels change, at once.
 - **Ahead.** Along the route of the player's train, as the switches lie, squares are loaded for the next minute though they are out of reach.
 
 `content/proba` is a trial scenery for what no installed one has:
@@ -273,7 +302,8 @@ tells through `Ears` where one listens from. Without sound nobody listens, and o
 | `sound::recorded` | the recordings the game carries, all CC0: `assets/sounds/SOURCES.md` names each with its author and address. |
 | `sound::rain` | `data/sound_overrides.txt` and the rain of the installation. |
 | `sound::made_world` | our own vehicles and Testowo have no recordings, so theirs are made in code; a file of the same name in `sounds/` takes their place. No vehicle or scenery of an installation ever gets one of them. |
-| `world::running::noises::speech` | the texts beside the recordings (`-pl.txt`), told as `News::Caption`, also without sound. |
+| `world::running::noises::speech` | the texts beside the recordings (`-pl.txt`, `-en.txt`), told as `News::Caption`, also without sound: in the language of the player, or else in Polish. Those of the devices of vehicles and cabs come from the mixer, by `Ears`. |
+| `world::running::noises::accelerator` | when the accelerator of a distributor is heard: only of those which have one, as a braking begins. |
 
 Nothing the game adds to an installation is made in code. What it takes from there: `wind_cold` and `wind_soft_interior` from a fresh wind on,
 `rain-sound-loop` and, under a roof, `rainsound_default`, `24150_eu07_drzwi_otwarcie` and `_zamkniecie` for doors without a sound,
@@ -289,6 +319,10 @@ isn't heard dying away as a scenery begins.
 
 The broadcast receiver has the stations of `fmradio.txt` in the folder of the game or of an add-on (a line for each: name; address;
 MHz). No such list comes with the game, and without one nothing is asked of the network.
+
+`Sound::set_mixing` takes what the settings have, `Sound::set_details` the rest of what the original lets one choose: the language of the
+texts, the device, Doppler, muffling, the air, the limiter, the resampler, the mixing rate, the receivers with their list, the singing of
+the rails. `RunningSound::arcs` takes the arcs the pictures have; until it is called those of the wire with ice are heard alone.
 
 `tests/sounds.rs` hears Testowo from the cab, as a passenger and by radio, with the sound going into a buffer. With `-- --ignored` it
 drives EP07-424, EN57-636 and SM42-907 of an installation, prints which sounds began with what volume and pitch, and fails if one which
@@ -434,15 +468,15 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - **Of the panel of a vehicle**: the pictures of the screens of its cab, which the original shows beside it. Sand and the fuel of a diesel engine can't
   be refilled, for neither runs out, as in the original; only the tank of a generator set does.
 - The physics log of a vehicle is written by the machine which moves it. In a session the others are told so.
-- The map shows the overhead wire with the power it had at the start, since `rsz_sim::Simulation` doesn't lend its wires. Orders for the lamps of a signal one by one
-  (a tool of an instructor) aren't offered, and the route ahead as a strip (`rsz_map::Map::strip`) isn't shown.
+- The map shows the overhead wire with the power it had at the start, since `rsz_sim::Simulation` doesn't lend its wires.
+  The route ahead as a strip (`rsz_map::Map::strip`) isn't shown.
 - A stored drive has the type of the vehicle as its series, where the launcher knows the class of the skin.
 - Playing together was tried on one computer only: neither the internet (codes, hole punching, relays) nor a real local network. A session can't
   be searched for in the game, only made findable. Nobody has heard a voice yet: it was tried with a made-up microphone and without a loudspeaker.
 - **Of the sounds:** the loose cantilevers don't creak. The original plays a file for it, `sounds/siec_trakcyjna/skrzypienie`, which no
   installation has, so there they are silent as well.
-  Nobody has listened to any of it: it was checked by numbers. There is no window to lean out of, so a window of a cab is open only where
-  the vehicle has one as a control (`universalN: okno...`).
+  Nobody has listened to any of it: it was checked by numbers. A window of a cab is open where
+  the vehicle has one as a control (`universalN: okno...`), and while the driver has the head out of it.
 - Of the line: the clamps on the wires of a line by types stand still while the wires sway; dust on poles and wires; the crossed pictures of
   grass of old sceneries aren't turned into blades; barriers of concrete and those on both sides of a post are kept, not drawn (nor does
   the original); a trackbed of a switch cut out of its texture. Wires farther than 110 m show no ice.
@@ -450,4 +484,6 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.
 - **Of the interface**: saved drives have no picture of theirs. A handle the computer moves is told of as one of the player's.
-- Later: panels for authors, extra monitors, the diagnostic channel, macOS.
+- Later: panels for authors, extra monitors, macOS.
+- **Of the diagnostic channel**: `line_voltage` is what the voltmeter of the desk shows, and `pantographs_up` is true only of pantographs which touch the
+  wire, as the scene knows no more. `softcursor` and `editorscript` do nothing. The window itself was not tried with it, only `--headless-frames`.

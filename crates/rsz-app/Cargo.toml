@@ -49,6 +49,7 @@ rsz-discord.workspace = true
 rsz-diagnostics = { workspace = true, optional = true }
 rsz-playtime.workspace = true
 rsz-map.workspace = true
+rsz-panels.workspace = true
 miniz_oxide = "0.9.1"
 rsz-record.workspace = true
 rsz-launcher-core = { path = "../rsz-launcher-core" }

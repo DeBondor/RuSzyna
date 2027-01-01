@@ -4546,6 +4546,7 @@ dependencies = [
  "rsz-map",
  "rsz-model",
  "rsz-net",
+ "rsz-panels",
  "rsz-physics",
  "rsz-playtime",
  "rsz-pyhost",
@@ -4816,6 +4817,26 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "rsz-panels"
+version = "0.1.0"
+dependencies = [
+ "rsz-ai",
+ "rsz-brakes",
+ "rsz-core",
+ "rsz-dynamics",
+ "rsz-events",
+ "rsz-physics",
+ "rsz-scenery",
+ "rsz-sim",
+ "rsz-track",
+ "rsz-vehicle",
+ "rsz-vehicle-def",
+ "rsz-vfs",
+ "rsz-weather",
+ "serde",
 ]
 
 [[package]]

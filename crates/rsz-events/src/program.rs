@@ -394,6 +394,12 @@ impl Program {
         self.events.get(event.index()).is_some_and(|event| event.passive)
     }
 
+    /// The event never runs (`m_ignored`): something it needs is missing, or others of its name run in its place. Whoever lists the
+    /// queue leaves it out.
+    pub fn is_ignored(&self, event: EventId) -> bool {
+        self.events.get(event.index()).is_some_and(|event| event.ignored)
+    }
+
     /// Seconds from being set off to running, as the scenery gives them. Negative for an event which also runs at the
     /// start.
     pub fn event_delay(&self, event: EventId) -> Option<f64> {
@@ -408,6 +414,11 @@ impl Program {
     /// The name of a memory cell.
     pub fn cell_name(&self, cell: MemCellId) -> Option<&Name> {
         self.cells.get(cell.index())?.name.as_ref()
+    }
+
+    /// The track a memory cell of the scenery belongs to: the one its commands are given for.
+    pub fn cell_track(&self, cell: MemCellId) -> Option<TrackId> {
+        self.cells.get(cell.index())?.track
     }
 
     /// Where a memory cell is.

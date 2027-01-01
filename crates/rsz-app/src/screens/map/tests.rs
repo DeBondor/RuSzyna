@@ -39,6 +39,7 @@ const MAP: Wanted = Wanted {
     conductor: false,
     log: false,
     panel: None,
+    debug: None,
 };
 
 #[test]

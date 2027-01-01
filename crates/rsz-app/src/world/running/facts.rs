@@ -19,10 +19,12 @@ use rsz_ai::{Telling, Told};
 use rsz_core::glam::DVec3;
 use rsz_core::{End, Frame, PlayerId, VehicleId};
 use rsz_events::Substitutes;
+use rsz_panels::{CommandOutcome, Hands, Page};
 use rsz_record::drive::DriveLog;
 use rsz_sim::record::Ended;
 use rsz_sim::{Simulation, walker_of};
 
+use super::panels::{Desk, PanelAct, Shown};
 use crate::content::Content;
 use ahead::AheadFacts;
 use aid::AidFacts;
@@ -67,6 +69,8 @@ pub struct Wanted {
     pub log: bool,
     /// The panel of a vehicle.
     pub panel: Option<PanelOf>,
+    /// A page of the debug window.
+    pub debug: Option<Shown>,
 }
 
 /// The facts, each only while it is wanted.
@@ -92,6 +96,8 @@ pub struct Facts {
     pub log: Option<Arc<DriveLog>>,
     /// The vehicle whose panel is open.
     pub vehicle: Option<Arc<VehicleFacts>>,
+    /// The page of the debug window which is in front.
+    pub debug: Option<Arc<Page>>,
     /// By which rules the world runs.
     pub rules: Option<Arc<RulesFacts>>,
 }
@@ -115,6 +121,8 @@ pub struct Reporter {
     visits: Visits,
     /// The signals which can show the substitute signal, once somebody looks at the line.
     substitutes: Option<Substitutes>,
+    /// The pages of the debug window.
+    desk: Desk,
 }
 
 fn put<T: PartialEq>(place: &mut Option<Arc<T>>, new: Option<T>) {
@@ -135,6 +143,7 @@ impl Reporter {
             },
             visits: Visits::default(),
             substitutes: None,
+            desk: Desk::default(),
         }
     }
 
@@ -144,6 +153,10 @@ impl Reporter {
             if wanted.panel != self.wanted.panel {
                 // the nearest one is looked for anew, not kept from another choice
                 self.facts.vehicle = None;
+            }
+            if wanted.debug != self.wanted.debug {
+                self.facts.debug = None;
+                self.desk.want(wanted.debug);
             }
             self.wanted = wanted;
             self.refresh(simulation, me, |_| true);
@@ -170,6 +183,7 @@ impl Reporter {
         if frame.is_multiple_of(NUMBERS) {
             self.visits.follow(simulation);
         }
+        self.desk.follow(simulation, me);
         self.refresh(simulation, me, |every| frame.is_multiple_of(every));
     }
 
@@ -185,6 +199,16 @@ impl Reporter {
         if self.wanted.map && self.books.is_asked() {
             put(&mut self.facts.map, self.books.facts(simulation, me));
         }
+    }
+
+    /// The debug window did something: what it shows of it doesn't wait, also while the time stands.
+    pub fn work_panels(&mut self, hands: &mut impl Hands, me: PlayerId, act: PanelAct) -> CommandOutcome {
+        let is_command = matches!(act, PanelAct::Do(_));
+        let outcome = self.desk.work(hands, me, act);
+        if self.wanted.debug.is_some() && (is_command || self.desk.has_new_pictures()) {
+            put(&mut self.facts.debug, self.desk.page(hands.simulation(), me));
+        }
+        outcome
     }
 
     /// Whether somebody looks at the map.
@@ -253,7 +277,7 @@ impl Reporter {
         match wanted.panel {
             None => {
                 facts.vehicle = None;
-                simulation.look_at(None);
+                simulation.look_at(self.desk.looks_at());
             }
             Some(_) if !due(TABLES) => {}
             Some(of) => {
@@ -267,6 +291,11 @@ impl Reporter {
                     vehicle.and_then(|vehicle| vehicle::vehicle(simulation, vehicle, me)),
                 );
             }
+        }
+        if wanted.debug.is_none() {
+            facts.debug = None;
+        } else if due(NUMBERS) {
+            put(&mut facts.debug, self.desk.page(simulation, me));
         }
         if !wanted.map {
             facts.map = None;
@@ -282,7 +311,7 @@ impl Reporter {
 }
 
 /// The vehicle somebody is in, or a rail vehicle near to them.
-fn beside(simulation: &Simulation, me: PlayerId) -> Option<VehicleId> {
+pub(super) fn beside(simulation: &Simulation, me: PlayerId) -> Option<VehicleId> {
     let who = walker_of(me);
     if let Some(Frame::Vehicle(vehicle)) = simulation.folk().walker(who).map(|walker| walker.frame) {
         return Some(vehicle);

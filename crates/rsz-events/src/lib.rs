@@ -81,6 +81,6 @@ pub use program::{ChildEvent, Fault, Passage, Problem, Program, Subject, Wanted}
 pub use run::Question;
 pub use section::delay_behind;
 pub use standing::Standing;
-pub use state::{Mismatch, State};
+pub use state::{Mismatch, QueuedRun, State};
 pub use substitute::Substitutes;
 pub use world::{Effect, Note, Play, SceneNode, TrainFacts, VehicleFacts, World};

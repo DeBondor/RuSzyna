@@ -16,6 +16,7 @@ mod making;
 pub mod noises;
 pub mod outside;
 mod panel;
+pub mod panels;
 mod shape;
 mod works;
 
@@ -832,6 +833,7 @@ impl World for RunningWorld {
                 }
                 self.reporter.hurry(&mut self.simulation, self.me);
             }
+            Act::Panels(act) => self.work_panels(act),
             Act::LogPhysics { vehicle, on } => self.log_physics(vehicle, on),
             Act::Rules(chosen) => self.change_rules(&chosen),
             Act::Report(language) => {

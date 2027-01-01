@@ -21,6 +21,17 @@ pub(crate) struct Queued {
     pub activator: Option<VehicleId>,
 }
 
+/// An event in the queue, for whoever looks at it: [`State::queue`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QueuedRun {
+    /// The event.
+    pub event: EventId,
+    /// The time of the simulation at which it runs \[s\].
+    pub time: f64,
+    /// The vehicle which set it off (`m_activator`). None: nobody did, or a launcher, a key or another event without one.
+    pub activator: Option<VehicleId>,
+}
+
 /// An event which can't be put into the queue again. One which came to its turn and couldn't run stays so for good, as in
 /// the original.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +128,15 @@ impl State {
     /// How many events wait for their time.
     pub fn queued(&self) -> usize {
         self.queue.len()
+    }
+
+    /// The events which wait in the queue, in the order they will run.
+    pub fn queue(&self) -> impl Iterator<Item = QueuedRun> + '_ {
+        self.queue.iter().map(|queued| QueuedRun {
+            event: queued.event,
+            time: queued.time,
+            activator: queued.activator,
+        })
     }
 
     /// How many memory cells have something else than the scenery gave them.

@@ -290,6 +290,7 @@ pub enum ScreenArg {
     Task,
     Realism,
     Drive,
+    Debug,
     /// That of the loading, before it is over.
     Loading,
 }
@@ -318,6 +319,7 @@ impl ScreenArg {
             ScreenArg::Task => Menu::Task,
             ScreenArg::Realism => Menu::Realism,
             ScreenArg::Drive => Menu::Drive,
+            ScreenArg::Debug => Menu::Debug,
             ScreenArg::Loading => return None,
         })
     }

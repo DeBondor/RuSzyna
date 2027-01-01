@@ -60,6 +60,37 @@ fn an_event_waits_once_and_the_loss_is_told_once() {
 }
 
 #[test]
+fn who_looks_at_the_queue_sees_what_runs_next_and_for_whom() {
+    let text =
+        writers(&[("late", "9"), ("soon", "2")]) + "event broken updatevalues 1 nowhere x * * endevent";
+    let (mut events, mut world) = (start(&text), Yard::default());
+    assert_eq!(events.state().queue().count(), 0);
+    assert!(events.launch_named(&mut world, "late", Some(TRAIN)));
+    assert!(events.launch_named(&mut world, "soon", None));
+    let program = events.program();
+    let seen: Vec<_> = events
+        .state()
+        .queue()
+        .map(|run| {
+            (
+                program.event_name(run.event).unwrap().to_string(),
+                run.time,
+                run.activator,
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("soon".to_owned(), 2.0, None),
+            ("late".to_owned(), 9.0, Some(TRAIN))
+        ]
+    );
+    assert!(program.is_ignored(program.event("broken").unwrap()));
+    assert!(!program.is_ignored(program.event("soon").unwrap()) && !program.is_ignored(EventId(99)));
+}
+
+#[test]
 fn a_random_delay_is_added_to_the_delay() {
     let text = LOG.to_owned() + "event a updatevalues 2 log a * * randomdelay 3 endevent";
     let (mut events, mut world) = (start(&text), Yard::default());

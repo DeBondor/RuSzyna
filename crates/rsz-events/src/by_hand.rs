@@ -122,6 +122,8 @@ mod tests {
             .vehicles
             .insert(TrackId(0), vec![VehicleId(4), VehicleId(5)]);
         world.drivers.push(VehicleId(5));
+        assert_eq!(events.program().cell_track(km), Some(TrackId(0)));
+        assert_eq!(events.program().cell_track(MemCellId(99)), None);
         assert!(events.update_cell(&mut world, km, None, [Some(60.0), None], false));
         assert!(events.update_cell(&mut world, km, None, [Some(5.0), Some(1.0)], true));
         assert!(!events.update_cell(&mut world, MemCellId(99), None, [None; 2], false));

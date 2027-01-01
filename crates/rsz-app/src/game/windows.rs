@@ -6,6 +6,7 @@ use rsz_core::glam::Vec2;
 use rsz_input::{Command, InputEvent, Key, Phase, PlayerAction};
 use rsz_launcher_core::settings::Experience;
 use rsz_launcher_core::text::Message;
+use rsz_panels::RendererStats;
 
 use super::show::wants_wipers;
 use super::{Game, State};
@@ -15,11 +16,12 @@ use crate::screens::levers::Moved;
 use crate::screens::pages::Page;
 use crate::screens::panels::{Amount, Panels};
 use crate::screens::task::{self, Entry};
-use crate::screens::{Ask, Menu, drive, hud, map, steps};
+use crate::screens::{Ask, Menu, debug, drive, hud, map, steps};
 use crate::settings::wishes::Wishes;
 use crate::text::plain;
 use crate::world::running::facts::Wanted;
 use crate::world::running::facts::vehicle::PanelOf;
+use crate::world::running::panels::{PanelAct, PictureNow, Shown, needs_picture};
 use crate::world::{Act, Scene};
 
 /// What the panels and the windows remember.
@@ -40,6 +42,7 @@ pub(super) struct Windows {
     /// Which half of the panel of a vehicle is in front.
     pub vehicle_part: usize,
     pub drive: drive::State,
+    pub debug: debug::State,
     /// What became of the report asked for in the menu which is open.
     pub report: Option<Message>,
     /// The vehicle whose panel was asked for in the list. None: the nearest one.
@@ -89,6 +92,8 @@ fn wanted(
             .contains(&Menu::Vehicle)
             .then(|| vehicle.map_or(PanelOf::Nearest, PanelOf::Vehicle)),
         log: menus.contains(&Menu::Drive) || menus.contains(&Menu::Quit),
+        // the game adds it: only the window knows its page
+        debug: None,
     }
 }
 
@@ -100,7 +105,16 @@ impl Game {
 
     /// The keys of the panels and the windows. True when it was one. They have none with Shift or Ctrl, as in the original.
     pub(super) fn window_key(&mut self, key: Key, pressed: bool) -> bool {
-        if !matches!(self.state, State::Playing(_)) || self.modifiers.shift || self.modifiers.ctrl {
+        if !matches!(self.state, State::Playing(_)) {
+            return false;
+        }
+        if self.is_debug_key(key) {
+            if pressed && self.menus.last().is_none_or(|menu| menu.is_window()) {
+                self.toggle_window(Menu::Debug);
+            }
+            return true;
+        }
+        if self.modifiers.shift || self.modifiers.ctrl {
             return false;
         }
         let top = self.menus.last().copied();
@@ -128,6 +142,12 @@ impl Game {
         }
         self.save_panels();
         true
+    }
+
+    /// Whether it is the key of the debug mode, which opens the debug window.
+    fn is_debug_key(&self, key: Key) -> bool {
+        let keys = self.input.config().keys(self.input.context());
+        keys.resolve(key, self.modifiers) == Some(Command::DebugToggle.into())
     }
 
     /// Opens a window, or closes it. Another window in its place is closed.
@@ -206,7 +226,7 @@ impl Game {
                 }
             }
         }
-        let wanted = wanted(
+        let mut wanted = wanted(
             &self.windows.panels,
             (
                 hints,
@@ -217,9 +237,19 @@ impl Game {
             &self.menus,
             self.windows.vehicle,
         );
+        if self.menus.contains(&Menu::Debug) {
+            let (page, language) = (self.windows.debug.page, self.language());
+            wanted.debug = Some(Shown { page, language });
+        } else if self.windows.wanted.debug.is_some() {
+            self.windows.debug.close();
+        }
         if wanted != self.windows.wanted {
             self.windows.wanted = wanted;
             play.act(Act::Watch(wanted));
+        }
+        if wanted.debug.is_some_and(|shown| needs_picture(shown.page)) {
+            let picture = Box::new(self.picture_now(play, seconds));
+            play.act(Act::Panels(PanelAct::Picture(picture)));
         }
         match scene.driving.as_deref().filter(|_| hints) {
             Some(driving) => {
@@ -240,6 +270,41 @@ impl Game {
         };
         if is_over {
             self.close_menu();
+        }
+    }
+
+    /// What the debug window shows of the picture.
+    fn picture_now(&self, play: &Play, seconds: f64) -> PictureNow {
+        let (shot, graphics) = (play.shot(), &self.settings.graphics);
+        let ahead = shot.ahead();
+        let milliseconds = |seconds: f64| (seconds * 1000.0) as f32;
+        let frame = self.meter.seconds;
+        PictureNow {
+            camera: shot.position,
+            yaw: ahead.x.atan2(ahead.z),
+            renderer: RendererStats {
+                fov_deg: graphics.field_of_view as f32,
+                draw_range_m: crate::settings::reach(&self.settings).objects as f32,
+                fps: (1.0 / frame.max(1e-4)) as f32,
+                vsync: graphics.vsync,
+                slow_motion: if self.speed < 1.0 {
+                    (1.0 / self.speed.max(0.01)).round() as u32
+                } else {
+                    0
+                },
+                threads: Some(rayon::current_num_threads()),
+                // nobody measures it where the world has no thread of its own
+                sim_total_ms: Some(play.step_cost())
+                    .filter(|cost| *cost > 0.0)
+                    .map(milliseconds),
+                ..RendererStats::default()
+            },
+            timings: vec![
+                ("mainloop_total", milliseconds(seconds)),
+                ("gfx_total", milliseconds(play.costs().1)),
+                ("gfx_animate", milliseconds(play.costs().0)),
+                ("sim_total", milliseconds(play.step_cost())),
+            ],
         }
     }
 
@@ -288,6 +353,7 @@ impl Game {
                 }
             }
             Ask::LogPhysics { vehicle, on } => play.act(Act::LogPhysics { vehicle, on }),
+            Ask::Panels(act) => play.act(Act::Panels(act)),
             Ask::UseRules => self.use_rules(),
             Ask::Realism(set) => self.set(|settings| {
                 rsz_launcher_core::settings::set_realism(settings, set);

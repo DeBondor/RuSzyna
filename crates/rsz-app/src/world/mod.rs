@@ -120,6 +120,8 @@ pub enum Act {
         /// The player's person needn't be there.
         afar: bool,
     },
+    /// The debug window did something, or tells what it needs of the picture.
+    Panels(running::panels::PanelAct),
     /// The physics of a vehicle is written down from now on, or not any more. [`News::Say`] tells where.
     LogPhysics {
         /// The vehicle.

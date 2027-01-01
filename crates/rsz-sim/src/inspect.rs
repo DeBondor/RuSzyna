@@ -5,6 +5,10 @@
 //! The machine which moves a vehicle works it out. In a session the others ask it for what it has, for they know only what is seen and
 //! heard of the vehicle.
 
+pub mod cells;
+pub mod couplers;
+pub mod events;
+
 use rsz_core::{ByEnd, End, VehicleId};
 use rsz_physics::couplers::state::CouplerState;
 use rsz_physics::types::{Damage, Device, Faults, Horns, LampSet};
@@ -124,7 +128,7 @@ pub struct EngineState {
 /// What only a diesel engine has.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DieselState {
-    /// The pressure of the oil \[bar\].
+    /// The pressure of the oil \[MPa\], as the gauges of the original show it.
     pub oil_pressure: f64,
     /// \[degrees C\]
     pub engine: f64,
@@ -366,8 +370,26 @@ impl Simulation {
         self.look_over_own(id)
     }
 
-    /// The cab whose front the force of the motors is told towards: 1, -1.
-    fn cab_of(&self, id: VehicleId, own: i32) -> i32 {
+    /// Another machine leads the session this simulation is of: here the world is only shown.
+    pub fn is_guest(&self) -> bool {
+        !self.rail.leads
+    }
+
+    /// The current a panel shows for a vehicle \[A\]: a unit shows that of whichever of its vehicles has motors.
+    pub fn shown_current(&mut self, id: VehicleId) -> Option<f64> {
+        let fleet = self.rail.vehicles.fleet_mut();
+        let vehicle = fleet.vehicle(id)?;
+        let own = vehicle.state.traction.motor_current;
+        let of_unit = if vehicle.definition().train_kind() == TrainKind::Emu {
+            fleet.with_turn(id, |turn| traction::gauges::show_current(turn, 0))
+        } else {
+            None
+        };
+        Some(of_unit.unwrap_or(own).abs())
+    }
+
+    /// The cab whose front the force of the motors is told towards: 1, -1, or 0 when the driver has none switched on.
+    pub fn cab_of(&self, id: VehicleId, own: i32) -> i32 {
         if own != 0 {
             return own;
         }
@@ -383,14 +405,7 @@ impl Simulation {
     }
 
     fn look_over_own(&mut self, id: VehicleId) -> Option<Inspection> {
-        let fleet = self.rail.vehicles.fleet_mut();
-        let is_unit = fleet.vehicle(id)?.definition().train_kind() == TrainKind::Emu;
-        // a unit shows the current of whichever of its vehicles has motors
-        let of_unit = if is_unit {
-            fleet.with_turn(id, |turn| traction::gauges::show_current(turn, 0))
-        } else {
-            None
-        };
+        let current = self.shown_current(id)?;
         let vehicle = self.rail.vehicles.vehicle(id)?;
         let fleet = self.rail.vehicles.fleet();
         let physics = fleet.vehicle(id)?;
@@ -415,7 +430,7 @@ impl Simulation {
                 shunting: (state.controllers.shunt_mode && engine == EngineKind::DieselElectric)
                     .then_some(state.controllers.analog),
                 power: motors.engine_power,
-                current: of_unit.unwrap_or(motors.motor_current).abs(),
+                current,
                 revolutions: motors.revolutions.abs() * 60.0,
                 motors: state.body.wheels.revolutions.abs() * fiz.engine.transmission.ratio * 60.0,
                 fans: motors.resistor_fan_revolutions * 60.0,

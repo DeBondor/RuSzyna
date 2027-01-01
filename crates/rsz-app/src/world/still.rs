@@ -483,6 +483,7 @@ impl World for StillWorld {
             | Act::Rules(_)
             | Act::EndDrive
             | Act::Save(_)
+            | Act::Panels(_)
             | Act::Session(_) => {}
         }
     }

@@ -42,6 +42,8 @@ const ALL: Wanted = Wanted {
     conductor: true,
     log: true,
     panel: Some(PanelOf::Nearest),
+    // tests/debug.rs has it
+    debug: None,
 };
 
 fn world(vehicle: Option<&str>) -> (Arc<Content>, Runner) {

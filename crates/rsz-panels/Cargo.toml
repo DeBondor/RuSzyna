@@ -1,0 +1,28 @@
+[package]
+name = "rsz-panels"
+description = "Data models, graphs, commands and bilingual texts for debug, weather physics, vehicle and performance panels"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rsz-ai.workspace = true
+rsz-brakes.workspace = true
+rsz-core.workspace = true
+rsz-dynamics.workspace = true
+rsz-events.workspace = true
+rsz-physics.workspace = true
+rsz-scenery.workspace = true
+rsz-sim.workspace = true
+rsz-track.workspace = true
+rsz-vehicle.workspace = true
+rsz-vehicle-def.workspace = true
+rsz-weather.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+rsz-vfs.workspace = true

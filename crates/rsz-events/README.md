@@ -43,6 +43,11 @@ Who makes them has to number them the same way.
 The crate which has the tracks sets off by name the events the original sets off there: `<track>:forced+`,
 `<track>:forced-`, `<table>:done`, `<table>:joined`, `<vehicle>:derailed`, `<track>:bufferstop` and `__simulation.runthrough`.
 
+## For who shows them
+
+`State::queue` gives the events which wait in the order they will run, each with its time and the vehicle which set it off. The original leaves
+those out of its list for which `Program::is_ignored` is true. `Program::cell_track` is the track a memory cell belongs to.
+
 ## For the scripts
 
 `heard` tells who asks what the scenery called and nobody here has: the events a script may have made, by their names

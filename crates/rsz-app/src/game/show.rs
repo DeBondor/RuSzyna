@@ -14,7 +14,7 @@ use crate::camera::View;
 use crate::devices::{screen, tooltip};
 use crate::play::Play;
 use crate::screens::{
-    Ask, Menu, conductor, credits, drive, hands, hud, keys, loading, map, pause, realism, settings, steps,
+    Ask, Menu, conductor, credits, debug, drive, hands, hud, keys, loading, map, pause, realism, settings, steps,
     task, timetable, trains, vehicle, weather,
 };
 use crate::session::chat;
@@ -352,6 +352,10 @@ impl Game {
             Menu::Vehicle => {
                 let part = &mut self.windows.vehicle_part;
                 vehicle::show(&mut self.ui, scene.facts.vehicle.as_deref(), part, foot)
+            }
+            Menu::Debug => {
+                let state = &mut self.windows.debug;
+                debug::show(&mut self.ui, state, scene.facts.debug.as_ref(), foot)
             }
             Menu::Hands => hands::show(&mut self.ui, scene.facts.hands.as_deref(), foot),
             Menu::Conductor => conductor::show(

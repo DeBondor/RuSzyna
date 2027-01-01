@@ -4,6 +4,7 @@
 pub mod aid;
 pub mod conductor;
 pub mod credits;
+pub mod debug;
 pub mod drive;
 pub mod hands;
 pub mod hud;
@@ -34,6 +35,7 @@ use rsz_sim::Action;
 use serde_json::Value as Json;
 
 use crate::session::SessionAct;
+use crate::world::running::panels::PanelAct;
 
 /// A screen over the game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +84,8 @@ pub enum Menu {
     Realism,
     /// The drive up to now.
     Drive,
+    /// The debug window.
+    Debug,
 }
 
 impl Menu {
@@ -89,7 +93,7 @@ impl Menu {
     pub fn is_window(self) -> bool {
         matches!(
             self,
-            Self::Map | Self::Trains | Self::Vehicle | Self::Hands | Self::Conductor
+            Self::Map | Self::Trains | Self::Vehicle | Self::Hands | Self::Conductor | Self::Debug
         )
     }
 
@@ -194,6 +198,8 @@ pub enum Ask {
         /// To begin.
         on: bool,
     },
+    /// Something of the debug window.
+    Panels(PanelAct),
     /// The drive which runs is to go by the rules in the settings.
     UseRules,
     /// A named set of the rules of the drive.
@@ -482,6 +488,16 @@ mod tests {
                             format!("vehicle {half}"),
                             Box::new(move |ui| {
                                 vehicle::show(ui, Some(panel), &mut half.clone(), size.y);
+                            }),
+                        ));
+                    }
+                    for enabled in [true, false] {
+                        all.push((
+                            format!("debug {enabled}"),
+                            Box::new(move |ui| {
+                                let page = debug::tests::example(enabled);
+                                let mut state = debug::tests::patient(page.kind);
+                                debug::show(ui, &mut state, Some(&page), size.y);
                             }),
                         ));
                     }

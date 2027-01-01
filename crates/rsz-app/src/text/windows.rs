@@ -238,6 +238,10 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
         "Let the computer drive",
         "Oddaj komputerowi",
     ),
+    // debug window
+    ("debug.title", "Debug window", "Okno diagnostyczne"),
+    ("debug.page", "Page", "Strona"),
+    ("debug.waits", "Waiting for the data…", "Oczekiwanie na dane…"),
     // hands
     ("brake_button.release", "Releaser of the brakes", "Odluźniacz"),
     (
