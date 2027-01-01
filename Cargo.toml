@@ -50,6 +50,8 @@ rsz-map = { path = "crates/rsz-map" }
 rsz-wildlife = { path = "crates/rsz-wildlife" }
 rsz-diagnostics = { path = "crates/rsz-diagnostics" }
 rsz-trees = { path = "crates/rsz-trees" }
+rsz-panels = { path = "crates/rsz-panels" }
+rsz-xr = { path = "crates/rsz-xr" }
 libm = "0.2.16"
 # `libm`: its sines are the same on every system, as those of rsz_core::math; turned vehicles and poles go into the simulation
 glam = { version = "0.34.4", features = ["serde", "bytemuck", "libm"] }

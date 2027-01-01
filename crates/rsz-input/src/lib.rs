@@ -70,6 +70,7 @@ mod text;
 mod usb_card;
 mod warning;
 mod wheel;
+pub mod xr;
 
 pub use action::{Action, Context, PlayerAction};
 pub use axis::{AxisSettings, Calibration, CalibrationRecorder, Curve, DEFAULT_DEAD_ZONE, Param};
