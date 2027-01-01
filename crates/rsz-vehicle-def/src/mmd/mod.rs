@@ -24,7 +24,8 @@ pub use doors::DoorWing;
 pub use internal::{DriverPlace, EngineShaking, HuntingShaking, Internal, Shaking, Soundproofing};
 pub use locations::{DoorPlace, Locations, MirrorPlace, Side};
 pub use models::{
-    Animations, CouplerAdapter, Models, PantographFactors, Pantographs, SlottedLever, WheelKind, Wiper,
+    Animations, CouplerAdapter, Models, PantographFactors, Pantographs, SlottedLever, SteamRods, WheelKind,
+    Wiper,
 };
 pub use slots::SoundSlot;
 pub use sounds::{Announcements, DeviceSound, Places, Sounds, WheelClatter};

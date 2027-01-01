@@ -63,6 +63,10 @@ data! {
         pub slotted_levers: Vec<SlottedLever>,
         /// The vehicle has pistons, which make its engine one of steam.
         pub steam_pistons: bool,
+        /// The rods of a steam engine.
+        pub steam_rods: SteamRods,
+        /// The fire of a steam locomotive, in any of its models.
+        pub fire: Option<String>,
         /// The door wings: the odd ones on the left, the even ones on the right.
         pub doors: Option<String>,
         /// The door wings which move in their own way.
@@ -97,6 +101,20 @@ data! {
         pub mirrors: i32,
         /// The wipers.
         pub wipers: i32,
+    }
+
+    /// The submodels of the rods of a steam engine, by what their names begin with: 1 on the left and 2 on the right.
+    pub struct SteamRods {
+        /// The pistons with their crossheads.
+        pub pistons: Option<String>,
+        /// The connecting rods, each below its piston.
+        pub connecting: Option<String>,
+        /// The links of the valve gear.
+        pub links: Option<String>,
+        /// The eccentric rods, from the return crank to the link, each below its link.
+        pub eccentric: Option<String>,
+        /// The rods which couple the wheels.
+        pub coupling: Option<String>,
     }
 
     /// An adapter on a coupler.
@@ -317,11 +335,17 @@ impl Section<'_> {
     }
 
     fn linkage(&mut self, reader: &mut Reader, token: &str) -> bool {
+        let steam = "the submodels of the steam engine";
+        let rods = &mut self.models.steam_rods;
         match token {
-            // the parts of a steam engine which nothing moves
-            "animpistonprefix:" | "animconrodprefix:" | "animreturnprefix:" | "animexplinkprefix:" => {
-                value(reader, "the submodels of the steam engine");
-            }
+            // the original reads these and moves nothing by them
+            "animpistonprefix:" => rods.pistons = Some(value_cased(reader, steam)),
+            "animconrodprefix:" => rods.connecting = Some(value_cased(reader, steam)),
+            "animreturnprefix:" => rods.eccentric = Some(value_cased(reader, steam)),
+            "animexplinkprefix:" => rods.links = Some(value_cased(reader, steam)),
+            // these two are ours
+            "animcouplingrodprefix:" => rods.coupling = Some(value_cased(reader, steam)),
+            "steamfire:" => self.models.fire = Some(value_cased(reader, "the submodel of the fire")),
             "pistonfactors:" => {
                 self.models.steam_pistons = true;
                 // its numbers mean nothing any more

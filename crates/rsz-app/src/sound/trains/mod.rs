@@ -7,6 +7,7 @@
 mod body;
 mod brakes;
 mod power;
+mod steam;
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;

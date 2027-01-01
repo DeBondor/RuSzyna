@@ -279,6 +279,19 @@ slots! {
     CouplerAdapterAttach Internal "coupleradapterattach:" ONE External 50.0 Couplers;
     /// An adapter is taken off a coupler.
     CouplerAdapterDetach Internal "coupleradapterremove:" ONE External 50.0 Couplers;
+    // those of a steam locomotive are ours: the original has none
+    /// A beat of its exhaust, by how sharp it is.
+    SteamBeat Sounds "steambeat:" ONE_RA External 200.0 Middle;
+    /// The steam out of its blast pipe.
+    SteamBlast Sounds "steamblast:" ONE_RA External 100.0 Middle;
+    /// Its safety valves blow off.
+    SteamSafetyValves Sounds "steamsafetyvalves:" ONE_RA External 200.0 Middle;
+    /// Its blower.
+    SteamBlower Sounds "steamblower:" ONE_RA External 50.0 Middle;
+    /// Its cylinder cocks let steam and water out.
+    SteamCocks Sounds "steamcocks:" ONE_RA External 100.0 Middle;
+    /// Its injectors feed the boiler.
+    SteamInjectors Sounds "steaminjectors:" ONE_RA External 50.0 Middle;
 }
 
 impl SoundSlot {

@@ -17,7 +17,7 @@ use rsz_sim::view::VehicleView;
 use rsz_walk::VehicleWalk;
 use rsz_walk::vehicle::OpeningKind;
 
-use super::works::works;
+use super::works::{hundredths, works};
 use crate::content::vehicle::VehicleKind;
 use crate::world::looks::{headlight_strength, headlights};
 use crate::world::scene::{Below, PartState, SceneLamp, VehicleModel};
@@ -122,6 +122,27 @@ fn parts(look: &Look<'_>, names: &mut Names) -> Vec<PartState> {
             clip: Some(share),
             ..PartState::default()
         });
+    }
+    if let Some(fire) = &look.seen.vehicle().stock.mmd.models.fire
+        && let Some(glow) = look.simulation.vehicles().fire(look.seen.id())
+    {
+        // it may be seen by the door in the cab and through the ashpan from outside
+        let level = hundredths(glow.brightness);
+        let models = look.kind.models.iter().map(|(model, _)| *model);
+        let models = models.filter(|model| {
+            matches!(
+                model,
+                VehicleModel::Main | VehicleModel::Interior | VehicleModel::Cab(_)
+            )
+        });
+        let submodel = names.get(fire);
+        all.extend(models.map(|model| PartState {
+            model,
+            submodel: Name::clone(&submodel),
+            visible: Some(level > 0.0),
+            emission: Some(level),
+            ..PartState::default()
+        }));
     }
     for shown in look.seen.shown(look.from_cab) {
         all.push(PartState {

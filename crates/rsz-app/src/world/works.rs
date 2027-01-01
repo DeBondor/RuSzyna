@@ -11,6 +11,8 @@ use rsz_scenery::Name;
 pub struct Works {
     /// The smoke of its engine.
     pub exhaust: ExhaustScene,
+    /// The fire of a steam locomotive whose models have one.
+    pub fire: Option<FireScene>,
     /// Its horn sounds.
     pub horn: bool,
     /// The physics lets the ice on the wires break its contacts.
@@ -52,6 +54,7 @@ impl Default for Works {
     fn default() -> Self {
         Self {
             exhaust: ExhaustScene::default(),
+            fire: None,
             horn: false,
             feels_ice: false,
             snow: 0.0,
@@ -78,6 +81,8 @@ pub struct ExhaustScene {
     pub opacity: f32,
     /// What the speed they come out with is multiplied by.
     pub speed: f32,
+    /// How black they are in place of the colour of the source: 0 white steam, 1 soot. Only a steam locomotive says it.
+    pub darkness: Option<f32>,
 }
 
 impl Default for ExhaustScene {
@@ -86,8 +91,18 @@ impl Default for ExhaustScene {
             rate: 0.0,
             opacity: 1.0,
             speed: 1.0,
+            darkness: None,
         }
     }
+}
+
+/// The fire of a steam locomotive.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FireScene {
+    /// How brightly it glows, 0 to 1.
+    pub brightness: f32,
+    /// How much of its light gets out by the firehole door, 0 to 1.
+    pub light: f32,
 }
 
 /// What of the load is seen.

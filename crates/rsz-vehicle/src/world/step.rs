@@ -459,9 +459,10 @@ impl VehicleWorld {
         let Some(Some(vehicle)) = self.vehicles.get_mut(id.index()) else {
             return;
         };
-        let Some(body) = self.fleet.vehicle(id).map(|body| &body.state.body) else {
+        let Some(state) = self.fleet.vehicle(id).map(|body| &body.state) else {
             return;
         };
+        let body = &state.body;
         vehicle.turn_bogies();
         if body.speed != 0.0 {
             let wheels = &vehicle.stock.definition.fiz.wheels;
@@ -470,6 +471,10 @@ impl VehicleWorld {
                 .moves
                 .wheels
                 .turn(wheels, body.velocity, body.wheels.revolutions, total);
+        }
+        if vehicle.stock.definition.steam.is_some() {
+            // its rods have to meet the pins of its wheels
+            vehicle.state.moves.wheels.driving = state.traction.crank_angle.to_degrees();
         }
     }
 

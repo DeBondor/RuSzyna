@@ -6,6 +6,7 @@ use rsz_core::glam::Vec3;
 use rsz_core::{ByEnd, End};
 use rsz_model::{Model, Motion, SubmodelId};
 use rsz_physics::cab::wipers;
+use rsz_physics::diesel::steam::{RodPlaces, rod_places};
 use rsz_physics::types::{BySide, Side};
 use rsz_physics::{VehicleDefinition, VehicleState};
 use rsz_vehicle_def::fiz::DoorKind;
@@ -46,11 +47,25 @@ pub enum Piece {
     Step,
 }
 
+/// A rod of a steam engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rod {
+    Piston,
+    Connecting,
+    Link,
+    Eccentric,
+    Coupling,
+}
+
 /// What moves a part.
 #[derive(Clone, Debug, PartialEq)]
 enum Mover {
     Wheel(WheelKind),
     Lever(Box<SlottedLever>, WheelKind),
+    Rod {
+        side: Side,
+        rod: Rod,
+    },
     Pendulum(f64),
     Wing {
         number: usize,
@@ -108,6 +123,8 @@ pub struct Parts {
     parts: Vec<Part>,
     /// The measures of each pantograph.
     pub pantographs: Vec<Measures>,
+    /// Where the rods of a steam engine are in the model, with the right crank ahead. None without any which move.
+    rods: Option<Box<[RodPlaces; 2]>>,
     /// The wipers the model has, for [`rsz_physics::cab::state::WiperState::fit`].
     pub wipers: usize,
     /// Names the definition gives and the model doesn't have; reported once. Those of a series which ends early are left out,
@@ -198,6 +215,7 @@ impl Parts {
                 Mover::Pendulum(models.pendulum_amplitude)
             });
         }
+        finder.rods(models, definition);
         finder.doors(models, definition);
         finder.mirrors(models);
         finder.wipers(models);
@@ -239,9 +257,14 @@ impl Parts {
             .zip(&moves.pantographs)
             .map(|(measures, arms)| measures.clip.is_none().then(|| arms.motions(measures)))
             .collect();
-        self.parts
-            .iter()
-            .map(move |part| (part, motion(part, definition, state, moves, &arms)))
+        let rods = self.rods.as_deref().and_then(|rest| {
+            let now = rod_places(definition, state.traction.crank_angle)?;
+            Some([0, 1].map(|side| (rest[side], now[side])))
+        });
+        self.parts.iter().map(move |part| {
+            let motion = motion(part, definition, state, moves, &arms, rods.as_ref());
+            (part, motion)
+        })
     }
 
     /// Only the clips the model has show pantographs: one whose clip isn't there keeps its arms.
@@ -263,6 +286,30 @@ impl Parts {
 }
 
 impl Finder<'_> {
+    /// The rods of a steam engine whose figures are known: without them nobody knows how they move.
+    fn rods(&mut self, models: &Models, definition: &VehicleDefinition) {
+        let Some(rest) = rod_places(definition, 0.0) else {
+            return;
+        };
+        let names = &models.steam_rods;
+        let before = self.found.parts.len();
+        for (prefix, rod) in [
+            (&names.pistons, Rod::Piston),
+            (&names.connecting, Rod::Connecting),
+            (&names.links, Rod::Link),
+            (&names.eccentric, Rod::Eccentric),
+            (&names.coupling, Rod::Coupling),
+        ] {
+            self.series(prefix.as_ref(), 2, |number| Mover::Rod {
+                side: side_of(number),
+                rod,
+            });
+        }
+        if self.found.parts.len() > before {
+            self.found.rods = Some(Box::new(rest));
+        }
+    }
+
     fn doors(&mut self, models: &Models, definition: &VehicleDefinition) {
         if let Some(prefix) = &models.doors {
             for number in 1..=numbers(models.animations.doors) {
@@ -397,12 +444,33 @@ fn eased(angle: f64, position: f64) -> f32 {
     (angle * (position * position * (3.0 - 2.0 * position))) as f32
 }
 
+/// How a rod stands against its place in the model, in axes as those of the vehicle: to the left, up, ahead. The connecting rod goes
+/// along with the piston it is below, and the eccentric rod with its link.
+fn rod_motion(rod: Rod, rest: &RodPlaces, now: &RodPlaces) -> Motion {
+    // a turn up from straight ahead is one against the way the wheels roll
+    let turned = |angle: f64| Motion::Rotate {
+        axis: Vec3::X,
+        degrees: -angle.to_degrees() as f32,
+    };
+    match rod {
+        Rod::Piston => Motion::Translate(Vec3::Z * (now.crosshead - rest.crosshead) as f32),
+        Rod::Connecting => turned(now.connecting_rod - rest.connecting_rod),
+        Rod::Link => turned(now.link - rest.link),
+        Rod::Eccentric => turned((now.eccentric_rod - rest.eccentric_rod) - (now.link - rest.link)),
+        Rod::Coupling => {
+            let [ahead, up] = [0, 1].map(|axis| (now.crank_pin[axis] - rest.crank_pin[axis]) as f32);
+            Motion::Translate(Vec3::new(0.0, up, ahead))
+        }
+    }
+}
+
 fn motion(
     part: &Part,
     definition: &VehicleDefinition,
     state: &VehicleState,
     moves: &Moves,
     arms: &[Option<[Motion; 5]>],
+    rods: Option<&[(RodPlaces, RodPlaces); 2]>,
 ) -> Motion {
     let about = |axis: Vec3, degrees: f32| Motion::Rotate { axis, degrees };
     let fiz = &definition.fiz;
@@ -411,6 +479,10 @@ fn motion(
         Mover::Lever(lever, kind) => {
             about(Vec3::X, slotted_lever_angle(lever, moves.wheels.of(*kind)) as f32)
         }
+        Mover::Rod { side, rod } => rods.map_or(Motion::None, |rods| {
+            let (rest, now) = &rods[if *side == Side::Right { 0 } else { 1 }];
+            rod_motion(*rod, rest, now)
+        }),
         Mover::Pendulum(amplitude) => about(
             Vec3::X,
             (amplitude * rsz_core::math::cos(state.traction.crank_angle)) as f32,

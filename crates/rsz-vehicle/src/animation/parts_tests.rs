@@ -344,3 +344,78 @@ fn a_definition_which_asks_for_too_many_parts_gets_a_limit() {
     // and the buffers and bogies, which have fixed names
     assert_eq!(scene.parts.all().len(), 256 + 6);
 }
+
+#[test]
+fn the_rods_of_a_steam_engine_stay_on_the_pins_of_its_wheels() {
+    use rsz_vehicle_def::fiz::Steam;
+    use rsz_vehicle_def::mmd::SteamRods;
+
+    let mut models = models();
+    models.steam_rods = SteamRods {
+        pistons: Some("tlok".into()),
+        connecting: Some("korbowod".into()),
+        links: Some("jarzmo".into()),
+        eccentric: Some("mimosrod".into()),
+        coupling: Some("wiazar".into()),
+    };
+    let steam = |fiz: &mut FizDef| {
+        fiz.engine.kind = rsz_vehicle_def::fiz::EngineKind::SteamEngine;
+        fiz.body.power = 1600.0;
+        fiz.steam = Some(Box::new(Steam::default()));
+    };
+    let mut scene = Scene::new(&models, None, steam);
+    let definition = scene.rig.vehicle_mut(scene.id).definition().clone();
+    let rest = rod_places(&definition, 0.0).expect("it has the figures of its engine");
+    let gear = &definition
+        .steam
+        .as_ref()
+        .expect("they are there")
+        .parameters()
+        .valve_gear;
+    // in the frame of the vehicle with the driving axle in its middle, as it stands in the model
+    let at = |ahead: f64, up: f64| Vec3::new(0.0, up as f32, ahead as f32);
+    for degrees in (0..360).step_by(15) {
+        scene.state().traction.crank_angle = f64::from(degrees).to_radians();
+        let wheel = Mat4::from_rotation_x((degrees as f32).to_radians());
+        for (number, rest, crank) in [(2, &rest[0], 0.0), (1, &rest[1], -90.0_f64)] {
+            let mut put = |name: &str, place: Vec3| {
+                scene
+                    .motion(&format!("{name}{number}"))
+                    .apply(Mat4::from_translation(place))
+            };
+            let near = |one: Vec3, other: Vec3, what: &str| {
+                assert!(
+                    one.distance(other) < 2e-3,
+                    "{what} {number} at {degrees}: {one} {other}"
+                );
+            };
+            let pin = at(rest.crank_pin[0], rest.crank_pin[1]);
+            let now = wheel.transform_point3(pin);
+            let crosshead = at(rest.crosshead, 0.0);
+            let rod = put("tlok", crosshead) * put("korbowod", Vec3::ZERO);
+            near(rod.transform_point3(pin - crosshead), now, "the connecting rod");
+            near(
+                put("wiazar", pin).transform_point3(Vec3::ZERO),
+                now,
+                "the coupling rod",
+            );
+
+            // the pin of the return crank, and the foot of the link the eccentric rod goes to from there
+            let back = (crank - gear.return_crank_angle).to_radians();
+            let pin = at(gear.return_crank * back.cos(), -gear.return_crank * back.sin());
+            let (up, ahead) = rest.eccentric_rod.sin_cos();
+            let foot = pin + at(gear.eccentric_rod * ahead, gear.eccentric_rod * up);
+            let pivot = at(gear.link_x, gear.link_y);
+            let rod = put("jarzmo", pivot) * put("mimosrod", foot - pivot);
+            near(
+                rod.transform_point3(pin - foot),
+                wheel.transform_point3(pin),
+                "the eccentric rod",
+            );
+        }
+    }
+
+    // without the figures of its engine nobody knows how they move
+    let scene = Scene::new(&models, None, |_| {});
+    assert!(!scene.names().contains(&"tlok1"));
+}

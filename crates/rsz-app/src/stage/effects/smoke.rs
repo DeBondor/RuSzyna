@@ -38,6 +38,7 @@ struct Source {
     rate: f32,
     opacity: f32,
     speed: f32,
+    colour: Option<Vec3>,
     axis: Vec3,
     vehicle_speed: Option<f32>,
 }
@@ -66,6 +67,13 @@ impl Default for Smoke {
             look_in: 0.0,
         }
     }
+}
+
+/// The colour of what comes out of the chimney of a steam locomotive, from white steam to the smoke of coal.
+fn colour_of(darkness: f32) -> Vec3 {
+    EmitterTemplate::STEAM
+        .colour
+        .lerp(EmitterTemplate::COAL_SMOKE.colour, darkness.clamp(0.0, 1.0))
 }
 
 /// The description of a source, which each name has a file for.
@@ -131,6 +139,7 @@ impl Smoke {
                     place: stands.transform.transform_point3(at.as_dvec3()),
                     opacity: 1.0,
                     speed: 1.0,
+                    colour: None,
                     axis: Vec3::Y,
                     vehicle_speed: None,
                 });
@@ -158,6 +167,7 @@ impl Smoke {
                 place: pose.to_parent(at.as_dvec3()),
                 opacity: exhaust.opacity,
                 speed: exhaust.speed,
+                colour: exhaust.darkness.map(colour_of),
                 axis: (pose.rotation * DVec3::Y).as_vec3(),
                 vehicle_speed: Some(vehicle.motion.velocity.length() as f32),
             });
@@ -237,6 +247,7 @@ impl Source {
             rate: self.rate,
             opacity: self.opacity,
             speed: self.speed,
+            colour: self.colour,
             axis: self.axis,
             vehicle_speed: self.vehicle_speed,
             ..Emitter::new(self.id, &self.template, self.place)

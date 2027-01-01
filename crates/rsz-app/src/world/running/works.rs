@@ -14,7 +14,9 @@ use rsz_vehicle::smoke::SpawnRate;
 use rsz_vehicle_def::cab::CabPlace;
 
 use super::shape::Names;
-use crate::world::works::{AdapterScene, ExhaustScene, LoadScene, SectionScene, StripScene, Works};
+use crate::world::works::{
+    AdapterScene, ExhaustScene, FireScene, LoadScene, SectionScene, StripScene, Works,
+};
 
 /// Particles of a source which gives one a second are counted over a second.
 const ONE: SpawnRate = SpawnRate {
@@ -40,7 +42,10 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
         rate: hundredths(vehicles.smoke(id, &ONE, 1.0)),
         opacity: hundredths(exhaust.opacity),
         speed: hundredths(exhaust.velocity),
+        darkness: exhaust.darkness.map(hundredths),
     });
+    let has_fire = vehicle.stock.mmd.models.fire.is_some();
+    let fire = has_fire.then(|| vehicles.fire(id)).flatten();
     // also of a cab somebody works in at another machine: beside them, on a seat behind or from a platform it is as bright
     let lighting = cab.map_or_else(|| simulation.lighting(id), Cab::lighting);
     let has_110v = state.electrics.low_voltage.power_110v;
@@ -62,6 +67,10 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
     let arms = &state.cab.wipers.arms;
     Works {
         exhaust: exhaust.unwrap_or_default(),
+        fire: fire.map(|glow| FireScene {
+            brightness: hundredths(glow.brightness),
+            light: hundredths(glow.brightness * glow.door),
+        }),
         horn: !state.cab.horns.is_none(),
         feels_ice: {
             let physics = &simulation.rules().physics.weather;
@@ -119,7 +128,7 @@ pub fn works(simulation: &Simulation, seen: &VehicleView<'_>, cab: Option<&Cab>,
 }
 
 /// So that a value which trembles isn't another one in every frame.
-fn hundredths(value: f32) -> f32 {
+pub(super) fn hundredths(value: f32) -> f32 {
     (value * 100.0).round() / 100.0
 }
 

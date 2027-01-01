@@ -27,6 +27,9 @@ const SHEETS: f32 = 0.1;
 /// The most sources of smoke of a model.
 const MOST_SOURCES: usize = 32;
 
+/// How far before the fire of a steam locomotive its light comes from, metres.
+const BEFORE_FIRE: f32 = 0.3;
+
 /// A room of the simple interior, or a whole model.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -52,6 +55,8 @@ pub struct BladeLine {
 pub struct Known {
     /// The names of the sources of smoke, in lower case, and where they are.
     pub smoke: Vec<(String, Vec3)>,
+    /// Where the fire of a steam locomotive is, if it is in this model.
+    pub fire: Option<Vec3>,
     /// All of it as a room.
     pub whole: Option<Room>,
     /// The rooms of the simple interior, by the names of their submodels in lower case.
@@ -90,6 +95,12 @@ impl Known {
         let blades = wipers.iter().filter_map(|wiper| wiper.blade.as_deref());
         Self {
             smoke: smoke_of(model),
+            fire: kind.def.mmd.models.fire.as_ref().and_then(|name| {
+                let fire = model.branch_bounds(model.find(name)?)?.centre();
+                // a little before it, or the fire itself would stand in its light
+                let way = model.bounds()?.centre() - fire;
+                Some(fire + way.clamp_length_max(BEFORE_FIRE)).filter(|place| place.is_finite())
+            }),
             whole: model.bounds().map(|bounds| room(model, None, bounds)),
             rooms: rooms.collect(),
             lamps: Vec::new(),

@@ -280,7 +280,7 @@ another; `differential.cpp` beside it does the same with the original, and both 
   section gives no force, as in the original. The regulator and the reverser are the two controllers and the direction, or levers
   of their own (`VehicleCommand::SteamLever`); the water and the coal come out of the vehicle or of the tender coupled to it
   (`SteamTender:`) and lighten it; the pump, the generator and the heating of the train take their steam. It never sleeps, for its
-  fire burns on. `state.diesel.steam.readings` is for the gauges, the sounds and the smoke, `SteamRods` for the rods of a model.
+  fire burns on. `state.diesel.steam.readings` is for the gauges, the sounds and the smoke, `steam::rod_places` for the rods of a model.
 
 ```rust
 use std::sync::Arc;

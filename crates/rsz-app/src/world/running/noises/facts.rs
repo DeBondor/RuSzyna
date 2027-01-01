@@ -120,6 +120,27 @@ pub struct Power {
     pub brakes: bool,
     /// The generator set of a vehicle which has one besides its pantographs.
     pub genset: Genset,
+    /// What is heard of a steam locomotive with the figures of its engine.
+    pub steam: Option<Steam>,
+}
+
+/// What is heard of a steam locomotive, in the units its sounds have their formulas for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Steam {
+    /// How often its exhaust beat so far.
+    pub beats: u32,
+    /// How sharp the last beat was \[bar\].
+    pub beat: f64,
+    /// Out of the blast pipe \[100 m/s\].
+    pub blast: f64,
+    /// Out of the safety valves \[kg/s\].
+    pub safety_valves: f64,
+    /// Out of the blower, of what it gives wide open at the working pressure.
+    pub blower: f64,
+    /// Out of the cylinder cocks \[kg/s\].
+    pub cocks: f64,
+    /// Of the water through the injectors, of what both of them give.
+    pub injectors: f64,
 }
 
 /// A generator set.
@@ -322,7 +343,22 @@ fn power_of(definition: &VehicleDefinition, state: &VehicleState, heard: &Heard)
                 .as_ref()
                 .map_or(0.0, |own| genset.sound_share(own)),
         },
+        steam: steam_of(definition, state),
     }
+}
+
+fn steam_of(definition: &VehicleDefinition, state: &VehicleState) -> Option<Steam> {
+    let figures = definition.steam.as_ref()?.parameters();
+    let readings = &state.diesel.steam.as_ref()?.readings;
+    Some(Steam {
+        beats: readings.beats,
+        beat: readings.beat_pressure,
+        blast: readings.blast * 0.01,
+        safety_valves: readings.safety_valves,
+        blower: readings.blower / figures.draught.blower_flow,
+        cocks: readings.cocks,
+        injectors: readings.injectors / figures.auxiliaries.injector_flow.iter().sum::<f64>(),
+    })
 }
 
 fn brakes_of(definition: &VehicleDefinition, state: &VehicleState, heard: &Heard) -> Brakes {

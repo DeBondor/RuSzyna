@@ -47,5 +47,6 @@ pub use properties::{
 pub use state::{BoilerState, ControlVolume, EngineState, LocomotiveState, StateError, Stores};
 pub use valve_events::{TIMING_STEPS, ValveEvents, valve_timing, weighshaft_for_cutoff};
 pub use valve_gear::{
-    GearSolution, PortOpenings, ValveGear, ValvePosition, mid_gear, reverser_position, weighshaft_angle,
+    GearSolution, PortOpenings, RodPlaces, ValveGear, ValvePosition, mid_gear, reverser_position,
+    weighshaft_angle,
 };

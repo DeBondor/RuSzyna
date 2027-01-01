@@ -300,6 +300,12 @@ impl VehicleKind {
             &models.brake_mode,
             &models.load_mode,
             &models.pantographs.shoes,
+            &models.steam_rods.pistons,
+            &models.steam_rods.connecting,
+            &models.steam_rods.links,
+            &models.steam_rods.eccentric,
+            &models.steam_rods.coupling,
+            &models.fire,
         ];
         let arms = models
             .pantographs

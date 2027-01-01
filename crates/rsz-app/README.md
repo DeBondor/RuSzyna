@@ -304,6 +304,7 @@ tells through `Ears` where one listens from. Without sound nobody listens, and o
 | module | what |
 | --- | --- |
 | `sound::trains` | `vehicle/dynamic/sounds.cpp` rule by rule: `power` the engine and the motors, `brakes` with the converter and the compressors, `body` the wheels, curves, doors, horns and couplers. Sources are made as one comes near, six at a look. |
+| `sound::trains::steam` | the beats, the blast, the safety valves, the blower, the cocks and the injectors of a steam locomotive, if its `.mmd` names them. `tests/steam.rs` drives one made up there. |
 | `sound::cab` | what `rsz_cab` says plays, the radio, the broadcast receiver: of the cab of the player, and of up to two others within 40 m, whoever drives there. |
 | `sound::scenery` | the sounds events play, conductors, messages by radio. |
 | `content::loudspeakers` | which sounds of a scenery are announcements of a station though their range is -1, everywhere: they are heard 500 m around it. |
@@ -377,7 +378,7 @@ rest from the `Scene`; `Effects::put_into` lends all of it to the frame.
 | `ground` | snow, water, ice; puddles which fill in a rain and dry in some hours; the roads around, which are kept clear, and the tracks with what came onto them since a train (`ways`, from `Scene::swept`); marks of feet, tyres and flanges |
 | `glass` | the panes of the cab, or of the body where the cab has none; wipers, rain, frost, breath; insects, as spots of their own before the glass |
 | `wipers` | the wipers which are in the model of a vehicle whose definition names none: found by their shape, taken out of what they are a part of, and moved |
-| `lights` | the lamp of the cab, lit compartments, the cab light goes from wall to wall in, the light at the vehicles; a stop-gap for tunnels on cards which don't work it out |
+| `lights` | the lamp of the cab, the fire of a steam locomotive through its open door, lit compartments, the cab light goes from wall to wall in, the light at the vehicles; a stop-gap for tunnels on cards which don't work it out |
 | `shelter` | the four nearest of the vehicles, halls and roofs it doesn't rain in |
 | `beasts` | deer, boars, sparrows, ravens, butterflies, flies and moths, drawn by `rsz_render::animals`: the figures of `rsz-wildlife`, or the models of the installation for the movements it has them for |
 | `known` | what of a model all these need, worked out once while it is read |

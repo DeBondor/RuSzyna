@@ -38,7 +38,7 @@ use crate::content::loudspeakers;
 
 pub use cab::{BookedSound, CabBook, CabNoise, ReceiverNoise};
 pub use ears::{Ear, Ears};
-pub use facts::{Brakes, Devices, Doors, Genset, Power, Run, VehicleNoise};
+pub use facts::{Brakes, Devices, Doors, Genset, Power, Run, Steam, VehicleNoise};
 pub use rails::{RailNoise, nearest_on};
 use speech::{Speech, recording};
 

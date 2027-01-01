@@ -33,6 +33,7 @@ pub(super) struct Memory {
     genset_rpm: Option<f64>,
     genset_rise: f64,
     rng: Rng,
+    pub(super) steam: super::steam::Memory,
 }
 
 impl Memory {
@@ -53,6 +54,7 @@ impl Memory {
             genset_rpm: None,
             genset_rise: 0.0,
             rng: Rng::named(0, name),
+            steam: super::steam::Memory::default(),
         }
     }
 }
@@ -105,6 +107,9 @@ impl Rig {
         self.gears(audio, now.run.speed);
         if fiz.power.genset.is_some() {
             self.genset(audio, fiz, &now.power, tick);
+        }
+        if let Some(steam) = &now.power.steam {
+            self.steam(audio, steam, tick);
         }
     }
 

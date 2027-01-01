@@ -65,6 +65,32 @@ A cab has `steamregulator:`, `steamreverser:`, `steamcocks_sw:`, `steamblower:`,
 `steaminjector1:` (live steam), `steaminjector2:` (exhaust steam), `steamblowdown:`, `steamrake_bt:` and `steamfireman_sw:`, and the
 gauges `boilerpress:`, `steamchestpress:`, `waterglass:`, `superheat:`, `steamtemp:`, `tenderwater:` and `tendercoal:`.
 
+What its `.mmd` may have for the eyes and the ears; nothing of it is needed. The four prefixes of the original are read there and move
+nothing. The submodels are numbered, 1 on the left and 2 on the right, and stand in the model with the right crank straight ahead and
+the left one as far behind it as the figures say (90 degrees: straight up). Their pivots have the axes of those of doors: to the left,
+up, ahead. They move only in a vehicle with `SteamLocomotive:`.
+
+| In `models:` | What | Its pivot |
+| --- | --- | --- |
+| `animpistonprefix:` | the piston with its rod and its crosshead | anywhere on it |
+| `animconrodprefix:` | the connecting rod, a submodel below its piston | the pin of the crosshead |
+| `animexplinkprefix:` | the link of the valve gear | the middle it swings about |
+| `animreturnprefix:` | the eccentric rod, a submodel below its link | its pin at the foot of the link |
+| `animcouplingrodprefix:` (ours) | the rod which couples the wheels | anywhere on it |
+| `steamfire:` (ours) | one submodel, the same name in any of the models: it shines as hot as the fire is, and its light comes into the cab by the firehole door | |
+
+A chimney is a `smokesource_...` submodel as in any vehicle; its steam goes from white to black by the fire, in place of the colour of its file.
+
+The sounds are ours, for the original has none of them, and are written in `sounds:` as any other. The volume goes by the number in the last column
+(`amplitudefactor:` and `amplitudeoffset:`, or in one line: `steambeat: file.ogg <range> <factor> <offset>`).
+
+| In `sounds:` | What | By |
+| --- | --- | --- |
+| `steambeat:` | one beat of the exhaust | how sharp it is, bar |
+| `steamblast:` | the steam out of the blast pipe, goes on while it works | its speed, 100 m/s |
+| `steamsafetyvalves:`, `steamcocks:` | the safety valves blow off; the cylinder cocks | kg of steam a second |
+| `steamblower:`, `steaminjectors:` | the blower; water through the injectors | the share of the most they give |
+
 ## Differences from the original
 
 Where the original divides by zero or uses what it never set, there is an error in the diagnostics and a harmless value: a

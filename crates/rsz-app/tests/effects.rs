@@ -864,6 +864,7 @@ fn tour() {
                             rate: 1.6,
                             opacity: 0.8,
                             speed: 1.0,
+                            darkness: None,
                         },
                         ..Works::clone(&vehicle.works)
                     };

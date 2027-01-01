@@ -22,6 +22,7 @@ use crate::load;
 use crate::odometer::{self, Day, Store};
 use crate::smoke::{self, Exhaust, SpawnRate};
 use crate::snow_wake::Wake;
+use crate::steam::{self, Glow};
 
 /// What an event asks of a vehicle.
 #[derive(Clone, Debug, PartialEq)]
@@ -292,6 +293,12 @@ impl VehicleWorld {
             let sign = vehicle.stock.sign;
             vehicle.state.destination.clear(sign);
         }
+    }
+
+    /// How the fire of a steam locomotive glows. None for any other vehicle.
+    pub fn fire(&self, id: VehicleId) -> Option<Glow> {
+        let (_, definition, state) = self.both(id)?;
+        steam::glow(definition, state)
     }
 
     /// The look of the smoke of its engine.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! What a steam locomotive with the figures of its engine shows of itself: the smoke out of its chimney, and its cranks and beats on a
+//! What a steam locomotive with the figures of its engine shows of itself: the smoke out of its chimney, its fire, and its cranks and beats on a
 //! machine which only shows it. The original has no such locomotives.
 
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -12,6 +12,10 @@ use crate::smoke::Exhaust;
 
 /// Steam chests under this pressure \[bar\] give no beat: the locomotive drifts.
 const DRIFTS: f64 = 0.1;
+/// Things begin to glow at this temperature (the point of Draper, 798 K), and the gases of a fire at hard work are as hot as the second
+/// one \[degrees C\].
+const GLOWS: f64 = 525.0;
+const BRIGHT: f64 = 1100.0;
 
 /// How much comes out of the chimney of a steam locomotive, and how it looks.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -45,13 +49,33 @@ pub fn plume(definition: &VehicleDefinition, state: &VehicleState) -> Option<Plu
 }
 
 impl Plume {
-    /// The same for the sources of smoke in the models, which know no colour: the harder the blast, the faster.
+    /// The same for the sources of smoke in the models: the harder the blast, the faster.
     pub(crate) fn exhaust(&self) -> Exhaust {
         Exhaust {
             opacity: self.density as f32,
             velocity: (1.0 + self.load) as f32,
+            darkness: Some(self.darkness as f32),
         }
     }
+}
+
+/// The fire of a steam locomotive as it is seen.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Glow {
+    /// How brightly it glows, 0 to 1.
+    pub brightness: f32,
+    /// How far the firehole door is open, 0 to 1: so much of its light gets into the cab.
+    pub door: f32,
+}
+
+/// How the fire of a steam locomotive glows. None for any other vehicle.
+pub fn glow(definition: &VehicleDefinition, state: &VehicleState) -> Option<Glow> {
+    definition.steam.as_ref()?;
+    let fire = state.diesel.steam.as_ref()?.readings.fire_temperature;
+    Some(Glow {
+        brightness: ((fire - GLOWS) / (BRIGHT - GLOWS)).clamp(0.0, 1.0) as f32,
+        door: state.diesel.steam_controls.firehole_door.clamp(0.0, 1.0) as f32,
+    })
 }
 
 /// Turns the cranks of a locomotive another machine moves, by the revolutions of its wheels, and counts its beats: one at each
@@ -131,10 +155,40 @@ mod tests {
         assert!((0.3..0.7).contains(&hard.load), "{hard:?}");
         assert!(hard.density > 5.0 * quiet.density && quiet.darkness == 0.0);
         assert!((hard.darkness - 0.54).abs() < 0.01, "{hard:?}");
+        assert_eq!(thick.darkness, Some(hard.darkness as f32));
         assert!(thick.opacity > thin.opacity && thick.velocity > thin.velocity);
         // two particles in the time by the rate of the source, and more with the blast
         assert!((f64::from(few) - 2.0 * (1.0 + quiet.load)).abs() < 1e-4);
         assert!((f64::from(many) - 2.0 * (1.0 + hard.load)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_hot_fire_glows_and_its_light_gets_out_by_the_door() {
+        let (mut rig, id) = locomotive();
+        let mut seen = |temperature: f64, door: f64| {
+            let vehicle = rig.vehicle_mut(id);
+            let steam = vehicle.state.diesel.steam.as_mut().unwrap();
+            steam.readings.fire_temperature = temperature;
+            vehicle.state.diesel.steam_controls.firehole_door = door;
+            glow(vehicle.definition(), &vehicle.state).unwrap()
+        };
+        assert_eq!(
+            seen(20.0, 1.0),
+            Glow {
+                brightness: 0.0,
+                door: 1.0
+            }
+        );
+        let (low, hot) = (seen(800.0, 0.0), seen(1044.0, 0.5));
+        assert!(0.4 < low.brightness && low.brightness < hot.brightness && hot.brightness < 1.0);
+        assert_eq!((low.door, hot.door), (0.0, 0.5));
+        let other = rig.add_with("other", |fiz| fiz.engine.kind = EngineKind::SteamEngine);
+        let vehicle = rig.vehicle_mut(other);
+        assert_eq!(glow(vehicle.definition(), &vehicle.state), None);
+        assert_eq!(
+            smoke::exhaust(vehicle.definition(), &vehicle.state).darkness,
+            None
+        );
     }
 
     #[test]

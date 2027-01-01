@@ -17,6 +17,10 @@ const REACH: f64 = 300.0;
 /// Strength of the lamp of a cab, and of that of a compartment.
 const CAB: f32 = 1.5;
 const COMPARTMENT: f32 = 1.0;
+/// The light of the fire of a steam locomotive through its door wide open: its colour, linear, with its strength, and its reach, metres.
+/// That of a black body of some 1300 K is so red.
+const FIRE: Vec3 = Vec3::new(3.0, 0.9, 0.12);
+const FIRE_REACH: f32 = 8.0;
 /// Light under this isn't worth it, and none goes farther than this, metres.
 const LEAST: f32 = 0.01;
 const FARTHEST: f32 = 60.0;
@@ -173,6 +177,20 @@ impl Lights {
             let model = round.trains.model_of(vehicle, which)?;
             round.known.get(&model)?.whole
         };
+        if let Some(fire) = vehicle.works.fire.filter(|fire| fire.light > 0.0) {
+            // in the model with the best of the cabs first; lost in the daylight as the lamp of a cab
+            let models = vehicle.kind.models.iter().map(|(which, _)| *which);
+            let cabs = models
+                .clone()
+                .filter(|which| matches!(which, VehicleModel::Cab(_)));
+            let place = cabs
+                .chain([VehicleModel::Interior, VehicleModel::Main])
+                .find_map(|which| round.known.get(&round.trains.model_of(vehicle, which)?)?.fire);
+            let strength = fire.light * (1.25 - light).clamp(0.0, 1.0);
+            if let Some(place) = place.filter(|_| strength > LEAST) {
+                add(place, FIRE * strength, FIRE_REACH, riding);
+            }
+        }
         // the detailed cab in which the player sits, or the one they look at from near
         let mut own_cab = None;
         if riding && let Some((which, number)) = round.trains.cab_at(vehicle, round.eye) {

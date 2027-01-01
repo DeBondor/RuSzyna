@@ -12,7 +12,7 @@
 //!   boiler has the pressure to work them, without anybody's hand.
 //! - The water and the coal are on the vehicle or in the tender coupled to it, whose mass they are a part of.
 //! - What the engine keeps is [`SteamState`], and what is shown and heard of it [`SteamReadings`]. Where its rods are
-//!   [`SteamRods`] tells.
+//!   [`rod_places`] tells.
 
 pub mod levers;
 pub mod rods;
@@ -36,7 +36,7 @@ use crate::state::VehicleState;
 use crate::types::TWO_PI;
 
 pub use levers::{MOST_BLOWN_DOWN, MOST_SHOVELLED, SteamLever, follow_controllers};
-pub use rods::SteamRods;
+pub use rods::{RodPlaces, rod_places};
 pub use state::{SteamReadings, SteamState, TenderStores};
 
 /// 0 degrees C \[K\].

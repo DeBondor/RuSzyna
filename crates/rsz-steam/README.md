@@ -38,7 +38,7 @@ let saved = pt31.state();              // serde; restore() goes on from it to th
 - `SteamLocomotive:` and the sections after it in a `.fiz` (`rsz-vehicle-def`, see its README.md) give a vehicle these figures.
 - `rsz_physics::diesel::steam` makes it the engine of the vehicle, with its levers, its tender and its weight.
 - `rsz_ai::steam` has the fireman and the computer driver, `rsz-cab` the levers and gauges of the cab.
-- `Engine::rods_at` tells where the rods are at an angle of the crank, for a machine which only shows the locomotive.
+- `Engine::rods_at` tells where the rods outside are at an angle of the crank, for moving them in a model.
 
 ## Checked against the C++
 

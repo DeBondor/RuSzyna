@@ -300,6 +300,41 @@ fn a_pendulum_and_a_lever_have_their_figures() {
 }
 
 #[test]
+fn a_steam_locomotive_has_rods_a_fire_and_sounds() {
+    let text = "animpistonprefix: Tlok animconrodprefix: korbowod animreturnprefix: mimosrod animexplinkprefix: jarzmo \
+                animcouplingrodprefix: wiazar steamfire: Ogien";
+    let models = models(&engine(), text);
+    let rods = &models.steam_rods;
+    let names = [
+        &rods.pistons,
+        &rods.connecting,
+        &rods.eccentric,
+        &rods.links,
+        &rods.coupling,
+        &models.fire,
+    ];
+    assert_eq!(
+        names.map(|name| name.as_deref().expect("it is named").to_lowercase()),
+        ["tlok", "korbowod", "mimosrod", "jarzmo", "wiazar", "ogien"]
+    );
+    let sounds = sounds(
+        &engine(),
+        "sounds: steambeat: beat.wav 200 0.5 0.1 steamblast: blast.wav 200 0.5 0.1 steamsafetyvalves: valves.wav 200 0.5 0.1 steamblower: blower.wav 200 0.5 0.1 \
+         steamcocks: cocks.wav 200 0.5 0.1 steaminjectors: injectors.wav 200 0.5 0.1 endsounds",
+    );
+    for slot in [
+        SoundSlot::SteamBeat,
+        SoundSlot::SteamBlast,
+        SoundSlot::SteamSafetyValves,
+        SoundSlot::SteamBlower,
+        SoundSlot::SteamCocks,
+        SoundSlot::SteamInjectors,
+    ] {
+        assert!(sounds.get(slot).is_some(), "{slot:?}");
+    }
+}
+
+#[test]
 fn locations_give_doors_mirrors_motors_and_bogies() {
     let mmd = good(
         &engine(),

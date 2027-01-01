@@ -31,6 +31,23 @@ pub struct ValvePosition {
     pub crosshead: f64,
 }
 
+/// Where the rods of one side are which one sees from outside. They follow from the angle of its crank alone: the reverser moves
+/// only what is between the link and the valve. The angles are those of the way from the back end of a rod to its front one, up from
+/// straight ahead.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RodPlaces {
+    /// The crank pin from the driving axle, forwards and up.
+    pub crank_pin: [f64; 2],
+    /// x of the crosshead pin from the driving axle; the piston goes with it.
+    pub crosshead: f64,
+    /// The angle of the connecting rod, from the crank pin to the crosshead.
+    pub connecting_rod: f64,
+    /// The angle of the eccentric rod, from the return crank to the foot of the link.
+    pub eccentric_rod: f64,
+    /// The angle of the link, as [`ValvePosition::link`].
+    pub link: f64,
+}
+
 /// The openings of the ports of a cylinder, m along the valve.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PortOpenings {
@@ -278,6 +295,21 @@ impl ValveGear {
         angle
     }
 
+    /// Where the rods outside are with the crank at an angle.
+    pub fn rods(&self, crank: f64) -> RodPlaces {
+        // the link swings about its middle, from where the root is found at any angle of the crank
+        let link = self.link_angle(0.0, crank);
+        let (rod, _) = self.eccentric_rod(crank, link);
+        let pin = dvec2(self.crank * crank.cosine(), -self.crank * crank.sine());
+        RodPlaces {
+            crank_pin: [pin.x / MILLIMETRES, pin.y / MILLIMETRES],
+            crosshead: self.crosshead(crank) / MILLIMETRES,
+            connecting_rod: (-pin.y / self.connecting_rod).arcsine(),
+            eccentric_rod: (rod.y / self.eccentric_rod).clamp(-1.0, 1.0).arcsine(),
+            link,
+        }
+    }
+
     /// What the rods are held by at the given angle of the link, place of the crosshead (mm) and angle of the lifting arm.
     fn held(&self, link: f64, crosshead: f64, weighshaft: f64) -> Held {
         // the arc of the link has its centre at the head of the lever with the valve central
@@ -474,4 +506,40 @@ pub fn reverser_position(parameters: &ValveGearParameters, mid_gear: f64, weighs
         } else {
             parameters.screw_reverse
         }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rods_outside_are_where_the_whole_gear_has_them() {
+        let (figures, cylinders) = (ValveGearParameters::default(), CylinderParameters::default());
+        let gear = ValveGear::new(&figures, &cylinders);
+        let mut last = GearSolution::default();
+        for degrees in 0..720 {
+            let crank = radians(f64::from(degrees));
+            let whole = gear.solve(&mut last, crank, 0.1);
+            let rods = gear.rods(crank);
+            assert!((rods.link - whole.link).abs() < 1e-9, "{degrees}: {rods:?}");
+            assert!((rods.crosshead - whole.crosshead).abs() < 1e-12);
+            // from the crank pin along the rod one comes to the crosshead
+            let [x, y] = rods.crank_pin;
+            let rod = cylinders.connecting_rod;
+            let end = [
+                x + rod * rods.connecting_rod.cosine(),
+                y + rod * rods.connecting_rod.sine(),
+            ];
+            assert!((end[0] - rods.crosshead).abs() < 1e-9 && end[1].abs() < 1e-9);
+            // and along the eccentric rod to the foot of the link, as far from its pivot as the link is long
+            let eccentric = crank - radians(figures.return_crank_angle);
+            let foot = dvec2(
+                figures.return_crank * eccentric.cosine()
+                    + figures.eccentric_rod * rods.eccentric_rod.cosine(),
+                -figures.return_crank * eccentric.sine() + figures.eccentric_rod * rods.eccentric_rod.sine(),
+            );
+            let away = foot.distance(dvec2(figures.link_x, figures.link_y));
+            assert!((away - figures.link_foot).abs() < 1e-9, "{degrees}: {away}");
+        }
+    }
 }

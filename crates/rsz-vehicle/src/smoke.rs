@@ -73,6 +73,8 @@ pub struct Exhaust {
     pub opacity: f32,
     /// What their speed is multiplied by.
     pub velocity: f32,
+    /// How black they are in place of the colour of the source, 0 white steam, 1 soot. Only a steam locomotive tells it.
+    pub darkness: Option<f32>,
 }
 
 /// The look of the smoke by the state of the engine (`ExhaustScales`). What isn't set by it stays as the source has it.
@@ -83,6 +85,7 @@ pub fn exhaust(definition: &VehicleDefinition, state: &VehicleState) -> Exhaust 
     let mut exhaust = Exhaust {
         opacity: state.diesel.engine.fill as f32,
         velocity: 1.0,
+        darkness: None,
     };
     if definition.engine() == EngineKind::DieselElectric {
         let turning = state.traction.revolutions;
@@ -238,7 +241,8 @@ mod tests {
             exhaust(vehicle.definition(), &vehicle.state),
             Exhaust {
                 opacity: 0.25,
-                velocity: 1.0
+                velocity: 1.0,
+                darkness: None
             }
         );
         let id = rig.add_with("electric", |fiz| fiz.engine.kind = EngineKind::DieselElectric);

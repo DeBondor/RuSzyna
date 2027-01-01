@@ -11,7 +11,7 @@ use rsz_vehicle_def::fiz::{Couplings, EngineKind};
 use super::bench::{Bench, CAB_VEHICLE, DIESEL_SHUNTER, Fiz, WAGON, near};
 use crate::commands::VehicleCommand as C;
 use crate::definition::{DefinitionError, VehicleDefinition};
-use crate::diesel::steam::{SteamEngine, SteamLever, SteamRods, SteamState, with_engine};
+use crate::diesel::steam::{SteamEngine, SteamLever, SteamState, rod_places, with_engine};
 use crate::settings::Settings;
 use crate::types::Scope;
 use crate::vehicle::Placement;
@@ -381,7 +381,6 @@ fn its_boiler_goes_on_while_the_vehicle_stands() {
 fn its_rods_are_where_the_engine_has_them() {
     let mut bench = bench(tank_locomotive().build());
     lever(&mut bench, SteamLever::Regulator, 0.5);
-    let mut rods = SteamRods::default();
     let mut farthest = 0.0_f64;
     for reverser in [1.0, 0.3, -0.6] {
         lever(&mut bench, SteamLever::Regulator, 0.0);
@@ -392,11 +391,10 @@ fn its_rods_are_where_the_engine_has_them() {
                 .turn(|turn| crate::diesel::steam_traction_force(turn, 0.01))
                 .unwrap();
             let definition = bench.definition().clone();
-            let shown = rods.place(&definition, bench.state()).unwrap();
+            let shown = rod_places(&definition, bench.state().traction.crank_angle).unwrap();
             for (shown, engine) in shown.iter().zip(&output.gears) {
                 // the engine has them in the middle of its last part of a step, the model at its end
                 near(shown.crosshead, engine.crosshead, 0.02);
-                near(shown.valve, engine.valve, 0.01);
                 near(shown.link, engine.link, 0.05);
             }
             farthest = farthest.max((shown[0].crosshead - shown[1].crosshead).abs());
@@ -405,7 +403,7 @@ fn its_rods_are_where_the_engine_has_them() {
     // the cranks of the two sides are a quarter of a turn apart
     assert!(farthest > 0.3, "{farthest} m");
     let wagon = Fiz::of(WAGON).build();
-    assert_eq!(rods.place(&wagon, bench.state()), None);
+    assert_eq!(rod_places(&wagon, 0.0), None);
 }
 
 #[test]
