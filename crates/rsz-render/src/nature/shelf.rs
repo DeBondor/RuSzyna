@@ -26,6 +26,9 @@ pub(super) struct Sheet {
     pub otherwise: [f32; 4],
     /// Colours are kept as their roots, in an array which has other pictures too.
     pub root: bool,
+    /// Blue and alpha are the roughness and the occlusion of a material with [`Features::PBR`], from its [`Role::Gloss`]; 1 and 1 of the
+    /// others.
+    pub surface: bool,
 }
 
 /// An array: so many pictures of each material one after another.
@@ -87,6 +90,7 @@ impl Shelf {
                     },
                     count: None,
                 },
+                crate::layouts::picture_entry(3, crate::layouts::SMOOTH),
             ],
         });
         let of_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -225,16 +229,23 @@ impl Shelf {
                 .materials
                 .get(entry.material.index())
                 .map(|slot| &slot.desc);
-            let sources: Vec<Vec<Option<(u32, &wgpu::TextureView)>>> = self
+            let sources: Vec<Vec<[Option<Found<'_>>; 2]>> = self
                 .kinds
                 .iter()
                 .map(|kind| {
-                    let of = |sheet: &Sheet| source(resources, desc?, sheet.role);
+                    let of = |sheet: &Sheet| {
+                        let physical = desc.filter(|desc| sheet.surface && desc.features.has(Features::PBR));
+                        [
+                            desc.and_then(|desc| source(resources, desc, sheet.role)),
+                            physical.and_then(|desc| source(resources, desc, Role::Gloss)),
+                        ]
+                    };
                     kind.sheets.iter().map(of).collect()
                 })
                 .collect();
             let stamps: Vec<u32> = sources
                 .iter()
+                .flatten()
                 .flatten()
                 .map(|source| source.map_or(0, |(generation, _)| generation + 1))
                 .collect();
@@ -250,7 +261,7 @@ impl Shelf {
                         number,
                         layer,
                         look,
-                        sources[number][sheet].map(|(_, view)| view),
+                        sources[number][sheet].map(|found| found.map(|(_, view)| view)),
                     );
                 }
             }
@@ -268,7 +279,7 @@ impl Shelf {
         kind: usize,
         layer: u32,
         sheet: &Sheet,
-        source: Option<&wgpu::TextureView>,
+        [source, surface]: [Option<&wgpu::TextureView>; 2],
     ) {
         let array = &self.arrays[kind];
         let level_view = |level: u32| {
@@ -291,7 +302,13 @@ impl Shelf {
             let [r, g, b, a] = sheet.otherwise;
             let root = if root { 1.0 } else { 0.0 };
             let side = (array.width() >> level).max(1) as f32;
-            let numbers: [f32; 8] = [there, root, side, 0.0, r, g, b, a];
+            // 1: from its picture, 2: there is none, so it is rough and open; 0: a smaller level has it already
+            let of_surface = match (level, sheet.surface, surface) {
+                (1.., ..) | (_, false, _) => 0.0,
+                (_, _, Some(_)) => 1.0,
+                _ => 2.0,
+            };
+            let numbers: [f32; 8] = [there, root, side, of_surface, r, g, b, a];
             let how = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("copy into layers"),
                 contents: bytemuck::cast_slice(&numbers),
@@ -313,6 +330,10 @@ impl Shelf {
                         binding: 2,
                         resource: how.as_entire_binding(),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(surface.unwrap_or(&self.white)),
+                    },
                 ],
             });
             let to = level_view(level);
@@ -331,12 +352,11 @@ impl Shelf {
     }
 }
 
+/// A texture with its generation.
+type Found<'r> = (u32, &'r wgpu::TextureView);
+
 /// The texture of a material for a role, with its generation, if the material takes one and it is there.
-fn source<'r>(
-    resources: &'r Resources,
-    desc: &MaterialDesc,
-    role: Role,
-) -> Option<(u32, &'r wgpu::TextureView)> {
+fn source<'r>(resources: &'r Resources, desc: &MaterialDesc, role: Role) -> Option<Found<'r>> {
     let takes = match role {
         Role::Normal => desc.features.has(Features::NORMAL),
         Role::Gloss => desc.features.has(Features::GLOSS) || desc.features.has(Features::PBR),

@@ -3,6 +3,7 @@
 
 pub mod atmosphere;
 pub mod bodies;
+pub(crate) mod discs;
 pub mod light;
 pub mod stars;
 
@@ -11,7 +12,8 @@ use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
 
 use glam::Vec3;
 
-use atmosphere::{Aerosol, Air, AirTables, ClearSky};
+pub use atmosphere::Aerosol;
+use atmosphere::{Air, AirTables, ClearSky};
 pub use bodies::{Bodies, Moment, Place};
 use light::SkyLight;
 

@@ -67,6 +67,9 @@ pub struct SkyVolumeSettings {
     pub fog_lamps: f32,
     /// Things cast shadows of the sun into the fog.
     pub fog_shadows: bool,
+    /// Tunnels, bridges and halls keep the light of the sky and of the sun from the fog in them, as far as
+    /// [`DarkPlaces`](crate::lamps::DarkPlaces) are worked out.
+    pub fog_dark: bool,
     /// Share of a new frame in the fog, 0.02 to 1: the less, the smoother and the slower.
     pub fog_share: f32,
     /// The fog of a pixel is smoothed over the cells around, against steps in shafts of light.
@@ -91,6 +94,7 @@ impl SkyVolumeSettings {
             fog_distance: 1500.0,
             fog_lamps: 1.0,
             fog_shadows: true,
+            fog_dark: true,
             fog_share: 0.1,
             fog_smooth: true,
         };
@@ -193,9 +197,19 @@ pub(crate) struct SkyVolume {
     bound: Bound,
     /// There is something in the air which is worth its depth.
     thick: bool,
+    /// The dark places around the camera, of this frame.
+    pub dark: Option<Dark>,
     /// The views the clouds and the fog were made for last.
     clouds_made: Option<Made>,
     fog_made: Option<Made>,
+}
+
+/// What the lamps know of the places the light of the sky does not reach, for the air in them.
+#[derive(Clone, Debug)]
+pub(crate) struct Dark {
+    pub maps: wgpu::TextureView,
+    /// `dark_origin` and `dark_height` of the shaders.
+    pub numbers: [Vec4; 2],
 }
 
 /// The numbers for [`Look::spares`] of the clouds, of the fog, and of the maps around the camera.
@@ -529,6 +543,7 @@ impl Effect for SkyVolume {
                     .as_ref()
                     .filter(|_| shaded)
                     .map(|clouds| clouds.shade.map()),
+                dark: self.dark.as_ref().filter(|_| settings.fog_dark),
                 width: look.drawn.0,
             };
             let mark = work.timers.start(work.encoder, "fog in depth");

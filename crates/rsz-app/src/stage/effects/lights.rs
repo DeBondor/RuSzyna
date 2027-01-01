@@ -41,6 +41,8 @@ pub struct Lights {
     asked: Vec<rsz_core::VehicleId>,
     lamps: Vec<Lamp>,
     cab: Option<CabSpace>,
+    /// How bright it is around the detailed cab the player sits in.
+    daylight: Option<f32>,
     shade: Shade,
 }
 
@@ -116,6 +118,7 @@ impl Lights {
         self.ask(round);
         self.lamps.clear();
         self.cab = None;
+        self.daylight = None;
         for vehicle in &round.scene.vehicles {
             let away = vehicle.motion.pose.position.distance(round.eye);
             if away > REACH + vehicle.kind.length() * 0.5 {
@@ -173,6 +176,7 @@ impl Lights {
         // the detailed cab in which the player sits, or the one they look at from near
         let mut own_cab = None;
         if riding && let Some((which, number)) = round.trains.cab_at(vehicle, round.eye) {
+            self.daylight = Some(light);
             let level = vehicle
                 .works
                 .cabs
@@ -230,6 +234,11 @@ impl Lights {
                 add(place, colour, range, false);
             }
         }
+    }
+
+    /// How bright it is around the detailed cab the player sits in, for the eye and the lights of its desk.
+    pub fn daylight(&self) -> Option<f32> {
+        self.daylight
     }
 
     /// The lamps of rooms.

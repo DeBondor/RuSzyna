@@ -244,7 +244,7 @@ impl Game {
         let scenery = begin.wish.scenery.clone();
         let loader = Loader::start_with(
             begin.files,
-            begin.wish,
+            crate::settings::loading(begin.wish, &settings),
             crate::settings::trees(&settings),
             begin.maker,
         )
@@ -397,7 +397,7 @@ impl Game {
             self.show_preview();
             Loader::start_with(
                 begin.files,
-                begin.wish,
+                crate::settings::loading(begin.wish, &self.settings),
                 crate::settings::trees(&self.settings),
                 begin.maker,
             )

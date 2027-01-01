@@ -30,6 +30,7 @@ use crate::effects::slots::{Slot, Uniform, uniform_buffer};
 use crate::effects::{Effect, Look, Needs, Scene, Setup, Slots, Switches, Work};
 use crate::frame::Frame;
 use crate::gpu::Gpu;
+use crate::material::Features;
 use crate::resources::Resources;
 use crate::settings::{Quality, Settings};
 use crate::shaders::Program;
@@ -395,7 +396,12 @@ impl Effect for Nature {
                     .tracks
                     .as_mut()
                     .map_or(0, |shelf| shelf.place(gpu, material));
-                place * 2
+                let desc = work.scene.resources().materials.get(material.index());
+                let physical = desc.filter(|slot| slot.desc.features.has(Features::PBR));
+                tracks::Neighbour {
+                    layer: place * 2,
+                    roughness: physical.map(|slot| slot.desc.special.x),
+                }
             });
             if let Some(shelf) = &mut shared.tracks {
                 shelf.update(gpu, work.encoder, work.scene.resources(), look.cut);

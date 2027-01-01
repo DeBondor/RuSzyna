@@ -379,7 +379,8 @@ models whose own piece of such a texture has none, or a roof with a window in an
 
 Settings: the levels of `graphics.*` go to the parts of the renderer in `settings.rs`. The upscaler, the frame rate to hold, the marks of a lens and
 single effects are `settings::wishes::Wishes`, kept in `picture.json` beside the settings; `Wishes::section` gives them in the types of the
-launcher's settings for a screen, and `Ask::Set` takes their ids. `--set ID=VALUE` sets any of both kinds for `--headless-frames`.
+launcher's settings for a screen, and `Ask::Set` takes their ids. `lens.fixed_daylight` keeps the sky at half past ten; `graphics.winter_textures` off
+makes the winter an autumn with snow on it, from the next loading (`Content::season`). `--set ID=VALUE` sets any of both kinds for `--headless-frames`.
 
 `tests/effects.rs` looks at the pictures of the whole game with the running world: snow, arcs, animals, glass, lamps, insects. Its ignored `tour` goes
 round a scenery of an installation and leaves pictures in `RSZ_APP_PICTURES`.

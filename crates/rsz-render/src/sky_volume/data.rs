@@ -47,6 +47,7 @@ pub(super) struct Task {
     pub part: UVec4,
     pub quality: Vec4,
     pub share: Vec4,
+    pub dark: [Vec4; 2],
     pub indoors: [UVec4; 32],
 }
 
@@ -79,6 +80,6 @@ mod tests {
         same!("CloudLayer", LayerData, heights shape profile place more);
         same!("AirData", AirData, camera wind shade_place shade fog fog_more fog_place layers
             fog_view fog_since clouds_view clouds_since);
-        same!("Task", Task, air rays last hidden size part quality share indoors);
+        same!("Task", Task, air rays last hidden size part quality share dark indoors);
     }
 }

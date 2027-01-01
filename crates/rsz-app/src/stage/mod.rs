@@ -309,6 +309,7 @@ impl Stage {
         form_cache: Option<UserDir>,
     ) -> Self {
         renderer.scenery.clear();
+        sky::give_pictures(&content.files, renderer);
         let mut objects = Objects::new(&content);
         objects.leave_out_parts(reach.rails.is_some());
         let mut book = Book::default();

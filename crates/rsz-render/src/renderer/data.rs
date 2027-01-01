@@ -145,6 +145,7 @@ impl Renderer {
                     binding: 15,
                     resource: self.resources.sways.buffer().as_entire_binding(),
                 },
+                view(16, &self.light_pictures.view),
             ],
         })
     }

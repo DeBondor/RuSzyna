@@ -358,6 +358,7 @@ impl Station {
                     }),
                     still_version: 1,
                     meter: None,
+                    daylight: None,
                 },
                 windscreen: WindscreenInput {
                     cab: (day == Day::Cab).then_some(WetCab {

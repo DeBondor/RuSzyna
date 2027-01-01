@@ -44,6 +44,12 @@ The settings are `Settings::lamp_effects`.
   with holes let the light through.
 - **Cab** (`cab.rs`). Every few frames the cab is drawn from its middle into a cube, lit by its lamps and the sun. That light lights it once more,
   and smooth things mirror the picture.
+- **Look** (`look.rs`, `Settings::look`). The eye of who sits in a cab by day (`LampEffectInput::daylight`) opens wider; a covered sky and rain
+  leave the picture darker; small things may be left out of the maps of the sun.
+- **Pictures** (`pictures.rs`). The face of the moon and the light of the headlights are two layers of one texture. The application gives those
+  of an installation (`Renderer::set_light_pictures`), else they come from formulas. `LampShape::Headlights` is all the lamps of an end as one: the
+  picture says where each of them shines.
+- The air in tunnels and halls gets the light the dark places let in: `sky_volume` takes the pictures and `dark_at.wgsl` (`fog_dark`).
 - **Rules** (`rules.rs`) for scenery models: glowing points named `lamp` light the ground, narrow cones of lamps over the ground get 60
   degrees to each side without changing their glare, and painted light goes where a real lamp takes its place. On the installation they
   change 325 of 3874 models: 409 points, 73 lights, 1620 painted sheets.
@@ -92,8 +98,7 @@ What the processor spends was not measured.
 
 - Contact shadows, and rays for shadows (later by the plan).
 - Models of old sceneries whose painted light is all they have get no lamp.
-- The dark places know nothing of the fog and the rain in the air (`darkness` is there for surfaces only), nor of vehicles: no train darkens
-  the place under it.
+- The dark places know nothing of vehicles: no train darkens the place under it.
 - Lamps which move and shine all around (coaches passing by) cast no shadows, but those in the cab do.
 - More than 32 places for the meter.
 - Flying insects around lamps.

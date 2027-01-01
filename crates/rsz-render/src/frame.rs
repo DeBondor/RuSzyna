@@ -308,6 +308,21 @@ pub enum LampShape {
         /// Half of its angle, radians.
         outer: f32,
     },
+    /// All lamps at an end of a train together, which light what is ahead by the picture of their beams
+    /// ([`Renderer::set_light_pictures`](crate::Renderer::set_light_pictures)). It is thrown from far behind the train, so the beam
+    /// is as wide as the train and hardly gets wider.
+    Headlights {
+        /// Along their axis.
+        direction: Vec3,
+        /// Half of the angle of their beam in the air, radians.
+        outer: f32,
+        /// The place the picture is thrown from: so far behind the lamp, and so much higher, metres.
+        back: f32,
+        /// See `back`.
+        up: f32,
+        /// Which of them are lit: the left one, the one high up, the right one.
+        lit: [bool; 3],
+    },
 }
 
 impl Default for Lamp {

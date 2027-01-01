@@ -19,6 +19,8 @@ struct Task {
     quality: vec4f,
     // where in its cell a cell of the fog is looked at, share of this frame in the picture
     share: vec4f,
+    // the numbers of the pictures of the dark places: `dark_origin` and `dark_height` of the lamps, zeros without them
+    dark: array<vec4f, 2>,
     // bits of the lamps which light no fog: they shine in cabs and coaches
     indoors: array<vec4u, 32>,
 }

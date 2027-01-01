@@ -14,7 +14,7 @@ use crate::camera::{Camera, Frustum};
 use crate::frame::{Instance, SubmodelState, Surrounding};
 use crate::geometry::Place;
 use crate::ids::MaterialId;
-use crate::lights::{self, Darkness, GlowData, LampData};
+use crate::lights::{self, Darkness, GlowData, InCab, LampData};
 use crate::material::Features;
 use crate::mesh::{Part, PartSurface, scale_of};
 use crate::patch::Patch;
@@ -65,6 +65,8 @@ pub(crate) struct Eye<'a> {
     /// Things smaller than this share of their distance are left out.
     pub smallest: f32,
     pub darkness: Darkness,
+    /// The cab the player sits in, for its light points.
+    pub cab: Option<InCab>,
     pub lamp_distance: f32,
     /// At most 64.
     pub shadows: &'a [ShadowMap],
@@ -357,8 +359,8 @@ impl Collector {
                 if !map.casts.take(lasts, inside) {
                     continue;
                 }
-                // what is smaller than a texel leaves no mark
-                if radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
+                // what is about as small as a texel leaves no mark
+                if radius > map.least && map.volume.sees(centre, radius) {
                     casts |= 1 << index;
                 }
             }
@@ -832,7 +834,7 @@ impl Collector {
             return;
         }
         for (index, map) in eye.shadows.iter().enumerate().take(64) {
-            if casts >> index & 1 != 0 && radius > map.texel * 0.7 && map.volume.sees(centre, radius) {
+            if casts >> index & 1 != 0 && radius > map.least && map.volume.sees(centre, radius) {
                 let draw = Draw::new(Draw::key(way, true, material.0, model, part), known, page, record);
                 if let Some(list) = self.casting.get_mut(index) {
                     // the inside of a cab is drawn in its colours too
@@ -864,6 +866,7 @@ impl Collector {
                 .map_or(Mat4::IDENTITY, |joint| joint.rest);
             placed.now * pose_of(placed.instance, submodel, rest)
         };
+        let cab = eye.cab.filter(|_| placed.instance.place == Surrounding::Inside);
         for lamp in &model.lamps {
             if !self.shown.get(lamp.submodel as usize).copied().unwrap_or(true) {
                 continue;
@@ -874,7 +877,11 @@ impl Collector {
                 state.and_then(|state| state.colour),
             );
             let transform = place_of(lamp.submodel);
-            let (light, glows) = lights::of_model(lamp, &transform, level, emission, colour, eye.darkness);
+            let darkness = Darkness {
+                cab: cab.filter(|cab| cab.holds(transform.w_axis.truncate())),
+                ..eye.darkness
+            };
+            let (light, glows) = lights::of_model(lamp, &transform, level, emission, colour, darkness);
             self.lamps.extend(light.filter(|_| distance < eye.lamp_distance));
             self.glows.extend(glows.into_iter().flatten());
         }

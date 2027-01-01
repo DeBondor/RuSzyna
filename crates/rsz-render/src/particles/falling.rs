@@ -140,6 +140,7 @@ fn from_above(slant: Vec2, side: u32) -> ShadowMap {
         lookup: to_texture * clip,
         volume: Frustum::of(&clip),
         texel: 2.0 * COVER / side as f32,
+        least: 2.0 * COVER / side as f32 * crate::shadows::LEAST,
         far: COVER,
         casts: Casts::All,
     }

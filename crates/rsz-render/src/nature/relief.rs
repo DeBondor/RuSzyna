@@ -56,6 +56,7 @@ const LAYERS: &[ArrayKind] = &[
             role: Role::Diffuse,
             otherwise: [0.2, 0.2, 0.2, 1.0],
             root: false,
+            surface: false,
         }],
     },
     ArrayKind {
@@ -65,6 +66,7 @@ const LAYERS: &[ArrayKind] = &[
             role: Role::Normal,
             otherwise: [0.5, 0.5, 1.0, 1.0],
             root: false,
+            surface: false,
         }],
     },
     ArrayKind {
@@ -74,6 +76,7 @@ const LAYERS: &[ArrayKind] = &[
             role: Role::Gloss,
             otherwise: [0.0, 0.0, 0.0, 1.0],
             root: false,
+            surface: false,
         }],
     },
 ];

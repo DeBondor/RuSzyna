@@ -9,6 +9,7 @@
 @group(3) @binding(8) var cloud_shade: texture_2d<f32>;
 @group(3) @binding(9) var air_last: texture_3d<f32>;
 @group(3) @binding(10) var air_out: texture_storage_3d<rgba16float, write>;
+@group(3) @binding(11) var dark_maps: texture_2d_array<f32>;
 
 // how strongly the air glows against the sun, by eye
 const AGAINST_SUN = 0.5;
@@ -223,12 +224,14 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
     let start = ray * front;
     let span = (back - front) * stretch;
     // two points, one in each half: a shaft of light does not come and go with the one looked at
-    var open = clouds_open(place);
-    if (task.air.fog_place.w > 0.5 && frame.key_direction.w > 0.0) {
+    // what stands over the place keeps the light of the sky and of the sun from the air too: in tunnels, under bridges
+    let dark = dark_at(dark_maps, tile_sampler, task.dark[0], task.dark[1], place, vec3f(0.0));
+    var open = clouds_open(place) * dark.y;
+    if (task.air.fog_place.w > 0.5 && frame.key_direction.w > 0.0 && open > 0.0) {
         open *= 0.5 * (sun_open(start + direction * (span * 0.5 * point.z)) + sun_open(start + direction * (span * 0.5 * (point.z + 1.0))));
     }
     let share = sun_part(direction);
-    var light = fog_light(direction, (ground + clouds) / max(extinction, 1e-9), extinction) * ((1.0 - share) + share * min(open, 3.0)) * extinction;
+    var light = fog_light(direction, (ground + clouds) / max(extinction, 1e-9), extinction) * ((1.0 - share) * dark.x + share * min(open, 3.0)) * extinction;
 
     light += against_sun(direction, height) * (extinction * min(open, 3.0));
     // dust in halls and cabs is seen only where the sun falls on it

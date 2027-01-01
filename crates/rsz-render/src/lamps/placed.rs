@@ -255,6 +255,7 @@ pub(super) fn look_from(
         lookup: clip,
         volume: Frustum::of(&clip),
         texel: 2.0 * wide * far / size as f32,
+        least: 2.0 * wide * far / size as f32 * crate::shadows::LEAST,
         far,
         casts,
     }

@@ -98,7 +98,9 @@ has a shade of its own by its place, on the leaves in more detail.
 
 A track passes into its neighbours where `rsz-track` says so: the material of its ballast gets a number with `MaterialDesc::passing`, and
 `TrackPassing` tells what is at its ends in the same frame, made by hand or from the values of `Ballast::passing` with
-`TrackPassing::of_values`. The nearest 64 are drawn so.
+`TrackPassing::of_values`. The nearest 64 are drawn so. Colour and normals pass; between two materials with `Features::PBR` the roughness and
+the occlusion too, which lie in the free channels of the normals. Not taken over: the metal of the neighbour (ballast has none) and a parallax of its
+own for it.
 
 ## Settings and what they cost
 

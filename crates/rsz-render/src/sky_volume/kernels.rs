@@ -37,7 +37,8 @@ macro_rules! program {
 pub(super) const MARCH: Program = program!("clouds", "sky_volume/march");
 pub(super) const BLEND: Program = program!("clouds over the frames", "sky_volume/blend");
 pub(super) const SHADE: Program = program!("shade of the clouds", "sky_volume/shade");
-pub(super) const INJECT: Program = program!("fog", "sky_volume/patches", "sky_volume/inject");
+pub(super) const INJECT: Program =
+    program!("fog", "sky_volume/patches", "lamps/dark_at", "sky_volume/inject");
 pub(super) const INTEGRATE: Program = program!("fog summed up", "sky_volume/patches", "sky_volume/integrate");
 
 /// What is bound to a program.
@@ -47,6 +48,7 @@ pub(super) enum Use {
     /// Of a format which can't be filtered, or which is not.
     Exact,
     Solid,
+    Layers,
     WriteFlat(wgpu::TextureFormat),
     WriteSolid(wgpu::TextureFormat),
 }
@@ -71,6 +73,7 @@ impl Use {
                 Use::Flat => read(SMOOTH, D::D2),
                 Use::Exact => read(EXACT, D::D2),
                 Use::Solid => read(SMOOTH, D::D3),
+                Use::Layers => read(SMOOTH, D::D2Array),
                 Use::WriteFlat(format) => write(format, D::D2),
                 Use::WriteSolid(format) => write(format, D::D3),
             },

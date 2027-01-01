@@ -30,6 +30,9 @@ flat clouds, and what is switched off costs nothing.
 | in the scene | | `volume.wgsl`: whatever is seen through air, transparent things too, looks up the way to itself; surfaces ask for the shade |
 | `before_upscaler` | | beams of headlights drawn over the picture, only when there is no fog in depth |
 
+The fog in tunnels, in halls and under bridges gets as little light of the sky and of the sun as the things there (`fog_dark`), by the pictures
+of the dark places of `lamps`.
+
 If some effect asks for the pyramid of the depth, clouds and cells behind the scene are left out.
 
 | Level | Clouds | Fog | Cost at 1920x1080, few to many clouds, Radeon RX 9070 XT |
@@ -64,6 +67,5 @@ halos, fog on glass, the same brightness as the formula in the open, that a stil
 - The snow cloud behind trains (L10 of the plan) and smoke as a part of the fog.
 - Lightning: there is none in the original either.
 - Lamps with shadows of other effects (`lamp_shade`) cast none into the fog; the maps of the renderer itself do.
-- The fog in a tunnel is as bright as outside, less `Shade` of the frame; it does not know dark places.
 - Clouds give the upscaler the movement of the sky, not of the wind.
 - The camera can fly into a cloud, but the cloud is then drawn by the cells, coarser than from outside.

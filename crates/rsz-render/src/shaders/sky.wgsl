@@ -72,27 +72,65 @@ fn sky_colour(ahead: vec3f, pixel: vec2f) -> vec4f {
     return vec4f(colour, open);
 }
 
+// where a way meets a disc, in its radii: x along the horizon, y up, with the flattening undone
+fn on_disc(direction: vec3f, body: vec3f, radius: f32, flat_by: f32) -> vec2f {
+    let right = normalize(cross(body, vec3f(0.0, 1.0, 0.0)) + vec3f(1e-6, 0.0, 0.0));
+    let offset = (direction - body * dot(direction, body)) / sin(radius);
+    return vec2f(dot(offset, right), dot(offset, cross(right, body)) / flat_by);
+}
+
+// how much of a pixel is on the disc
+fn disc_share(r: f32, radius: f32) -> f32 {
+    return clamp((1.0 - r) * radius / max(frame.lens.y, 1e-6) + 0.5, 0.0, 1.0);
+}
+
+// how much of what is behind it the moon hides
+fn moon_hides(direction: vec3f) -> f32 {
+    if (frame.discs.z <= 0.0 || frame.moon.w <= 0.0 || dot(direction, frame.moon.xyz) < 0.99) {
+        return 0.0;
+    }
+    return frame.discs.z * disc_share(length(on_disc(direction, frame.moon.xyz, frame.moon.w, frame.discs.x)), frame.moon.w);
+}
+
+const MOON_LIGHT = 1.4;
+// radius of the moon in its picture
+const MOON_PICTURE = 0.46;
+
 fn moon_disc(direction: vec3f, behind: vec3f) -> vec3f {
     let moon = frame.moon.xyz;
     let radius = frame.moon.w;
-    let along = dot(direction, moon);
-    if (along < 0.99 || radius <= 0.0) {
+    if (radius <= 0.0 || dot(direction, moon) < 0.99) {
         return behind;
     }
-    let offset = (direction - moon * along) / sin(radius);
-    let r2 = dot(offset, offset);
-    if (r2 >= 1.0) {
+    let p = on_disc(direction, moon, radius, frame.discs.x);
+    let r = length(p);
+    let share = disc_share(r, radius);
+    if (share <= 0.0) {
         return behind;
     }
-    let normal = offset - moon * sqrt(1.0 - r2);
+    let right = normalize(cross(moon, vec3f(0.0, 1.0, 0.0)) + vec3f(1e-6, 0.0, 0.0));
+    let q = p / max(r, 1.0);
+    let seen = sqrt(max(1.0 - dot(q, q), 0.0));
+    let normal = q.x * right + q.y * cross(right, moon) - seen * moon;
     // moon dust scatters by the law of Lommel and Seeliger: the full moon is as bright at its edge as in the middle
     let lit = max(dot(normal, frame.sun.xyz), 0.0);
-    let seen = max(dot(normal, -direction), 0.01);
-    let spots = textureSampleLevel(noise_map, noise_sampler, normal.xy * 0.11 + normal.z * 0.07 + 0.3, 0.0).r;
-    let shade = mix(0.55, 1.0, smoothstep(0.35, 0.6, spots));
-    let light = 2.0 * lit / (lit + seen) * shade;
-    let edge = smoothstep(1.0, 0.94, sqrt(r2));
-    return behind + vec3f(1.0, 0.97, 0.9) * (light * edge * 1.4);
+    let light = 2.0 * lit / (lit + max(seen, 1e-3)) + frame.moon_light.w;
+    let texels = f32(textureDimensions(light_pictures).x) * MOON_PICTURE * frame.lens.y / radius;
+    let face = textureSampleLevel(light_pictures, sky_sampler, 0.5 + vec2f(p.x, -p.y) * MOON_PICTURE, 0, log2(max(texels, 1.0))).rgb;
+    // the light of the air is before the moon, so it stays: only the stars are hidden. The original leaves the dark part black
+    return behind + pow(face, vec3f(2.2)) * frame.moon_light.rgb * (light * share * MOON_LIGHT);
+}
+
+// light of the sun over its disc: weaker and redder towards the edge, for one sees less deep into it there. 1 on the average
+const SUN_EDGE = vec3f(0.50, 0.60, 0.75);
+
+fn sun_disc(direction: vec3f) -> vec3f {
+    if (dot(direction, frame.sun.xyz) < 0.99) {
+        return vec3f(0.0);
+    }
+    let r = length(on_disc(direction, frame.sun.xyz, frame.sun.w, frame.discs.y));
+    let seen = sqrt(max(1.0 - r * r, 0.0));
+    return (1.0 - SUN_EDGE * (1.0 - seen)) / (1.0 - SUN_EDGE / 3.0) * disc_share(r, frame.sun.w);
 }
 
 struct SkyDrawn {
@@ -110,9 +148,7 @@ fn fs_sky(in: Whole) -> SkyDrawn {
     var colour = sky.rgb;
     let horizon = smoothstep(-0.005, 0.005, direction.y);
     if (frame.sun_disc.r > 0.0) {
-        let edge = frame.sun.w;
-        let disc = smoothstep(edge, 1.0 - (1.0 - edge) * 0.75, dot(direction, frame.sun.xyz));
-        colour += frame.sun_disc.rgb * (disc * 60.0 * sky.a * horizon);
+        colour += frame.sun_disc.rgb * sun_disc(direction) * (90.0 * sky.a * horizon);
     }
     colour = mix(colour, moon_disc(direction, colour), sky.a * horizon);
     // the haze is in the table of the sky already: only the rest of the fog is laid over it
@@ -186,7 +222,7 @@ fn fs_star(in: StarShown) -> @location(0) vec4f {
     let r2 = dot(in.at, in.at);
     let spot = frame.unclip * vec4f((in.clip.xy * frame.size.zw * 2.0 - 1.0) * vec2f(1.0, -1.0), 1.0, 1.0);
     let direction = normalize(spot.xyz / spot.w);
-    let behind = sky_colour(direction, in.clip.xy).a;
+    let behind = sky_colour(direction, in.clip.xy).a * (1.0 - moon_hides(direction));
     let fog = fog_along(direction, 40000.0, frame.fog_more.y).a;
     return vec4f(in.light * (exp(-7.0 * r2) * behind * fog), 0.0);
 }

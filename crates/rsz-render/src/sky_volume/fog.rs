@@ -8,12 +8,12 @@ use glam::{DVec3, Mat4, UVec4, Vec3, Vec4};
 use crate::effects::Setup;
 use crate::gpu::Gpu;
 use crate::lights::LampData;
-use crate::targets::COLOUR;
+use crate::targets::{COLOUR, TEXTURE};
 use crate::uniforms::FrameData;
 
-use super::SkyVolumeSettings;
 use super::data::{AirData, Task};
 use super::kernels::{Doing, INJECT, INTEGRATE, Tasked, Use, light};
+use super::{Dark, SkyVolumeSettings};
 
 /// The first slice begins here, metres.
 const NEAR: f32 = 0.5;
@@ -37,6 +37,27 @@ pub(super) struct Fog {
     history: bool,
     /// What the scene reads.
     pub whole: wgpu::TextureView,
+    /// In the place of the pictures of the dark places where there are none.
+    open: wgpu::TextureView,
+}
+
+/// Two layers of a texel each.
+fn no_layers(gpu: &Gpu) -> wgpu::TextureView {
+    let size = wgpu::Extent3d {
+        depth_or_array_layers: 2,
+        ..wgpu::Extent3d::default()
+    };
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("no dark places"),
+        size,
+        format: COLOUR,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        ..TEXTURE
+    });
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..wgpu::TextureViewDescriptor::default()
+    })
 }
 
 /// The number of an index in the sequence of Halton.
@@ -81,6 +102,8 @@ pub(super) struct Now<'n> {
     pub pyramid: Option<&'n wgpu::TextureView>,
     /// The map of the shade of the clouds.
     pub shade: Option<&'n wgpu::TextureView>,
+    /// The pictures of the dark places with their numbers.
+    pub dark: Option<&'n Dark>,
     /// Width of the picture the scene is drawn into.
     pub width: u32,
 }
@@ -90,16 +113,17 @@ impl Fog {
         let (gpu, layouts) = (setup.gpu, setup.layouts);
         let settings = &setup.settings.sky_volume;
         let cells = settings.fog_cells;
-        let own = [Use::Flat, Use::Solid, Use::WriteSolid(COLOUR)];
+        let own = [Use::Flat, Use::Solid, Use::WriteSolid(COLOUR), Use::Layers];
         Self {
             cells,
             distance: settings.fog_distance,
             inject: Tasked::new(gpu, layouts, &INJECT, "inject", &own),
-            integrate: Tasked::new(gpu, layouts, &INTEGRATE, "integrate", &own[1..]),
+            integrate: Tasked::new(gpu, layouts, &INTEGRATE, "integrate", &own[1..3]),
             made: Self::pictures(gpu, cells),
             current: 0,
             history: false,
             whole: Self::whole(gpu, cells),
+            open: no_layers(gpu),
         }
     }
 
@@ -171,6 +195,7 @@ impl Fog {
         } else {
             Vec4::ONE
         };
+        task.dark = now.dark.map_or([Vec4::ZERO; 2], |dark| dark.numbers);
         task.indoors = indoors(now.data, now.lamps, now.beams);
         // the squares of the pyramid reach as far as the cells a pixel takes its fog from
         let reach = 3.5 * now.width as f32 / x as f32;
@@ -184,7 +209,12 @@ impl Fog {
             to,
             &task,
             now.pyramid,
-            &[shade, &self.made[self.current], &self.made[next]],
+            &[
+                shade,
+                &self.made[self.current],
+                &self.made[next],
+                now.dark.map_or(&self.open, |dark| &dark.maps),
+            ],
             [x.div_ceil(4), y.div_ceil(4), z.div_ceil(4)],
         );
         self.integrate.run(

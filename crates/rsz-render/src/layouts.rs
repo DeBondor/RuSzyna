@@ -117,6 +117,7 @@ fn frame_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
         storage(13, vertex, size_of::<u32>()),
         storage(14, vertex, size_of::<u32>()),
         storage(15, vertex, size_of::<crate::trees::Swaying>()),
+        array(16, SMOOTH),
     ]
     .into_iter()
     .map(for_compute)

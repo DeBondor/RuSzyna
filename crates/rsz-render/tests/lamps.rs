@@ -97,6 +97,32 @@ fn a_lamp_is_seen_as_a_point_of_light_unless_something_hides_it() {
     }
 }
 
+/// Dense air takes less from a point of light than from what stands beside it: a signal is seen from twice as far as one sees.
+#[test]
+fn a_lamp_is_seen_through_fog_farther_than_things() {
+    let Some(mut stage) = Stage::new((96, 96), plain_settings()) else {
+        return;
+    };
+    let signal = signal(&mut stage);
+    let lit = lit(1, signal, at(0.0, 0.0, 200.0));
+    let mut brightness = |instances: &[Instance]| {
+        let picture = stage.shoot(&Frame {
+            camera: north(),
+            sky: night(),
+            instances,
+            fog: frame::Fog {
+                visibility: 100.0,
+                ..frame::Fog::default()
+            },
+            ..Frame::default()
+        });
+        picture.average(44..52, 44..52)
+    };
+    let dark = brightness(&[]);
+    let seen = brightness(std::slice::from_ref(&lit));
+    assert!(seen > dark + 15.0, "{seen} {dark}");
+}
+
 #[test]
 fn the_glare_goes_by_how_much_of_the_lamp_is_hidden_and_slowly() {
     let Some(mut stage) = Stage::new((160, 160), lamp_settings()) else {
@@ -549,6 +575,63 @@ fn it_is_dark_in_a_hall_and_light_before_it() {
     }
 }
 
+/// The fog in a hall gets as little of the light of the sky as its floor, and that before the hall all of it.
+#[test]
+fn the_fog_in_a_hall_is_dark_too() {
+    let shoot = |fog_dark, z: f64| {
+        let settings = Settings {
+            sky_volume: sky_volume::SkyVolumeSettings {
+                clouds: false,
+                fog_dark,
+                ..sky_volume::SkyVolumeSettings::default()
+            },
+            lamp_effects: LampEffectSettings::default(),
+            ..plain_settings()
+        };
+        let mut stage = Stage::new((160, 90), settings)?;
+        let black = stage.colour([0, 0, 0, 255]);
+        let hall = stage.model("hall", hall(), black);
+        let gpu = stage.renderer.gpu.clone();
+        let there = vec![Instance::new(1, hall, DMat4::IDENTITY)];
+        stage.renderer.scenery.add(&gpu, there, &[]);
+        // across, at a wall 8 m away; before the hall at nothing
+        let eye = DVec3::new(0.0, 2.5, z);
+        let frame = Frame {
+            camera: Camera::looking_at(eye, eye + DVec3::X),
+            sky: sky::Sky {
+                overcast: 1.0,
+                ..noon()
+            },
+            fog: frame::Fog {
+                ground: Some(frame::GroundFog {
+                    visibility: 20.0,
+                    thickness: 50.0,
+                }),
+                level: -5.0,
+                ..frame::Fog::default()
+            },
+            ..Frame::default()
+        };
+        for number in 0..60 {
+            stage.draw(&Frame {
+                cut: number == 0,
+                ..frame
+            });
+        }
+        let picture = stage.read();
+        picture.save(&format!("hall in fog {fog_dark} {z}"));
+        Some(picture.average(40..120, 20..70))
+    };
+    let Some(before) = shoot(false, 0.0) else {
+        return;
+    };
+    let other = |dark, z| shoot(dark, z).expect("it was there before");
+    let dark = other(true, 0.0);
+    assert!(before > 40.0 && dark < 0.7 * before, "{dark} {before}");
+    let (open, plain) = (other(true, -70.0), other(false, -70.0));
+    assert!((open - plain).abs() < 2.0, "{open} {plain}");
+}
+
 #[test]
 fn it_is_not_dark_before_the_scenery_is_known() {
     let shoot = |dark_places| {
@@ -782,6 +865,7 @@ fn levels_do_more_from_one_to_the_next_and_nonsense_is_put_right() {
                 cab: Some(broken),
                 still_version: 3,
                 meter: Some(&meter),
+                daylight: None,
             },
             ..Frame::default()
         });

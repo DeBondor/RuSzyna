@@ -410,6 +410,7 @@ impl Darkness {
                 lookup: clip,
                 volume: Frustum::of(&clip),
                 texel: layout.tile / layout.texels as f32,
+                least: layout.tile / layout.texels as f32 * crate::shadows::LEAST,
                 far: f32::INFINITY,
                 casts: Casts::Roofs,
             });

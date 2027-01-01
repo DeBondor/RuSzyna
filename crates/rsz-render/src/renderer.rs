@@ -27,9 +27,11 @@ use crate::gpu::Gpu;
 use crate::ids::TextureId;
 use crate::kept::Kept;
 use crate::kinds::Kinds;
+use crate::lamps::Rgba;
+use crate::lamps::pictures::LightPictures;
 use crate::laps::Laps;
 use crate::layouts::Layouts;
-use crate::lights::{self, Clusters, Darkness};
+use crate::lights::{self, Clusters, Darkness, InCab};
 use crate::overlay::{Overlay, OverlayPainter};
 use crate::pipelines::{Calm, Pipelines, Shape, Surfaces};
 use crate::post::{BLOOM_SHARE, ExposureRules, Post};
@@ -148,6 +150,7 @@ pub struct Renderer {
     no_shadows: wgpu::TextureView,
     shadow_sampler: wgpu::Sampler,
     sky: SkyPictures,
+    light_pictures: LightPictures,
     keeper: SkyKeeper,
     collector: Collector,
     clusters: Clusters,
@@ -244,6 +247,7 @@ impl Renderer {
                 ..wgpu::SamplerDescriptor::default()
             }),
             sky: SkyPictures::new(gpu),
+            light_pictures: LightPictures::new(gpu, None, None),
             keeper: SkyKeeper::default(),
             collector: Collector::new(body.indices.len() as u32),
             clusters: Clusters::default(),
@@ -274,6 +278,13 @@ impl Renderer {
     /// The settings in use.
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// The face of the moon (`textures/fx/moon`: in the middle of the picture, a sixth of its side in radius) and the light of the headlights
+    /// (`textures/fx/headlights`: red is the left lamp, green the one high up, blue the right one). One which isn't given, or is broken, is
+    /// made of a formula. To be called seldom: both are made anew.
+    pub fn set_light_pictures(&mut self, moon: Option<Rgba<'_>>, headlights: Option<Rgba<'_>>) {
+        self.light_pictures = LightPictures::new(&self.gpu, moon, headlights);
     }
 
     /// Other settings from the next frame on. A change of the anti-aliasing, or an effect which is switched on or off, makes the
@@ -713,7 +724,10 @@ impl Renderer {
             darkness: Darkness {
                 luminance: light.luminance,
                 overcast: frame.sky.overcast,
+                visibility: frame.fog.visibility,
+                cab: None,
             },
+            cab: InCab::of(&frame.lamp_effects, camera.position),
             lamp_distance: settings.lamp_distance,
             shadows: &maps.all,
             occluders: self.effects.picture.occluders(),
@@ -828,13 +842,13 @@ impl Renderer {
         }
         let exposure = ExposureRules {
             elapsed: since,
-            correction: if frame.exposure.is_finite() {
-                frame.exposure
-            } else {
-                0.0
-            },
-            // under a roof the eye opens wider
-            range: (-1.0, 0.5 + 1.5 * (1.0 - sky_share)),
+            correction: settings.look.correction(frame.sky.overcast)
+                + if frame.exposure.is_finite() {
+                    frame.exposure
+                } else {
+                    0.0
+                },
+            range: settings.look.range(frame.lamp_effects.daylight),
             at_once: look.cut,
             fixed: (!settings.auto_exposure).then(|| fixed_exposure(&light, sun_share, sky_share)),
         };

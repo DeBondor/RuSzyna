@@ -78,6 +78,7 @@ const LIT: &[&str] = &[wgsl!("light"), wgsl!("drawn"), wgsl!("ground/plain")];
 const LIT_EFFECTS: &[&str] = &[
     wgsl!("picture/surface"),
     wgsl!("ground/surface"),
+    wgsl!("lamps/dark_at"),
     wgsl!("lamps/surface"),
     wgsl!("contact/surface"),
 ];

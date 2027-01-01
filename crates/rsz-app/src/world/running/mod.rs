@@ -308,7 +308,7 @@ impl RunningWorld {
             } else {
                 Arc::clone(&self.objects)
             };
-            let mut models = changes(&self.content, &self.objects, &last, &self.models);
+            let mut models = changes(&self.content, &self.objects, &last, &self.models, self.simulation.time());
             for (&hidden, &(_, id)) in self.hidden_points.iter().zip(&self.content.point_models) {
                 if hidden {
                     models.insert(
@@ -721,6 +721,7 @@ fn changes(
     states: &States,
     last: &States,
     before: &BTreeMap<InstanceId, ModelChange>,
+    moment: f64,
 ) -> BTreeMap<InstanceId, ModelChange> {
     let change = |(id, state): (&InstanceId, &Arc<ObjectState>)| {
         if last.get(id).is_some_and(|last| Arc::ptr_eq(last, state))
@@ -744,6 +745,16 @@ fn changes(
                 None => lights.into(),
             }
         });
+        let old = before.get(id);
+        let flash_since = lights.as_deref().and_then(|lights| {
+            crate::stage::lights::flash_since(
+                old.and_then(|old| old.lights.as_deref())
+                    .unwrap_or(&place.lights),
+                lights,
+                old.and_then(|old| old.flash_since.as_ref()),
+                moment,
+            )
+        });
         let motions = state.parts.iter().map(|part| {
             let motion = Motion::RotateXyz {
                 degrees: part.angles,
@@ -756,6 +767,7 @@ fn changes(
             *id,
             ModelChange {
                 lights,
+                flash_since,
                 text: text.cloned(),
                 motions: motions.collect(),
                 movement: state.movement.clone(),
@@ -939,6 +951,7 @@ impl World for RunningWorld {
         scene.moment = now;
         scene.weather = weather_scene(self.simulation.sky().world(), self.cuts);
         scene.weather.seconds -= (1.0 - share) * FRAME;
+        scene.weather.season = self.content.season(scene.weather.date);
         scene.looked = self.looked.clone();
         let has_desk = self.simulation.desks().of_player(self.me).is_some();
         // nobody walks while they sit; who took a train over standing beside its driver works it standing

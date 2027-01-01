@@ -7,7 +7,8 @@ struct Lamp {
     place_range: vec4f,
     // colour times strength, radius of the shining ball; below zero: the light falls off as 1 / (distance^2 + radius^2)
     colour_radius: vec4f,
-    // the way it shines, and its kind: 0 all around, 1 a cone, 2 a beam
+    // the way it shines, and its kind: 0 all around, 1 a cone, 2 a beam, from 4 on the headlights of a train with the numbers of their
+    // picture (headlights_kind in lights.rs)
     direction_kind: vec4f,
     // cosines of the outer and the inner cone, number of its shadow map or -1, or -2 when nothing casts shadows in it, how well
     // the beam is seen
@@ -210,6 +211,28 @@ fn ball_light(nl: f32, distance2: f32, radius: f32) -> f32 {
     return max(form, 0.0) / (PI * radius2);
 }
 
+// tangent of half of the angle the picture of the headlights is thrown in, which is 5 degrees
+const THROWN = 0.0436609;
+
+// light of the headlights of a train by their picture, at a place from the lamp
+fn headlights(kind: f32, axis: vec3f, place: vec3f) -> f32 {
+    let packed = u32(kind) - 4u;
+    let along = dot(place, axis);
+    if (along <= 0.0) {
+        return 0.0;
+    }
+    let right = normalize(cross(axis, vec3f(0.0, 1.0, 0.0)));
+    let up = dot(place, cross(right, axis)) - (f32(packed >> 11u) * 0.1 - 3.2);
+    let half = THROWN * (f32((packed >> 3u) & 255u) * 0.5 + along);
+    let uv = vec2f(dot(place, right), -up) / (2.0 * half) + 0.5;
+    if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) {
+        return 0.0;
+    }
+    let beams = textureSampleLevel(light_pictures, sky_sampler, uv, 1, 0.0).rgb
+        * vec3f(vec3u(packed, packed >> 1u, packed >> 2u) & vec3u(1u));
+    return max(beams.r, max(beams.g, beams.b));
+}
+
 fn cluster_of(pixel: vec2f, distance: f32) -> u32 {
     let tile = min(vec2u(pixel * frame.clusters.xy), CLUSTERS.xy - 1u);
     let slice = clamp(i32(floor(log(max(distance, 1e-4)) * frame.clusters.z + frame.clusters.w)), 0, i32(CLUSTERS.z) - 1);
@@ -242,7 +265,9 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
         var strength = edge * edge;
         let kind = lamp.direction_kind.w;
         let along = dot(-light, lamp.direction_kind.xyz);
-        if (kind > 0.5) {
+        if (kind > 2.5) {
+            strength *= headlights(kind, lamp.direction_kind.xyz, -way);
+        } else if (kind > 0.5) {
             strength *= smoothstep(lamp.cone.x, lamp.cone.y, along);
         }
         if (strength <= 0.0) {
@@ -252,7 +277,10 @@ fn lamp_light(s: Surface, view: vec3f, f0: vec3f, pixel: vec2f, distance: f32) -
         let nl = dot(s.normal, light);
         var falloff = 1.0 / max(distance2, max(radius * radius, 0.01));
         var diffuse = 0.0;
-        if (kind > 1.5) {
+        if (kind > 2.5) {
+            falloff = 1.0 / (1.0 + 0.015 * far + 0.0015 * distance2);
+            diffuse = clamp(nl + 0.10, 0.0, 1.0) * falloff;
+        } else if (kind > 1.5) {
             // a headlight: the beam is gathered, so it falls off slowly; the hot spot lies in its middle
             falloff = 1.0 / (1.0 + 0.02 * far + 0.0007 * distance2);
             strength *= 0.35 + 0.65 * smoothstep(lamp.cone.x, 1.0, along);
@@ -393,6 +421,10 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
         if (WITH_CONTACT && passes > 0.0) {
             passes *= contact_of_sun(s.place, s.flat_normal, pixel);
         }
+    }
+    if ((s.inside || s.sunless) && frame.flags.y == 0u) {
+        // without the maps of the sun nobody knows where it comes in, and a cab is mostly walls and a roof
+        passes = 0.0;
     }
 
     var around = vec3f(0.0);

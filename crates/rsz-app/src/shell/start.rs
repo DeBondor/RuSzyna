@@ -132,6 +132,7 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
         seed: args.seed.unwrap_or(0),
         now: None,
         script_data: None,
+        no_winter: false,
         ground_in_memory: None,
     }
 }

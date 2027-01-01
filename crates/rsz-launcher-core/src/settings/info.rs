@@ -118,6 +118,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     detail("graphics.track", LEVELS),
     advanced("graphics.grass_everywhere", Kind::Switch),
     advanced("graphics.trees_for_flat", Kind::Switch),
+    advanced("graphics.winter_textures", Kind::Switch),
     advanced(
         "graphics.tree_season",
         Kind::Choice(&["auto", "spring", "summer", "autumn", "winter"]),

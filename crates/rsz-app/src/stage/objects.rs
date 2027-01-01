@@ -282,8 +282,9 @@ impl Objects {
             let changes = self.changed.contains_key(&InstanceId::from(number));
             if changes || place.text.is_some() || self.lively.contains(&model) {
                 lively.push(
-                    old.remove(&number)
-                        .unwrap_or_else(|| Lively::new(number, model, skins)),
+                    old.remove(&number).unwrap_or_else(|| {
+                        Lively::new(number, place.transform.w_axis.truncate(), model, skins)
+                    }),
                 );
             } else {
                 let block = self.swaying.contains(&model).then(|| block_of(&place.transform));

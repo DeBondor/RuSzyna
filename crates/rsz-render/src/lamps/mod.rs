@@ -9,6 +9,8 @@ mod cab;
 mod darkness;
 mod glare;
 pub(crate) mod kernel;
+mod look;
+pub(crate) mod pictures;
 mod placed;
 pub mod rules;
 mod shadows;
@@ -16,7 +18,7 @@ mod shadows;
 mod tests;
 mod torch;
 
-use glam::{DMat4, Vec3, Vec4};
+use glam::{DMat4, DVec3, Vec3, Vec4};
 
 use crate::effects::slots::{Slot, Uniform, uniform_buffer};
 use crate::effects::{Effect, Look, Needs, Scene, Setup, Slots, Switches, Work};
@@ -30,6 +32,8 @@ use cab::CabLight;
 use darkness::Darkness;
 pub use darkness::{DarkPlaces, LightLevel, LightMeter};
 pub(crate) use glare::Glare;
+pub use look::LookSettings;
+pub use pictures::Rgba;
 use placed::Cab;
 pub use rules::LampRules;
 use shadows::{LampShadows, PLACES, PlaceData};
@@ -167,6 +171,9 @@ pub struct LampEffectInput<'a> {
     /// The cab whose lamps light it from wall to wall and cast shadows in it: the one the player sits in. Its things are those of
     /// [`Surrounding::Inside`](crate::frame::Surrounding::Inside) in the box.
     pub cab: Option<CabSpace>,
+    /// How bright it is around the vehicle whose detailed cab the player sits in: the brightness of the scene
+    /// ([`Stats::luminance`](crate::Stats::luminance)) times the share of the light which gets there. `None` outside of such a cab.
+    pub daylight: Option<f32>,
     /// Another number whenever something in the [`Scenery`](crate::Scenery) was added, taken away or shown. Without that the shadows and
     /// the dark places find it out by themselves within some seconds.
     pub still_version: u64,
@@ -218,6 +225,14 @@ impl Lamps {
         look.settings.lamp_effects.shadow_maps > 0
             && self.shadows.maps().is_some()
             && lamp.direction_kind[3] < 1.5
+    }
+
+    /// The pictures of the dark places with their numbers, once [`Effect::prepare`] is done.
+    pub fn dark(&self, camera: DVec3) -> Option<crate::sky_volume::Dark> {
+        Some(crate::sky_volume::Dark {
+            maps: self.darkness.maps()?.clone(),
+            numbers: self.darkness.numbers(camera),
+        })
     }
 }
 

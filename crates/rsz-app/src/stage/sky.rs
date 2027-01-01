@@ -3,13 +3,28 @@
 
 use rsz_core::glam::DVec3;
 use rsz_render::frame::{Fog, GroundFog, Gusts, Shelter, Weather};
-use rsz_render::sky::{Moment, Place, Sky};
+use rsz_render::sky::{Aerosol, Moment, Place, Sky};
 
 use crate::world::scene::WeatherScene;
 use crate::world::weather::snow_cover;
 
 /// The sun is drawn at whole steps of this many seconds: its tables are made again whenever it has moved, and it moves slowly.
 const STEP: f64 = 10.0;
+
+/// Behind the polar circles the air is that of the ice, degrees.
+const POLAR: f64 = 66.5;
+
+/// The time of the sky which stands still, as the original has it: half past ten, seconds.
+const FIXED: f64 = 10.5 * 3600.0;
+
+/// The sky over a scene as the player wants it: that of its time, or always that of half past ten of its day.
+pub fn sky_as(weather: &WeatherScene, fixed: bool) -> Sky {
+    let mut sky = sky(weather);
+    if fixed {
+        sky.moment.hours = FIXED / 3600.0 - f64::from(weather.zone);
+    }
+    sky
+}
 
 /// The sky over a scene.
 pub fn sky(weather: &WeatherScene) -> Sky {
@@ -29,8 +44,33 @@ pub fn sky(weather: &WeatherScene) -> Sky {
         temperature: weather.temperature.round(),
         overcast: (weather.overcast * 50.0).round() / 50.0,
         snow: weather.snow_depth > 0.02,
+        aerosol: if weather.place.y.abs() > POLAR {
+            Aerosol::Polar
+        } else {
+            Aerosol::Rural
+        },
         ..Sky::default()
     }
+}
+
+/// Gives the renderer the face of the moon and the light of the headlights, as far as the installation has them.
+pub fn give_pictures(files: &rsz_vfs::Vfs, renderer: &mut rsz_render::Renderer) {
+    let read = |name: &str| {
+        let file = files.find(&format!("textures/fx/{name}.dds"))?;
+        let options = rsz_texture::Options::default();
+        let read = rsz_texture::thumbnail_file(&file.disk_path(), 1024, &options);
+        read.inspect_err(|error| tracing::warn!("the picture of {name}: {error}"))
+            .ok()
+    };
+    let (moon, headlights) = (read("moon"), read("headlights"));
+    fn given(image: &rsz_texture::Image) -> rsz_render::lamps::Rgba<'_> {
+        rsz_render::lamps::Rgba {
+            width: image.width,
+            height: image.height,
+            texels: &image.rgba,
+        }
+    }
+    renderer.set_light_pictures(moon.as_ref().map(given), headlights.as_ref().map(given));
 }
 
 /// How far one sees.
@@ -79,6 +119,41 @@ mod tests {
             sun.direction
         );
         assert!(sun.elevation > 55.0, "{}", sun.elevation);
+    }
+
+    #[test]
+    fn the_air_behind_the_polar_circle_is_clearer() {
+        let at = |latitude| {
+            sky(&WeatherScene {
+                place: rsz_core::glam::DVec2::new(19.0, latitude),
+                ..WeatherScene::default()
+            })
+            .aerosol
+        };
+        assert_eq!(
+            (at(52.0), at(70.0), at(-80.0)),
+            (Aerosol::Rural, Aerosol::Polar, Aerosol::Polar)
+        );
+    }
+
+    #[test]
+    fn the_light_of_the_morning_stays_when_the_player_wants_it() {
+        let night = WeatherScene {
+            seconds: 23.0 * 3600.0,
+            ..WeatherScene::default()
+        };
+        let sun = |fixed| sky_as(&night, fixed).bodies().sun.elevation;
+        assert!(
+            sun(false) < 0.0 && sun(true) > 40.0,
+            "{} {}",
+            sun(false),
+            sun(true)
+        );
+        let morning = WeatherScene {
+            seconds: FIXED,
+            ..night.clone()
+        };
+        assert_eq!(sky_as(&night, true).moment, sky(&morning).moment);
     }
 
     #[test]

@@ -8,7 +8,7 @@ struct TrackEnd {
     // how far a place is into the track from the end, in lengths of the passing: dot(place, xyz) + w
     into: vec4f,
     // the layer of the neighbour's texture, below 0 where nothing passes; 1 when the neighbour doesn't pass into this track
-    // too, so that this one goes all the way into it
+    // too, so that this one goes all the way into it; 1 when it is described by roughness and occlusion, and the factor of its roughness
     neighbour: vec4f,
 }
 
@@ -144,18 +144,30 @@ fn track_blend(given: Surface, spot: Spot) -> Surface {
     var s = given;
     var albedo = given.albedo * own;
     var normal = given.normal * own;
+    // roughness, occlusion, metal
+    var rough = vec3f(given.roughness, given.occlusion, given.metal);
     for (var end = 0u; end < 3u; end++) {
         if (weights[end] <= 0.0) {
             continue;
         }
-        let layer = i32(nature.passings[found - 1u][end].neighbour.x);
+        let neighbour = nature.passings[found - 1u][end].neighbour;
+        let layer = i32(neighbour.x);
         // colours are kept as their roots, for the dark ones to have enough steps
         let colour = textureSampleGrad(track_maps, round_sampler, spot.uv, layer, spot.uv_dx, spot.uv_dy).rgb;
-        let bumps = textureSampleGrad(track_maps, round_sampler, spot.uv, layer + 1, spot.uv_dx, spot.uv_dy).rg * 2.0 - 1.0;
+        let relief = textureSampleGrad(track_maps, round_sampler, spot.uv, layer + 1, spot.uv_dx, spot.uv_dy);
+        let bumps = relief.rg * 2.0 - 1.0;
         let up = sqrt(max(1.0 - dot(bumps, bumps), 0.0));
         albedo += colour * colour * weights[end];
         normal += (spot.tangent * bumps.x + spot.across * bumps.y + given.flat_normal * up) * weights[end];
+        if (given.physical && neighbour.z > 0.5) {
+            // ballast and roads have no metal
+            let theirs = vec3f(clamp(relief.b * neighbour.w, 0.0, 1.0), relief.a, 0.0);
+            rough += (theirs - vec3f(given.roughness, given.occlusion, given.metal)) * weights[end];
+        }
     }
+    s.roughness = rough.x;
+    s.occlusion = rough.y;
+    s.metal = rough.z;
     s.albedo = albedo;
     s.normal = normalize(normal + given.flat_normal * 1e-4);
     return s;

@@ -147,7 +147,7 @@ pub(super) struct TrackData {
     passings: [[EndData; 3]; NEAREST],
 }
 
-/// A colour and normals for each neighbour, in one array: there is one place for all of it.
+/// A colour, and normals with the roughness and the occlusion, for each neighbour, in one array: there is one place for all of it.
 const SHEETS: &[Kind] = &[Kind {
     format: wgpu::TextureFormat::Rgba8Unorm,
     smaller: 1,
@@ -156,11 +156,13 @@ const SHEETS: &[Kind] = &[Kind {
             role: Role::Diffuse,
             otherwise: [0.4, 0.4, 0.4, 1.0],
             root: true,
+            surface: false,
         },
         Sheet {
             role: Role::Normal,
             otherwise: [0.5, 0.5, 1.0, 1.0],
             root: false,
+            surface: true,
         },
     ],
 }];
@@ -172,11 +174,20 @@ pub(super) fn shelf(gpu: &Gpu, side: u32) -> Shelf {
     Shelf::new(gpu, SHEETS, side, MATERIALS)
 }
 
-/// The nearest tracks. `place` gives the first layer of a material.
+/// What the shader has to know of a neighbour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Neighbour {
+    /// The first layer of its pictures.
+    pub layer: usize,
+    /// It is described by roughness, metal and occlusion: what its roughness is multiplied by.
+    pub roughness: Option<f32>,
+}
+
+/// The nearest tracks. `of` tells of a material.
 pub(super) fn numbers(
     passings: &[TrackPassing],
     camera: DVec3,
-    mut place: impl FnMut(MaterialId) -> usize,
+    mut of: impl FnMut(MaterialId) -> Neighbour,
 ) -> TrackData {
     let mut data: TrackData = Zeroable::zeroed();
     let mut near: Vec<(f64, &TrackPassing)> = passings
@@ -195,13 +206,14 @@ pub(super) fn numbers(
         data.passings[index] = passing.ends.map(|end| match end {
             Some(end) => {
                 let way = end.inward.normalize() / end.length;
+                let neighbour = of(end.neighbour);
                 EndData {
                     into: way.as_vec3().extend((camera - end.point).dot(way) as f32),
                     neighbour: Vec4::new(
-                        place(end.neighbour) as f32,
+                        neighbour.layer as f32,
                         if end.mutual { 0.0 } else { 1.0 },
-                        0.0,
-                        0.0,
+                        f32::from(u8::from(neighbour.roughness.is_some())),
+                        neighbour.roughness.unwrap_or(1.0),
                     ),
                 }
             }
@@ -237,7 +249,10 @@ mod tests {
             })
             .collect();
         let camera = DVec3::new(-1.0, 2.0, 103.0);
-        let data = numbers(&passings, camera, |material| material.index());
+        let data = numbers(&passings, camera, |material| Neighbour {
+            layer: material.index(),
+            roughness: Some(0.5),
+        });
         let place = |number: usize| (data.places[number >> 4][(number >> 2) & 3] >> ((number & 3) * 8)) & 255;
         assert_eq!(
             (
@@ -252,7 +267,10 @@ mod tests {
         // 3 m into a passing of 5 m at the camera, and nothing at the other ends
         let [first, second, _] = data.passings[0];
         assert!((first.into.w - 0.6).abs() < 1e-6 && (first.into.z - 0.2).abs() < 1e-6);
-        assert_eq!((first.neighbour.x, second.neighbour.x), (7.0, -1.0));
+        assert_eq!(
+            (first.neighbour, second.neighbour.x),
+            (Vec4::new(7.0, 0.0, 1.0, 0.5), -1.0)
+        );
     }
 
     #[test]
@@ -278,7 +296,10 @@ mod tests {
                 ends: [None; 3],
             },
         ];
-        let data = numbers(&all, DVec3::ZERO, |_| 0);
+        let data = numbers(&all, DVec3::ZERO, |_| Neighbour {
+            layer: 0,
+            roughness: None,
+        });
         assert!(data.places.iter().flatten().all(|word| *word == 0));
         assert_eq!(MaterialDesc::default().passing(4096), MaterialDesc::default());
     }

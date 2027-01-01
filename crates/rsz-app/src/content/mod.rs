@@ -86,6 +86,8 @@ pub struct Wish {
     pub script_data: Option<PathBuf>,
     /// The number all chance follows from.
     pub seed: u64,
+    /// The textures of winter are not used: the winter is the autumn with the snow on it, and the spring from February.
+    pub no_winter: bool,
     /// Bytes of the ground kept in memory, if not the usual.
     pub ground_in_memory: Option<usize>,
 }
@@ -191,6 +193,8 @@ pub struct Content {
     pub weather: Setup,
     /// The season the materials are for.
     pub conditions: Conditions,
+    /// As in [`Wish::no_winter`].
+    pub no_winter: bool,
     /// The number all chance follows from.
     pub seed: u64,
     /// The faults of files read later on.
@@ -212,6 +216,15 @@ pub enum LoadFailure {
     Failed(Message),
 }
 
+/// The season things are seen in on a day.
+fn season_on(date: Date, no_winter: bool) -> Season {
+    if no_winter {
+        Season::without_winter(date.year_day())
+    } else {
+        Season::of(date.year_day())
+    }
+}
+
 /// The season the materials are taken for.
 fn season_of(season: Season) -> rsz_model::Season {
     match season {
@@ -223,6 +236,11 @@ fn season_of(season: Season) -> rsz_model::Season {
 }
 
 impl Content {
+    /// The season the things of the scenery are seen in on a day.
+    pub fn season(&self, date: Date) -> Season {
+        season_on(date, self.no_winter)
+    }
+
     /// Reads a scenery. Faults of the content are written to the log and left out; only a scenery which can't be opened is an
     /// error.
     pub fn load(files: Vfs, wish: &Wish, watch: &Watch) -> Result<Self, LoadFailure> {
@@ -315,7 +333,7 @@ impl Content {
 
         watch.at(Stage::Materials, 0.0);
         let conditions = Conditions {
-            season: season_of(Season::of(weather.date.year_day())),
+            season: season_of(season_on(weather.date, wish.no_winter)),
             weather: rsz_model::Weather::Clear,
             snow_textures: false,
         };
@@ -367,6 +385,7 @@ impl Content {
             shelf: ModelShelf::default(),
             weather,
             conditions,
+            no_winter: wish.no_winter,
             seed: wish.seed,
             diagnostics,
             report: Report::default(),
@@ -788,4 +807,33 @@ fn read_vehicles(
 /// A generator of its own for a part of the game.
 pub fn dice(seed: u64, name: &str) -> Rng {
     Rng::named(seed, name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_textures_of_winter_it_is_autumn_then_spring() {
+        let on = |day, month, no_winter| {
+            let date = Date {
+                day,
+                month,
+                year: 2023,
+            };
+            season_on(date, no_winter)
+        };
+        assert_eq!(
+            (on(10, 1, false), on(10, 1, true)),
+            (Season::Winter, Season::Autumn)
+        );
+        assert_eq!(
+            (on(10, 2, false), on(10, 2, true)),
+            (Season::Winter, Season::Spring)
+        );
+        assert_eq!(
+            (on(10, 7, false), on(10, 7, true)),
+            (Season::Summer, Season::Summer)
+        );
+    }
 }

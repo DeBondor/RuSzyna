@@ -213,3 +213,28 @@ fn a_new_livery_is_asked_for_and_not_read_while_a_picture_is_made() {
         );
     }
 }
+
+#[test]
+fn the_lamps_of_an_end_shine_as_one_by_their_picture() {
+    let kind = kind();
+    let [left, right, upper] = crate::world::looks::headlights(&kind, rsz_core::End::Front, 2.0 / 3.0);
+    let desk = SceneLamp {
+        direction: None,
+        beam: false,
+        ..upper
+    };
+    let mut lamps = Vec::new();
+    super::headlights(&[left, upper, desk], &kind, &Pose::IDENTITY, &mut lamps);
+    assert_eq!(lamps.len(), 2, "the one of the desk stays by itself");
+    let LampShape::Headlights {
+        direction, back, lit, ..
+    } = lamps[1].shape
+    else {
+        panic!("{:?}", lamps[1].shape)
+    };
+    assert_eq!(lit, [true, true, false]);
+    assert!(direction.z > 0.99 && f64::from(back) > 75.0);
+    // two of them: once the light of the bulb, as `renderlight.factor`
+    assert!((lamps[1].colour.x - 1.0).abs() < 1e-3, "{}", lamps[1].colour);
+    assert!(lamps[1].position.x == 0.0 && right.position.x < 0.0);
+}

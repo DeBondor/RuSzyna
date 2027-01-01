@@ -632,6 +632,61 @@ fn a_track_passes_into_its_neighbour() {
     assert!(is_red(other.pixel(joint.0, joint.1)));
 }
 
+/// At the joint of two tracks described by roughness and occlusion these pass too, not only the colour.
+#[test]
+fn the_whole_material_of_a_track_passes_into_its_neighbour() {
+    let Some(mut stage) = Stage::new((160, 90), natural()) else {
+        return;
+    };
+    let mut ballast = |name: &str, occlusion: u8| {
+        let resources = &mut stage.renderer.resources;
+        let colour = resources.texture("ballast", Role::Diffuse);
+        resources.supply_texture(colour, PreparedTexture::plain([160, 160, 160, 255]));
+        let surface = resources.texture(name, Role::Gloss);
+        resources.supply_texture(surface, PreparedTexture::plain([occlusion, 255, 0, 255]));
+        let mut desc = MaterialDesc::of_texture(colour);
+        desc.features = desc.features | Features::PBR;
+        desc.textures[Role::Gloss as usize] = Some(surface);
+        desc
+    };
+    let (own, covered) = (ballast("open", 255), ballast("covered", 20));
+    let covered = stage.renderer.resources.material(covered);
+    let own = stage.renderer.resources.material(own.passing(5));
+    let bed = stage.model("bed", floor(20.0), own);
+    let instances = [thing(1, bed, at(0.0, 0.0, 0.0))];
+    let passings = [TrackPassing {
+        number: 5,
+        ends: [
+            Some(PassingEnd {
+                point: DVec3::new(20.0, 0.0, 0.0),
+                inward: DVec3::NEG_X,
+                length: 20.0,
+                mutual: false,
+                neighbour: covered,
+            }),
+            None,
+            None,
+        ],
+    }];
+    let picture = stage.shoot(&Frame {
+        camera: Camera::looking_at(DVec3::new(0.0, 30.0, -0.1), DVec3::ZERO),
+        // without a sun all of the light is that which the occlusion holds back
+        sky: sky::Sky {
+            overcast: 1.0,
+            ..noon()
+        },
+        instances: &instances,
+        nature: NatureInput {
+            passings: &passings,
+            ..NatureInput::default()
+        },
+        ..Frame::default()
+    });
+    picture.save("nature passing surface");
+    let (joint, inside) = (picture.average(10..16, 40..50), picture.average(126..134, 40..50));
+    assert!(joint < 0.6 * inside, "{joint} {inside}");
+}
+
 /// Old ground: the blades take the colour of the texture they stand on, and there are none on a road.
 #[test]
 fn old_ground_grows_grass_of_its_own_colour() {

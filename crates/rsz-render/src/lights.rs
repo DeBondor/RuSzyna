@@ -4,10 +4,11 @@
 //! Many small lights: which of them are lit, and which of them light which part of the view.
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec2, Vec3};
+use glam::{DMat4, DVec3, Mat4, Vec2, Vec3};
 
 use crate::camera::Camera;
 use crate::frame::{Lamp, LampShape};
+use crate::lamps::LampEffectInput;
 use crate::mesh::ModelLamp;
 
 /// Parts the view is cut into along the picture, up and away.
@@ -48,6 +49,9 @@ impl GlowData {
         wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
 }
 
+/// The lamps of a cab may be let into its walls so deep, metres.
+const WALL: f32 = 0.3;
+
 /// The light around when the lamps are looked at.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Darkness {
@@ -55,6 +59,60 @@ pub(crate) struct Darkness {
     pub luminance: f32,
     /// Cover of clouds; over 1 something falls.
     pub overcast: f32,
+    /// How far one sees in the haze, metres.
+    pub visibility: f32,
+    /// The cab a light point belongs to, if it is one of the cab the player sits in.
+    pub cab: Option<InCab>,
+}
+
+/// The cab the player sits in, as its light points need it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct InCab {
+    /// The brightness of the scene which gets to the vehicle: next to nothing in a tunnel at noon.
+    pub daylight: f32,
+    /// Their light ends here, or it would go through the walls, metres.
+    pub reach: f32,
+    /// From the surroundings of the camera to the frame of the cab, and the box of its walls there.
+    pub own: Mat4,
+    pub low: Vec3,
+    pub high: Vec3,
+}
+
+impl InCab {
+    /// From what the application says of the cab.
+    pub fn of(input: &LampEffectInput<'_>, camera: DVec3) -> Option<Self> {
+        let daylight = input.daylight.filter(|light| light.is_finite())?;
+        let cab = input.cab?;
+        let own = (cab.transform.inverse() * DMat4::from_translation(camera)).as_mat4();
+        own.is_finite().then(|| Self {
+            daylight,
+            reach: (cab.high - cab.low).length().max(2.5),
+            own,
+            low: cab.low,
+            high: cab.high,
+        })
+    }
+
+    /// Whether a place, from the camera, is in the cab or in its walls.
+    pub fn holds(&self, place: Vec3) -> bool {
+        let place = self.own.transform_point3(place);
+        place.cmpge(self.low - WALL).all() && place.cmple(self.high + WALL).all()
+    }
+
+    /// How strongly the light points of the cab shine: they are lost in the daylight.
+    fn strength(self) -> f32 {
+        (1.25 - self.daylight).clamp(0.0, 1.0)
+    }
+}
+
+/// The kind of a set of headlights, which holds the numbers of their picture: 4, and then bits. 3 say which of them are lit, 8 how far behind
+/// them the picture is thrown from, in halves of a metre, and 6 how much higher, in tenths from -3.2 m. All of it is a whole number an `f32`
+/// holds. The same as in light.wgsl.
+fn headlights_kind(back: f32, up: f32, lit: [bool; 3]) -> f32 {
+    let bits = (0..3).fold(0, |bits, lamp| bits | u32::from(lit[lamp]) << lamp);
+    let back = (back * 2.0).round().clamp(0.0, 255.0) as u32;
+    let up = (up * 10.0 + 32.0).round().clamp(0.0, 63.0) as u32;
+    (4 + bits + (back << 3) + (up << 11)) as f32
 }
 
 impl LampData {
@@ -103,6 +161,17 @@ impl LampData {
                 let outer = outer.cos().clamp(-1.0, 0.9999);
                 (direction, 2.0, outer, outer + (1.0 - outer) * 0.5)
             }
+            LampShape::Headlights {
+                direction,
+                outer,
+                back,
+                up,
+                lit,
+            } => {
+                let outer = outer.cos().clamp(-1.0, 0.9999);
+                let kind = headlights_kind(back, up, lit);
+                (direction, kind, outer, outer + (1.0 - outer) * 0.5)
+            }
         };
         let direction = if kind > 0.0 {
             direction.try_normalize()?
@@ -143,25 +212,30 @@ pub(crate) fn of_model(
     emission: Option<f32>,
     colour: Option<Vec3>,
     darkness: Darkness,
-) -> (Option<LampData>, [Option<GlowData>; 2]) {
+) -> (Option<LampData>, [Option<GlowData>; 3]) {
     let level = emission.unwrap_or(1.0).clamp(0.0, 1.0);
     let colour = colour.unwrap_or(lamp.colour).max(Vec3::ZERO);
     if level <= 0.0 || !transform.is_finite() {
-        return (None, [None; 2]);
+        return (None, [None; 3]);
     }
     let light = &lamp.light;
     let place = transform.transform_point3(Vec3::ZERO);
     let axis = transform.transform_vector3(Vec3::NEG_Z).normalize_or(Vec3::NEG_Y);
     let point = light.cos_falloff <= -1.0;
     let linear = colour.powf(2.2);
-    let lit = emission.is_some() || darkness.luminance < lamp.self_illumination;
+    // those of a cab are on whenever they are seen, whatever their threshold says
+    let lit = emission.is_some() || darkness.cab.is_some() || darkness.luminance < lamp.self_illumination;
+    let share = darkness
+        .cab
+        .map_or_else(|| daylight(darkness.luminance), InCab::strength);
 
     let mut data = None;
-    let strength = linear * (POINT_STRENGTH * light.power * level * daylight(darkness.luminance));
+    let strength = linear * (POINT_STRENGTH * light.power * level * share);
     if lit && strength.max_element() > LEAST {
         let outer = light.cos_falloff.clamp(-1.0, 0.999);
         let inner = light.cos_hotspot.max(outer + 0.05).clamp(outer + 0.001, 1.0);
-        let range = (strength.max_element() / LEAST).sqrt().min(POINT_RANGE);
+        let farthest = darkness.cab.map_or(POINT_RANGE, |cab| cab.reach.min(POINT_RANGE));
+        let range = (strength.max_element() / LEAST).sqrt().min(farthest);
         data = Some(LampData {
             place_range: place.extend(range).to_array(),
             // a negative radius is that of a light which gets weaker softly
@@ -178,7 +252,7 @@ pub(crate) fn of_model(
         });
     }
     if light.unseen {
-        return (data, [None; 2]);
+        return (data, [None; 3]);
     }
 
     // the point itself is seen by day too, from within its cone
@@ -192,7 +266,7 @@ pub(crate) fn of_model(
     };
     let near = distance_squared < lamp.nearest || distance_squared > lamp.farthest;
     if angle <= 0.0 || near {
-        return (data, [None; 2]);
+        return (data, [None; 3]);
     }
     let farthest = lamp.farthest.max(1.0);
     let ratio = if farthest.is_finite() {
@@ -208,12 +282,20 @@ pub(crate) fn of_model(
         place_size: seen.extend(size * 0.5).to_array(),
         colour: (linear * (3.0 * angle * level * dimmed)).extend(0.55).to_array(),
     };
+    // in rain and snow each point has a larger and weaker one around it, the larger the less one sees
+    let halo = (darkness.overcast > 1.0).then(|| {
+        let haze = 1.5 - 0.5 * (darkness.visibility / 2000.0).clamp(0.0, 1.0);
+        GlowData {
+            place_size: seen.extend(size * 0.5 * haze * darkness.overcast).to_array(),
+            colour: (linear * (1.5 * angle * level * dimmed)).extend(0.55).to_array(),
+        }
+    });
     let glare = (0.6 - darkness.luminance)
         .max(darkness.overcast - 1.0)
         .clamp(0.0, 1.0)
         * angle
         * level;
-    let glare = (glare > 0.0 && lit).then(|| {
+    let glare = (glare > 0.0 && (lit || darkness.overcast > 1.0)).then(|| {
         // a halo of 1.2 m, at most a tenth of a picture of 1000 pixels
         let pixels = (1200.0 * 1.2 / away.max(1.0)).clamp(size, 100.0);
         GlowData {
@@ -221,7 +303,7 @@ pub(crate) fn of_model(
             colour: (linear * glare * 0.5).extend(0.02).to_array(),
         }
     });
-    (data, [Some(core), glare])
+    (data, [Some(core), glare, halo])
 }
 
 /// Lights of signals and lamps fade in while it gets dark.
@@ -350,7 +432,7 @@ fn ball(lamp: &LampData) -> (Vec3, f32) {
 mod tests {
     use super::*;
     use crate::camera::View;
-    use glam::{DVec3, Vec2};
+    use crate::lamps::CabSpace;
 
     fn lamp(position: DVec3, range: f32) -> LampData {
         LampData::of(
@@ -453,25 +535,108 @@ mod tests {
         };
         let night = Darkness {
             luminance: 0.1,
-            overcast: 0.0,
+            ..CLEAR
         };
         let noon = Darkness {
             luminance: 1.2,
-            overcast: 0.0,
+            ..CLEAR
         };
         // it shines along its -z, towards the camera
         let towards = Mat4::from_translation(Vec3::new(0.0, 0.0, 50.0));
         let away = Mat4::from_translation(Vec3::new(0.0, 0.0, -50.0));
-        let (light, [core, glare]) = of_model(&model, &towards, 2500.0, None, None, night);
+        let (light, [core, glare, halo]) = of_model(&model, &towards, 2500.0, None, None, night);
         assert!(light.is_some_and(|light| light.colour_radius[0] > 1.0 && light.colour_radius[1] == 0.0));
-        assert!(core.is_some() && glare.is_some());
+        assert!(core.is_some() && glare.is_some() && halo.is_none());
         let (light, glow) = of_model(&model, &away, 2500.0, None, None, night);
-        assert!(light.is_some() && glow == [None; 2]);
-        let (light, [core, glare]) = of_model(&model, &towards, 2500.0, None, None, noon);
-        assert!(light.is_none() && core.is_some() && glare.is_none());
+        assert!(light.is_some() && glow == [None; 3]);
+        let (light, [core, glare, halo]) = of_model(&model, &towards, 2500.0, None, None, noon);
+        assert!(light.is_none() && core.is_some() && glare.is_none() && halo.is_none());
         assert_eq!(
             of_model(&model, &towards, 2500.0, Some(0.0), None, night),
-            (None, [None; 2])
+            (None, [None; 3])
+        );
+    }
+
+    const CLEAR: Darkness = Darkness {
+        luminance: 1.2,
+        overcast: 0.0,
+        visibility: 20_000.0,
+        cab: None,
+    };
+
+    /// A light point of a model which goes on in the dark and is looked at from ahead.
+    fn point(around: Darkness) -> (Option<LampData>, [Option<GlowData>; 3]) {
+        let model = ModelLamp {
+            submodel: 0,
+            light: rsz_model::Light::default(),
+            colour: Vec3::ONE,
+            self_illumination: 0.3,
+            nearest: 0.0,
+            farthest: 1e6,
+        };
+        let towards = Mat4::from_translation(Vec3::new(0.0, 0.0, 50.0));
+        of_model(&model, &towards, 2500.0, None, None, around)
+    }
+
+    #[test]
+    fn the_lights_of_a_cab_shine_by_the_light_which_gets_into_it() {
+        let cab = |daylight| Darkness {
+            cab: InCab::of(
+                &LampEffectInput {
+                    cab: Some(CabSpace {
+                        transform: DMat4::from_translation(DVec3::X * 100.0),
+                        low: Vec3::ZERO,
+                        high: Vec3::new(0.0, 0.0, 4.0),
+                    }),
+                    daylight: Some(daylight),
+                    ..LampEffectInput::default()
+                },
+                DVec3::X * 90.0,
+            ),
+            ..CLEAR
+        };
+        // at noon in the open they are lost, in a tunnel at noon they aren't, and they don't reach beyond the cab
+        assert!(point(cab(1.3)).0.is_none());
+        let weak = point(cab(1.0)).0.expect("a little of it is left");
+        let lit = point(cab(0.1)).0.expect("it is dark in the tunnel");
+        assert!((lit.colour_radius[0] - 4.0 * weak.colour_radius[0]).abs() < 1e-3);
+        assert_eq!(lit.range(), 4.0);
+        assert!(point(CLEAR).0.is_none(), "those outside go by the day");
+        let cab = cab(1.0).cab.expect("a cab");
+        assert!(cab.holds(Vec3::new(10.1, 0.0, 2.0)) && !cab.holds(Vec3::new(11.0, 0.0, 2.0)));
+    }
+
+    #[test]
+    fn rain_puts_a_larger_halo_around_the_lights() {
+        let rain = |visibility| Darkness {
+            overcast: 1.5,
+            visibility,
+            ..CLEAR
+        };
+        let (_, [core, glare, halo]) = point(rain(200.0));
+        let (core, halo) = (core.expect("the point"), halo.expect("the halo"));
+        let larger = halo.place_size[3] / core.place_size[3];
+        assert!((larger - 1.5 * 1.45).abs() < 1e-3, "{larger}");
+        assert!((halo.colour[0] * 2.0 - core.colour[0]).abs() < 1e-4);
+        assert!(glare.is_some(), "by day too, when it rains");
+        let clear = point(rain(5000.0)).1[2].expect("the halo");
+        assert!((clear.place_size[3] / core.place_size[3] - 1.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_numbers_of_headlights_fit_into_their_kind() {
+        let kind = headlights_kind(85.3, -0.4, [true, false, true]);
+        let packed = kind as u32 - 4;
+        assert_eq!(packed & 7, 0b101);
+        assert!(((packed >> 3 & 255) as f32 * 0.5 - 85.3).abs() < 0.26);
+        assert!(((packed >> 11) as f32 * 0.1 - 3.2 + 0.4).abs() < 0.051);
+        assert_eq!(
+            headlights_kind(1e9, 1e9, [true; 3]) as u32 as f32,
+            headlights_kind(1e9, 1e9, [true; 3])
+        );
+        assert!(
+            headlights_kind(f32::NAN, 0.0, [false; 3]) > 1.5,
+            "a beam all the same"
         );
     }
 

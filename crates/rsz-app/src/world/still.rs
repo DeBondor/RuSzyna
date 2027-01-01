@@ -533,6 +533,7 @@ impl World for StillWorld {
             })
             .collect();
         scene.weather = weather_scene(&self.weather, self.cuts);
+        scene.weather.season = self.content.season(scene.weather.date);
         scene.looked = self.looked.clone();
     }
 

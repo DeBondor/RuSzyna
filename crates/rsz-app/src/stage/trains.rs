@@ -394,7 +394,11 @@ impl Trains {
                     ..Instance::new(id, model, pose.matrix() * place)
                 });
             }
-            lamps.extend(vehicle.lamps.iter().filter_map(|own| lamp(own, &pose)));
+            if renderer.settings().look.headlight_picture {
+                headlights(&vehicle.lamps, &vehicle.kind, &pose, lamps);
+            } else {
+                lamps.extend(vehicle.lamps.iter().filter_map(|own| lamp(own, &pose)));
+            }
             if away < SHELTERS {
                 shelters.push(shelter(&vehicle.kind, &pose));
             }
@@ -613,6 +617,63 @@ pub fn lamp(lamp: &SceneLamp, frame: &Pose) -> Option<Lamp> {
         beam: if lamp.beam { 1.0 } else { 0.0 },
         ..Lamp::default()
     })
+}
+
+/// The picture of the headlights is thrown from so far behind the middle of the vehicle, metres (`headlight_projector`).
+const THROWN_FROM: f64 = 75.0;
+/// The lamps of an end are so much stronger together than each by itself is for a plain cone: half of their number (`renderlight.factor`).
+const TOGETHER: f32 = 0.5 / (0.45 / 3.0);
+
+/// The lamps of a vehicle with those at the head of each end as one, which lights by its picture. The others stay by themselves.
+fn headlights(own: &[SceneLamp], kind: &VehicleKind, pose: &Pose, lamps: &mut Vec<Lamp>) {
+    lamps.extend(
+        own.iter()
+            .filter(|own| !own.beam)
+            .filter_map(|own| lamp(own, pose)),
+    );
+    let (width, height) = kind.cross();
+    for sign in [1.0, -1.0] {
+        let of_end =
+            |own: &&SceneLamp| own.beam && own.direction.is_some_and(|way| f64::from(way.z) * sign > 0.0);
+        let mut lit = [false; 3];
+        let (mut middle, mut count, mut last) = (DVec3::ZERO, 0.0, None);
+        for own in own.iter().filter(of_end) {
+            // the left one of either end is the one at +x (`looks::headlights`), and lights the left half of the picture
+            let place = match own.position.x {
+                x if x > 0.1 => 0,
+                x if x < -0.1 => 2,
+                _ => 1,
+            };
+            lit[place] = true;
+            middle += own.position;
+            count += 1.0;
+            last = Some(own);
+        }
+        let Some(last) = last else { continue };
+        let middle = DVec3::new(0.0, middle.y / count, middle.z / count);
+        let whole = SceneLamp {
+            position: middle,
+            // it looks a metre down in a kilometre
+            direction: Some(Vec3::new(0.0, -0.001, sign as f32)),
+            colour: last.colour * TOGETHER,
+            ..*last
+        };
+        lamps.extend(lamp(&whole, pose).map(|lamp| {
+            let LampShape::Beam { direction, outer } = lamp.shape else {
+                return lamp;
+            };
+            Lamp {
+                shape: LampShape::Headlights {
+                    direction,
+                    outer,
+                    back: (THROWN_FROM + middle.z.abs()) as f32,
+                    up: (width.max(height) * 0.5 - middle.y) as f32,
+                    lit,
+                },
+                ..lamp
+            }
+        }));
+    }
 }
 
 fn shelter(kind: &VehicleKind, pose: &Pose) -> Shelter {

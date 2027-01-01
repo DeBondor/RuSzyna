@@ -228,6 +228,7 @@ impl Effects {
             ground: self.ground.input(weather),
             lamp_effects: LampEffectInput {
                 cab: self.lights.cab(),
+                daylight: self.lights.daylight(),
                 still_version: self.still,
                 meter: Some(self.lights.meter()),
             },

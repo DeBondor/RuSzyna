@@ -111,11 +111,16 @@ pub(crate) struct ShadowMap {
     pub volume: Frustum,
     /// Metres of a texel, at the end of the reach of a lamp.
     pub texel: f32,
+    /// What has a smaller radius than this casts no shadow into it, metres.
+    pub least: f32,
     /// The map is used up to this distance from the camera.
     pub far: f32,
     /// Which things are drawn into it.
     pub casts: Casts,
 }
+
+/// The radius, in texels of a map, a thing needs for its shadow to be seen in it.
+pub(crate) const LEAST: f32 = 0.7;
 
 /// From the clip space to a texture.
 fn to_texture() -> Mat4 {
@@ -194,6 +199,7 @@ pub(crate) fn cascades(
                 lookup: to_texture() * clip,
                 volume: Frustum::of(&clip),
                 texel,
+                least: texel * settings.look.small_casters.max(LEAST),
                 far,
                 casts: Casts::All,
             }
@@ -271,6 +277,7 @@ pub(crate) fn of_lamp(
         lookup: to_texture() * clip,
         volume: Frustum::of(&clip),
         texel,
+        least: texel * LEAST,
         far,
         casts: Casts::All,
     })
@@ -344,6 +351,19 @@ mod tests {
             let moved = texel_of(DVec3::new(50_000.0 + f64::from(step) * 0.0137, 2.0, -30_000.0));
             let shift = moved - first;
             assert!((shift - shift.round()).abs().max_element() < 0.01, "{shift}");
+        }
+    }
+
+    #[test]
+    fn small_things_cast_no_shadow_when_the_player_wants_so() {
+        let of = |small_casters| {
+            let mut settings = settings();
+            settings.look.small_casters = small_casters;
+            cascades(&Camera::default(), 1.5, Vec3::Y, &settings, false)
+        };
+        for (usual, wished) in of(0.0).iter().zip(of(4.0)) {
+            assert!((usual.least - usual.texel * 0.7).abs() < 1e-6);
+            assert!((wished.least - wished.texel * 4.0).abs() < 1e-6);
         }
     }
 

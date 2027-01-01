@@ -253,6 +253,7 @@ impl GroundMap {
             lookup: clip,
             volume: Frustum::of(&clip),
             texel: made.texel,
+            least: made.texel * crate::shadows::LEAST,
             far: f32::INFINITY,
             casts: Casts::Above,
         });

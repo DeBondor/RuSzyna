@@ -321,7 +321,8 @@ impl Ground {
 /// How far lakes are frozen. The weather knows no temperature of the water, so it goes by that of the air in winter: from -2 degrees on
 /// at the banks, whole at -10.
 fn ice_on_lakes(weather: &WeatherScene) -> f32 {
-    if weather.season != Season::Winter {
+    // the day tells, for the season may be one without the textures of winter
+    if Season::of(weather.date.year_day()) != Season::Winter {
         return 0.0;
     }
     ((-2.0 - weather.temperature) / 8.0).clamp(0.0, 1.0)
@@ -383,13 +384,19 @@ mod tests {
 
     #[test]
     fn lakes_freeze_in_winter_only() {
-        let mut weather = WeatherScene {
-            temperature: -12.0,
-            season: Season::Winter,
-            ..WeatherScene::default()
+        let on = |month| {
+            let weather = WeatherScene {
+                temperature: -12.0,
+                // as without the textures of winter: the ice goes by the day
+                season: Season::Autumn,
+                date: rsz_weather::Date {
+                    month,
+                    ..WeatherScene::default().date
+                },
+                ..WeatherScene::default()
+            };
+            ice_on_lakes(&weather)
         };
-        assert_eq!(ice_on_lakes(&weather), 1.0);
-        weather.season = Season::Spring;
-        assert_eq!(ice_on_lakes(&weather), 0.0);
+        assert_eq!((on(1), on(4)), (1.0, 0.0));
     }
 }

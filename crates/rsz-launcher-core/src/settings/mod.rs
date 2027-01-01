@@ -288,6 +288,8 @@ sections! {
         grass_everywhere: bool = false,
         /// Old flat trees are drawn as generated ones.
         trees_for_flat: bool = false,
+        /// In winter the textures of winter are taken. Otherwise it is the autumn with the snow on it, and the spring from February.
+        winter_textures: bool = true,
         /// The time of the year of the generated trees.
         tree_season: TreeSeason = TreeSeason::Auto,
         /// The part of its leaves a generated tree has.

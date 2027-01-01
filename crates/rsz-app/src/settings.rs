@@ -161,6 +161,14 @@ pub fn within_card(
     made
 }
 
+/// What is to be loaded, with what the player has chosen for it. It counts from the next loading.
+pub fn loading(wish: crate::content::Wish, settings: &Settings) -> crate::content::Wish {
+    crate::content::Wish {
+        no_winter: !settings.graphics.winter_textures,
+        ..wish
+    }
+}
+
 /// How the generated trees of a scenery are made. It counts from the next loading.
 pub fn trees(settings: &Settings) -> TreeOptions {
     let own = &settings.graphics;
@@ -318,9 +326,10 @@ mod tests {
     /// All that the settings become: the renderer, the reach, the volumes, the mixer and the rules of a drive.
     fn all_of(settings: &Settings) -> String {
         format!(
-            "{:?}{:?}{:?}{:?}{:?}{:?}",
+            "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
             of_renderer(settings),
             trees(settings),
+            loading(crate::content::Wish::default(), settings),
             reach(settings),
             volumes(settings),
             crate::sound::Mixing::of(settings),

@@ -37,7 +37,7 @@ enum Kind {
 
 /// All there are: the name in the section, what it takes, whether it goes by the quality until the player says otherwise, and whether only those
 /// who look for it need it.
-const ALL: [(&str, Kind, bool, bool); 14] = [
+const ALL: [(&str, Kind, bool, bool); 20] = [
     (
         "upscaler",
         Kind::Choice(&["off", "blend", "fsr", "dlss"]),
@@ -57,6 +57,12 @@ const ALL: [(&str, Kind, bool, bool); 14] = [
     ("glare_fade", Kind::Switch, true, true),
     ("clouds_in_depth", Kind::Switch, true, true),
     ("hide_covered", Kind::Switch, true, true),
+    ("cab_eye", Kind::Switch, true, true),
+    ("weather_exposure", Kind::Switch, true, true),
+    ("headlight_picture", Kind::Switch, true, true),
+    ("fog_dark", Kind::Switch, true, true),
+    ("fixed_daylight", Kind::Switch, false, true),
+    ("small_casters", Kind::Whole(0.0, 16.0, 1.0), false, true),
 ];
 
 /// The wishes of the player. What isn't in here goes by the quality, or is off.
@@ -267,6 +273,21 @@ impl Wishes {
         }
         if let Some(on) = self.switch("glare_fade") {
             lamps.glare_fade = on;
+        }
+        let look = &mut made.look;
+        if let Some(on) = self.switch("cab_eye") {
+            look.cab_eye = on;
+        }
+        if let Some(on) = self.switch("weather_exposure") {
+            look.weather_exposure = on;
+        }
+        if let Some(on) = self.switch("headlight_picture") {
+            look.headlight_picture = on;
+        }
+        look.fixed_daylight = self.switch("fixed_daylight").unwrap_or(false);
+        look.small_casters = self.number("small_casters").unwrap_or(0.0) as f32;
+        if let Some(on) = self.switch("fog_dark") {
+            made.sky_volume.fog_dark = on;
         }
         match self.switch("clouds_in_depth") {
             Some(false) => made.sky_volume.clouds = false,

@@ -236,6 +236,8 @@ impl<'a> Recorder<'_, 'a> {
     /// The scene, up to a picture with one sample a pixel. `stars` with their number.
     pub fn draw(&mut self, wires: &[Wires], stars: (&wgpu::Buffer, u32)) {
         self.early_depth();
+        let camera = self.scene.look.camera.position;
+        self.effects.sky_volume.dark = self.effects.lamps.dark(camera);
         self.visit(|effect, work| effect.before_opaque(work));
         self.cut();
         self.bind(Bound::Opaque);

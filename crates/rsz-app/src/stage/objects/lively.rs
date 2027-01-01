@@ -68,12 +68,12 @@ pub(super) enum Shown {
 }
 
 impl Lively {
-    pub fn new(place: usize, model: ModelId, skins: Skins) -> Self {
+    pub fn new(place: usize, at: DVec3, model: ModelId, skins: Skins) -> Self {
         Self {
             place,
             model,
             skins,
-            lights: Lights::default(),
+            lights: Lights::at(at),
             states: Arc::from([]),
             pose: None,
             season: None,
@@ -148,6 +148,9 @@ impl Lively {
         let states = change
             .and_then(|change| change.lights.as_deref())
             .unwrap_or(&place.lights);
+        if let Some(since) = change.and_then(|change| change.flash_since.as_deref()) {
+            self.lights.switched(since);
+        }
         anew |= info.light_count > 0
             && self
                 .lights

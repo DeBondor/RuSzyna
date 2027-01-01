@@ -269,6 +269,8 @@ pub struct SceneLamp {
 pub struct ModelChange {
     /// The states of its lights, as [`rsz_scenery::Model::lights`].
     pub lights: Option<Arc<[f32]>>,
+    /// Since when each of them flashes, by the time of [`Scene::moment`], of those an event made flash.
+    pub flash_since: Option<Arc<[Option<f64>]>>,
     /// The text on its display.
     pub text: Option<Name>,
     /// The submodels which were moved, by their names, each from its place at rest.

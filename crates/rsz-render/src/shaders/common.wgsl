@@ -37,12 +37,16 @@ struct Frame {
     sky_more: vec4f,
     // rgb: the night sky; w: brightness of the sky the moon lights
     night: vec4f,
-    // towards the sun; w: cosine of the radius of its disc
+    // towards the sun; w: radius of its disc
     sun: vec4f,
     // its colour; w: how much of the sky is covered
     sun_disc: vec4f,
     // towards the moon; w: radius of its disc
     moon: vec4f,
+    // its colour through the air; w: light of the earth on its dark part
+    moon_light: vec4f,
+    // height over width of the discs of the moon and of the sun, whether the moon hides what is behind it
+    discs: vec4f,
     // place of the clouds: offset in metres; brightness of an evenly covered sky; how many beams there are
     clouds: vec4f,
     // rain, snow, wetness, snow lying
@@ -100,6 +104,8 @@ const GROUND_ALBEDO = 0.1;
 @group(0) @binding(10) var noise_map: texture_2d<f32>;
 @group(0) @binding(11) var noise_sampler: sampler;
 @group(0) @binding(12) var sky_table: texture_2d_array<f32>;
+// the face of the moon, and the light of the lamps at the head of a train
+@group(0) @binding(16) var light_pictures: texture_2d_array<f32>;
 
 fn luminance(colour: vec3f) -> f32 {
     return dot(colour, vec3f(0.2126, 0.7152, 0.0722));

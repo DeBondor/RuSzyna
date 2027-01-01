@@ -3,7 +3,7 @@
 
 use crate::contact::ContactSettings;
 use crate::ground::GroundSettings;
-use crate::lamps::LampEffectSettings;
+use crate::lamps::{LampEffectSettings, LookSettings};
 use crate::nature::NatureSettings;
 use crate::particles::ParticleSettings;
 use crate::picture::PictureSettings;
@@ -105,6 +105,8 @@ pub struct Settings {
     pub ground: GroundSettings,
     /// Glare, shadows of all lamps, dark places.
     pub lamp_effects: LampEffectSettings,
+    /// How the eye takes the light.
+    pub look: LookSettings,
     /// The glass of a cab.
     pub windscreen: WindscreenSettings,
     /// Small shadows where things touch.
@@ -155,6 +157,7 @@ impl Settings {
             nature: NatureSettings::of(quality),
             ground: GroundSettings::of(quality),
             lamp_effects: LampEffectSettings::of(quality),
+            look: LookSettings::default(),
             windscreen: WindscreenSettings::of(quality),
             contact: ContactSettings::of(quality),
         };
@@ -289,6 +292,7 @@ impl Settings {
         self.nature = self.nature.checked();
         self.ground = self.ground.checked();
         self.lamp_effects = self.lamp_effects.checked();
+        self.look = self.look.checked();
         self.windscreen = self.windscreen.checked();
         self.contact = self.contact.checked();
         self

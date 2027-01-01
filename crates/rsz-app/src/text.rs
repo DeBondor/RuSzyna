@@ -859,6 +859,62 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "The glare of a lamp goes out softly when something hides the lamp.",
         "Blask lampy gaśnie łagodnie, gdy coś ją zasłania.",
     ),
+    (
+        "lens.cab_eye",
+        "Eye used to the cab",
+        "Oko przyzwyczajone do kabiny",
+    ),
+    (
+        "lens.cab_eye.help",
+        "By day the picture in a cab is brighter, as for an eye which got used to it. In tunnels and at night nothing changes.",
+        "W dzień obraz w kabinie jest jaśniejszy, jak dla oka, które do niej przywykło. W tunelach i w nocy nic się nie zmienia.",
+    ),
+    (
+        "lens.weather_exposure",
+        "Darker in bad weather",
+        "Ciemniej przy złej pogodzie",
+    ),
+    (
+        "lens.weather_exposure.help",
+        "Under clouds and in rain the picture stays darker instead of being brightened to that of a fair day.",
+        "Pod chmurami i w deszczu obraz pozostaje ciemniejszy, zamiast rozjaśniać się jak w pogodny dzień.",
+    ),
+    (
+        "lens.headlight_picture",
+        "Beams of the headlights as in MaSzyna",
+        "Snopy reflektorów jak w MaSzynie",
+    ),
+    (
+        "lens.headlight_picture.help",
+        "The headlights of trains light what is ahead by the picture of their beams, narrow and far. Off: each lamp is a wide cone.",
+        "Reflektory pociągów oświetlają drogę według obrazu swoich snopów, wąsko i daleko. Wyłączone: każda lampa świeci szerokim stożkiem.",
+    ),
+    ("lens.fog_dark", "Dark fog in tunnels", "Ciemna mgła w tunelach"),
+    (
+        "lens.fog_dark.help",
+        "Fog in tunnels, in halls and under bridges gets as little light of the sky as the things in there.",
+        "Mgła w tunelach, halach i pod mostami dostaje tak mało światła nieba jak przedmioty w nich.",
+    ),
+    (
+        "lens.fixed_daylight",
+        "Always the light of the morning",
+        "Zawsze światło poranka",
+    ),
+    (
+        "lens.fixed_daylight.help",
+        "The sky stays that of half past ten whatever the clock says. Lamps and trains still go by the clock.",
+        "Niebo pozostaje takie jak o 10:30, niezależnie od zegara. Lampy i pociągi nadal trzymają się zegara.",
+    ),
+    (
+        "lens.small_casters",
+        "No shadows of small things",
+        "Bez cieni drobiazgów",
+    ),
+    (
+        "lens.small_casters.help",
+        "Things smaller than so many points of the map of the shadows of the sun cast none. 0: all do. More makes the picture faster.",
+        "Przedmioty mniejsze niż tyle punktów mapy cieni słońca nie rzucają cienia. 0: rzucają wszystkie. Im więcej, tym szybszy obraz.",
+    ),
     ("lens.clouds_in_depth", "Clouds in depth", "Przestrzenne chmury"),
     (
         "lens.clouds_in_depth.help",

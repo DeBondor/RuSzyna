@@ -37,6 +37,8 @@ pub(crate) struct FrameData {
     pub sun: Vec4,
     pub sun_disc: Vec4,
     pub moon: Vec4,
+    pub moon_light: Vec4,
+    pub discs: Vec4,
     pub clouds: Vec4,
     pub weather: Vec4,
     pub wind: Vec4,
@@ -68,8 +70,8 @@ const CLOUD_PERIOD: f64 = 207_000.0;
 const HAZE_HEIGHT: f32 = 800.0;
 /// The haze which is in the colours of the sky already.
 const SKY_HAZE: f32 = 3.0 / 30_000.0;
-/// Radius of the sun as it is seen, a little larger than it is, so that it isn't lost between the pixels.
-const SUN_RADIUS: f32 = 0.0062;
+/// Radius of the sun as it is seen, radians.
+const SUN_RADIUS: f32 = 0.004_653;
 
 impl FrameData {
     /// The view, now and in the last picture.
@@ -172,10 +174,12 @@ impl FrameData {
             light.sky_brightness,
         );
         self.night = light.night.extend(light.moonlit_sky);
-        self.sun = bodies.sun.direction.extend(SUN_RADIUS.cos());
+        self.sun = bodies.sun.direction.extend(SUN_RADIUS);
         let covered = overcast.clamp(0.0, 1.0);
         self.sun_disc = light.sun_disc.extend(covered);
         self.moon = bodies.moon.direction.extend(bodies.moon.angular_radius);
+        self.moon_light = crate::sky::discs::moon_light(bodies);
+        self.discs = crate::sky::discs::shapes(bodies, SUN_RADIUS);
         self.clouds.z = light.sky_brightness * (1.0 - 0.4 * (overcast - 1.0).clamp(0.0, 1.0));
         self.equator = [
             bodies.equatorial.x_axis,

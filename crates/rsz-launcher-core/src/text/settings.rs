@@ -496,6 +496,16 @@ pub(super) const TEXTS: super::Table = &[
         "Stare drzewa z dwóch skrzyżowanych obrazków zastępują drzewa generowane, z gałęziami i liśćmi. W lesie kosztuje to klatki. Działa od następnego wczytania scenerii.",
     ),
     (
+        "setting.graphics.winter_textures",
+        "Textures of winter",
+        "Zimowe tekstury",
+    ),
+    (
+        "setting.graphics.winter_textures.help",
+        "In winter the scenery wears its textures and models of winter. Off: those of autumn, and of spring from February; the snow which lies is the same. It counts from the next loading of a scenery.",
+        "Zimą sceneria ma zimowe tekstury i modele. Wyłączone: jesienne, a od lutego wiosenne; leżący śnieg jest ten sam. Działa od następnego wczytania scenerii.",
+    ),
+    (
         "setting.graphics.tree_season",
         "Season of the trees",
         "Pora roku drzew",
