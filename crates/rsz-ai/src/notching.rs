@@ -44,6 +44,35 @@ pub fn by_current(share: f64, rate: f64) -> Step {
     }
 }
 
+/// No further up from this far under the speed of the overspeed relay \[km/h\].
+pub const OVERSPEED_HOLD_MARGIN: f64 = 1.5;
+/// A position back from this far under it \[km/h\].
+pub const OVERSPEED_BACK_MARGIN: f64 = 0.5;
+/// How far ahead he reads the rise of the speed \[s\].
+pub const OVERSPEED_LOOK_AHEAD: f64 = 5.0;
+/// Between two positions taken back for the speed \[s\]: the force follows the controller late.
+pub const OVERSPEED_BACK_INTERVAL: f64 = 2.0;
+
+/// By the speed \[km/h\] and the acceleration along the way \[m/s²\], on a diesel-electric with an overspeed relay on its
+/// excitation, which goes off over `relay` \[km/h\]; 0, no such relay (`by_speed`).
+///
+/// Over that speed the excitation and the line contactors go, and come back only with the controller at 0, after which the load
+/// regulator needs seconds to bring the force back. So he takes positions off as the speed comes near to it. REF lets him run into
+/// the relay over and over; this is as in the newer MaSzyna (pull request 1068).
+pub fn by_speed(speed: f64, acceleration: f64, relay: f64) -> Step {
+    if relay <= 0.0 {
+        return Step::Up;
+    }
+    let ahead = speed + acceleration.max(0.0) * 3.6 * OVERSPEED_LOOK_AHEAD;
+    if ahead >= relay - OVERSPEED_BACK_MARGIN {
+        Step::Down
+    } else if ahead >= relay - OVERSPEED_HOLD_MARGIN {
+        Step::Hold
+    } else {
+        Step::Up
+    }
+}
+
 /// The ammeter as he watches it (`ammeter`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ammeter {
@@ -154,6 +183,34 @@ mod tests {
         ammeter.update(0.55, 0.1);
         assert!((ammeter.rate - 0.05).abs() < 1e-9);
         assert_eq!(ammeter.advice(), Step::Up);
+    }
+
+    #[test]
+    fn under_the_speed_of_the_overspeed_relay_he_holds_and_goes_back() {
+        // that of the SM31 (OverspeedExcitationOff=80)
+        for (speed, acceleration, relay, step) in [
+            // without such a relay at any speed
+            (79.9, 0.0, 0.0, Step::Up),
+            (120.0, 0.5, 0.0, Step::Up),
+            (78.0, 0.0, 80.0, Step::Up),
+            (78.5, 0.0, 80.0, Step::Hold),
+            (79.4, 0.0, 80.0, Step::Hold),
+            (79.5, 0.0, 80.0, Step::Down),
+            (80.5, 0.0, 80.0, Step::Down),
+            // 0.2 m/s² is 3.6 km/h in 5 s
+            (74.0, 0.2, 80.0, Step::Up),
+            (75.0, 0.2, 80.0, Step::Hold),
+            (76.0, 0.2, 80.0, Step::Down),
+            // slowing down the speed there is counts
+            (78.0, -0.3, 80.0, Step::Up),
+            (79.6, -0.3, 80.0, Step::Down),
+        ] {
+            assert_eq!(
+                by_speed(speed, acceleration, relay),
+                step,
+                "{speed} {acceleration}"
+            );
+        }
     }
 
     #[test]

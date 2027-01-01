@@ -296,6 +296,13 @@ pub enum Action {
         /// Its end.
         end: End,
     },
+    /// Works a disconnector of the overhead line by its lever: it goes on to its next state, see [`Simulation::disconnector`].
+    ///
+    /// [`Simulation::disconnector`]: crate::Simulation::disconnector
+    Disconnector {
+        /// Its place in [`Catenary::disconnectors`](rsz_track::catenary::Catenary::disconnectors).
+        index: u32,
+    },
 }
 
 impl Action {
@@ -344,6 +351,7 @@ impl Action {
             | Self::Door { .. }
             | Self::AlarmChain { .. }
             | Self::Click { .. }
+            | Self::Disconnector { .. }
             | Self::Keys { .. } => None,
         }
     }

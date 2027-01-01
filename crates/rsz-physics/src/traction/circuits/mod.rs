@@ -11,7 +11,7 @@
 //! | [`grouped`], [`groups`], `balance` | `groupedmotors/`: the motors in groups on one generator, shared by three of the models |
 //! | [`exciter`], [`excitation`], [`shunting`] | `sm41/`: the generator with an exciter and a regulator of carbon piles |
 //! | [`compound`], [`generator`] | `st43/`: the compound generator with a regulator |
-//! | [`alternator`] | `sp32/`: the alternator with a rectifier |
+//! | [`alternator`], [`rheostatic`] | `sp32/`: the alternator with a rectifier, the motors braking into resistors |
 //! | [`selective`], [`branches`] | `st44/`: the selective excitation, a branch for each motor |
 
 pub mod alternator;
@@ -23,6 +23,7 @@ pub mod exciter;
 pub mod generator;
 pub mod grouped;
 pub mod groups;
+pub mod rheostatic;
 pub mod selective;
 pub mod shunting;
 mod view;
@@ -99,6 +100,8 @@ pub struct CircuitInputs {
     pub ambient: f64,
     /// The step \[s\].
     pub dt: f64,
+    /// The effort the dynamic brake of the vehicle asks for, 0 to 1, for a circuit whose motors brake by themselves.
+    pub brake_demand: f64,
     /// The line contactors closed and the fuse whole, whatever the line breaker and the reverser.
     pub line_contactors: bool,
     /// The excitation is held.
@@ -200,6 +203,16 @@ pub(crate) mod testing {
         name: &str,
         changes: &[(&str, &str)],
     ) -> Option<Arc<VehicleDefinition>> {
+        proposed_telling(folder, name, changes, &Diagnostics::default())
+    }
+
+    /// The same, with what is told of the file.
+    pub fn proposed_telling(
+        folder: &str,
+        name: &str,
+        changes: &[(&str, &str)],
+        faults: &Diagnostics,
+    ) -> Option<Arc<VehicleDefinition>> {
         let sources = crate::sources::sources()?;
         let (folder, file) = (format!("docs/{folder}/"), file_of(name));
         let bytes = std::fs::read(sources.join(&folder).join(&file)).expect("the file of the original");
@@ -208,7 +221,7 @@ pub(crate) mod testing {
             assert!(text.contains(from), "{from} is in the file");
             text = text.replacen(from, to, 1);
         }
-        let fiz = read_fiz_text(&Disk(sources), &folder, &file, &text, &Diagnostics::default());
+        let fiz = read_fiz_text(&Disk(sources), &folder, &file, &text, faults);
         Some(VehicleDefinition::new(name, fiz).expect("a whole definition"))
     }
 

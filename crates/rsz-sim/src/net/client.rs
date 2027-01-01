@@ -33,8 +33,8 @@ use crate::movement::Movement;
 use crate::objects::PartPose;
 use crate::people::{Player, walker_of};
 use crate::save::{RestoreError, Saved};
-use crate::sim::Simulation;
 use crate::sim::railway::RADIO_STOP_REACH;
+use crate::sim::{Simulation, moves_the_clock};
 
 /// The machine which leads hears of the driver once in so many frames: it is what the signals and events ask him.
 const DRIVER_EVERY: u64 = 25;
@@ -300,7 +300,7 @@ impl ClientBridge {
         }
         simulation.may(me, action)?;
         simulation.can_reach(me, action)?;
-        let done = match action {
+        let mut done = match action {
             Action::TakeCab { vehicle, cab } => {
                 let is_asked = self.wanted.is_some_and(|(wanted, _)| wanted == *vehicle)
                     && session.time() - self.asked < ANSWERED_WITHIN;
@@ -328,7 +328,7 @@ impl ClientBridge {
                 phase,
                 value,
             } => match simulation.desks().of_player(me) {
-                Some(vehicle) if !session.is_own(vehicle) => {
+                Some(vehicle) if !session.is_own(vehicle) && !moves_the_clock(*command) => {
                     // beside somebody else: their machine works the control, and shows it back
                     let operation = operation_of(vehicle, *command, *phase, *value);
                     if session.operate(operation) {
@@ -370,7 +370,9 @@ impl ClientBridge {
                 }
             }
             Action::Weather(command) => {
-                if session.change(WorldChange::Weather((**command).clone())) {
+                if simulation.content.locks(command) {
+                    Err(Refusal::Locked)
+                } else if session.change(WorldChange::Weather((**command).clone())) {
                     Ok(())
                 } else {
                     Err(Refusal::Impossible)
@@ -388,7 +390,17 @@ impl ClientBridge {
                 }
             },
         };
-        self.happenings.append(&mut simulation.rail.out);
+        for happening in simulation.rail.out.drain(..) {
+            match happening {
+                // the clock was moved on by a key: it is that of all, so the host does it
+                Happening::WeatherAsked(command) => {
+                    if !session.change(WorldChange::Weather(command)) {
+                        done = Err(Refusal::Impossible);
+                    }
+                }
+                other => self.happenings.push(other),
+            }
+        }
         done
     }
 

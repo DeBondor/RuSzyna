@@ -44,8 +44,10 @@ pub struct SuiteOptions {
     pub slow_limit: usize,
     /// Include `slow` cases when running all cases.
     pub include_slow: bool,
-    /// Run with `--test-no-assets` (and skip `needs_models` cases unless named).
+    /// Run with `--test-no-assets`, and skip the cases which can't pass so (`needs_models`), named or not.
     pub no_assets: bool,
+    /// Physics worker threads of each case; without it two, or four if the cases run one by one.
+    pub threads: Option<usize>,
     /// Override random seed.
     pub seed: Option<String>,
     /// Optional base output folder; each case gets `<out_dir>/<case_name>/`.
@@ -61,6 +63,7 @@ impl Default for SuiteOptions {
             slow_limit: DEFAULT_SLOW_AT_ONCE,
             include_slow: false,
             no_assets: false,
+            threads: None,
             seed: None,
             out_dir: None,
             exit_when_stuck: false,
@@ -105,12 +108,12 @@ impl SuiteReport {
 }
 
 /// Decodes raw bytes as Latin-1 so CP1250 sceneries round-trip losslessly, matching `run.py`.
-fn decode_latin1(bytes: &[u8]) -> String {
+pub(super) fn decode_latin1(bytes: &[u8]) -> String {
     bytes.iter().map(|&b| char::from(b)).collect()
 }
 
 /// Encodes a Latin-1 string back into its original bytes.
-fn encode_latin1(text: &str) -> Vec<u8> {
+pub(super) fn encode_latin1(text: &str) -> Vec<u8> {
     text.chars()
         .map(|ch| u8::try_from(u32::from(ch)).unwrap_or(b'?'))
         .collect()
@@ -202,6 +205,10 @@ pub fn run_case(game: &Arc<Layer>, cases_dir: &Path, name: &str, options: &CaseR
         Ok(text) => text,
         Err(why) => return fail_case(name, &case, "timetable", why, started),
     };
+    let script = match read_side(&case.script) {
+        Ok(text) => text,
+        Err(why) => return fail_case(name, &case, "script", why, started),
+    };
 
     let game_reader = |rel: &str| -> Option<String> {
         let file = base_vfs.find(rel)?;
@@ -214,6 +221,7 @@ pub fn run_case(game: &Arc<Layer>, cases_dir: &Path, name: &str, options: &CaseR
         CaseFiles {
             fragment: fragment.as_deref(),
             timetable: timetable.as_deref(),
+            script: script.as_deref(),
         },
     ) {
         Ok(scenery) => scenery,
@@ -264,7 +272,7 @@ pub fn run_case(game: &Arc<Layer>, cases_dir: &Path, name: &str, options: &CaseR
 
     // Snapshot cases run two passes (from start & from snapshot) and compare them.
     if let Some(plan) = &case.snapshot {
-        let (report, wall) = run_snapshot_case(case_vfs, &generated.scenery, &case, plan, options);
+        let (report, wall) = run_snapshot_case(case_vfs, name, &generated.scenery, &case, plan, options);
         return CaseRunResult {
             name: name.to_owned(),
             description: case.description.clone(),
@@ -471,7 +479,7 @@ pub fn run_cases(
             );
             continue;
         }
-        if !explicit && options.no_assets && case.needs_models.is_some() {
+        if options.no_assets && case.needs_models.is_some() {
             skipped_results.insert(
                 name.clone(),
                 CaseRunResult {
@@ -519,7 +527,8 @@ pub fn run_cases(
     });
     let workers = options.jobs.max(1);
     let slow_limit = options.slow_limit.max(1);
-    let per_case_threads = if workers > 1 { Some(2) } else { Some(4) };
+    let usual_threads = if workers > 1 { 2 } else { 4 };
+    let per_case_threads = Some(options.threads.unwrap_or(usual_threads));
 
     std::thread::scope(|scope| {
         for _ in 0..workers {
@@ -589,7 +598,7 @@ mod tests {
         assert!(!result.fails_by_words_only());
         result.report.findings = vec![finding(
             "log_contains",
-            "no log line matches /road collisions: the/",
+            "no log line matches /counted other axles/",
         )];
         assert!(result.fails_by_words_only());
         result

@@ -19,6 +19,8 @@ struct Run {
     local_brakes: Vec<f64>,
     /// The steps to the next change.
     wait: u64,
+    /// The setting of the controller the program gives for an Elf in its full braking position.
+    told_controller: Option<f64>,
 }
 
 impl Run {
@@ -102,6 +104,7 @@ impl Run {
             blending: ConsistBlending::default(),
             outputs: Vec::new(),
             wait: 0,
+            told_controller: None,
         }
     }
 
@@ -110,7 +113,8 @@ impl Run {
         self.wait = 1 + r.below(60);
         lead.controller = if r.below(3) == 0 { 0.0 } else { r.range(-1.0, 1.0) };
         lead.speed_control = if r.below(3) == 0 { r.range(-1.0, 1.0) } else { 1.0 };
-        lead.full_braking_position = r.below(10) == 0;
+        // such a position asks for the full braking by the controller itself here, and by a figure of its own in the program
+        self.told_controller = (r.below(10) == 0).then(|| std::mem::replace(&mut lead.controller, -1.0));
         lead.ai_driving = r.coin();
         self.local_brakes[0] = if r.below(3) == 0 { r.unit() } else { 0.0 };
         for side in 0..2 {
@@ -205,9 +209,12 @@ fn the_blending_gives_the_bits_of_the_original() {
         for step in 0..600 {
             let output = run.step();
             let figures = run.figures();
+            let told = run
+                .told_controller
+                .map(|controller| f64::min(controller, run.lead.speed_control));
             for value in [
                 output.max_deceleration,
-                output.controller,
+                told.unwrap_or(output.controller),
                 output.consist_power,
                 f64::from(u8::from(output.shunt_mode)),
                 f64::from(u8::from(output.shunt_mode_allowed)),
@@ -472,14 +479,14 @@ fn the_rapid_ratio_and_the_controls_of_the_lead() {
     assert_eq!(one_step(&lead, &units).0.max_deceleration, 1.5);
     lead.delay = BrakeDelays::R;
     assert_eq!(one_step(&lead, &units).0.max_deceleration, 1.0);
-    // the lower of the two controls counts; the lowest position of an Elf brakes fully whatever they say
+    // the lower of the two controls counts
     lead.controller = 0.7;
     lead.speed_control = 0.4;
     let (output, _, _) = one_step(&lead, &units);
     assert_eq!((output.controller, output.consist_power), (0.4, 0.4));
-    lead.full_braking_position = true;
+    lead.controller = -1.0;
     let (output, _, figures) = one_step(&lead, &units);
-    assert_eq!((output.controller, output.consist_power), (0.4, 0.0));
+    assert_eq!((output.controller, output.consist_power), (-1.0, 0.0));
     assert_near(figures.demand, 120.0);
     // a drive set by the share of its force takes the braking as its ED position, without the air
     lead.force_share_control = true;
@@ -543,7 +550,7 @@ fn the_holding_brake_waits_for_its_delay() {
     let mut brake = HoldingBrake {
         deceleration: 0.6,
         release_delay: 1.0,
-        release_timer: 0.0,
+        ..HoldingBrake::default()
     };
     let held = (0..500).take_while(|_| !brake.release(0.01, 0.01)).count();
     assert!(

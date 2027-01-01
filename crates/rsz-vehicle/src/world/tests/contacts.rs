@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What runs into what: buffer stops, vehicles at a switch, on a crossing, beside the track.
 
+use std::sync::Arc;
+
 use rsz_physics::VehicleCommand;
 use rsz_physics::settings::BufferStops;
 use rsz_physics::types::{Damage, DerailReason};
-use rsz_scenery::{Item, Name};
+use rsz_scenery::{Item, Name, TrackKind, Way};
 use rsz_text::Diagnostics;
 use rsz_vehicle_def::fiz::{Category, Couplings};
 
 use super::*;
+use crate::layout::curve;
 use crate::num::near_eps;
 
 /// A line of 300 m with a stop at its far end, as its attribute says, and a wagon 10 m from it.
@@ -154,6 +157,17 @@ fn a_vehicle_foul_of_the_other_way_is_hit_from_the_side() {
     assert!(scene.place(coming).distance(scene.place(standing)) > 2.0);
 }
 
+fn car_stock() -> Arc<Stock> {
+    stock_with(|fiz| {
+        fiz.body.category = Category::Road;
+        fiz.body.empty_mass = 1500.0;
+        fiz.body.rotating_mass = 100.0;
+        (fiz.body.length, fiz.body.width, fiz.body.height) = (4.5, 1.8, 1.5);
+        (fiz.wheels.axles, fiz.wheels.bogie_distance) = (2, 2.6);
+        (fiz.wheels.diameter, fiz.wheels.inertia) = (0.6, 10.0);
+    })
+}
+
 /// A level crossing: a road along x over a line along z, both 400 m long, with their middles there.
 fn crossing(yields: bool) -> (Scene, VehicleId) {
     let mut layout = Layout::default();
@@ -164,15 +178,7 @@ fn crossing(yields: bool) -> (Scene, VehicleId) {
         ..Settings::default()
     };
     let mut scene = Scene::with(&layout, rsz_physics::Settings::default(), settings);
-    let car = stock_with(|fiz| {
-        fiz.body.category = Category::Road;
-        fiz.body.empty_mass = 1500.0;
-        fiz.body.rotating_mass = 100.0;
-        (fiz.body.length, fiz.body.width, fiz.body.height) = (4.5, 1.8, 1.5);
-        (fiz.wheels.axles, fiz.wheels.bogie_distance) = (2, 2.6);
-        (fiz.wheels.diameter, fiz.wheels.inertia) = (0.6, 10.0);
-    });
-    let car = scene.put_with("car", "road", 202.0, |placing| placing.stock = car);
+    let car = scene.put_with("car", "road", 202.0, |placing| placing.stock = car_stock());
     (scene, car)
 }
 
@@ -227,6 +233,120 @@ fn a_crossing_is_closed_before_a_train_and_open_behind_it() {
     scene.put("wagon", "line", 205.0);
     scene.frame();
     assert_eq!(ahead(&mut scene), None);
+}
+
+/// Three roads 300 m long which meet at a crossroads: of its ends 0 to the south, 1 to the north and 2 to the east, with the
+/// paths from 0 to 1 and from 0 to 2. A railway crosses the one in the east 130 m from there. And a car 20 m before the
+/// crossroads on the road of an end.
+fn crossroads(end: usize) -> (Scene, VehicleId) {
+    let mut layout = Layout::default();
+    let ends = [at(0.0, -30.0), at(0.0, 30.0), at(-30.0, 0.0)];
+    let path = |start: DVec3, end: DVec3| curve(start, start * 0.4, end * 0.4, end);
+    layout
+        .track(
+            "cross",
+            TrackKind::Cross,
+            vec![path(ends[0], ends[1]), path(ends[0], ends[2])],
+        )
+        .way = Way::Road;
+    for (name, end) in ["south", "north", "east"].into_iter().zip(ends) {
+        layout.road(name, end * 11.0, end, 6.0);
+    }
+    layout.plain("line", at(-160.0, -200.0), at(-160.0, 200.0));
+    let mut scene = Scene::new(&layout);
+    let car = scene.put_with("car", ["south", "north", "east"][end], 282.0, |placing| {
+        placing.stock = car_stock();
+    });
+    (scene, car)
+}
+
+/// The driver goes over the crossroads by a way.
+fn go_by(scene: &mut Scene, car: VehicleId, way: i8) {
+    let crossing = scene.network.find("cross").expect("there");
+    let over = rsz_track::Over::from_number(way).expect("a way");
+    let crew = Crew {
+        ways: vec![(crossing, over)],
+        ..Crew::default()
+    };
+    scene.world.set_crew(car, Some(crew));
+}
+
+#[test]
+fn a_car_ahead_is_found_on_the_road_turned_into_and_not_on_those_passed_by() {
+    let (mut scene, car) = crossroads(1);
+    // it goes away from the crossroads: one which comes keeps to its side of the road and passes by
+    let other = scene.put_with("other", "east", 280.0, |placing| {
+        placing.stock = car_stock();
+        placing.turned = true;
+    });
+    let found = |scene: &mut Scene, way: i8| {
+        go_by(scene, car, way);
+        let found = scene
+            .world
+            .find_ahead(car, End::Front, 200.0, true, &scene.network);
+        found.map(|found| (found.vehicle, found.end))
+    };
+    // into the road in the east, where the other one is, and straight on
+    assert_eq!(found(&mut scene, 3), Some((other, End::Rear)));
+    assert_eq!(found(&mut scene, -1), None);
+    // and on the road straight on it is in the way of one going there only
+    let south = scene.network.find("south").expect("there");
+    assert!(scene.world.move_to(&mut scene.network, other, south, 280.0, true));
+    assert_eq!(found(&mut scene, -1), Some((other, End::Rear)));
+    assert_eq!(found(&mut scene, 3), None);
+}
+
+#[test]
+fn a_car_on_the_crossroads_is_met_by_those_who_go_its_way() {
+    // it turns from the north to the east: on the path from 2 to 0 or from 1 to 2, as the scenery numbers them
+    let (mut scene, ahead) = crossroads(1);
+    go_by(&mut scene, ahead, 3);
+    scene.push(&[ahead], 10.0);
+    let cross = scene.network.find("cross").expect("there");
+    while scene.world.vehicle(ahead).expect("there").axle().track() != Some(cross) {
+        scene.frame();
+    }
+    let on_it = scene.world.vehicle(ahead).expect("there").axle().distance();
+    let behind = scene.put_with("behind", "north", 282.0, |placing| placing.stock = car_stock());
+    let gap = |scene: &mut Scene, way: i8| {
+        go_by(scene, behind, way);
+        scene
+            .world
+            .find_ahead(behind, End::Front, 200.0, true, &scene.network)
+            .map(|found| found.distance)
+    };
+    let same = gap(&mut scene, 3).expect("the same way");
+    // straight on: the two ways part at the north end, and the other one has just gone in there
+    let straight = gap(&mut scene, -1).expect("still at the end they have in common");
+    assert!(near_eps(same, straight, 1e-6), "{same} {straight}");
+    assert!(same > on_it && same < on_it + 25.0, "{same} {on_it}");
+}
+
+#[test]
+fn a_closed_crossing_beyond_a_crossroads_is_told_along_the_road() {
+    let (mut scene, car) = crossroads(1);
+    let train = scene.train("wagon", "line", 180.0, 2);
+    scene.push(&train, 60.0 / 3.6);
+    scene.frame();
+    let ahead = |scene: &mut Scene, way: i8| {
+        go_by(scene, car, way);
+        scene
+            .world
+            .find_closed_crossing(car, End::Front, 400.0, &scene.network)
+    };
+    let gap = ahead(&mut scene, 3).expect("a train comes");
+    let (place, gate) = scene.world.level_crossings().next().expect("one");
+    assert!(gate.closed);
+    let over = scene
+        .network
+        .find("cross")
+        .and_then(|cross| scene.network.track(cross));
+    let over = over.expect("there").path(2).length();
+    // from its front to the end of its road, over the crossroads, and along the road there to where the rails need their room
+    let front = scene.world.vehicle(car).expect("there").end(End::Front);
+    let expected = (front.z - 30.0) + over + (300.0 - place.on_road[1]);
+    assert!(near_eps(gap, expected, 0.05), "{gap} {expected}");
+    assert_eq!(ahead(&mut scene, -1), None);
 }
 
 #[test]

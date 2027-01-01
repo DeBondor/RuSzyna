@@ -381,3 +381,19 @@ fn the_reversers_of_the_train_are_as_that_of_who_sits_down() {
     yard.act(|around, drivers| drivers.sync_reversers(around, first));
     assert_eq!(reverser(&yard), -1);
 }
+
+#[test]
+fn the_controls_given_back_at_a_stand_have_a_direction() {
+    let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+    let id = yard.train("t", "line", 200.0, 1, false);
+    for (engine, direction) in [(true, 1), (false, 0)] {
+        yard.with(id, |driver, scene| {
+            driver.assignment.direction = 0;
+            driver.power.engine_active = engine;
+            // he lets a person take his place for a while
+            driver.timers.action = -5.0;
+            assert!(!driver.prepare_engine(scene));
+            assert_eq!(driver.assignment.direction, direction, "{engine}");
+        });
+    }
+}

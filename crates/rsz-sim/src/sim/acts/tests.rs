@@ -246,3 +246,88 @@ fn the_pressure_is_for_the_vehicles_and_in_a_saved_drive() {
     let states = [&low, &again].map(|one| one.save().expect("it can be saved"));
     assert_eq!(states[0].differences(&states[1]), [] as [String; 0]);
 }
+
+/// The cases of `tests/unit/test_vehicle_owner.cpp`.
+#[test]
+fn the_brakes_of_another_train_are_out_of_reach_those_of_a_vehicle_nobody_drives_arent() {
+    let (ours, theirs) = (Some(VehicleId(0)), Some(VehicleId(1)));
+    assert!(!is_other_train(ours, ours));
+    assert!(is_other_train(theirs, ours));
+    // a wagon uncoupled from its train
+    assert!(!is_other_train(None, ours));
+    // one's own vehicle without a driver
+    assert!(!is_other_train(None, None));
+    assert!(is_other_train(theirs, None));
+}
+
+#[test]
+fn a_brake_key_on_foot_passes_over_a_train_somebody_else_drives() {
+    // another coach five metres to the side, whose driver stays in it
+    let beside = "node -1 0 obok track normal 1000 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+        -5 0 0 0  0 0 0  0 0 0  -5 0 1000 0  0 endtrack\n";
+    let world = |driver: &str| {
+        let train = format!(
+            "{beside}FirstInit\ntrainset none obok 400 0\nnode -1 0 OBCY dynamic zmyslone none wagon 0 {driver} 0 0 \
+             enddynamic\nendtrainset\n"
+        );
+        begin(&load(&train, &[], Wish::default()), Rules::default())
+    };
+    let press = |command| key(command, Phase::Press, 0.0);
+    let turned = |simulation: &Simulation| {
+        ["wagon1", "obcy"].map(|name| {
+            let id = simulation.vehicles().find(name).expect("it is there");
+            let body = simulation.vehicles().fleet().vehicle(id).expect("it is there");
+            body.state.air.brakes.levers.hand_brake
+        })
+    };
+    let stand = |simulation: &mut Simulation, me: PlayerId, aside: f64| {
+        let id = simulation.vehicles().find("wagon1").expect("it is there");
+        let middle = simulation
+            .vehicles()
+            .vehicle(id)
+            .expect("it is there")
+            .state
+            .frame
+            .position;
+        let place = rsz_core::glam::DVec3::new(aside, 0.0, middle.z);
+        simulation.place_person(walker_of(me), rsz_core::Frame::World, place, 0.0);
+    };
+
+    // nearer to the other one, which has a driver of its own
+    let (mut simulation, me) = world("headdriver");
+    stand(&mut simulation, me, -3.0);
+    let nearest = simulation.beside(walker_of(me)).map(|(id, _)| id);
+    assert_eq!(
+        nearest,
+        simulation.vehicles().find("obcy"),
+        "the keys of the couplers take the nearest"
+    );
+    // both stand with their hand brakes on
+    let before = turned(&simulation);
+    assert_eq!(simulation.act(me, &press(Command::ManualBrakeDecrease)), Ok(()));
+    let after = turned(&simulation);
+    assert!(
+        after[0] < before[0] && after[1] == before[1],
+        "{before:?} {after:?}"
+    );
+    assert_eq!(simulation.act(me, &press(Command::ManualBrakeIncrease)), Ok(()));
+    assert_eq!(turned(&simulation), before);
+    // with nothing of one's own or nobody's within reach there is nothing to turn
+    stand(&mut simulation, me, -7.0);
+    assert_eq!(
+        simulation.act(me, &press(Command::ManualBrakeDecrease)),
+        Err(Refusal::NoCab)
+    );
+    assert_eq!(turned(&simulation), before);
+
+    // the same place, and nobody in the other one: it is the nearest
+    let (mut simulation, me) = world("nobody");
+    stand(&mut simulation, me, -3.0);
+    let before = turned(&simulation);
+    assert_eq!(simulation.act(me, &press(Command::ManualBrakeDecrease)), Ok(()));
+    let after = turned(&simulation);
+    assert!(
+        after[1] < before[1] && after[0] == before[0],
+        "{before:?} {after:?}"
+    );
+}

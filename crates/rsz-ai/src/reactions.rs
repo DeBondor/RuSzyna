@@ -16,7 +16,7 @@ use crate::hints::Hint;
 use crate::orders::{MOST_ORDERS, Orders};
 use crate::scene::Scene;
 use crate::service::{Guard, Run};
-use crate::state::{BrakeTest, MOVEMENT, NO_MOVEMENT, StopReason};
+use crate::state::{BrakeTest, MOVEMENT, NO_MOVEMENT, Obstacle, StopReason};
 use crate::told::Told;
 
 /// `SetSignal` with the number of the signal Pc6, and with that of A1.
@@ -104,6 +104,10 @@ impl Driver {
                     },
                 );
                 self.check_order(scene);
+                if command == Command::Bank {
+                    // in a train another driver leads the engine is got ready as a bank engine already
+                    self.check_vehicles(scene, Orders::WAIT);
+                }
             }
             Command::Shunt { loose } => self.take_shunting(scene, loose, first, second),
             Command::JumpToFirstOrder => {
@@ -175,6 +179,8 @@ impl Driver {
         self.service.guard = None;
         self.service.exchanged_at.clear();
         self.service.flags = Default::default();
+        // the stops are those of the new timetable
+        self.flags.shunt_past_stop = false;
         if name != "none" {
             let read = if name.is_empty() {
                 Ok(Timetable::default())
@@ -306,6 +312,8 @@ impl Driver {
         self.flags.press = false;
         self.set_velocity(scene, now, next, reason);
         self.flags.stop_here = now == 0.0;
+        // one on the way stops too, where REF let it go on at the speed of before (pull request 1335)
+        self.flags.shunt_hold = now == 0.0;
         if now.abs() > 2.0 {
             // -1 isn't a speed
             self.assignment.shunt_speed = now.abs();
@@ -315,6 +323,8 @@ impl Driver {
     /// `Change_direction` (`putCommandChangeDirection`): to the other one, or towards a place, or away from it.
     fn take_change_of_direction(&mut self, scene: &mut Scene<'_, '_>, number: f64, place: Option<DVec3>) {
         let before = self.assignment.list.current();
+        // he stops to turn round anyway, and goes on as he did before
+        self.flags.shunt_hold = false;
         self.start_engine_first(scene);
         if number == 0.0 {
             self.assignment.wanted_direction = -self.assignment.direction;
@@ -348,6 +358,17 @@ impl Driver {
     /// - `0 0`: uncouple the engine; `1 0`: the engine with one vehicle;
     /// - `x y`: couple, then uncouple and take `x` vehicles.
     fn take_shunting(&mut self, scene: &mut Scene<'_, '_>, loose: bool, vehicles: f64, couplings: f64) {
+        // the stop point of the next stop would make a train of who shunts, at every look while he stands there. It doesn't count
+        // for who is told to shunt where he stands at it, nor for an engine told to leave its vehicles, wherever that is: without
+        // them it isn't the train of the timetable. One which shunts to its first station still becomes a train there (pull
+        // request 1337)
+        let run = &self.service.run;
+        if (self.stands_at_stop(scene) || self.leaves_vehicles(vehicles, couplings))
+            && run.index < run.count()
+        {
+            self.flags.shunt_past_stop = true;
+        }
+        self.flags.shunt_hold = false;
         self.flags.stop_here = false;
         self.start_engine_first(scene);
         if couplings != 0.0 {
@@ -372,6 +393,23 @@ impl Driver {
         self.order_next(scene, next);
         self.check_vehicles(scene, Orders::WAIT);
         self.assignment.keep_vehicles = (vehicles >= 0.0).then_some(vehicles as u32);
+    }
+
+    /// Whether he stands at the stop point of his next stop. One who doesn't drive yet hasn't looked at it, so the table tells.
+    fn stands_at_stop(&self, scene: &Scene<'_, '_>) -> bool {
+        let drives = Orders::SHUNTING.with(Orders::OBEY_TRAIN).with(Orders::BANK);
+        let stands = scene.body(self.vehicle).is_some_and(|own| own.speed() < MOVEMENT);
+        stands
+            && if self.assignment.list.current().any(drives) {
+                self.service.at_stop
+            } else {
+                self.is_stop_point_near(scene)
+            }
+    }
+
+    /// Whether the numbers of `Shunt` tell him to go without the vehicles he has.
+    fn leaves_vehicles(&self, vehicles: f64, couplings: f64) -> bool {
+        vehicles >= 0.0 && couplings == 0.0 && self.train.ends[End::Front] != self.train.ends[End::Rear]
     }
 
     /// The orders to couple, and to uncouple what isn't to be taken (`putCommandShuntCouple`).
@@ -626,6 +664,8 @@ impl Driver {
             // there needn't be a signal in sight the other way, to take the place of the old one
             self.speeds.signal = -1.0;
             self.speeds.signal_next = -1.0;
+            // what was found lay the other way (pull request 1336)
+            self.obstacle = Obstacle::default();
             self.prepare_engine(scene);
             self.next_order(scene, false);
             let shunts = self

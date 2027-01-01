@@ -24,6 +24,7 @@ use rsz_weather::Choice;
 
 use super::ini::{default_test_seed, parse_ini, seed_of};
 use super::logs::{log_train_samples, log_trains, write_outputs};
+use super::tidings;
 use super::words::{self, Teller};
 use crate::happening::Happening;
 use crate::load::ground::GroundDetail;
@@ -117,6 +118,8 @@ pub struct TrialOutcome {
     pub errors: Vec<String>,
     /// Path to the written black box recording, if any.
     pub blackbox: Option<PathBuf>,
+    /// The scenery as it was read, of a run which took a snapshot.
+    pub(crate) content: Option<Arc<Content>>,
 }
 
 /// Ensures the scenery has `__test.result` declared with `-1` before it is read by layering a temporary overlay
@@ -313,6 +316,7 @@ fn finish_error(
         log,
         errors,
         blackbox: None,
+        content: None,
     }
 }
 
@@ -427,6 +431,7 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
                     log,
                     errors,
                     blackbox: None,
+                    content: None,
                 };
             }
             return finish_error(
@@ -466,15 +471,35 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
     watchdog.set_limit(settings.wall_clock_limit());
 
     let mut simulation = match loaded_snapshot {
-        Some(saved) => match Simulation::restore(&content, &saved) {
-            Ok(sim) => sim,
+        Some(saved) => match Simulation::restore_told(&content, &saved) {
+            Ok((sim, remarks)) => {
+                for remark in &remarks {
+                    let _ = writeln!(log, "snapshot: {}", words::of_snapshot(remark));
+                }
+                // the first remark is that the scenery has changed, each of the others that something has no place in it now
+                let left_out = remarks.len().saturating_sub(1);
+                let _ = writeln!(
+                    log,
+                    "snapshot: loaded, the simulation goes on from {:.2} s: {} vehicles put in place, {left_out} left out",
+                    sim.time(),
+                    sim.vehicles().ids().len(),
+                );
+                let made = Simulation::new(&content, saved.rules.clone());
+                if let Some(text) = tidings::couplings(&made, &sim) {
+                    let _ = writeln!(log, "snapshot: {text}");
+                }
+                sim
+            }
             Err(error) => {
                 watchdog.stop();
                 return finish_error(
                     started,
                     log,
                     errors,
-                    format!("failed to restore snapshot: {error}"),
+                    format!(
+                        "failed to restore snapshot: {}",
+                        words::of_snapshot(&error.to_string())
+                    ),
                     config.out_dir.as_deref(),
                 );
             }
@@ -561,6 +586,9 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
         }
     }
 
+    for text in tidings::scene(&simulation, &content, parsed.debug_log) {
+        words::line(&mut log, simulation.time(), &text);
+    }
     let mut teller = Teller::new(&simulation);
     simulation.log_events();
     let result_cell = content.program.cell(RESULT_CELL);
@@ -616,50 +644,35 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
                         }
                     }
                 }
-                Happening::Vehicle(event) => {
-                    if let Some(text) = teller.vehicle(&simulation, &event) {
+                Happening::Driver(Telling {
+                    by,
+                    what: Told::PassedAtDanger(sign),
+                }) => {
+                    let vehicle = simulation.vehicles().vehicle(by);
+                    let vehicle = vehicle.map_or("(none)", |vehicle| vehicle.name());
+                    let signal = match sign {
+                        SignId::Event(event) => {
+                            let name = content.program.event_name(event);
+                            name.map_or("(none)", |name| &**name).to_owned()
+                        }
+                        SignId::Road(track, _) => {
+                            let track = simulation.network().track(track);
+                            let name = track.and_then(|track| track.name.as_deref());
+                            name.unwrap_or("(none)").to_owned()
+                        }
+                    };
+                    let mut guard = judge.lock().unwrap();
+                    if guard
+                        .signal_passed_at_danger(vehicle, &signal, &settings)
+                        .is_none()
+                    {
+                        let text = format!(
+                            "test: {vehicle} passed signal {signal} at danger at {:.1} s, allowed by test.fail_if_stop_overran",
+                            guard.time()
+                        );
                         words::line(&mut log, now, &text);
                     }
                 }
-                Happening::Sign(vehicle, sign) => {
-                    if let Some(text) = Teller::sign(&simulation, vehicle, &sign) {
-                        words::line(&mut log, now, &text);
-                    }
-                }
-                Happening::Driver(Telling { by, what }) => match what {
-                    Told::PassedAtDanger(sign) => {
-                        let vehicle = simulation.vehicles().vehicle(by);
-                        let vehicle = vehicle.map_or("(none)", |vehicle| vehicle.name());
-                        let signal = match sign {
-                            SignId::Event(event) => {
-                                let name = content.program.event_name(event);
-                                name.map_or("(none)", |name| &**name).to_owned()
-                            }
-                            SignId::Road(track, _) => {
-                                let track = simulation.network().track(track);
-                                let name = track.and_then(|track| track.name.as_deref());
-                                name.unwrap_or("(none)").to_owned()
-                            }
-                        };
-                        let mut guard = judge.lock().unwrap();
-                        if guard
-                            .signal_passed_at_danger(vehicle, &signal, &settings)
-                            .is_none()
-                        {
-                            let text = format!(
-                                "test: {vehicle} passed signal {signal} at danger at {:.1} s, allowed by test.fail_if_stop_overran",
-                                guard.time()
-                            );
-                            words::line(&mut log, now, &text);
-                        }
-                    }
-                    Told::Station(visit) => {
-                        if let Some(text) = Teller::station(&simulation, by, &visit) {
-                            words::line(&mut log, now, &text);
-                        }
-                    }
-                    _ => {}
-                },
                 Happening::Script { error, text } => {
                     words::line(&mut log, now, &format!("script: {text}"));
                     if error {
@@ -667,7 +680,11 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
                     }
                 }
                 Happening::Message(text) => words::line(&mut log, now, &format!("message: {text}")),
-                _ => {}
+                happening => {
+                    if let Some(text) = teller.happened(&simulation, &happening) {
+                        words::line(&mut log, now, &text);
+                    }
+                }
             }
         }
         for text in teller.power(&simulation) {
@@ -773,6 +790,7 @@ pub fn run_scenery(files: Vfs, config: &TrialConfig) -> TrialOutcome {
         log,
         errors,
         blackbox,
+        content: (!config.snapshots_at.is_empty()).then_some(content),
     }
 }
 

@@ -7,7 +7,7 @@ use rsz_vehicle_def::fiz::{Start, Starts, TrainKind};
 
 use super::converter::converter_switch;
 use super::main_switch::main_switch;
-use super::sources::genset_selected;
+use super::sources::{collector_min_voltage, genset_selected};
 use super::state::PantographAir;
 use super::train_line::trainset_high_voltage;
 use crate::definition::VehicleDefinition;
@@ -161,8 +161,7 @@ fn trip(turn: &mut Turn<'_, '_>) {
         let _ = converter_switch(turn, false, Scope::Unit);
         return;
     }
-    let collector = turn.definition().fiz.power.engine.collector();
-    let least = collector.map_or(0.0, |collector| collector.min_voltage);
+    let least = collector_min_voltage(turn.definition(), turn.state());
     if trainset_high_voltage(turn) < least && !genset_selected(turn.state()) {
         let _ = main_switch(turn, false, Scope::Local);
     }

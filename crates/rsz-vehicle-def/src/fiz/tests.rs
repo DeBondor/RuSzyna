@@ -8,7 +8,7 @@ use rsz_text::{Diagnostics, MemoryFiles, NoFiles, Severity};
 use super::*;
 
 /// A coach made up for the tests.
-const WAGON: &str = "\
+pub(super) const WAGON: &str = "\
 Param. Category=train M=42200 Mred=1600 Vmax=120
 Load: MaxLoad=10 LoadQ=pieces LoadAccepted=passengers
 Dimensions: L=26.8 H=4 W=2.8 Cx=0.2
@@ -19,7 +19,7 @@ Cntrl. BrakeSystem=Pneumatic LocalBrake=ManualBrake BrakeDelays=GPR
 
 ";
 
-fn read(text: &str) -> (FizDef, Vec<String>) {
+pub(super) fn read(text: &str) -> (FizDef, Vec<String>) {
     let diagnostics = Diagnostics::default();
     let def = read_fiz_text(&NoFiles, "", "test.fiz", text, &diagnostics);
     let faults = diagnostics
@@ -30,7 +30,7 @@ fn read(text: &str) -> (FizDef, Vec<String>) {
 }
 
 /// The wagon with more lines, which must have no faults.
-fn wagon(more: &str) -> FizDef {
+pub(super) fn wagon(more: &str) -> FizDef {
     let (def, faults) = read(&format!("{WAGON}{more}"));
     assert!(faults.is_empty(), "{faults:?}");
     def

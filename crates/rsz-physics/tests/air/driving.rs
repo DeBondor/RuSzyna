@@ -201,6 +201,7 @@ fn limited(most: [f64; 3]) -> Option<([f64; 3], f64)> {
             .add(definition, i32::from(index == 0), FULL_COUPLING, 0.0);
     }
     let mut driven = Driven {
+        lead: 0,
         engine: (0..3)
             .find(|&index| train.train.vehicle(index).definition().power() > 1.0)
             .unwrap(),

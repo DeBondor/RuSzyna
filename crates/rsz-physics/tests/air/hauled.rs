@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_pullee.cpp, tests/unit/test_brakes.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_pullee.cpp, tests/unit/test_brakes.cpp, tests/unit/test_air_hauled_dead.cpp
 //! Vehicles hauled dead behind an EU07, joined by the hook and the brake hose alone, as they are and made ready for it
 //! (`PulleeModeSwitch`): their spring brakes, their emergency brakes, their valves.
 
 use std::sync::Arc;
 
 use rsz_brakes::{DistributorKind, HandlePosition};
+use rsz_physics::air::suspension_pressure;
 use rsz_physics::types::{CabActions, Scope};
 use rsz_physics::{VehicleCommand, VehicleDefinition};
 use rsz_vehicle_def::fiz::CouplerKind;
 
 use crate::real::VEHICLES;
-use crate::train::{FULL_COUPLING, FULL_LEVER, HOOK_AND_BRAKE_HOSE, Train, changed, real};
+use crate::train::{FULL_COUPLING, FULL_LEVER, HOOK_AND_BRAKE_HOSE, Train, assert_near, changed, real};
 
 const VECTRON: &str = "vectron_v1/wariant_7w";
 
@@ -375,4 +376,73 @@ fn the_battery_of_a_vehicle_made_ready_stays_off() {
     assert_eq!(train.brakes(0).emergency_valve.flow, 0.0);
     assert!(train.command(0, VehicleCommand::PulleeModeSwitch { on: false }));
     assert!(train.command(0, battery));
+}
+
+const IMPULS: &str = "pkp/impuls_v1/31we-a_pr";
+
+/// The main pipe of an empty unit after five minutes in a train whose brake pipe is at 5 bar.
+fn main_pipe(changes: &[(&str, &str, &str)], prepared: bool) -> Option<f64> {
+    let mut train = Train::of(changed(IMPULS, changes)?);
+    train.empty_main(0);
+    train.hold_pipe(0, 5.0);
+    if prepared {
+        assert!(prepare(&mut train, 0));
+    }
+    train.run(300.0);
+    Some(train.air(0).main_pipe.pressure)
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_brake_pipe_feeds_the_main_pipe_of_a_unit_hauled_dead_through_a_check_valve() {
+    // a key of the newer original
+    let key = [("Brake:", "HaulSupply", "0.1")];
+    let Some(fed) = main_pipe(&key, true) else { return };
+    assert!(fed > 4.0 && fed <= 5.01, "{fed} bar");
+    // neither without the key, nor in a vehicle which isn't prepared for it
+    for (changes, prepared) in [(&[][..], true), (&key[..], false)] {
+        let pressure = main_pipe(changes, prepared).unwrap();
+        assert!(pressure < 0.5, "{pressure} bar");
+    }
+}
+
+const SPRINGS: [(&str, &str, &str); 2] = [("Brake:", "SuspVolume", "75"), ("Brake:", "SuspMinPress", "6.2")];
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_brakes_fill_before_the_air_springs() {
+    let filled = |pipe: f64| {
+        let mut train = Train::of(changed(IMPULS, &SPRINGS)?);
+        train.vehicle_mut(0).state.air.suspension_air = 0.0;
+        train.hold_reservoir(0, pipe);
+        for _ in 0..6000 {
+            let main = &mut train.vehicle_mut(0).state.air.main_pipe;
+            main.reservoir.fill(pipe);
+            main.pressure = pipe;
+            train.step();
+        }
+        let vehicle = train.vehicle(0);
+        Some(suspension_pressure(vehicle.definition(), &vehicle.state.air))
+    };
+    let Some(low) = filled(6.0) else { return };
+    assert_eq!(low, 0.0);
+    let high = filled(8.0).unwrap();
+    assert!(high > 7.0 && high <= 8.01, "{high} bar");
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_air_springs_start_with_the_pressure_of_the_unit_in_a_car_without_a_reservoir_too() {
+    for speed in [0.0, 60.0] {
+        let filled = |reservoir: &str| {
+            let mut changes = SPRINGS.to_vec();
+            changes.extend([("Brake:", "MinCP", "8.5"), ("Brake:", "Vv", reservoir)]);
+            let train = Train::running(changed(IMPULS, &changes)?, speed);
+            let vehicle = train.vehicle(0);
+            Some(suspension_pressure(vehicle.definition(), &vehicle.state.air))
+        };
+        let Some(with) = filled("0.25") else { return };
+        assert!(with > 4.0, "{speed} km/h: {with} bar");
+        assert_near(filled("0").unwrap(), with, 1e-5);
+    }
 }

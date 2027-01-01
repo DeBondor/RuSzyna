@@ -50,10 +50,11 @@ rsz-check test --game D:/MaSzyna --cases tests/scenarios/cases eu07_td_timetable
 ```
 
 The codes are those of the original: 0 pass, 10 fail, 11 signal passed at danger, 12 timeout, 13 standstill, 14 error, 15 derailment; for case
-files 0 if all went as expected, else 1. `eu07_td_road_crossing_hit` needs the ground, so it fails with `--no-assets`, as in the original: nothing
-but the soft ground beside the road trips the car over, and without ground everything is asphalt to it. What a case adds goes into a folder for temporary files over the game, never into it. `--out` keeps the log,
-`<vehicle>.dat` and the black box. The log has the words of the original, for the cases look for them; where a case only asks that a line is missing
-which our log never has, that is told, as it proves nothing. `WORDS` instead of `FAIL` is a case which failed for such lines only. Cases run side by side as the free memory allows, or `-j` at once. The work is done by `rsz_sim::trial`; the
+files 0 if all went as expected, else 1. Cases marked `needs_models` are left out with `--no-assets`, as they can't pass so, and the road
+vehicles are left out too unless the case has `test.roadtraffic yes` in its `ini`. What a case adds goes into a folder for temporary files over the game, never into it. `--out` keeps the log,
+`<vehicle>.dat` and the black box. The log has the words of the original, for the cases look for them; what it has no words for is in `UNTOLD` of
+`rsz_sim::trial`, and where a case asks that such a line is missing, that is told, as it proves nothing. `WORDS` instead of `FAIL` is a case
+which failed for such lines only. Cases run side by side as the free memory allows, or `-j` at once, with `--threads` each. The work is done by `rsz_sim::trial`; the
 feature `trial`, on by default, brings it along, and the launcher goes without it.
 
 ## The library

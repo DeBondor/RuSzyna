@@ -20,7 +20,8 @@ use crate::state::VehicleState;
 use crate::types::{LoadExchange, Operation, Scope};
 use state::LoadState;
 
-pub use exchange::{exchange_by_command, loading_done};
+pub(crate) use exchange::end_replaced;
+pub use exchange::{exchange_by_command, exchanging_by_command, loading_done};
 
 /// The name of a load which isn't one: it raises the pantographs of a vehicle as a scenery puts it down.
 const PANTOGRAPHS: &str = "pantstate";

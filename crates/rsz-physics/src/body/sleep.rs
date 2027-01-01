@@ -7,6 +7,7 @@ use rsz_core::End;
 use super::state::SleepingBrakes;
 use crate::event::Event;
 use crate::fleet::Turn;
+use crate::load;
 use crate::settings::Settings;
 use crate::state::VehicleState;
 use crate::types::WakeCause;
@@ -97,6 +98,8 @@ pub fn decide(turn: &mut Turn<'_, '_>) -> bool {
         || accelerates
         || state.body.since_switching < AWAKE_AFTER_SWITCHING
         || turn.definition().is_multiple_unit()
+        // till the end of the exchange (MaSzyna-EU07/maszyna#1346)
+        || load::exchanging_by_command(state)
         // a boiler goes on standing still too: its fire burns, its pump takes steam
         || turn.definition().steam.is_some();
     let awake = active || neighbour_moves(turn, End::Front) || neighbour_moves(turn, End::Rear);

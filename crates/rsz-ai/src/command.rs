@@ -9,6 +9,8 @@ use rsz_scenery::Name;
 use rsz_track::road::RoadOrder;
 use serde::{Deserialize, Serialize};
 
+use crate::signal_scope::SpeedEnd;
+
 /// A command for a driver, by its text. The numbers with it are given apart: two of them, whatever the command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command<'a> {
@@ -135,6 +137,8 @@ pub struct Reading {
     pub to_take: bool,
     /// An order of a road for those who drive on it: a closed level crossing, a junction to give way at (`road_order`).
     pub of_road: bool,
+    /// Where the speed it gives ends, for a signal written as a statement of the scenery.
+    pub speed_end: SpeedEnd,
 }
 
 impl Reading {
@@ -151,6 +155,7 @@ impl Reading {
             cell: sign.cell,
             to_take: sign.to_take,
             of_road: false,
+            speed_end: SpeedEnd::Unknown,
         }
     }
 
@@ -165,6 +170,7 @@ impl Reading {
             cell: None,
             to_take: false,
             of_road: true,
+            speed_end: SpeedEnd::Unknown,
         }
     }
 }

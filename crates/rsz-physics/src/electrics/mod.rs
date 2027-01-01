@@ -42,7 +42,7 @@ use state::{ElectricState, LowVoltage};
 pub use battery::{battery_switch, low_voltage_power_check, update_battery_voltage};
 pub use converter::{converter_check, converter_switch};
 pub use energy::count_energy;
-pub use genset::{genset_check, genset_fuel, genset_switch};
+pub use genset::{genset_auxiliary_power, genset_check, genset_fuel, genset_switch};
 pub use heating::{heating_check, heating_switch, heating_switch_local};
 pub use lights::{
     compartment_lights_switch, compartment_lights_switch_off, lights_check, step_dimmer_position,
@@ -53,8 +53,9 @@ pub use pantographs::{
     drop_all_pantographs, operate_pantograph_valve, operate_pantographs_valve, pantographs_check,
 };
 pub use sources::{
-    catenary_current, engine_source_voltage, genset_traction_power_limit, main_circuit_powered,
-    traction_supply_min_voltage, traction_supply_voltage,
+    catenary_current, collector_max_voltage, collector_min_voltage, engine_source_voltage,
+    genset_traction_power_limit, main_circuit_powered, select_supply_system, traction_supply_min_voltage,
+    traction_supply_trip_voltage, traction_supply_voltage,
 };
 pub use train_line::{
     all_power_couplers_check, power_couplers_check, trainset_high_voltage, trainset_voltage,

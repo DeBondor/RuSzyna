@@ -8,14 +8,18 @@
 use std::collections::BTreeMap;
 
 use rsz_core::{ByEnd, End, VehicleId};
+use rsz_physics::controllers::field_shunting::Attempt;
 use rsz_physics::types::{BySide, DoorClosure, LampSet};
 use rsz_vehicle_def::fiz::{BrakeSystem, Couplings};
 use serde::{Deserialize, Serialize};
 
 use crate::brake_charge::Charge;
+use crate::genset_takeover::Takeover;
 use crate::notching::Ammeter;
 use crate::orders::OrderList;
 use crate::power_stall::Reporter;
+use crate::powerless_section::Running;
+use crate::signal_scope::{SpeedEnd, SwitchArea};
 use crate::uphill_start::Progress;
 
 /// The acceleration from which a driver asks for power \[m/s2\] (`EU07_AI_ACCELERATION`).
@@ -69,6 +73,8 @@ pub struct DrivingFlags {
     pub connect: bool,
     /// Leads the train.
     pub primary: bool,
+    /// Drives a bank engine, in a train another driver leads (`banks`).
+    pub banks: bool,
     /// The train is late.
     pub late: bool,
     /// Doesn't draw up to a signal which doesn't let it go.
@@ -107,6 +113,11 @@ pub struct DrivingFlags {
     pub signal_pc6: bool,
     /// The scenery asked for the signal A1; nothing reads it yet.
     pub signal_a1: bool,
+    /// Told to stand while shunting: he stops and stands until he is told, or let by a signal, to go (`shuntHold`).
+    pub shunt_hold: bool,
+    /// Told to shunt at the stop point of a stop of his timetable, or to leave vehicles: the stop points don't count until he
+    /// drives a train again (`shuntPastStop`).
+    pub shunt_past_stop: bool,
 }
 
 impl Default for DrivingFlags {
@@ -137,6 +148,9 @@ impl Default for DrivingFlags {
             departure_warned: false,
             signal_pc6: false,
             signal_a1: false,
+            shunt_hold: false,
+            shunt_past_stop: false,
+            banks: false,
         }
     }
 }
@@ -260,6 +274,10 @@ pub struct Speeds {
     pub signal: f64,
     /// Of the last signal passed (`VelSignalLast`).
     pub signal_last: f64,
+    /// Where the speed of the last signal ends (`signalSpeedEnd`).
+    pub signal_speed_end: SpeedEnd,
+    /// The switches past it (`signalSwitches`).
+    pub signal_switches: SwitchArea,
     /// Of the next signal (`VelSignalNext`).
     pub signal_next: f64,
     /// Of the last limit for a stretch passed (`VelLimitLast`).
@@ -295,6 +313,8 @@ impl Default for Speeds {
             for_driver: -1.0,
             signal: 0.0,
             signal_last: -1.0,
+            signal_speed_end: SpeedEnd::Unknown,
+            signal_switches: SwitchArea::default(),
             signal_next: 0.0,
             limit_last: -1.0,
             road: -1.0,
@@ -361,6 +381,8 @@ pub struct Timers {
     pub radio: f64,
     /// Since the last line of the physics log (`LastUpdatedTime`).
     pub log: f64,
+    /// Until this time of `elapsed` a bus is to stand in a bay (`busStopHoldEnd`).
+    pub bus_stop_hold: f64,
 }
 
 impl Default for Timers {
@@ -379,6 +401,7 @@ impl Default for Timers {
             brake_held: 0.0,
             radio: 0.0,
             log: 0.0,
+            bus_stop_hold: -1.0,
         }
     }
 }
@@ -714,6 +737,8 @@ pub struct Power {
     pub voltage: f64,
     /// The wire.
     pub overhead: Overhead,
+    /// How a section run without power ahead has him run already (`powerlessAhead`).
+    pub powerless_ahead: Running,
     /// The second position didn't take: back to 0 and again (`Need_TryAgain`).
     pub try_again: bool,
     /// A start on which the wheels slipped goes on with sand (`sandedStart.active`).
@@ -722,12 +747,18 @@ pub struct Power {
     pub slip_step_time: Option<f64>,
     /// The ammeter of a diesel-electric.
     pub ammeter: Ammeter,
+    /// When he last took a position off for the overspeed relay of the excitation \[s\] (`overspeedStepBackTime`).
+    pub overspeed_step_time: Option<f64>,
     /// The demand of a diesel unit in per cent (`DizelPercentage`).
     pub diesel_percent: i32,
     /// The same as the speed lets it (`DizelPercentage_Speed`).
     pub diesel_percent_for_speed: i32,
     /// The engine is too cold to be loaded (`IsHeatingTemperatureTooLow`).
     pub too_cold: bool,
+    /// What he keeps of the button of the field shunting between his looks (`shuntButton`).
+    pub shunt_button: Attempt,
+    /// What he knows of the generator set of a dual-mode vehicle (`m_gensettakeover`).
+    pub genset: Takeover,
     /// What he told of standing without voltage.
     pub stall: Reporter,
     /// He has told a road vehicle what he asks for (`roadDemandHanded`).

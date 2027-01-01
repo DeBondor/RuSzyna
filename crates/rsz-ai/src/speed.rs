@@ -58,8 +58,15 @@ impl Driver {
         self.speeds.next = -1.0;
         if !orders.any(Orders::OBEY_TRAIN.with(Orders::BANK)) {
             let speed = self.assignment.shunt_speed;
-            self.set_velocity(scene, speed, speed, StopReason::None);
+            // told to stand he stops wherever he is; the speed ahead stays that of shunting, for what lies ahead isn't what
+            // stops him (pull request 1335)
+            let held = self.flags.shunt_hold && orders.any(Orders::SHUNTING);
+            self.set_velocity(scene, if held { 0.0 } else { speed }, speed, StopReason::None);
             self.speeds.desired = least_speed(self.speeds.desired, speed);
+        } else {
+            // a train again, by an order or by a signal: it stops at its stops as any train
+            self.flags.shunt_hold = false;
+            self.flags.shunt_past_stop = false;
         }
         if orders.any(Orders::DISCONNECT) {
             self.set_velocity_for_uncoupling(scene);
@@ -243,6 +250,12 @@ impl Driver {
         }
     }
 
+    /// A bus is to stand where it is, in a bay beside the road. It is told so again and again, and goes on within a second once it no
+    /// longer is (`HoldAtBusStop`). It isn't in REF but in the newer MaSzyna.
+    pub fn hold_at_bus_stop(&mut self) {
+        self.timers.bus_stop_hold = self.timers.elapsed + 1.0;
+    }
+
     /// The limits of the track and of the signals, and the passengers at a stop (`adjust_desired_speed_for_limits`).
     fn adjust_speed_for_limits(&mut self, scene: &mut Scene<'_, '_>) {
         let Some(own) = scene.body(self.vehicle) else {
@@ -258,6 +271,10 @@ impl Driver {
         if self.service.exchange_time > 0.0 || speed > 2.0 {
             // going off ends it
             self.wait(f64::from(self.service.exchange_time));
+        }
+        if self.timers.elapsed < self.timers.bus_stop_hold {
+            // a bus in a bay, whatever lies ahead of it
+            self.speeds.desired = 0.0;
         }
         if self.timers.stop < 0.0 {
             self.speeds.desired = 0.0;

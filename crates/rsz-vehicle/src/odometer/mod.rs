@@ -326,6 +326,13 @@ pub fn read_legacy(text: &str) -> Option<f64> {
 /// The files the screens in Python could have kept the state of a vehicle in, relative to the folder of the vehicle and
 /// to that of the scripts.
 pub fn legacy_files(vehicle: &str) -> LegacyFiles {
+    // a part of the name of a file, not a path
+    if vehicle.contains(['/', '\\', ':', '\0']) {
+        return LegacyFiles {
+            in_vehicle_folder: None,
+            in_scripts: None,
+        };
+    }
     // the renderers of the units drop the letter of the car, the file is the unit's
     let mut unit = vehicle.to_owned();
     unit.pop();
@@ -345,9 +352,48 @@ pub struct LegacyFiles {
     pub in_scripts: Option<String>,
 }
 
-/// The made up state of a vehicle \[km\], always the same for the same name.
+/// The name of the unit a car is of: its name without the letters of the car, one or two after a digit, which stand before the
+/// number of the overhaul if there is one (`EN57-2062RA'21`). Any other name stays as it is.
+pub fn unit_name(vehicle: &str) -> String {
+    let name = vehicle.as_bytes();
+    let before = |end: usize, is: fn(&u8) -> bool| {
+        name[..end]
+            .iter()
+            .rposition(|byte| !is(byte))
+            .map_or(0, |last| last + 1)
+    };
+    let overhaul = before(name.len(), u8::is_ascii_digit);
+    let end = if overhaul < name.len() && overhaul > 0 && name[overhaul - 1] == b'\'' {
+        overhaul - 1
+    } else {
+        name.len()
+    };
+    let begin = before(end, u8::is_ascii_alphabetic);
+    let is_car = (1..=2).contains(&(end - begin)) && begin > 0 && name[begin - 1].is_ascii_digit();
+    if is_car {
+        // the letters cut out are of ASCII, and so the rest is whole
+        format!("{}{}", &vehicle[..begin], &vehicle[end..])
+    } else {
+        vehicle.to_owned()
+    }
+}
+
+/// The made up state of a vehicle \[km\], always the same for the same name, and for all the cars of a unit.
 pub fn guessed_state(vehicle: &str) -> f64 {
-    let hash = vehicle.bytes().fold(14_695_981_039_346_656_037u64, |hash, byte| {
+    name_state(&unit_name(vehicle))
+}
+
+/// The made up state a saved one was counted from. Before the cars of a unit shared one it was made up of the whole name of the
+/// car: of the two it is the larger one the saved one can have been counted from, for vehicles run less than they start with.
+fn saved_guess(vehicle: &str, saved: f64) -> f64 {
+    let (unit, car) = (guessed_state(vehicle), name_state(vehicle));
+    let larger = unit.max(car);
+    saved.min(if larger <= saved { larger } else { unit.min(car) })
+}
+
+/// The made up state of a name \[km\].
+fn name_state(name: &str) -> f64 {
+    let hash = name.bytes().fold(14_695_981_039_346_656_037u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(1_099_511_628_211)
     });
     10_000.0 + (hash % 490_000) as f64
@@ -370,7 +416,7 @@ pub fn starting_state(store: &Store, vehicle: &str, legacy: Option<f64>) -> Odom
     match (store.find(vehicle), legacy) {
         (Some(saved), _) if store.is_guessed(vehicle) => Odometer {
             // it ran with a made up state before a cab with a known one loaded it; that part of it stays replaceable
-            guess: saved.min(guessed_state(vehicle)),
+            guess: saved_guess(vehicle, saved),
             ..started(saved, OdometerSource::Guessed)
         },
         (Some(saved), _) => started(saved, OdometerSource::Saved),

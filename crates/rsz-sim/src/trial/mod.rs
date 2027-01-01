@@ -8,6 +8,7 @@ mod logs;
 mod run;
 mod runner;
 mod snapshot;
+mod tidings;
 pub(crate) mod words;
 
 pub use ini::{ParsedIni, default_test_seed, parse_ini, seed_of};

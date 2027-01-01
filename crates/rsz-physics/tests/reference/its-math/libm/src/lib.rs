@@ -25,6 +25,20 @@ mod c {
         pub safe fn pow(x: f64, y: f64) -> f64;
         pub safe fn atan2(y: f64, x: f64) -> f64;
         pub safe fn hypot(x: f64, y: f64) -> f64;
+        pub safe fn exp2(x: f64) -> f64;
+        pub safe fn fma(x: f64, y: f64, z: f64) -> f64;
+        pub safe fn sinf(x: f32) -> f32;
+        pub safe fn cosf(x: f32) -> f32;
+        pub safe fn tanf(x: f32) -> f32;
+        pub safe fn asinf(x: f32) -> f32;
+        pub safe fn acosf(x: f32) -> f32;
+        pub safe fn atan2f(y: f32, x: f32) -> f32;
+        pub safe fn expf(x: f32) -> f32;
+        pub safe fn exp2f(x: f32) -> f32;
+        pub safe fn logf(x: f32) -> f32;
+        pub safe fn log2f(x: f32) -> f32;
+        pub safe fn powf(x: f32, y: f32) -> f32;
+        pub safe fn fmaf(x: f32, y: f32, z: f32) -> f32;
     }
 }
 
@@ -36,15 +50,40 @@ fn extend_precision() {
 }
 
 macro_rules! functions {
-    ($($name:ident($($argument:ident),*);)*) => {
-        $(pub fn $name($($argument: f64),*) -> f64 {
+    ($number:ty: $($name:ident($($argument:ident),*);)*) => {
+        $(pub fn $name($($argument: $number),*) -> $number {
             extend_precision();
             c::$name($($argument),*)
         })*
     };
 }
 
-functions! {
+functions! { f64:
     exp(x); log(x); log10(x); log2(x); sin(x); cos(x); tan(x); asin(x); acos(x); atan(x); sinh(x); cosh(x); tanh(x); cbrt(x);
-    pow(x, y); atan2(y, x); hypot(x, y);
+    pow(x, y); atan2(y, x); hypot(x, y); exp2(x); fma(x, y, z);
 }
+
+// what glam asks for
+functions! { f32:
+    sinf(x); cosf(x); tanf(x); asinf(x); acosf(x); atan2f(y, x); expf(x); exp2f(x); logf(x); log2f(x); powf(x, y); fmaf(x, y, z);
+}
+
+pub fn sincos(x: f64) -> (f64, f64) {
+    (sin(x), cos(x))
+}
+
+pub fn sincosf(x: f32) -> (f32, f32) {
+    (sinf(x), cosf(x))
+}
+
+/// Those whose result is exact, whoever reckons it.
+macro_rules! exact {
+    ($number:ty: $($name:ident $method:ident;)*) => {
+        $(pub fn $name(x: $number) -> $number {
+            x.$method()
+        })*
+    };
+}
+
+exact! { f64: ceil ceil; floor floor; round round; trunc trunc; sqrt sqrt; }
+exact! { f32: ceilf ceil; floorf floor; roundf round; truncf trunc; sqrtf sqrt; }

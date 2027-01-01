@@ -11,7 +11,7 @@ use rsz_core::glam::DVec3;
 use rsz_core::{End, VehicleId, math};
 use rsz_physics::body::{braking, resistance};
 use rsz_physics::types::Damage;
-use rsz_physics::{Vehicle, VehicleState};
+use rsz_physics::{Vehicle, VehicleState, electrics};
 use rsz_track::Network;
 use rsz_vehicle_def::fiz::Couplings;
 
@@ -57,6 +57,8 @@ pub(super) const PERIOD: u32 = 10;
 /// \[bar/s\].
 const RELEASED: f64 = 0.4;
 const SETTLED: f64 = 0.05;
+/// So long without a voltage a running train goes on without its forces \[s\].
+const LONGEST_DEAD_TIME: f64 = 10.0;
 
 /// How a vehicle goes in a step of the world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +129,14 @@ fn is_late_stop(braked: bool, distance: f64, late: f64, stop: f64) -> bool {
 /// settled (`KinematicBrakesReleased`).
 fn are_released(brakes: f64, steady: bool) -> bool {
     steady && brakes <= RELEASED
+}
+
+/// Whether a running train has the power to go so: the engine of its driver works, and its raised pantographs haven't been without a
+/// voltage for long \[s\] (`KinematicPowered`). One without it goes by its forces (pull request 657): its compressors stand, and the
+/// air its brakes take doesn't come back, which its driver has to see. The sections without a voltage a train coasts through are
+/// passed without them.
+fn is_powered(engine: bool, dead_time: f64) -> bool {
+    engine && dead_time < LONGEST_DEAD_TIME
 }
 
 /// Whether the driver has to stop soon, nearer than the train would brake to a stand in. For one going without its forces, a stop
@@ -465,6 +475,42 @@ impl VehicleWorld {
         })
     }
 
+    /// How long a train has had no voltage at its raised pantographs \[s\]: any vehicle with it supplies the others. 0 for a train
+    /// with none raised (`kinematicDeadTime`).
+    fn dead_time(&self, train: &[VehicleId]) -> f64 {
+        train
+            .iter()
+            .filter_map(|id| self.dead_time_of(*id))
+            .reduce(f64::min)
+            .unwrap_or(0.0)
+    }
+
+    /// The same of one vehicle, or none where it has no pantograph raised (`KinematicDeadTime`).
+    fn dead_time_of(&self, id: VehicleId) -> Option<f64> {
+        let (vehicle, body) = (self.vehicle(id)?, self.fleet.vehicle(id)?);
+        if vehicle.state.kinematics.active {
+            return vehicle.state.kinematics.dead_time;
+        }
+        // not by the voltage kept over a short gap of the wire, as in the original: with short frames a train just back by its forces
+        // would be decided for while it lasts, and go without them for ten seconds again
+        let supplied = || {
+            let least = electrics::sources::collector_min_voltage(body.definition(), &body.state);
+            let circuit = &body.state.electrics.pantograph_circuit;
+            circuit.supply_voltage >= least && circuit.no_voltage_time == 0.0
+        };
+        vehicle
+            .is_wire_powered(body)
+            .then(|| if supplied() { 0.0 } else { f64::INFINITY })
+    }
+
+    /// Tells whether the engine of the driver in a vehicle works: a train whose driver has none runs by its forces. Until he tells
+    /// it does.
+    pub fn set_engine_running(&mut self, id: VehicleId, running: bool) {
+        if let Some(vehicle) = self.vehicle_mut(id) {
+            vehicle.state.kinematics.engineless = !running;
+        }
+    }
+
     /// What the tick of a train decides: it goes on without its forces, starts or stops to (`decideKinematicConsist`).
     fn decide(
         &self,
@@ -516,7 +562,9 @@ impl VehicleWorld {
         let by_speed = if now.active && now.waiting {
             steady && waits
         } else if speed > if now.active { 0.0 } else { ENTRY_SPEED } {
-            (now.active || are_released(plan.brakes, steady)) && !is_stopping(&plan, speed, now.active)
+            is_powered(!now.engineless, self.dead_time(&train))
+                && (now.active || are_released(plan.brakes, steady))
+                && !is_stopping(&plan, speed, now.active)
         } else {
             !now.active && steady && standing_since.is_some_and(|since| self.time - since >= STANDING_TIME)
         };
@@ -630,6 +678,7 @@ impl VehicleWorld {
             return;
         }
         state.kinematics.resumed = true;
+        (state.kinematics.dead_time, state.kinematics.unwatched) = (None, 0.0);
         // the wires it touched as it set off are far behind
         state.contacts.iter_mut().for_each(|contact| contact.wire = None);
     }
@@ -647,6 +696,16 @@ mod tests {
         assert!(!are_released(2.2, true) && !are_released(0.41, true));
         // released, but a cylinder still filling or emptying
         assert!(!are_released(0.1, false));
+    }
+
+    #[test]
+    fn a_running_train_goes_so_only_with_its_power() {
+        assert!(is_powered(true, 0.0));
+        // without the engine of its driver
+        assert!(!is_powered(false, 0.0));
+        // through a section without a voltage, and where the line has none for long
+        assert!(is_powered(true, 6.0));
+        assert!(!is_powered(true, 10.0) && !is_powered(true, 600.0));
     }
 
     #[test]

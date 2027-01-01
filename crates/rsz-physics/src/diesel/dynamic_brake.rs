@@ -6,10 +6,12 @@ use rsz_vehicle_def::fiz::{DieselDynamicBrake, DynamicBrakeControl};
 
 use super::electric::{motor_current, set_force};
 use crate::controllers::positions;
+use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
 use crate::numbers::{clamp, min};
 use crate::state::VehicleState;
 use crate::traction;
+use crate::traction::circuits::CircuitView;
 
 /// How hard the driver asks it to brake, 0 to 1 (`dieselelectric_dynamic_brake_demand`).
 fn demand(turn: &mut Turn<'_, '_>, control: DynamicBrakeControl) -> f64 {
@@ -68,9 +70,26 @@ pub fn update_dynamic_brake(turn: &mut Turn<'_, '_>, dt: f64) {
             brake.rate * dt,
         );
     }
-    let state = turn.state_mut();
-    let force = level * limit(&brake, state);
+    let own = turn.own();
+    let (definition, state) = (own.definition, own.state);
     state.diesel.dynamic_brake.level = level;
+    if circuit_brakes(definition, state) {
+        // the force comes from the motors of the main circuit, with its step
+        return;
+    }
+    let force = level * limit(&brake, state);
+    give_force(definition, state, force);
+}
+
+/// The motors of the main circuit brake the vehicle by themselves: the dynamic brake sets their effort only
+/// (`DieselCircuitBrakes`, MaSzyna #1038).
+pub fn circuit_brakes(definition: &VehicleDefinition, state: &VehicleState) -> bool {
+    CircuitView::in_charge(definition, state).is_some_and(|circuit| circuit.has_own_dynamic_brake())
+}
+
+/// The force of the dynamic brake \[N\], and what the train brake takes from it.
+pub(super) fn give_force(definition: &VehicleDefinition, state: &mut VehicleState, force: f64) {
+    let brake = &definition.fiz.diesel_electric.dynamic_brake;
     state.diesel.dynamic_brake.force = force;
     state.air.brakes.electrodynamic.on = force > 0.0;
     if brake.blending {

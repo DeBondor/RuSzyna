@@ -116,6 +116,17 @@ pub fn main_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> CommandRe
 /// master controller.
 pub fn main_switch_local(turn: &mut Turn<'_, '_>, on: bool) {
     let before = turn.state().traction.main.line_breaker.closed;
+    let engine = &mut turn.state_mut().diesel.engine;
+    if !on && (engine.startup_requested || engine.ignition_requested) {
+        // an engine being started runs only once the pressure of the oil is up: stopped before that it doesn't start, and the
+        // pumps the start has put on go off (MaSzyna #1343)
+        (engine.startup_requested, engine.ignition_requested) = (false, false);
+        let diesel = &mut turn.state_mut().diesel;
+        for pump in [&mut diesel.water_pump, &mut diesel.fuel_pump] {
+            pump.active &= pump.enabled;
+        }
+        diesel.oil_pump.active &= diesel.oil_pump.enabled;
+    }
     if before == on || turn.definition().fiz.control.main_positions == 0 {
         return;
     }

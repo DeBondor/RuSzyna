@@ -237,6 +237,40 @@ fn a_shunter_stopped_stays_stopped_and_starts_again() {
 }
 
 #[test]
+fn an_engine_stopped_before_the_pressure_of_the_oil_is_up_does_not_start() {
+    for stopped in [false, true] {
+        // the oil pump runs from the start of the engine on, and takes a while to the least pressure
+        let fiz = Fiz::of(DIESEL_SHUNTER).set("Cntrl", "OilStart", "Automatic");
+        let mut bench = Bench::new(&fiz, 0.0);
+        bench.command(VehicleCommand::CabActivisation { enforce: false });
+        bench.command(VehicleCommand::BatterySwitch {
+            on: true,
+            scope: Scope::Consist,
+        });
+        bench.rig.run(20.0);
+        assert!(bench.main_switch(true));
+        bench.rig.run(1.0);
+        assert!(bench.state().diesel.engine.startup_requested && !bench.is_running());
+        assert!(bench.state().diesel.oil_pump.active);
+        if stopped {
+            // the cab takes the answer for the engine stopped
+            assert!(bench.main_switch(false));
+            assert!(!bench.state().diesel.engine.startup_requested);
+            bench.rig.run(1.0);
+            assert!(!bench.state().diesel.oil_pump.active);
+        }
+        bench.rig.run(40.0);
+        assert_eq!(bench.is_running(), !stopped);
+        if stopped {
+            // and it starts as usual the next time
+            assert!(bench.main_switch(true));
+            bench.rig.run(40.0);
+            assert!(is_idling(&bench));
+        }
+    }
+}
+
+#[test]
 fn an_engine_does_not_start_without_oil_fuel_or_with_a_fault() {
     let start = |spoil: &dyn Fn(&mut Bench)| {
         let mut bench = Bench::new(&Fiz::of(SM31_BOOK), 0.0);

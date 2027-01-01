@@ -9,46 +9,26 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use rsz_ai::told::{StationVisit, Visit};
+use rsz_ai::{Telling, Told};
 use rsz_core::{End, VehicleId};
 use rsz_events::crew::Decision;
 use rsz_physics::settings::CollisionModel;
 use rsz_physics::{Event, VehicleEvent};
 use rsz_vehicle::world::{Notice, Sign};
 
+use super::tidings;
+use crate::happening::Happening;
 use crate::record::off_axis;
 use crate::sim::{FRAME, Simulation};
 
 /// The log says nothing of these, so a check that they don't appear in it says nothing either.
-pub(super) const UNTOLD: [&str; 28] = [
-    "tracing through track",
-    "detected switch change",
-    "counted other axles",
-    "thrown under",
-    "gave way under",
-    "ran onto switch",
-    "derailed running forked, i",
-    "on a switch run through before",
-    "zwr02 from its points",
-    "monitor: .*zwr02",
-    "out of use until checked",
-    "buckled \\(event",
-    "overlap of the bodies",
-    "flank contacts:",
-    "road collisions:",
-    "no longer in contact",
-    "under its trusted speed",
-    "Catenary:",
-    "no overhead wire",
-    "no voltage in the overhead wire",
-    "bufferstop: autotest_stub end",
-    "by the models at the ends",
-    "couplings: ",
-    "Uncoupling",
-    "the driver was in charge of",
-    "PutValues",
-    "sound: loading",
-    "Bad data:",
-];
+pub(super) const UNTOLD: [&str; 2] = ["counted other axles", "SelfIllum"];
+
+/// What is told of a saved drive which is gone on from, as the original has it of a snapshot.
+pub(super) fn of_snapshot(text: &str) -> String {
+    text.replace("the drive", "the snapshot")
+        .replace(" it is a", " it's a")
+}
 
 /// Writes the log of a run.
 #[derive(Default)]
@@ -65,6 +45,8 @@ pub(super) struct Teller {
     overlap: (f64, String),
     /// When that is told next \[s\]; none once all of them rest.
     overlap_due: Option<f64>,
+    /// What was told of switches once and for all.
+    once: tidings::Once,
 }
 
 /// A line as the log of the original has it, with the seconds since the start.
@@ -105,6 +87,17 @@ pub(crate) fn crew(decision: Decision) -> &'static str {
         Decision::NoCab => "refused, the vehicle has no cab",
         Decision::DrivenFromElsewhere => "refused, the consist has a driver in charge in another vehicle",
     }
+}
+
+/// How many vehicles a driver who leaves was in charge of (`crew_remove`).
+pub(crate) fn in_charge(name: &str, count: usize) -> String {
+    let vehicles = if count == 1 { "vehicle" } else { "vehicles" };
+    format!("Crew: [{name}] the driver was in charge of {count} {vehicles}")
+}
+
+/// The command an event gives (`putvalues_event::run_`).
+pub(crate) fn put(text: &str, [first, second]: [f64; 2]) -> String {
+    format!("Type: PutValues - [{text}] [{first:.2}] [{second:.2}]")
 }
 
 /// What a memory cell holds (`TMemCell::LogValues`).
@@ -224,10 +217,15 @@ impl Teller {
             "physics.derailment.road_wreck" => {
                 format!("Bad driving: {own} wrecked in a road collision{why}")
             }
-            "physics.derailment.held_back" => format!("derailment monitor: data: {own} held on the rails"),
-            "physics.derailment.monitor_overturned" => format!("derailment monitor: {own} overturned"),
+            "physics.derailment.held_back" => {
+                tidings::criteria(simulation, event.vehicle, "", &message.numbers)
+            }
+            "physics.derailment.monitor_overturned" => {
+                tidings::criteria(simulation, event.vehicle, "overturned", &message.numbers)
+            }
             "physics.derailment.monitor_off_rails" => {
-                format!("derailment monitor: {own} derailed, the flange climbed the rail")
+                let what = "derailed, the flange climbed the rail";
+                tidings::criteria(simulation, event.vehicle, what, &message.numbers)
             }
             "physics.couplers.broke" => format!("Bad driving: {own} broke a coupler"),
             "physics.electrics.genset_running" => format!("Genset of {own}: running"),
@@ -273,6 +271,20 @@ impl Teller {
             }
             key => format!("{own}: {key} {:?}{why}", message.numbers),
         })
+    }
+
+    /// The line of anything which is one line in the log; an accident has several ([`Teller::accident`]).
+    pub fn happened(&mut self, simulation: &Simulation, happening: &Happening) -> Option<String> {
+        match happening {
+            Happening::Vehicle(event) => self.vehicle(simulation, event),
+            Happening::Sign(vehicle, sign) => Self::sign(simulation, *vehicle, sign),
+            Happening::Driver(Telling {
+                by,
+                what: Told::Station(visit),
+            }) => Self::station(simulation, *by, visit),
+            Happening::Driver(Telling { by, what }) => tidings::driver(simulation, *by, what),
+            other => self.once.say(simulation, other),
+        }
     }
 
     /// The lines of an accident, with what the memory cells of the scenery for it get.

@@ -82,12 +82,8 @@ fn repair(state: &mut VehicleState, end: End) {
     state.air.brakes.alarm_chain = false;
 }
 
-/// Repairs the broken coupler of an end, and the one it was joined with (`repair_coupler`). Returns whether it was broken.
-pub fn repair_coupler(turn: &mut Turn<'_, '_>, end: End) -> bool {
-    if !turn.state().couplers[end].broken {
-        return false;
-    }
-    repair(turn.state_mut(), end);
+/// Repairs the coupler the one of an end was joined with, if that is broken.
+pub(crate) fn repair_other_half(turn: &mut Turn<'_, '_>, end: End) {
     if let Some(coupled) = turn.state().couplers[end].coupled {
         turn.on(coupled.vehicle, |other| {
             if other.state().couplers[coupled.end].broken {
@@ -95,6 +91,15 @@ pub fn repair_coupler(turn: &mut Turn<'_, '_>, end: End) -> bool {
             }
         });
     }
+}
+
+/// Repairs the broken coupler of an end, and the one it was joined with (`repair_coupler`). Returns whether it was broken.
+pub fn repair_coupler(turn: &mut Turn<'_, '_>, end: End) -> bool {
+    if !turn.state().couplers[end].broken {
+        return false;
+    }
+    repair(turn.state_mut(), end);
+    repair_other_half(turn, end);
     turn.message(MessageKind::Information, "physics.couplers.repaired", &[], None);
     true
 }

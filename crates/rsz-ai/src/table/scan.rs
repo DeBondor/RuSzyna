@@ -16,8 +16,10 @@ use super::{PointFlags, Source, SpeedPoint};
 use crate::command::Reading;
 use crate::driver::Driver;
 use crate::orders::Orders;
+use crate::powerless_section::Running;
 use crate::scene::{Scene, SignId};
 use crate::signal_passing;
+use crate::signal_scope::SpeedEnd;
 use crate::state::{NO_MOVEMENT, least_speed};
 use crate::told::{SignalPassed, Told};
 
@@ -25,6 +27,10 @@ use crate::told::{SignalPassed, Told};
 const MOST_NEIGHBOURS: u32 = 3;
 /// The most tracks of one look: the content of a scenery may have them a millimetre long.
 const MOST_TRACKS: usize = 10_000;
+/// A place this far past the end of a road, the way it goes, is beyond the crossing there \[m\].
+const PAST_ENTRY: f64 = 3.0;
+/// How far from the middle of a road a sign of it may be \[m\].
+const ROADSIDE: f64 = 15.0;
 
 /// Where the search is (`RouteTraceState`).
 struct Trace {
@@ -78,6 +84,54 @@ fn project(path: &Segment, place: DVec3, forwards: bool) -> f64 {
     (if forwards { nearest } else { 1.0 - nearest }) * path.length()
 }
 
+/// The way from the entry of a crossing of roads to a place beside one of the roads out of it, 0 with none beside them \[m\]
+/// (`distanceBeyondCrossroads`). The way over isn't picked yet, so the road is the one the place lies by, and the crossing is
+/// taken straight. `inner` is on the road he comes by, a little before its end at `entry`.
+///
+/// REF counted to the crossing only, and a car stopped before it for a signal past it (pull request 588).
+fn beyond_crossing(network: &Network, crossing: TrackId, inner: DVec3, entry: DVec3, place: DVec3) -> f64 {
+    // a signal at the corner before the crossing lies by a road to the side too, and is to be stopped at before it: those beyond
+    // it are well past the end of his road, the way it goes
+    let ahead = entry - inner;
+    if (place - entry).dot(ahead) < PAST_ENTRY * ahead.length() {
+        return 0.0;
+    }
+    let roads = network.track(crossing).map_or(0, Track::roads);
+    let (mut distance, mut nearest) = (0.0, ROADSIDE);
+    // the start of a way over it and the end of another one are at each of the roads
+    let ends: &[(u8, u8)] = if roads == 4 {
+        &[(0, 0), (0, 1), (1, 0), (1, 1)]
+    } else {
+        &[(0, 0), (0, 1), (1, 0)]
+    };
+    for (way, end) in ends {
+        let Some((id, road)) = network
+            .onward(crossing, *way, *end)
+            .and_then(|(link, _)| Some((link.track, network.track(link.track)?)))
+        else {
+            continue;
+        };
+        let path = road.path(set_path(network, id, road, 0));
+        let ends = [path.end(0), path.end(1)];
+        let far = ends.map(|end| end.distance(entry));
+        if far[0].min(far[1]) < 0.1 {
+            // the one he comes by
+            continue;
+        }
+        let from_start = far[0] < far[1];
+        let position = path.nearest(place);
+        let along = (if from_start { position } else { 1.0 - position }) * path.length();
+        let aside = path.point(position).distance(place);
+        if along < 1.0 || aside >= nearest {
+            // on the crossing or before it, or beside another road
+            continue;
+        }
+        nearest = aside;
+        distance = far[usize::from(!from_start)] + along;
+    }
+    distance
+}
+
 /// The search for how far ahead an event is, whose place is beside this track or one of its neighbours
 /// (`GetDistanceToEvent`). It walks along the path in steps of about a metre for as long as it comes nearer.
 fn distance_to(
@@ -122,12 +176,16 @@ fn distance_to(
         let segment = if back { -length } else { length };
         let start = start + if at_once { 0.0 } else { segment };
         let next = onward(network, id, set, forwards);
-        let kind = next
-            .and_then(|(next, _)| network.track(next))
-            .map(|track| track.kind);
-        if kind == Some(TrackKind::Cross) {
-            // which way over a crossing isn't known yet
-            return start;
+        if let Some((crossing, _)) = next.filter(|(next, _)| is_crossing(network, *next)) {
+            // which way over a crossing isn't known yet, so the search doesn't go on past the roads out of it
+            let inner = path.point(if forwards { 1.0 - step } else { step });
+            let entry = path.end(usize::from(forwards));
+            let crossed = if at_once {
+                0.0
+            } else {
+                beyond_crossing(network, crossing, inner, entry, place)
+            };
+            return start + if back { -crossed } else { crossed };
         }
         let forwards = next.map_or(forwards, |(_, forwards)| forwards);
         return distance_to(
@@ -292,6 +350,8 @@ impl Driver {
             // a signal overrun at stop is no reason not to go back
             self.speeds.signal_last = -1.0;
         }
+        // which switches the last signal has isn't known any more
+        self.speeds.signal_speed_end = SpeedEnd::Unknown;
         self.table.direction = self.assignment.direction;
         let rear = scene.vehicle(self.train.ends[End::Rear])?;
         let axle = rear.axle();
@@ -367,6 +427,9 @@ impl Driver {
     /// A track the search comes to for the first time: its events, and itself where it matters (`traceRouteNewTrack`).
     fn trace_new_track(&mut self, scene: &mut Scene<'_, '_>, trace: &mut Trace, id: TrackId) {
         use PointFlags as F;
+        if scene.around.settings.tells_route {
+            scene.tell(self.vehicle, Told::Traced(id));
+        }
         for event in scene.around.signs.of_track(id, trace.forwards) {
             if self.table.lacks(event, trace.distance)
                 && let Some(reading) = scene.around.signs.read(event)
@@ -390,7 +453,9 @@ impl Driver {
             || scene.around.signs.changes_speed(id);
         let reverse = if trace.forwards { F::NONE } else { F::REVERSE };
         let counts = F::ENABLED.with(reverse);
-        if velocity == 0.0 || changes || velocity != self.table.last_velocity {
+        // the current is shut off before it
+        let powerless = scene.around.settings.powerless_ahead && track.overhead >= 0.0;
+        if velocity == 0.0 || changes || powerless || velocity != self.table.last_velocity {
             let mut point = SpeedPoint::of_track(network, Some(id), trace.distance, counts);
             point.limit_curve(curve);
             if track.kind == TrackKind::Cross {
@@ -498,6 +563,10 @@ impl Driver {
     fn trace_next_track(&mut self, scene: &Scene<'_, '_>, trace: &mut Trace, last: TrackId, next: TrackId) {
         use PointFlags as F;
         let network = scene.around.network;
+        if self.table.points.last().is_some_and(SpeedPoint::is_rails_end) {
+            // the rails don't end there any more: a turntable has joined them, or a switch was thrown
+            self.table.points.pop();
+        }
         let (before, after) = (network.velocity(last), network.velocity(next));
         if before > 0.0 && (before < after || after < 0.0) {
             match self
@@ -533,6 +602,10 @@ impl Driver {
         use PointFlags as F;
         let network = scene.around.network;
         let curve = self.curve_limit(scene, last);
+        if network.track(last).is_some_and(|track| track.way == Way::Rail) {
+            self.trace_rails_end(network, trace, last, curve);
+            return;
+        }
         let ends = F::ENABLED.with(F::TRACK_END);
         match self.table.points.last_mut() {
             Some(point) if point.track() == Some(last) => {
@@ -555,6 +628,39 @@ impl Driver {
                 self.table.points.push(point);
             }
         }
+    }
+
+    /// The rails end after this track (`traceRouteRailwayEnd`).
+    fn trace_rails_end(&mut self, network: &Network, trace: &Trace, last: TrackId, curve: f64) {
+        use PointFlags as F;
+        let track = match self.table.points.last_mut() {
+            Some(point) if point.is_rails_end() => {
+                // known already. A switch with nothing past either of its ways may have been thrown
+                point.beyond = length_as_set(network, last, 0);
+                return;
+            }
+            Some(point) if point.track() == Some(last) => {
+                // vehicles don't stop before a portal, they leave through it
+                if network.track(last).is_some_and(|track| track.portal) {
+                    return;
+                }
+                point.flags = point.flags.with(F::ENABLED);
+                point
+            }
+            _ => {
+                let mut flags = F::ENABLED;
+                flags.set(F::REVERSE, !trace.forwards);
+                let distance = trace.distance - trace.length;
+                let points = &mut self.table.points;
+                points.push(SpeedPoint::of_track(network, Some(last), distance, flags));
+                let Some(point) = points.last_mut() else { return };
+                point
+            }
+        };
+        track.limit_curve(curve);
+        let distance = track.distance;
+        let end = SpeedPoint::rails_end(network, last, distance, !trace.forwards);
+        self.table.points.push(end);
     }
 
     /// The speed the computer keeps to on the curve of a track without a limit \[km/h\]: the lowest its vehicles take there.
@@ -600,16 +706,22 @@ impl Driver {
     /// Takes the limits of the curves of the table anew, for the train and the driver of now (`limitCurves`).
     pub(crate) fn limit_curves(&mut self, scene: &Scene<'_, '_>) {
         for index in 0..self.table.points.len() {
-            if let Some(track) = self.table.points[index].track() {
+            let point = &self.table.points[index];
+            if let Some(track) = point.track().filter(|_| !point.is_rails_end()) {
                 let limit = self.curve_limit(scene, track);
                 self.table.points[index].limit_curve(limit);
             }
         }
     }
 
-    /// Looks along the way: what is in the table comes nearer, and what lies farther on is added (`TableCheck`,
-    /// `scan_route`).
+    /// Looks along the way, and for the sections without power on it (`scan_route`).
     pub(crate) fn scan_route(&mut self, scene: &mut Scene<'_, '_>, range: f64) {
+        self.check_table(scene, range);
+        self.scan_powerless_section(scene);
+    }
+
+    /// What is in the table comes nearer, and what lies farther on is added (`TableCheck`).
+    pub(crate) fn check_table(&mut self, scene: &mut Scene<'_, '_>, range: f64) {
         if self.table.direction != self.assignment.direction {
             self.trace_route(scene, range);
             self.table.sort();
@@ -678,6 +790,9 @@ impl Driver {
     /// A switch was thrown: what lies beyond it is forgotten, and searched for again (`tableRescanFrom`).
     fn rescan_from(&mut self, scene: &mut Scene<'_, '_>, index: usize, range: f64) {
         let switch = self.table.points[index].track();
+        if let Some(switch) = switch {
+            scene.tell(self.vehicle, Told::SwitchThrown(switch));
+        }
         self.table.forget_watched_from(self.table.points[index].distance);
         let keep = self
             .table
@@ -698,9 +813,10 @@ impl Driver {
     fn check_passed_point(&mut self, scene: &Scene<'_, '_>, index: usize) {
         use PointFlags as F;
         let point = self.table.points[index];
+        let powerless = self.powerless_at(scene, &point) != Running::Usual;
         let point_now = &mut self.table.points[index];
         match point.source {
-            Some(Source::Track(track)) => {
+            Some(Source::Track(track)) if !point.is_rails_end() => {
                 let length = length_as_set(scene.around.network, track, point.route);
                 if point.distance + length < -self.train.length {
                     point_now.flags = point.flags.without(F::ENABLED);
@@ -708,6 +824,7 @@ impl Driver {
                     && point.flags.any(F::ELAPSED)
                     && !point.flags.any(F::SWITCH)
                     && point.velocity < 0.0
+                    && !powerless
                 {
                     // under the train, neither a switch nor a crossing, and without a limit
                     point_now.drop_flags();

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::checks::{Check, Evidence, Finding};
+use super::checks::{Check, Evidence, Finding, Pattern};
 use super::judge::TestResult;
 
 /// Why a case can't be used.
@@ -120,8 +120,18 @@ pub struct FileVariant {
     pub replace: Vec<[String; 2]>,
 }
 
+/// A text of the scenery which somebody changed after the snapshot was taken: it is there once.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    /// What was there.
+    pub replace: String,
+    /// What is there now.
+    pub with: String,
+}
+
 /// A run from a snapshot which has to go on like the one it was taken in. Read, but not judged: that needs the snapshots.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SnapshotPlan {
     /// When it is taken \[s\].
@@ -134,6 +144,33 @@ pub struct SnapshotPlan {
     /// How far apart the two may be.
     #[serde(default)]
     pub tolerances: BTreeMap<String, f64>,
+    /// What is changed in the scenery before the snapshot is loaded.
+    #[serde(default)]
+    pub changes: Vec<Change>,
+    /// Lines of the settings for the run which is saved.
+    #[serde(default)]
+    pub ini: Vec<String>,
+    /// Lines of the settings for the run from the snapshot.
+    #[serde(default)]
+    pub load_ini: Vec<String>,
+    /// The snapshot isn't to be loaded, and the log says so.
+    pub refused: Option<Pattern>,
+}
+
+impl SnapshotPlan {
+    /// The scenery as it is when the snapshot is loaded.
+    pub fn changed(&self, mut scenery: String, vehicle: &str) -> Result<String, CaseFault> {
+        for change in &self.changes {
+            let [old, new] = [&change.replace, &change.with].map(|text| text.replace("{{vehicle}}", vehicle));
+            let count = scenery.matches(&old).count();
+            if count != 1 {
+                let fault = format!("the scenery has \"{old}\" {count} times, not once (changes)");
+                return Err(CaseFault::Unfit(fault));
+            }
+            scenery = scenery.replace(&old, &new);
+        }
+        Ok(scenery)
+    }
 }
 
 /// A case, as its file has it. The keys are explained in README.md of the crate.
@@ -186,6 +223,8 @@ pub struct Case {
     pub(super) vars: BTreeMap<String, Value>,
     /// A timetable beside the case.
     pub timetable: Option<String>,
+    /// A script in Lua beside the case; the fragment names it `{{script}}`.
+    pub script: Option<String>,
     /// Vehicles of its own.
     #[serde(default)]
     pub vehicle_variants: Vec<VehicleVariant>,

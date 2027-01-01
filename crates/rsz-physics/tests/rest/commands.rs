@@ -10,10 +10,11 @@ use rsz_physics::VehicleCommand as C;
 use rsz_physics::commands::relay::{put_command, run_internal_command, set_internal_command};
 use rsz_physics::commands::run::run_command;
 use rsz_physics::commands::{WireCommand, parse_wire_command};
+use rsz_physics::controllers::rows;
 use rsz_physics::types::{Operation, Scope, Side};
 use rsz_vehicle_def::fiz::Couplings;
 
-use crate::train::{FULL_COUPLING, HOOK_AND_BRAKE_HOSE, Text, Train, assert_near, real};
+use crate::train::{FULL_COUPLING, HOOK_AND_BRAKE_HOSE, Text, Train, assert_near, changed, real};
 
 const WHOLE: Scope = Scope::Consist;
 
@@ -305,6 +306,153 @@ proptest! {
             train.step();
             let amount = train.state(0).load.amount;
             prop_assert!((0.0..=20.0).contains(&amount), "{amount}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_current_of_the_automatic_start_doesnt_wait_in_a_vehicle_which_has_it() {
+    let Some(mut train) = real("4e_v1/4e").map(Train::of) else {
+        return;
+    };
+    let series = train.vehicle(0).definition().fiz.series.clone();
+    let (low, high) = (series.min_current_low, series.min_current_high);
+    assert!(high > low);
+    let current = |train: &Train| train.state(0).traction.min_current;
+    let switch = |on| C::MinCurrentSwitch { on };
+    let give = |train: &mut Train| {
+        train.turn(0, |turn| {
+            set_internal_command(turn, WireCommand::MinCurrentSwitch, 1.0, 1.0, Couplings::CONTROL);
+            run_internal_command(turn)
+        })
+    };
+    assert_eq!(current(&train), low);
+    train.command(0, switch(true));
+    assert_eq!(current(&train), high);
+    assert!(give(&mut train));
+    assert_eq!(train.state(0).pending_command.command, None);
+    // the switch of its own cab holds, the command doesn't set the high current back
+    train.command(0, switch(false));
+    train.run(0.1);
+    assert_eq!(current(&train), low);
+    // nor in a vehicle without the switch
+    let mut wagon = Train::of(real("3wl_v2/3wl").unwrap());
+    assert!(give(&mut wagon));
+    assert_eq!(wagon.state(0).pending_command.command, None);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_blowers_switched_by_hand_follow_the_switch_of_the_cab() {
+    for path in ["su45_v2/301d", "su46_v2/303d"] {
+        let Some(definition) = real(path) else { return };
+        let mut train = Train::new();
+        for cab in [1, 0] {
+            train.add(definition.clone(), cab, FULL_COUPLING, 0.0);
+        }
+        train.command(0, C::CabActivisation { enforce: false });
+        for end in End::BOTH {
+            let scope = WHOLE;
+            for on in [true, false] {
+                train.command(0, C::MotorBlowersSwitch { on, end, scope });
+                for car in 0..2 {
+                    assert_eq!(train.state(car).traction.blowers[end].enabled, on, "{path} {car}");
+                }
+            }
+            for on in [true, false] {
+                train.command(0, C::MotorBlowersSwitchOff { on, end, scope });
+                assert_eq!(train.state(1).traction.blowers[end].disabled, on, "{path}");
+            }
+        }
+    }
+    // those which start with the converter don't take it
+    let mut unit = Train::of(real("elf_v1/21we-a").unwrap());
+    for (command, end) in [
+        (WireCommand::MotorBlowersFrontSwitch, End::Front),
+        (WireCommand::MotorBlowersRearSwitch, End::Rear),
+    ] {
+        let enabled = unit.state(0).traction.blowers[end].enabled;
+        let asked = if enabled { 0.0 } else { 1.0 };
+        run(&mut unit, 0, command, (asked, 1.0), Couplings::CONTROL);
+        assert_eq!(unit.state(0).traction.blowers[end].enabled, enabled);
+    }
+}
+
+/// A train of the SN61 with everything ready for its engines to start: the battery, the cab and the pumps on, the pressure of the
+/// oil up, and the controller at the first position which gives them fuel.
+fn railcars(count: usize, changes: &[(&str, &str, &str)]) -> Option<Train> {
+    let mut train = Train::new();
+    for at in 0..count {
+        let coupling = if at == 0 {
+            Couplings::default()
+        } else {
+            FULL_COUPLING
+        };
+        train.add(
+            changed("pkp/sn61_v2/sn61", changes)?,
+            i32::from(at == 0),
+            coupling,
+            0.0,
+        );
+    }
+    let scope = Scope::Consist;
+    train.command(0, C::BatterySwitch { on: true, scope });
+    train.command(0, C::CabActivisation { enforce: false });
+    train.command(0, C::OilPumpSwitch { on: true, scope });
+    train.command(0, C::FuelPumpSwitch { on: true, scope });
+    let gives_fuel = |train: &Train| {
+        let position = train.state(0).controllers.main;
+        rows::resistors(train.vehicle(0).definition(), position).motors != 0
+    };
+    while !gives_fuel(&train) && train.command(0, C::IncMainCtrl { speed: 1 }) {}
+    train.run(20.0);
+    Some(train)
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn an_engine_stopped_while_it_is_started_stays_stopped_with_those_coupled_to_it() {
+    let scope = Scope::Consist;
+    for stopped in [false, true] {
+        let Some(mut train) = railcars(2, &[("Engine:", "OilMinPressure", "0.25")]) else {
+            return;
+        };
+        let running = |train: &Train, at: usize| {
+            let state = train.state(at);
+            let least = train.vehicle(at).definition().fiz.diesel.min_revolutions;
+            state.traction.main.line_breaker.closed && state.traction.revolutions > 0.5 * least
+        };
+        assert!(train.command(0, C::MainSwitch { on: true, scope }));
+        // the oil pump runs from the start of the engine on, and takes some 7 s to the least pressure
+        train.run(3.0);
+        for at in 0..2 {
+            let state = train.state(at);
+            assert!(state.diesel.engine.startup_requested && state.diesel.oil_pump.active);
+            assert!(!state.traction.main.line_breaker.closed);
+        }
+        if stopped {
+            // the cab takes the answer for the engine stopped
+            assert!(train.command(0, C::MainSwitch { on: false, scope }));
+            train.run(1.0);
+            for at in 0..2 {
+                let diesel = &train.state(at).diesel;
+                assert!(!diesel.engine.startup_requested && !diesel.oil_pump.active);
+            }
+        }
+        train.run(20.0);
+        for at in 0..2 {
+            assert_eq!(
+                train.state(at).traction.main.line_breaker.closed,
+                !stopped,
+                "{at}"
+            );
+        }
+        if stopped {
+            // and it starts as usual the next time
+            assert!(train.command(0, C::MainSwitch { on: true, scope }));
+            train.run(20.0);
+            assert!(running(&train, 0) && running(&train, 1));
         }
     }
 }

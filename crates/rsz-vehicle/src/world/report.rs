@@ -10,6 +10,7 @@ use rsz_track::Effect;
 use serde::{Deserialize, Serialize};
 
 use super::strikes::Strike;
+use super::tidings::Tiding;
 use crate::animation::mirrors::MirrorMove;
 use crate::joints::Clatter;
 
@@ -141,6 +142,8 @@ pub struct Report {
     pub strikes: Vec<Strike>,
     /// What is only heard and seen.
     pub signs: Vec<(VehicleId, Sign)>,
+    /// What only the log tells.
+    pub tidings: Vec<(VehicleId, Tiding)>,
     /// The vehicles which left the simulation.
     pub removed: Vec<VehicleId>,
     /// The trains were joined or parted anew: who drives what is to be looked at again.

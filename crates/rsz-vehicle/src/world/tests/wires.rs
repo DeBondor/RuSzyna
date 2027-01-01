@@ -53,7 +53,12 @@ fn under_wires(settings: Settings, heights: [f64; 4]) -> Scene {
             ..Traction::default()
         })));
     }
-    Scene::with(&layout, rsz_physics::Settings::default(), settings)
+    // nobody sits in the engines of these tests: held by its brakes one would fall asleep, and its pantographs with it
+    let physics = rsz_physics::Settings {
+        rest_when_held: false,
+        ..rsz_physics::Settings::default()
+    };
+    Scene::with(&layout, physics, settings)
 }
 
 /// A wagon with two pantographs of a common kind, 5 m off its middle, 4 m high.
@@ -205,9 +210,10 @@ fn ride_far_away(heights: [f64; 4]) {
         ..Settings::default()
     };
     let mut scene = under_wires(settings, heights);
-    scene.observers = vec![at(0.0, 90_000.0)];
     let id = scene.put_with("engine", "line", 60.0, |placing| placing.stock = electric());
     run_raised(&mut scene, id, [true, false], 10.0);
+    // the one who raised it goes far away
+    scene.observers = vec![at(0.0, 90_000.0)];
     let plan = Plan {
         velocity: 30.0,
         next_velocity: 30.0,
@@ -269,6 +275,71 @@ fn after_a_ride_without_its_forces_the_pantograph_is_at_the_wire_at_once() {
 #[test]
 fn a_lower_wire_doesnt_tear_it_off_after_a_ride_without_its_forces() {
     ride_far_away([WIRE, WIRE, WIRE - 0.5, WIRE - 0.5]);
+}
+
+/// An engine at 30 km/h under the wires with its pantograph up, far from everybody.
+fn far_engine() -> (Scene, VehicleId) {
+    let settings = Settings {
+        kinematic_radius: 1000.0,
+        ..Settings::default()
+    };
+    let mut scene = under_wires(settings, [WIRE; 4]);
+    let id = scene.put_with("engine", "line", 60.0, |placing| placing.stock = electric());
+    run_raised(&mut scene, id, [true, false], 10.0);
+    // the one who raised it goes far away
+    scene.observers = vec![at(0.0, 90_000.0)];
+    let plan = Plan {
+        velocity: 30.0,
+        next_velocity: 30.0,
+        next_distance: 9e3,
+        ..Plan::default()
+    };
+    let crew = Crew {
+        primary: true,
+        direction: 1,
+        plan: Some(plan),
+        ..Crew::default()
+    };
+    scene.world.set_crew(id, Some(crew));
+    scene.push(&[id], 30.0 / 3.6);
+    run_raised(&mut scene, id, [true, false], 2.0);
+    (scene, id)
+}
+
+fn goes_without_forces(scene: &Scene, id: VehicleId) -> bool {
+    scene.world.vehicle(id).expect("there").state.kinematics.active
+}
+
+#[test]
+fn a_train_goes_by_its_forces_once_it_has_had_no_voltage_for_ten_seconds() {
+    let (mut scene, id) = far_engine();
+    assert!(goes_without_forces(&scene, id));
+    // the front pantograph, 5 m before the middle, leaves the last span
+    while scene.place(id).z < 195.0 {
+        run_raised(&mut scene, id, [true, false], 0.1);
+        assert!(goes_without_forces(&scene, id));
+    }
+    // a section so short is passed without the forces
+    run_raised(&mut scene, id, [true, false], 7.0);
+    assert!(goes_without_forces(&scene, id));
+    // the wires are looked at once in a second or two, and the train is decided for as often
+    run_raised(&mut scene, id, [true, false], 7.0);
+    assert!(!goes_without_forces(&scene, id));
+    // and it doesn't go so again while it has none
+    run_raised(&mut scene, id, [true, false], 1.0);
+    assert!(!goes_without_forces(&scene, id));
+}
+
+#[test]
+fn a_running_train_without_an_engine_goes_by_its_forces() {
+    let (mut scene, id) = far_engine();
+    assert!(goes_without_forces(&scene, id));
+    scene.world.set_engine_running(id, false);
+    run_raised(&mut scene, id, [true, false], 1.0);
+    assert!(!goes_without_forces(&scene, id));
+    scene.world.set_engine_running(id, true);
+    run_raised(&mut scene, id, [true, false], 1.0);
+    assert!(goes_without_forces(&scene, id));
 }
 
 /// In so many frames every train is decided for at least once.

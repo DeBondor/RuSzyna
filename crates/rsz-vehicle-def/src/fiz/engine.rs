@@ -313,8 +313,9 @@ fn transmission(transmission: &mut Transmission, teeth: &str, line: &Line) {
             "Engine: Trans={teeth}: expected the teeth of the motor and of the wheels, as 18:79"
         ));
     }
-    transmission.motor_teeth = motor;
-    transmission.wheel_teeth = wheel.unwrap_or_default();
+    if let Some(wheel) = wheel {
+        (transmission.motor_teeth, transmission.wheel_teeth) = (motor, wheel);
+    }
     // a gear without the second number would stop the wheels
     transmission.ratio = match wheel {
         Some(wheel) if motor > 0 => f64::from(wheel) / f64::from(motor),

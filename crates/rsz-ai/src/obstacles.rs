@@ -41,7 +41,8 @@ struct Lookout {
 }
 
 impl Driver {
-    /// A signal on a track (`CheckTrackEventBackward`), read from a cell and on the right side of the train.
+    /// A signal on a track (`CheckTrackEventBackward`), read from a cell and on the right side of the train; of several the one
+    /// nearest to its end, where REF took the first of the list whatever its distance (pull request 1207).
     fn signal_on(
         &self,
         scene: &Scene<'_, '_>,
@@ -60,7 +61,7 @@ impl Driver {
             .signs
             .of_track(track, towards_end)
             .into_iter()
-            .find_map(|event| {
+            .filter_map(|event| {
                 let reading = scene
                     .around
                     .signs
@@ -68,6 +69,10 @@ impl Driver {
                     .filter(|reading| reading.cell.is_some())?;
                 let is_ahead = plan_dot(way, reading.position - end) > 0.0;
                 (is_ahead == look.ahead).then_some((event, reading))
+            })
+            .min_by(|(_, one), (_, other)| {
+                let far = |reading: &Reading| (reading.position - end).length_squared();
+                far(one).total_cmp(&far(other))
             })
     }
 
@@ -290,7 +295,7 @@ impl Driver {
         match advice {
             Advice::Ready => {
                 // the stop lets the train go: what lies beyond it counts now
-                self.scan_route(scene, range);
+                self.check_table(scene, range);
                 self.read_table(scene);
                 if self.speeds.next != 0.0 && self.flags.stop_closer {
                     self.speeds.signal = -1.0;
@@ -329,7 +334,18 @@ impl Driver {
 
     /// With no way ahead he looks whether he can go back (`check_route_behind`).
     pub(crate) fn check_route_behind(&mut self, scene: &Scene<'_, '_>, range: f64) {
-        if self.speeds.next != 0.0 || self.flags.connect {
+        if self.speeds.next != 0.0 {
+            return;
+        }
+        if self.flags.signal_found
+            && self.speeds.signal_next != 0.0
+            && self.speeds.distance > self.margins.farthest
+        {
+            // the signal ahead lets him go on, up to one farther on which holds him: he goes up to that one first
+            // (pull request 1336; REF turned round at once)
+            return;
+        }
+        if self.flags.connect {
             return;
         }
         let orders = self.assignment.list.current();

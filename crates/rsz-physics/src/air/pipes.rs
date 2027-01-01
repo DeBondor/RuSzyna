@@ -4,12 +4,13 @@
 //! after all vehicles, in [`super::hoses`].
 
 use rsz_brakes::flow::{min, pf};
-use rsz_brakes::{BrakeStatus, DistributorInput, HandleKind, PIPE_SECTION};
+use rsz_brakes::{BrakeStatus, DistributorInput, DistributorSounds, HandleKind, PIPE_SECTION};
 use rsz_vehicle_def::fiz::AntiSlipBrake;
 
 use super::controls::{ep_brake_control_powered, switch_ep_brake};
 use super::state::TrainPipe;
 use super::{pipe_section, spring, valves};
+use crate::event::VehicleSound;
 use crate::fleet::Turn;
 
 /// Below nothing there is no air \[bar over the air around\].
@@ -122,6 +123,10 @@ pub fn update_pipe_pressure(turn: &mut Turn<'_, '_>, dt: f64) {
     brakes.handle_flow /= 100.0 * dt; // by the time, for its hiss
     pipe.hold_over_vacuum();
     air.supply.compressed_volume = clamp_empty(air.supply.compressed_volume);
+    let sounds = brakes.distributor.base_mut().take_sounds();
+    if sounds.contains(DistributorSounds::ACCELERATOR) {
+        turn.sound(VehicleSound::BrakeAccelerator);
+    }
 }
 
 /// The electropneumatic brake of the handles which have one worked by contacts.
@@ -146,7 +151,8 @@ fn clamp_empty(volume: f64) -> f64 {
 }
 
 /// The main reservoir pipe of the vehicle: its leaks, the spring brake, the filling of the auxiliary reservoir and the main
-/// reservoir (`UpdateScndPipePressure`). The exchange with the neighbours waits for [`super::exchange_through_hoses`].
+/// reservoir, and what only the newer original has (feat/36wea-physics): the air a vehicle hauled dead gets from the brake pipe, and
+/// the air springs (`UpdateScndPipePressure`). The exchange with the neighbours waits for [`super::exchange_through_hoses`].
 pub fn update_scnd_pipe_pressure(turn: &mut Turn<'_, '_>, dt: f64) {
     let own = turn.own();
     let config = &own.definition.fiz.air;
@@ -167,6 +173,22 @@ pub fn update_scnd_pipe_pressure(turn: &mut Turn<'_, '_>, dt: f64) {
         let volume = pf(air.supply.main_reservoir_pressure, pipe.pressure, PIPE_SECTION) * dt;
         air.supply.compressed_volume += volume / 1000.0;
         pipe.reservoir.flow(-volume);
+    }
+    if own.state.cab.pullee_mode && config.haul_supply > 0.0 && air.brake_pipe.pressure > pipe.pressure {
+        // through a cock and a check valve
+        let volume = pf(air.brake_pipe.pressure, pipe.pressure, config.haul_supply) * dt;
+        air.brake_pipe.reservoir.flow(volume);
+        pipe.reservoir.flow(-volume);
+    }
+    let springs = &config.suspension;
+    if springs.volume > 0.0 {
+        // they take air over their pressure only, and give none back
+        let pressure = air.suspension_air / springs.volume;
+        if pipe.pressure > springs.min_pressure && pipe.pressure > pressure {
+            let volume = pf(pressure, pipe.pressure, springs.valve_area) * dt;
+            air.suspension_air += volume;
+            pipe.reservoir.flow(-volume);
+        }
     }
     pipe.couplers_pending = true;
     pipe.settle();

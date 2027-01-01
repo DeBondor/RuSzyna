@@ -7,6 +7,8 @@ use rsz_core::End;
 use rsz_physics::VehicleCommand as C;
 use rsz_physics::controllers::{connectors, positions};
 use rsz_physics::electrics::battery::nominal_battery_voltage;
+use rsz_physics::electrics::heating_check;
+use rsz_physics::electrics::pantograph_air::pantograph_pressure_switch_check;
 use rsz_physics::electrics::state::PantographAir;
 use rsz_physics::types::LampSet;
 
@@ -248,4 +250,43 @@ fn without_that_switch_the_driver_shunts_with_the_automatic_start_off() {
     assert!(su45.cab(C::IncScndCtrl { speed: 1 }));
     su45.drive(1);
     assert_eq!(second(&su45), 1);
+}
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_pressure_switch_of_the_pantographs_locks_the_heating_of_a_unit() {
+    // in the original since eu07/maszyna#620
+    let mut cars = Vec::new();
+    for car in ["pkp/elf_v1/21we-a", "pkp/elf_v1/21we-b", "pkp/elf_v1/21we-c"] {
+        let Some(definition) = changed(car, &[]) else {
+            return;
+        };
+        cars.push(definition);
+    }
+    let mut elf = train_of(cars);
+    start_up(&mut elf);
+    elf.cab(C::HeatingSwitch {
+        on: true,
+        scope: WHOLE,
+    });
+    // till the main reservoir is over the 4.6 bar which prime the switch
+    elf.train.run(10.0);
+    assert!(state(&elf).electrics.heating.on);
+    assert!(state(&elf).electrics.pantograph_air.pressure_switch);
+
+    // the air gone, the switch trips
+    elf.train.vehicle_mut(0).state.electrics.pantograph_air.pressure = 0.0;
+    elf.train.turn(0, |turn| {
+        pantograph_pressure_switch_check(turn);
+        heating_check(turn, 0.01);
+    });
+    let electrics = &state(&elf).electrics;
+    assert!(electrics.pantograph_air.pressure_lock);
+    // its switch stays as the driver left it
+    assert_eq!((electrics.heating.on, electrics.heating.allowed), (false, true));
+
+    // the pipe of the main reservoir fills the pantographs again, which takes the lock off
+    elf.train.run(1.0);
+    assert!(!state(&elf).electrics.pantograph_air.pressure_lock);
+    assert!(state(&elf).electrics.heating.on);
 }

@@ -8,6 +8,7 @@
 //! | [`series`] | series motors with their resistors, their electrodynamic brake and their failures |
 //! | [`induction`] | induction motors with their inverters, their speed control and their electrodynamic brake |
 //! | [`circuits`] | the main circuits of a diesel-electric by their own parts, of the SM41, SP32, ST43 and ST44 |
+//! | [`cut`] | the speeds the traction of induction motors is cut off over, and their shunting mode |
 //! | [`field_shunting`] | the relays of field shunting of a diesel-electric |
 //! | [`relays`] | the relays of the main circuit and their resets |
 //! | [`switches`] | the thresholds of the relays, the source, the lever of the electrodynamic brake, motors taken out |
@@ -19,6 +20,7 @@
 
 pub mod blowers;
 pub mod circuits;
+pub mod cut;
 pub mod drive;
 pub mod field_shunting;
 pub mod gauges;
@@ -46,7 +48,7 @@ pub use series::current;
 pub use switches::{
     current_switch, cut_off_engine, dec_dynamic_brake_level, dynamic_brake_level_set, dynamic_brake_ratio,
     dynamic_brake_switch, emergency_motors_switch, generator_position, inc_dynamic_brake_level,
-    max_current_switch, min_current_switch, switch_inverter, traction_mode_switch,
+    max_current_switch, min_current_switch, set_line_current_limit, switch_inverter, traction_mode_switch,
 };
 
 /// The motors and the main circuit of a vehicle as it is put down.

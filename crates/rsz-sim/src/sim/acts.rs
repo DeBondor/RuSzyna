@@ -4,7 +4,7 @@
 
 use rsz_cab::CabInput;
 use rsz_core::{End, PlayerId, VehicleId, WalkerId};
-use rsz_events::Contents;
+use rsz_events::{Contents, World as _};
 use rsz_input::{Command, Phase};
 use rsz_physics::VehicleCommand;
 use rsz_physics::types::Scope;
@@ -40,6 +40,12 @@ fn time_jump(command: Command, given: f64) -> Option<f64> {
         Command::TimeJumpSmall => Some(5.0 * 60.0),
         _ => None,
     }
+}
+
+/// Whether a command moves the clock on. It does so wherever the player is, and not only at a desk.
+#[cfg(feature = "net")]
+pub(crate) fn moves_the_clock(command: Command) -> bool {
+    time_jump(command, 0.0).is_some()
 }
 
 impl From<CouplingError> for Refusal {
@@ -130,7 +136,7 @@ impl Simulation {
                 let place = place.ok_or(Refusal::NoSuchThing)?;
                 reach.thing(place.transform.w_axis.truncate())
             }
-            // the seat is asked about when it is taken, and orders go by the right alone
+            // the seat is asked about when it is taken, and orders go by the right alone; a disconnector is clicked from any view outside
             _ => Ok(()),
         }
     }
@@ -199,16 +205,16 @@ impl Simulation {
                 let vehicle = self.standing(*vehicle)?;
                 self.neighbour_is_own(vehicle, *end)?;
                 self.rail.vehicles.couple(vehicle, *end)?;
-                self.look_over(vehicle);
+                self.look_over(vehicle, rsz_ai::Orders::CONNECT);
                 Ok(())
             }
             Action::Uncouple { vehicle, end } => {
                 let vehicle = self.standing(*vehicle)?;
                 let other = self.rail.vehicles.joined(vehicle, *end, Couplings::COUPLER);
                 self.rail.vehicles.uncouple(vehicle, *end)?;
-                self.look_over(vehicle);
+                self.look_over(vehicle, rsz_ai::Orders::DISCONNECT);
                 if let Some(other) = other {
-                    self.look_over(other.vehicle);
+                    self.look_over(other.vehicle, rsz_ai::Orders::DISCONNECT);
                 }
                 Ok(())
             }
@@ -277,6 +283,13 @@ impl Simulation {
                 self.settle_events();
                 Ok(())
             }
+            Action::Disconnector { index } => {
+                let lever = self.disconnector(*index as usize).ok_or(Refusal::NoSuchThing)?;
+                let (name, before, effect) = (lever.name.to_owned(), lever.state, lever.effect());
+                self.rail.objects.worked(&name, before);
+                self.rail.apply(effect);
+                Ok(())
+            }
             Action::Keys { keys, shift } => {
                 let known = self.folk.player_mut(player).ok_or(Refusal::NoPlayer)?;
                 known.keys = (keys.iter().copied().take(MOST_KEYS).collect(), *shift);
@@ -299,7 +312,7 @@ impl Simulation {
                 values,
             } => self.order_driver(*vehicle, text, *values),
             Action::Weather(command) => {
-                if self.content.is_clock_locked() && matches!(**command, rsz_weather::Command::Clock { .. }) {
+                if self.content.locks(command) {
                     return Err(Refusal::Locked);
                 }
                 if self.sky.is_of_session() {
@@ -375,8 +388,9 @@ impl Simulation {
         }
     }
 
-    /// The trains of a joint which was made or parted are looked over by their drivers.
-    fn look_over(&mut self, vehicle: VehicleId) {
+    /// The trains of a joint which was made or parted are looked over by their drivers, who bring the reversers and the lights of the
+    /// vehicles in line after that work (`CheckVehicles` with `connect` or `disconnect`, as `couplingcommands.cpp` has it).
+    fn look_over(&mut self, vehicle: VehicleId, work: rsz_ai::Orders) {
         for (id, _) in placing::train_of(&self.rail, vehicle) {
             if self
                 .rail
@@ -385,7 +399,7 @@ impl Simulation {
                 .is_some_and(|driver| driver.flags.primary)
             {
                 self.rail.with_drivers(&mut self.events, |drivers, around| {
-                    drivers.look_over(around, id, rsz_ai::Orders::WAIT);
+                    drivers.look_over(around, id, work);
                 });
             }
         }
@@ -448,9 +462,14 @@ impl Simulation {
         }
         // on foot the keys for the couplers and the brakes work at the vehicle one stands beside
         let who = walker_of(player);
-        let action = self
-            .beside(who)
-            .and_then(|(vehicle, end)| on_foot(command, vehicle, end));
+        let beside = match command {
+            // eu07/maszyna GE#585; the reference turns that of whichever is nearest
+            Command::ManualBrakeIncrease | Command::ManualBrakeDecrease => {
+                self.nearest_to(who, |vehicle| self.is_of_others(player, vehicle))
+            }
+            _ => self.beside(who),
+        };
+        let action = beside.and_then(|(vehicle, end)| on_foot(command, vehicle, end));
         match action.filter(|_| phase == Phase::Press) {
             Some(action) => {
                 self.may(player, &action)?;
@@ -478,8 +497,28 @@ impl Simulation {
 
     /// The vehicle somebody on the ground stands nearest to, and its end nearer to them.
     pub fn beside(&self, who: WalkerId) -> Option<(VehicleId, End)> {
+        self.nearest_to(who, |_| false)
+    }
+
+    /// Whether somebody else leads the train a vehicle is in. Whoever serves it as its conductor may work at it all the same.
+    fn is_of_others(&self, player: PlayerId, vehicle: VehicleId) -> bool {
+        let vehicles = &self.rail.vehicles;
+        let leader = |id: VehicleId| {
+            let own = vehicles.has_driver(id).then_some(id);
+            vehicles.driver_in_charge(id).or(own)
+        };
+        let ours = self.desks.of_player(player).and_then(leader);
+        let serves = self.conductor_of(vehicle).is_some_and(|own| own.player == player);
+        !serves && is_other_train(leader(vehicle), ours)
+    }
+
+    /// The same without those which are passed over.
+    fn nearest_to(&self, who: WalkerId, is_passed: impl Fn(VehicleId) -> bool) -> Option<(VehicleId, End)> {
         let feet = self.folk.feet(who)?;
         let near = self.folk.world().vehicles().filter_map(|(id, vehicle)| {
+            if is_passed(id) {
+                return None;
+            }
             let local = vehicle.motion().pose.to_local(feet);
             let half = 0.5 * self.rail.vehicles.vehicle(id)?.stock.definition.length();
             let along = (local.z.abs() - half).max(0.0);
@@ -613,6 +652,11 @@ impl Simulation {
             .player(player)
             .is_some_and(|player| player.rights.has(right))
     }
+}
+
+/// Whether a vehicle is of a train another driver leads (`vehicle_owner::IsOtherTrain`). One nobody leads is of nobody's.
+fn is_other_train(theirs: Option<VehicleId>, ours: Option<VehicleId>) -> bool {
+    theirs.is_some() && theirs != ours
 }
 
 /// What a key for a cab does for somebody who stands beside a vehicle.

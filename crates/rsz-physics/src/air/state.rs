@@ -93,6 +93,10 @@ state! {
         pub ep_correction_timer: f64,
         /// The count of the delay of the ED brake \[s\] (`MED_ED_DelayTimer`).
         pub ed_delay_timer: f64,
+        /// The ED brake fades with the time and not with the speed, as the lead vehicle has it (`edFading`).
+        pub ed_fading: bool,
+        /// How long ago the lead vehicle said so \[s\] (`edFadingAge`).
+        pub ed_fading_age: f64,
     }
 
     /// The spring brake (`SpringBrake`).
@@ -212,6 +216,9 @@ state! {
         pub consist_blending: ConsistBlending,
         /// How long power has been asked for without a break, for the holding brake to let go \[s\].
         pub holding_release_timer: f64,
+        /// How much of their force the motors may give with the holding brake on, 0 to 1, as the lead vehicle has it
+        /// (`HoldingBrake::tractionLimit`).
+        pub holding_traction_limit: f64 = 1.0,
         /// The spring brake.
         pub spring: SpringBrake,
     }
@@ -224,6 +231,8 @@ state! {
         pub brake_pipe: TrainPipe,
         /// The main reservoir pipe.
         pub main_pipe: TrainPipe,
+        /// The air of the springs the body stands on \[l of free air\], of a vehicle which has them (`AirSuspension`).
+        pub suspension_air: f64,
         /// The brakes.
         pub brakes: BrakeState,
     }
@@ -252,6 +261,23 @@ impl AirState {
         match kind {
             PipeKind::Brake => &mut self.brake_pipe,
             PipeKind::Main => &mut self.main_pipe,
+        }
+    }
+}
+
+impl Blending {
+    /// What the lead vehicle has the electrodynamic brake of this one do, in each of its steps (`SetFading`).
+    pub(crate) fn set_fading(&mut self, fading: bool) {
+        self.ed_fading = fading;
+        self.ed_fading_age = 0.0;
+    }
+
+    /// A vehicle no lead one has reached for a second, its control coupling gone say, has its brake fade with the speed again
+    /// (`AgeFading`).
+    pub(crate) fn age_fading(&mut self, dt: f64) {
+        if self.ed_fading {
+            self.ed_fading_age += dt;
+            self.ed_fading = self.ed_fading_age <= 1.0;
         }
     }
 }

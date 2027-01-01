@@ -270,6 +270,8 @@ pub enum Note<'a> {
         /// The vehicle which set it off.
         by: Option<VehicleId>,
     },
+    /// An event gives a command to who set it off, or about a driver.
+    Put(&'a Contents),
     /// The condition of an event was tested.
     Tested {
         /// The event.

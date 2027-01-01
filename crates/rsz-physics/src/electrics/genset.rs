@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/electrics.cpp (GensetCheck, GensetSwitch, GensetFuel), physics/components/devices.h (genset_device)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/electrics.cpp (GensetCheck, GensetSwitch, GensetFuel, GensetAuxiliaryPower), physics/components/devices.h (genset_device)
 //! The diesel generator set of a dual-mode vehicle. Started, it cranks for its start time, then runs at idle and up to its
 //! full revolutions by what the traction asks for; stopped, it coasts down. It burns fuel by what it gives, and with a tank
 //! which runs dry it stops until it is asked to start again.
+//!
+//! With `GensetHeating=Yes` (in the newer original only, feat/gama-physics) the heating and the cars of the high voltage line
+//! load it too, and are given their power ahead of the traction.
 
-use rsz_vehicle_def::fiz::{self, Start};
+use rsz_vehicle_def::fiz::{self, SourceKind, Start};
 
 use super::sources::genset_selected;
 use super::state::{Genset, GensetFault};
+use super::train_line::trainset_high_voltage;
 use crate::commands::CommandResult;
 use crate::commands::relay::notify;
 use crate::commands::wire::WireCommand;
@@ -28,6 +32,29 @@ impl Genset {
     pub fn available_power(&self, definition: &fiz::Genset) -> f64 {
         if definition.max_revolutions > 0.0 {
             definition.power * clamp(self.revolutions / definition.max_revolutions, 0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// The most power it leaves for the traction \[kW\]: what the heating doesn't take (`traction_power`).
+    pub fn traction_power(&self, definition: &fiz::Genset) -> f64 {
+        let left = self.available_power(definition) - self.auxiliary_load;
+        max(0.0, left) * definition.traction_share
+    }
+
+    /// The share of its revolutions between idle and full the heating needs, 0 to 1 (`gensetAuxiliaryDemand`).
+    fn auxiliary_demand(&self, definition: &fiz::Genset) -> f64 {
+        if self.auxiliary_load <= 0.0 {
+            return 0.0;
+        }
+        let idle = definition.idle_revolutions / definition.max_revolutions;
+        if idle < 1.0 {
+            clamp(
+                (self.auxiliary_load / definition.power - idle) / (1.0 - idle),
+                0.0,
+                1.0,
+            )
         } else {
             0.0
         }
@@ -160,9 +187,10 @@ impl Genset {
             definition.voltage * clamp(self.revolutions / definition.idle_revolutions, 0.0, 1.0)
         };
         let available = self.available_power(definition);
-        // what the other cars take from it by the train line isn't counted
-        self.output = if feeds_traction && self.active {
-            clamp(traction_power, 0.0, available)
+        // the auxiliary load is 0 without `GensetHeating`: then what the other cars take by the train line isn't counted
+        self.output = if self.active {
+            let traction = if feeds_traction { traction_power } else { 0.0 };
+            clamp(traction + self.auxiliary_load, 0.0, available)
         } else {
             0.0
         };
@@ -230,6 +258,7 @@ pub fn genset_check(turn: &mut Turn<'_, '_>, dt: f64) {
     } else {
         0.0
     };
+    let demand = min(1.0, demand + genset.auxiliary_demand(fitted));
     genset.turn_over(fitted, was_active, demand, dt);
     let ran_dry = genset.give(fitted, feeds_traction, traction_power, dt);
     let active = genset.active;
@@ -253,6 +282,30 @@ pub fn genset_check(turn: &mut Turn<'_, '_>, dt: f64) {
             "physics.electrics.genset_stopped"
         };
         turn.message(MessageKind::Information, key, &[], None);
+    }
+}
+
+/// What the heating and the cars of the high voltage line take of the generator set \[kW\], by the current of the step before
+/// (`GensetAuxiliaryPower`): none without `GensetHeating`, for a heating with a generator of its own, or with the line fed by
+/// another vehicle at a higher voltage.
+pub fn genset_auxiliary_power(turn: &Turn<'_, '_>) -> f64 {
+    let (definition, state) = (turn.definition(), turn.state());
+    let power = &definition.fiz.power;
+    let genset = &state.electrics.genset;
+    let feeds = power.genset.as_ref().is_some_and(|genset| genset.feeds_heating);
+    if !feeds
+        || !genset_selected(state)
+        || power.heating.kind == SourceKind::Generator
+        || trainset_high_voltage(turn) > genset.voltage
+    {
+        return 0.0;
+    }
+    // a heating straight from the pantographs takes from the wire, and so does the line then
+    let supply = state.electrics.pantograph_circuit.supply_voltage;
+    if power.heating.kind == SourceKind::CurrentCollector && supply > 0.0 {
+        0.0
+    } else {
+        0.001 * genset.voltage * max(0.0, state.traction.line_current)
     }
 }
 

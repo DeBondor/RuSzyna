@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use rsz_ai::{Driver, Telling, Told};
 use rsz_core::glam::DVec3;
 use rsz_core::{End, MemCellId, PlayerId, TrackId, VehicleId, math};
-use rsz_dynamics::derailment::Outcome;
+use rsz_dynamics::derailment::{Outcome, Reason};
 use rsz_events::{Events, Passage};
 use rsz_physics::offtrack::LeavingCause;
 use rsz_physics::{VehicleCommand, VehicleState};
@@ -620,8 +620,12 @@ fn timetable_of(driver: &Driver) -> Option<Timetable> {
 }
 
 /// The cause of the motion off the track.
-fn leaving_cause(cause: LeavingCause) -> DerailCause {
+///
+/// A vehicle hit from the side moves as one pulled off; one derailment has one cause all the way, so that one is a collision
+/// (`blackbox::cause_of` of the newer original, MaSzyna-EU07/maszyna#1352; before, the cause changed as it left the track).
+fn leaving_cause(cause: LeavingCause, reason: Reason) -> DerailCause {
     match cause {
+        LeavingCause::PulledOff if reason == Reason::FlankCollision => DerailCause::Collision,
         LeavingCause::Overturned => DerailCause::Overturned,
         LeavingCause::EndOfTrack => DerailCause::EndOfTrack,
         LeavingCause::PulledOff => DerailCause::PulledOff,
@@ -687,7 +691,7 @@ fn look(
                     .map(|notice| (notice, overturned)),
                 off_track: state.off_track.active.then(|| OffTrack {
                     at_rest: state.off_track.is_at_rest(),
-                    cause: leaving_cause(state.off_track.reason),
+                    cause: leaving_cause(state.off_track.reason, state.derailment.reason),
                     offset: off_axis(vehicle) as f32,
                     roll: state.off_track.roll() as f32,
                     travelled: state.off_track.travelled as f32,
@@ -752,5 +756,36 @@ mod tests {
         assert_eq!(heading_of(DVec3::Z), 0.0);
         assert!((heading_of(DVec3::X) - quarter).abs() < 1e-6);
         assert!((heading_of(-DVec3::X) + quarter).abs() < 1e-6);
+    }
+
+    /// `tests/unit/test_blackbox_cause.cpp`.
+    #[test]
+    fn a_derailment_in_a_collision_has_one_cause_all_the_way() {
+        let of = |cause, reason| leaving_cause(cause, reason);
+        assert_eq!(
+            of(LeavingCause::PulledOff, Reason::FlankCollision),
+            DerailCause::Collision
+        );
+        assert_eq!(
+            of(LeavingCause::Road, Reason::RoadCollision),
+            DerailCause::Collision
+        );
+        assert_eq!(
+            of(LeavingCause::Collision, Reason::Overriding),
+            DerailCause::Collision
+        );
+        assert_eq!(
+            of(LeavingCause::PulledOff, Reason::PulledOff),
+            DerailCause::PulledOff
+        );
+        assert_eq!(of(LeavingCause::PulledOff, Reason::None), DerailCause::PulledOff);
+        assert_eq!(
+            of(LeavingCause::OffRails, Reason::FlangeClimb),
+            DerailCause::FlangeClimbed
+        );
+        assert_eq!(
+            of(LeavingCause::EndOfTrack, Reason::EndOfTrack),
+            DerailCause::EndOfTrack
+        );
     }
 }

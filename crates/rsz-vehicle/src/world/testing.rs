@@ -24,6 +24,7 @@ pub(crate) struct Scene {
     pub network: Network,
     pub wires: Wires,
     pub weather: WeatherAround,
+    /// One in the middle of the scene, unless a test moves everybody away.
     pub observers: Vec<DVec3>,
     pub points: TrackPoints,
     pub ground: Field,
@@ -86,7 +87,7 @@ impl Scene {
             wires: Wires::new(&layout.entries, &Diagnostics::default()),
             network,
             weather: WeatherAround::default(),
-            observers: Vec::new(),
+            observers: vec![DVec3::ZERO],
             points: TrackPoints::default(),
             ground: Field::default(),
             steps: 2,
@@ -173,6 +174,7 @@ impl Scene {
             all.events.extend(report.events);
             all.notices.extend(report.notices);
             all.signs.extend(report.signs);
+            all.tidings.extend(report.tidings);
             all.removed.extend(report.removed);
             all.trains_changed |= report.trains_changed;
         }

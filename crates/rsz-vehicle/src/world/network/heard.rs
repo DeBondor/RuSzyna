@@ -21,12 +21,13 @@ pub const VALVE_SOUNDS: [HandleSound; 5] = [
 ];
 
 /// The sounds of a vehicle which are counted, in the order of their places in the number.
-const RELAYS: [VehicleSound; 5] = [
+const RELAYS: [VehicleSound; 6] = [
     VehicleSound::Relay,
     VehicleSound::Parallel,
     VehicleSound::ShuntField,
     VehicleSound::Pneumatic,
     VehicleSound::DoorPermit,
+    VehicleSound::BrakeAccelerator,
 ];
 /// The same of an end. What is coupled and parted sounds with the change of the couplings, which every machine does by itself.
 const COUPLERS: [CouplerSound; 4] = [
@@ -293,6 +294,17 @@ mod tests {
         };
         told.count(&permit);
         assert_eq!(told.since(&here), [permit]);
+        // the last one has room beside them, in the number as it is sent as well
+        here = told;
+        let gulp = Event::Sound {
+            sound: VehicleSound::BrakeAccelerator,
+            loud: true,
+        };
+        for _ in 0..15 {
+            told.count(&gulp);
+            assert_eq!(told.since(&here), std::slice::from_ref(&gulp));
+        }
+        assert!(told.relays > 33_554_431 && told.relays <= 1_073_741_823);
         // what is coupled sounds here by itself
         here = told;
         told.count(&Event::CouplerSound {

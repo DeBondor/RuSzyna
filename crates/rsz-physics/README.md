@@ -304,7 +304,14 @@ let engine = rig.add_with("engine", |fiz| {
     fiz.diesel_electric.positions = vec![position(600.0, 0.0), position(1500.0, 1400.0)];
 });
 let (on, scope) = (true, Scope::Local);
-for command in [C::BatterySwitch { on, scope }, C::MainSwitch { on, scope }] {
+// with nobody at its controls it would go to rest on its brakes and not be stepped
+let (cab, enforce) = (1, true);
+for command in [
+    C::SetCabOccupied { cab },
+    C::BatterySwitch { on, scope },
+    C::CabActivisation { enforce },
+    C::MainSwitch { on, scope },
+] {
     rig.fleet.command(engine, command).unwrap();
     rig.run(10.0);
 }
@@ -409,8 +416,9 @@ cargo run -p rsz-physics --example compare --release -- \
 ours are those of `rsz_core::math`, the same everywhere. `tests/reference/its-math` builds `compare` with the functions of the C
 library instead. With them all 94 scenarios have the same bits in every value, 221 million of them, but for what the dice decide
 (whether an old hit breaks a coupler, whether a slip wears the wheels). So whatever is apart with ours is the last bit of a power,
-and what a train makes of it: at most 2e-11 of the largest value of a column in 89 scenarios, and up to 4.3e-7 in five in which a
-train is jerked or comes to a stand. The bounds of `tests/reference.rs` are set by that, at 1e-10 and 2e-6.
+and what a train makes of it: under 1e-10 of the largest value of a column in 87 scenarios, and up to 4.3e-7 in seven in which a
+train is jerked or comes to a stand. That is so with the original of 29 December 2026 (a53a875), done again on 1 January 2027;
+its program is `tools/cpp-reference` with the fields and the stubs of that version. The bounds of `tests/reference.rs` are set by that, at 1e-10 and 2e-6.
 
 **By the dice.** A scenario shows what somebody thought of. `compare --write-random <folder> <seed> <seconds>` writes one for every
 vehicle of the installation, in a train with others, with loads, slopes and weather, and with a driver who works all switches at
@@ -424,6 +432,11 @@ random; `run.sh <folder>` has the original run them, and `compare --results <fol
 
 The first row was done again on 26 December 2026 with other dice (seed 2612): 1440 of 1482 are the same to the last bit. Of the 42 others 27
 are furthest apart in the marks of damage, which the dice decide; they weren't sorted further.
+
+With the original of a53a875 and the same dice on 1 January 2027, 1456 of 1493 (11 more are the definitions it proposes) are the
+same to the last bit. Of the 37 others 24 are apart by the dice, 4 have the crane on a gauge of 24 m, 3 a light pair, 2 no numbers
+in the original, 1 a controller of a car without power; 3 are proposed definitions with keys which aren't read here yet (`e6mst`
+of the Dragon, `sm42` by its manual).
 
 They were sorted by what else is apart in them, not each by hand: by the dice means that a coupler broke or the wheels wore out in
 one of the two and not in the other, a light pair is one of a hand trolley or of two cars (see below). The rest: a car without
@@ -440,6 +453,8 @@ the same dice for 10 s, and looks at every number: `RSZ_RANDOM_SEEDS=30` makes t
 - A hand trolley. The couplers of the original throw a vehicle of 150 kg between two wagons to and fro, farther each time, until
   both go at a million km/h. The forces and the hits of a pair as light as that are held within what a step can take
   (`light_pair` in `src/couplers/force.rs`), and those of cars coupled with each other; every other pair has those of the original.
+  Since a53a875 the original holds its springs too, by the length of a step: with one or two steps in a frame that is enough, with
+  three a trolley swings on and with five ever faster, for the distance of a pair is that of the frame before.
 - Where the original divides by nothing and its numbers are lost for the whole train: a definition without the revolutions of its
   engine, without the figures of its motors or without the power of its generator gives no force, a vehicle without brake blocks
   gives nothing to the blending of its train.
@@ -467,7 +482,6 @@ a machine others were working on too:
 These look like mistakes and are kept, because trains and sceneries go by them:
 
 - The couplers reckon with the places of the previous frame, and the resistance of a curve with its radius of that frame.
-- A standing vehicle never goes to rest unless `Settings::rest_when_held` is on.
 - The sand never gets less.
 - The fans of the coolers stop the faster the faster they turn, and one of a hundred revolutions at once.
 - A series motor overloaded in the very first step after it was put down trips its relay without the usual delay.
@@ -475,7 +489,6 @@ These look like mistakes and are kept, because trains and sceneries go by them:
   it stands the same way round as the second.
 - A push of a rail bicycle lasts one step once the delay of its controller has passed since it was put down.
 - The air of the spring brake flows by the step and not by its length: with more steps a second it works quicker.
-- A fault of the compressor ends as soon as a cab is occupied, where its pressures go by the cab.
 - The governor of a compressor stops those of the vehicles coupled next to its own too, but not of the whole unit.
 - `SwitchEPBrake` always tells that nothing changed, and the releaser works from the universal buttons only if all three have it.
 - The horns take no air, they only need some.
@@ -486,9 +499,24 @@ These look like mistakes and are kept, because trains and sceneries go by them:
 - The valves of the pantographs always tell that they were moved, and the master controller of series motors that it wasn't when
   it goes up to the next position without resistors at once.
 - A command of the control cable no vehicle knows stays with the vehicle, waiting.
-- During an exchange of load asked for by a command, the status "loading" and "unloading" stand the wrong way round, and both
-  go at `LoadSpeed`. An overloaded wagon unloaded only in part is left with no more than its capacity.
+- An exchange of load asked for by a command goes at `LoadSpeed` both ways. An overloaded wagon unloaded only in part is left with no more than its capacity.
 - The reverser of a rail bicycle turns its driver round too, and set back it doesn't stop at the rear cab.
+
+## By the newer original
+
+The physics follows the development version of the original of 29 December 2026 (a53a875) where a vehicle has the keys for it: several
+supply systems (`SupplySystem1:` to `SupplySystem4:`), the limit of the current of the line (`LineCurrentLimit`), the resistors of the
+electrodynamic brake with a power and fans of their own (`PhRes`, `ResistorFansByCurrent`), `EimEDLevel:`, `EDLosses`, the blending by
+time and the holding brake by the speed (`EdFadeRate`, `HoldingSpeed`, `SBDReleaseDelay`), `HaulSupply`, `MredWeight`, `GensetHeating`,
+`TractionCutZero`, and the motors of an SP32 on their resistors (`RheostaticBrake:`). Vehicles without the keys have the numbers they
+had. These go for every vehicle:
+
+- the full braking position of the Elf's controller asks for all of the brake at once;
+- motor blowers switched by hand run in the whole multiple unit, and the pressure switch of the pantographs stops the heating too;
+- a compressor with pressures by the cab keeps its fault, and a vehicle put back on the rails has its torn hoses shut;
+- a diesel engine stopped before the pressure of its oil is up doesn't start;
+- the power of induction motors counts the inverters which work;
+- a vehicle held by its brakes goes to rest, and cars are stepped simply, unless `Settings` say otherwise.
 
 ## For whoever moves the vehicles
 
@@ -576,8 +604,6 @@ The keys of the messages and of the state of a vehicle, for the translations:
 ## Missing
 
 - Of the diesel and the steam engines:
-  - the pressure of the air for a steam engine: `VehicleInput::air_pressure` takes it, but the weather has none to give yet, so it
-    is that of the standard atmosphere;
   - the switch which starts the engine of another locomotive of the train (`vehicle/enginestart.h`) and the smoke
     (`vehicle/smoke.h`): they belong to the vehicle around the physics.
 - Of the air and the brakes: the log of the blending the original writes to `MEDLOGS/`, if there is such a folder (its figures

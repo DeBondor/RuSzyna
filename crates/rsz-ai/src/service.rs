@@ -125,6 +125,21 @@ impl Run {
         self.current().is_some_and(|stop| stop.technical)
     }
 
+    /// The first and the last stop with passengers, from 1 on (`passengerStops`): the ends of the timetable, unless the train only
+    /// makes a technical stop there. Then it is the nearest stop which isn't one, and not a point the train passes. REF took the
+    /// ends whatever they were, so the passengers stayed on to the siding (pull request 1187).
+    pub fn passenger_stops(&self) -> (Option<usize>, Option<usize>) {
+        let count = self.count();
+        let suitable = |index: &usize| {
+            let is_end = *index == 1 || *index == count;
+            self.stop(*index)
+                .is_some_and(|stop| !stop.technical && (is_end || stop.arrival.is_some()))
+        };
+        let mut stops = (1..=count).filter(suitable);
+        let first = stops.next();
+        (first, stops.next_back().or(first))
+    }
+
     /// The radio channel to change to at the station.
     pub fn radio_channel(&self) -> Option<i32> {
         self.current().and_then(|stop| stop.radio_channel).map(i32::from)
@@ -467,6 +482,32 @@ mod tests {
         run.advance();
         assert_eq!(run.next_stop(), END_OF_ROUTE);
         assert!(run.is_stop() && !run.is_technical() && !run.arrive(clock(10, 40), ""));
+    }
+
+    #[test]
+    fn the_passengers_get_on_and_off_at_the_ends_which_are_not_technical() {
+        // a technical stop, a point passed, a stop
+        let ends = |kinds: &str| {
+            let stops = kinds.chars().map(|kind| Stop {
+                technical: kind == 't',
+                ..stop("x", if kind == '-' { None } else { at(10, 0.0) }, at(10, 5.0), "")
+            });
+            Run::new(Timetable {
+                stops: stops.collect(),
+                ..Timetable::default()
+            })
+            .passenger_stops()
+        };
+        assert_eq!(ends("sss"), (Some(1), Some(3)));
+        assert_eq!(ends("t-sst-t"), (Some(3), Some(4)));
+        assert_eq!(
+            ends("-s-"),
+            (Some(1), Some(3)),
+            "the ends have no time of arrival or need none"
+        );
+        assert_eq!(ends("stt"), (Some(1), Some(1)));
+        assert_eq!(ends("tt"), (None, None));
+        assert_eq!(ends(""), (None, None));
     }
 
     #[test]

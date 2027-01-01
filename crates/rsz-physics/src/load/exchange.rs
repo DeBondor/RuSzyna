@@ -9,13 +9,52 @@ use rsz_core::math;
 
 use super::assign_load;
 use crate::body::mass;
+use crate::commands::WireCommand;
 use crate::fleet::Turn;
+use crate::state::VehicleState;
 use crate::types::LoadExchange;
 
 /// How near the event has to be to the ends of the vehicle, as if it were as long itself \[m\], when it doesn't say.
 const REACH: f64 = 10.0;
 /// The speed up to which a load can be exchanged \[km/h\]: a vehicle in a train is never quite still.
 const STANDING: f64 = 0.1;
+
+/// The load can't be exchanged for now: the time of a step counts anew (`HoldLoadExchange`). A vehicle which left before the end
+/// is no longer loading; one which stands may be exchanging passengers with the command still waiting. In the original since
+/// MaSzyna-EU07/maszyna#1346, as the two after this.
+fn hold(state: &mut VehicleState) {
+    state.load.since_change = 0.0;
+    if state.body.speed >= STANDING {
+        interrupt(state);
+    }
+}
+
+/// Stops the exchange under way. That it has just ended is still told.
+fn interrupt(state: &mut VehicleState) {
+    let load = &mut state.load;
+    load.exchange.remove(LoadExchange::LOADING);
+    load.exchange.remove(LoadExchange::UNLOADING);
+}
+
+fn of_the_load(command: Option<WireCommand>) -> bool {
+    matches!(command, Some(WireCommand::Load | WireCommand::Unload))
+}
+
+/// Whether the vehicle does a command of the load now (`exchanging_load_by_command`). One only waiting, away from its place or
+/// for a load the vehicle doesn't take, may wait for good, so it doesn't count.
+pub fn exchanging_by_command(state: &VehicleState) -> bool {
+    let exchange = state.load.exchange;
+    of_the_load(state.pending_command.command)
+        && (exchange.has(LoadExchange::LOADING) || exchange.has(LoadExchange::UNLOADING))
+}
+
+/// A command which takes the place of the one waiting: the exchange that ran won't be ended by another than one of the load, so
+/// it stops here (`EndReplacedLoadExchange`).
+pub(crate) fn end_replaced(state: &mut VehicleState, command: Option<WireCommand>) {
+    if of_the_load(state.pending_command.command) && !of_the_load(command) {
+        interrupt(state);
+    }
+}
 
 /// The load a command asks to be put in or taken out (`RunLoadCommand`). The reach is how far the ramp may be \[m\], if over 1;
 /// the amount left is in the command itself. Returns whether the exchange is over.
@@ -39,7 +78,7 @@ pub fn exchange_by_command(turn: &mut Turn<'_, '_>, loading: bool, reach: f64, k
     let at_the_ramp = apart - definition.length() < if reach > 1.0 { reach } else { REACH };
     if !(state.body.speed < STANDING && something_to_do && at_the_ramp) {
         // no loading can be done if conditions aren't met
-        turn.state_mut().load.since_change = 0.0;
+        hold(turn.state_mut());
         return false;
     }
     let pace = f64::from(definition.fiz.load.loading_speed);
@@ -68,12 +107,12 @@ pub fn loading_done(turn: &mut Turn<'_, '_>, pace: f64, name: &str) -> bool {
     // the exchange goes slower if the wagon is overloaded
     let share = if load.amount > load.capacity { 0.5 } else { 1.0 };
     let change = ((pace * load.since_change).abs() * share) as f32;
-    // the original has the two the other way round than the exchange at the stops, whose sounds nobody plays here. While either
-    // is set the time is counted
+    // while either is set the time is counted, and the sounds go by them. Until MaSzyna-EU07/maszyna#1345 the original had the two
+    // the other way round than the exchange at the stops
     load.exchange = if pace < 0.0 {
-        LoadExchange::LOADING
-    } else {
         LoadExchange::UNLOADING
+    } else {
+        LoadExchange::LOADING
     };
     if change > 0.0 {
         load.since_change = 0.0;

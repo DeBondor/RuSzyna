@@ -143,7 +143,7 @@ impl Driver {
     }
 
     /// Whether he brakes the train as a light engine, with the independent brake (`brakesAsLightEngine`).
-    fn brakes_as_light_engine(&self, scene: &Scene<'_, '_>) -> bool {
+    pub(crate) fn brakes_as_light_engine(&self, scene: &Scene<'_, '_>) -> bool {
         let Some(own) = scene.body(self.vehicle) else {
             return true;
         };

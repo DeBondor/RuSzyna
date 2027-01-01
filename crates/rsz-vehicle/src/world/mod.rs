@@ -16,6 +16,7 @@ pub mod buffer_stops;
 mod coupler_physics;
 mod couplings;
 pub mod crew;
+mod cross_ways;
 mod flank;
 mod forks;
 mod frame;
@@ -45,8 +46,10 @@ mod testing;
 #[cfg(test)]
 mod tests;
 mod threads;
+pub mod tidings;
 mod track_input;
 mod trains;
+mod trainset_crew;
 mod vehicle;
 mod wayside;
 mod wipers;
@@ -70,6 +73,7 @@ pub use snapshot::{Identity, RestoreError, WorldSnapshot};
 pub use stock::{Stock, StockModels};
 pub use strikes::Strike;
 pub use surroundings::{NoTerrain, Surroundings, Terrain, WeatherAround};
+pub use tidings::{PastFork, Tiding};
 pub use trains::Joint;
 pub use vehicle::{Contact, Kinematics, SnowUnder, WorldState, WorldVehicle};
 
@@ -150,6 +154,16 @@ impl VehicleWorld {
     /// The settings of the world. Those of the physics are in [`Fleet::settings`].
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// Where the vehicles on the two ways of a switch come too near to each other.
+    pub fn flank_zones(&self) -> &FlankZones {
+        &self.flank_zones
+    }
+
+    /// Where the roads cross the rails and, if so set, one another.
+    pub fn road_zones(&self) -> &RoadZones {
+        &self.road_zones
     }
 
     /// Changes the settings. Whether road vehicles meet at junctions is decided once, by [`VehicleWorld::new`].

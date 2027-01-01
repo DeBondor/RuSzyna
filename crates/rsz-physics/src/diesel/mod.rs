@@ -46,7 +46,7 @@ use crate::settings::Settings;
 use state::{DieselEngine, DieselState};
 
 pub use circuit_step::{circuit_force_shares, electric_circuit_step};
-pub use dynamic_brake::{apply_dynamic_brake, update_dynamic_brake};
+pub use dynamic_brake::{apply_dynamic_brake, circuit_brakes, update_dynamic_brake};
 pub use electric::electric_traction_force;
 pub use engine::{electric_fuel, engine_traction_force, update, update_engine_revolutions};
 pub use guard::emergency_excitation_switch;

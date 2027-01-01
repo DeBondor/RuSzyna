@@ -183,9 +183,14 @@ impl Settings {
             (None, None, Some(hour)) => Some((f64::from(hour) * 60.0).floor()),
             (None, None, None) => None,
         };
-        let later = wanted.map_or((f64::from(self.later) * 60.0).trunc(), |wanted| wanted - minutes);
+        // the nearest minute, as the timetables and the launchers take it (simulation/scenarioshift.h): the older MaSzyna cut the clock's off
+        let later = wanted.map_or(f64::from((self.later * 60.0).round()), |wanted| wanted - minutes);
         if later != 0.0 {
             setup.seconds = ((minutes + later) * 60.0).rem_euclid(DAY);
+        }
+        // the clock of the player with its seconds (simulation/simulationtime.cpp); the older MaSzyna began at the full minute
+        if let Some((_, seconds)) = live.or(by_clock).filter(|_| time.is_none()) {
+            setup.seconds = seconds.floor().rem_euclid(DAY);
         }
 
         if let Some(choice) = asked.weather {
@@ -285,7 +290,8 @@ mod tests {
             format!("config movelight 0 scenario.time.current yes scenario.time.override 5 endconfig {TEN}");
         let begun = start(&text, &now);
         assert_eq!((begun.weather.date.month, begun.weather.date.day), (12, 24));
-        assert_eq!(begun.weather.seconds, 72_300.0);
+        // with its seconds
+        assert_eq!(begun.weather.seconds, 72_345.0);
         assert!((begun.hours_later - 9.75).abs() < 1e-3, "{}", begun.hours_later);
         // where nobody knows the clock the hour of the scenery counts
         assert_eq!(start(&text, &Asked::default()).weather.seconds, 18_000.0);
@@ -301,6 +307,8 @@ mod tests {
                 6.5,
                 -230.0,
             ),
+            // 21 minutes, which are a little less than 0.35 of an hour in such a number
+            ("scenario.time.offset 0.35", None, 10.0 + 41.0 / 60.0, 21.0),
             ("scenario.time.offset -2", None, 8.0 + 20.0 / 60.0, -120.0),
             ("scenario.time.offset 15", None, 1.0 + 20.0 / 60.0, 900.0),
             (
@@ -348,7 +356,7 @@ mod tests {
             ..Land::default()
         };
         let begun = Settings::read(&entries).start_on(&land, &asked, &Header::default(), &entries);
-        assert_eq!((begun.weather.date, begun.weather.seconds), (today, 72_300.0));
+        assert_eq!((begun.weather.date, begun.weather.seconds), (today, 72_345.0));
         // where nobody knows the place there is no live weather, and all is as asked
         let begun = start(&text, &asked).weather;
         assert_eq!((begun.date.month, begun.seconds), (5, 21_600.0));

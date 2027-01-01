@@ -142,9 +142,11 @@ fn run_relays_command(
         WireCommand::MaxCurrentSwitch => {
             done(traction::max_current_switch(turn, value1 == 1.0, Scope::Local));
         }
-        // not sent on
+        // not sent on. Done also where the vehicle has the setting already or no such switch: one left waiting would set it back in
+        // every step (MaSzyna-EU07/maszyna#1347)
         WireCommand::MinCurrentSwitch => {
-            return Some(done(traction::min_current_switch(turn, value1 == 1.0)));
+            done(traction::min_current_switch(turn, value1 == 1.0));
+            return Some(true);
         }
         _ => return None,
     }
@@ -357,9 +359,9 @@ fn run_blowers_command(
     let own = turn.own();
     let starts = &own.definition.fiz.control.starts;
     let on = value1 == 1.0;
-    // the original has the condition the wrong way round: the blowers worked by a switch are those which don't listen to it
-    // from another vehicle
-    let blowers_listen = !matches!(starts.motor_blowers, Start::Manual | Start::Mixed);
+    // those worked by a switch; the others start by themselves. The original had it the wrong way round until
+    // MaSzyna-EU07/maszyna#1371
+    let blowers_listen = matches!(starts.motor_blowers, Start::Manual | Start::Mixed);
     let blowers = &mut own.state.traction.blowers;
     let lights_listen = starts.compartment_lights != Start::Automatic;
     let lights = &mut own.state.electrics.lights.compartments;
@@ -461,6 +463,14 @@ fn run_power_command(
         }
         // for this vehicle only, as a scenery refuels it
         WireCommand::GensetFuel => return Some(done(electrics::genset_fuel(turn, value1))),
+        WireCommand::LineCurrentLimit => {
+            traction::set_line_current_limit(turn, value1);
+            if value2 == 0.0 {
+                // from a scenery, which has no direction to give: to both ends, by the control cables alone
+                send_ctrl_to_next(turn, command, value1, 1.0, Couplings::CONTROL);
+                return Some(send_ctrl_to_next(turn, command, value1, -1.0, Couplings::CONTROL));
+            }
+        }
         _ => return None,
     }
     Some(send_ctrl_to_next(turn, command, value1, value2, couplings))

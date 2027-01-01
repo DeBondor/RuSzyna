@@ -17,11 +17,13 @@ use rsz_physics::offtrack::contact::{
 use rsz_physics::offtrack::departure::pull_ratio;
 use rsz_physics::settings::CollisionModel;
 use rsz_physics::types::Damage;
+use rsz_scenery::TrackKind;
 use rsz_track::Network;
 use serde::{Deserialize, Serialize};
 
 use super::report::Sign;
 use super::surroundings::Terrain;
+use super::tidings::Tiding;
 use super::{VehicleWorld, WorldVehicle};
 use crate::road::contact::{self, Body, CLOSING_FLOOR, Motion, Share};
 use crate::road::crossing_yield::{self, LOOK_RANGE};
@@ -207,7 +209,15 @@ impl VehicleWorld {
         for (first, second) in pairs {
             self.meet_on_road(first, second, network, terrain);
         }
-        self.road_contacts.0.retain(|meeting| meeting.seen);
+        let report = &mut self.report;
+        self.road_contacts.0.retain(|meeting| {
+            if !meeting.seen {
+                let (first, other) = meeting.pair;
+                let depth = meeting.depth;
+                report.tidings.push((first, Tiding::Parted { other, depth }));
+            }
+            meeting.seen
+        });
     }
 
     /// Two vehicles near each other on a road (`roadContact`).
@@ -524,6 +534,10 @@ impl VehicleWorld {
         let vehicle = self.vehicle(id)?;
         let front = vehicle.end(end);
         let heading = vehicle.state.frame.level_front() * end.sign();
+        // but past a crossroads along the road (MaSzyna #1458): the heading of a vehicle which is to turn there says nothing of
+        // what lies beyond. How far its end is from its axle then
+        let reach = crossing_yield::ahead(vehicle.axle().placement().position, heading, front);
+        let mut crossed = false;
         for leg in self
             .way_ahead(id, end, range, network)
             .into_iter()
@@ -534,8 +548,20 @@ impl VehicleWorld {
                 .crossings_of(leg.track)
                 .map(|(index, crossing)| (index, crossing.on_road))
                 .collect();
+            let track = network.track(leg.track);
+            let at_crossroads = track.is_some_and(|track| track.kind == TrackKind::Cross);
+            let beyond = crossed && !at_crossroads;
+            crossed |= at_crossroads;
             let place = |distance: f64| {
-                let path = network.track(leg.track)?.path(0);
+                let path = track?.path(0);
+                if beyond {
+                    let along = if leg.forwards {
+                        distance
+                    } else {
+                        path.length() - distance
+                    };
+                    return Some(leg.start + along - reach);
+                }
                 Some(crossing_yield::ahead(front, heading, path.point_at(distance)))
             };
             let mut nearest: Option<f64> = None;

@@ -78,6 +78,8 @@ data! {
         pub empty_mass: f64,
         /// The mass which stands for the turning parts [kg].
         pub rotating_mass: f64,
+        /// That mass counts in the weight too, as in the older original; the newer one has a key against it.
+        pub rotating_mass_weighs: bool = true,
         /// The top speed [km/h]. -1 without the section.
         pub max_speed: f64 = -1.0,
         /// The power of the engine [kW]; 0 for a vehicle which is only pulled.
@@ -244,6 +246,7 @@ pub(super) fn param(def: &mut FizDef, line: &Line) {
     let body = &mut def.body;
     body.empty_mass = line.or("M", 0.0);
     body.rotating_mass = line.or("Mred", 0.0);
+    line.set(&mut body.rotating_mass_weighs, "MredWeight");
     body.max_speed = line.or("Vmax", 0.0);
     body.power = line.or("PWR", 0.0);
     body.sand_capacity = line.or("SandCap", 0.0);

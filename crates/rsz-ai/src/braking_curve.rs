@@ -14,6 +14,12 @@ const HALVINGS: u32 = 30;
 const WALKING_PACE: f64 = 5.0;
 /// The last metres \[m\].
 const LAST_METRES: f64 = 2.0;
+/// How long an independent brake worked by time takes to act \[s\], and the pressure it fills its cylinder to \[bar\], as measured on
+/// an ET21.
+const FILL_TIME: f64 = 4.0;
+const FILL_PRESSURE: f64 = 4.1;
+/// The speed of shunting up to a stop \[km/h\].
+const SHUNTING_PACE: f64 = 10.0;
 /// The gradient which counts as going down, 2.5 per mille \[m/s2\].
 const DESCENT: f64 = 0.025;
 
@@ -137,6 +143,21 @@ pub fn demand(approach: &Approach, table: Option<(&BrakeTable, f64)>) -> f64 {
     )
 }
 
+/// How long it takes from moving the handle of an independent brake worked by time until the train slows down \[s\] (`fill_time`);
+/// `max_pressure` is the most its cylinder gets \[bar\]. The flow of the valve goes with the absolute pressure it fills to, so the
+/// lower that is the slower.
+pub fn fill_time(max_pressure: f64) -> f64 {
+    FILL_TIME * (FILL_PRESSURE + 1.0) / (max_pressure.max(0.0) + 1.0)
+}
+
+/// How far a shunting train goes at a speed \[km/h\] before such a brake gets hold of it \[m\] (`fill_run`), so much sooner the last
+/// metres to a stop begin. With the brake on already (`braking`) it is no shorter than at 10 km/h, or the brake would be let off as
+/// it slows the train.
+pub fn fill_run(speed: f64, braking: bool, fill_time: f64) -> f64 {
+    let speed = if braking { speed.max(SHUNTING_PACE) } else { speed };
+    speed / 3.6 * fill_time
+}
+
 /// Whether a train down a gradient stops where it is rather than creep on to the point it aims at, `room` \[m\] ahead or under 0
 /// past it: the brake let off for the next metre would let the gradient take it again.
 pub fn stops_where_it_is(speed: f64, room: f64, gravity: f64) -> bool {
@@ -211,6 +232,28 @@ mod tests {
             }
             assert!(left > 0.0 && now <= 10.0, "{speed} {distance}: {now} {left}");
         }
+    }
+
+    #[test]
+    fn a_brake_worked_by_time_fills_the_slower_the_less_its_cylinder_gets() {
+        near(fill_time(4.1), 4.0, 1e-9);
+        // SM03 and EU04
+        near(fill_time(3.5), 4.53, 0.01);
+        near(fill_time(2.8), 5.37, 0.01);
+        // with no pressure in the data it stays finite
+        near(fill_time(0.0), 20.4, 1e-9);
+        assert_eq!(fill_time(-5.0), fill_time(0.0));
+    }
+
+    #[test]
+    fn the_way_before_it_acts_grows_with_the_speed_and_doesnt_shrink_as_it_brakes() {
+        assert_eq!(fill_run(0.0, false, 4.0), 0.0);
+        near(fill_run(9.0, false, 4.0), 10.0, 1e-9);
+        near(fill_run(18.0, false, 4.0), 20.0, 1e-9);
+        for speed in [10.0, 7.0, 3.0, 0.0] {
+            assert_eq!(fill_run(speed, true, 4.0), fill_run(10.0, false, 4.0), "{speed}");
+        }
+        assert_eq!(fill_run(20.0, true, 4.0), fill_run(20.0, false, 4.0));
     }
 
     #[test]

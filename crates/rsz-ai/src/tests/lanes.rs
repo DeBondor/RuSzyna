@@ -90,3 +90,21 @@ fn a_closed_crossing_holds_a_car_and_an_open_one_lets_it_go() {
     });
     assert_eq!(kind, Some((SignKind::SetVelocity, true)));
 }
+
+#[test]
+fn a_bus_held_in_a_bay_stands_until_it_is_no_longer_told_to() {
+    let (mut yard, bus) = yard();
+    watch(&mut yard, None);
+    yard.think(bus);
+    assert!(
+        yard.driver(bus).speeds.desired > 0.0,
+        "{:?}",
+        yard.driver(bus).speeds
+    );
+    yard.with(bus, |driver, _| driver.hold_at_bus_stop());
+    yard.think(bus);
+    assert_eq!(yard.driver(bus).speeds.desired, 0.0);
+    yard.with(bus, |driver, _| driver.timers.elapsed += 1.1);
+    yard.think(bus);
+    assert!(yard.driver(bus).speeds.desired > 0.0);
+}

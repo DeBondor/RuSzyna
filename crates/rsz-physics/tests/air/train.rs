@@ -53,6 +53,11 @@ impl Text {
             "BuffCoupl. CType=Screw kB=9200 DmaxB=0.11 FmaxB=320 kC=4500 DmaxC=0.1 FmaxC=850 beta=0.58 AllowedFlag=115",
             "Cntrl. BrakeSystem=Pneumatic LocalBrake=ManualBrake BrakeDelays=P MaxBPMass=63",
         ];
+        Self::of(&lines)
+    }
+
+    /// Of the lines of a definition: a section each, its name with its dot or colon, then its keys.
+    pub fn of(lines: &[&str]) -> Self {
         let section = |line: &&str| {
             let mut words = line.split_whitespace();
             let name = words.next().unwrap_or_default().to_owned();
@@ -113,10 +118,13 @@ impl Text {
     }
 }
 
-/// The files of the installation with keys of some sections changed, as (section with its dot or colon, key, value).
+/// The files of the installation with keys of some sections changed, as (section with its dot or colon, key, value). With an
+/// empty key the value is the whole of a section the file doesn't have.
 struct Changed<'a> {
     disk: support::Disk,
     changes: &'a [(&'a str, &'a str, &'a str)],
+    /// The file the new sections go to, not one it includes.
+    root: &'a str,
     done: Cell<usize>,
 }
 
@@ -127,7 +135,7 @@ impl Files for Changed<'_> {
         let text: String = bytes.as_slice().iter().map(|&byte| char::from(byte)).collect();
         let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
         for line in &mut lines {
-            for (section, key, value) in self.changes {
+            for (section, key, value) in self.changes.iter().filter(|(_, key, _)| !key.is_empty()) {
                 if line.trim_start().starts_with(section) {
                     let words = line
                         .split_whitespace()
@@ -138,6 +146,12 @@ impl Files for Changed<'_> {
                         .join(" ");
                     self.done.set(self.done.get() + 1);
                 }
+            }
+        }
+        if path.ends_with(self.root) {
+            for (section, _, value) in self.changes.iter().filter(|(_, key, _)| key.is_empty()) {
+                lines.push(format!("{section} {value}"));
+                self.done.set(self.done.get() + 1);
             }
         }
         let bytes = lines
@@ -151,14 +165,16 @@ impl Files for Changed<'_> {
 
 /// The definition of a vehicle of the installation with some keys changed.
 pub fn changed(path: &str, changes: &[(&str, &str, &str)]) -> Option<Arc<VehicleDefinition>> {
+    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let folder = format!("dynamic/{folder}/");
+    let file = format!("{name}.fiz");
     let files = Changed {
         disk: support::Disk(support::folder("RSZ_MASZYNA_DIR")?),
         changes,
+        root: &file,
         done: Cell::new(0),
     };
-    let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let folder = format!("dynamic/{folder}/");
-    let fiz = read_fiz(&files, &folder, &format!("{name}.fiz"), &Diagnostics::default()).unwrap();
+    let fiz = read_fiz(&files, &folder, &file, &Diagnostics::default()).unwrap();
     assert!(files.done.get() >= changes.len(), "{path} has no such sections");
     Some(VehicleDefinition::new(name, fiz).unwrap())
 }
@@ -178,9 +194,18 @@ pub struct Train {
     reservoirs: BTreeMap<usize, f64>,
 }
 
+/// The settings of a game whose vehicles don't fall asleep held by their brakes. The tests of the original step a vehicle whether
+/// it sleeps or not, which the rig, as the game, doesn't.
+pub fn always_stepped() -> Settings {
+    Settings {
+        rest_when_held: false,
+        ..Settings::default()
+    }
+}
+
 impl Train {
     pub fn new() -> Self {
-        Self::with(Settings::default())
+        Self::with(always_stepped())
     }
 
     pub fn with(settings: Settings) -> Self {
@@ -284,6 +309,15 @@ impl Train {
     }
 
     pub fn step(&mut self) {
+        self.fill_held();
+        self.rig.step(FrameTime {
+            dt: self.dt,
+            steps: 1,
+        });
+    }
+
+    /// The pressures which are held, before a step.
+    pub fn fill_held(&mut self) {
         for (&index, &pressure) in &self.pipes {
             self.rig
                 .vehicle_mut(self.ids[index])
@@ -300,10 +334,6 @@ impl Train {
                 vehicle.state.air.supply.compressed_volume = pressure * volume;
             }
         }
-        self.rig.step(FrameTime {
-            dt: self.dt,
-            steps: 1,
-        });
     }
 
     pub fn run(&mut self, seconds: f64) {

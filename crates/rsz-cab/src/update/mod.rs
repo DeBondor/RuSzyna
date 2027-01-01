@@ -164,7 +164,7 @@ impl Work<'_> {
         }
         let is_closing = (self.is_present(Control::MainSwitch) && self.is_held(Control::MainSwitch))
             || (self.is_present(Control::MainOnButton) && self.is_held(Control::MainOnButton))
-            || self.is_held(Control::IgnitionKey);
+            || self.is_held(Control::IgnitionKey) && !self.cab.helpers.key_by_itself;
         if !is_closing {
             self.cab.helpers.main_relay_time = 0.0;
         } else if self.can_close_breaker() {

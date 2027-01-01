@@ -60,7 +60,9 @@ pub fn heating_check(turn: &mut Turn<'_, '_>, _dt: f64) {
         let revolutions = state.traction.revolutions;
         state.electrics.heating.turn_generator(generator, revolutions);
     }
-    if !state.electrics.heating.allowed {
+    // locked with the converter by the pressure switch of the pantographs, and back by itself with their air: in the original
+    // since eu07/maszyna#620. Its switch stays as the driver left it
+    if !state.electrics.heating.allowed || state.electrics.pantograph_air.pressure_lock {
         state.electrics.heating.on = false;
         return;
     }

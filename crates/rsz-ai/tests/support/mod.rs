@@ -192,7 +192,12 @@ impl<'f> Session<'f> {
             load_weights: load_weights(content),
             ..Default::default()
         };
-        let mut vehicles = VehicleWorld::new(&network, physics, Default::default(), seed);
+        // nobody looks on here, and a train far from everybody goes in steps of several frames
+        let settings = rsz_vehicle::world::Settings {
+            kinematic_radius: 0.0,
+            ..Default::default()
+        };
+        let mut vehicles = VehicleWorld::new(&network, physics, settings, seed);
         let mut types: BTreeMap<(String, String), Option<Arc<Stock>>> = BTreeMap::new();
         let mut find = |vehicle: &rsz_scenery::Vehicle| {
             let folder = format!("dynamic/{}/", vehicle.folder.trim_end_matches('/'));
@@ -264,9 +269,9 @@ impl<'f> Session<'f> {
         session
     }
 
-    /// Writes the physics log of all trains.
+    /// Writes the physics log of all who drive, road vehicles too.
     pub fn log_physics(&mut self) {
-        self.settings.physics_log = PhysicsLog::Trains;
+        self.settings.physics_log = PhysicsLog::All;
     }
 
     pub fn act<R>(&mut self, work: impl FnOnce(&mut Around<'_>, &mut Drivers) -> R) -> R {

@@ -7,7 +7,7 @@ use rsz_input::{Command as C, Phase};
 use rsz_physics::VehicleCommand as V;
 use rsz_physics::types::{Horns, LampSet};
 use rsz_vehicle_def::cab::{CabPlace, Control, ControlType};
-use rsz_vehicle_def::fiz::{Couplings, LightsPreset};
+use rsz_vehicle_def::fiz::{Couplings, LightsPreset, Start};
 
 use super::*;
 use crate::bench::{Bench, add, remove, retype};
@@ -208,6 +208,124 @@ fn the_ignition_key_springs_back() {
         bench.run(3.0);
         assert!(!bench.state().traction.main.line_breaker.closed, "{command:?}");
     }
+}
+
+/// A cab with the switch of the selected pantographs, with and without what may set their valves.
+fn with_selected_switch(others: &'static [Control]) -> Bench {
+    Bench::changed(move |_, mmd| {
+        for control in [
+            Control::PantSelectedSwitch,
+            Control::PantSelectSwitch,
+            Control::PantValvesSwitch,
+        ] {
+            remove(mmd, control);
+        }
+        add(mmd, Control::PantSelectedSwitch, None);
+        for control in others {
+            add(mmd, *control, None);
+        }
+    })
+}
+
+/// Which of the two valves are asked to let the air in.
+fn asked_up(bench: &Bench) -> [bool; 2] {
+    let pantographs = &bench.state().electrics.pantographs;
+    End::BOTH.map(|end| pantographs[end].valve.enabled && !pantographs[end].valve.disabled)
+}
+
+#[test]
+fn the_switch_of_the_selected_pantographs_leaves_the_valves_alone_without_a_selector() {
+    let mut bench = with_selected_switch(&[]);
+    bench.click(C::PantographToggleRear);
+    assert_eq!(asked_up(&bench), [false, true]);
+    bench.click(C::PantographToggleSelected);
+    assert_eq!(asked_up(&bench), [false, true]);
+    let front = &bench.state().electrics.pantographs[End::Front].valve;
+    assert!(!front.enabled && !front.disabled);
+}
+
+#[test]
+fn the_switch_of_the_selected_pantographs_sets_the_valves_by_the_selector_which_stays() {
+    // the presets of the vehicle are 0132: none, the one ahead, both, the one behind
+    let wanted = [[false, false], [true, false], [true, true], [false, true]];
+    for (place, wanted) in wanted.into_iter().enumerate() {
+        let mut bench = with_selected_switch(&[Control::PantSelectSwitch]);
+        let preset = i32::try_from(place).unwrap();
+        bench.state_mut().electrics.pantograph_circuit.presets[End::Front] = preset;
+        bench.press(C::PantographToggleSelected);
+        assert_eq!(asked_up(&bench), wanted, "{place}");
+        let presets = &bench.state().electrics.pantograph_circuit.presets;
+        assert_eq!(presets[End::Front], preset);
+    }
+    // a cab with the switch of the valves sets them by that one only
+    let mut bench = with_selected_switch(&[Control::PantSelectSwitch, Control::PantValvesSwitch]);
+    bench.state_mut().electrics.pantographs[End::Front].valve.enabled = true;
+    bench.press(C::PantographToggleSelected);
+    assert_eq!(asked_up(&bench), [true, false]);
+}
+
+#[test]
+fn one_request_for_the_compartment_lights_takes_back_what_the_other_left() {
+    let buttons = [
+        Control::CompartmentLightsOnSwitch,
+        Control::CompartmentLightsOffSwitch,
+    ];
+    let mut bench = Bench::changed(move |fiz, mmd| {
+        fiz.control.starts.compartment_lights = Start::Manual;
+        for control in buttons {
+            remove(mmd, control);
+            add(mmd, control, Some(ControlType::Push));
+        }
+    });
+    let requests = |bench: &Bench| {
+        let lights = &bench.state().electrics.lights.compartments;
+        (lights.enabled, lights.disabled)
+    };
+    // the computer who drove before left them asked for
+    bench.state_mut().electrics.lights.compartments.enabled = true;
+    bench.press(C::CompartmentLightsDisable);
+    assert_eq!(requests(&bench), (false, true));
+    bench.release(C::CompartmentLightsDisable);
+    assert_eq!(requests(&bench), (false, false), "they stay off");
+    bench.state_mut().electrics.lights.compartments.disabled = true;
+    bench.press(C::CompartmentLightsEnable);
+    assert_eq!(requests(&bench), (true, false));
+}
+
+#[test]
+fn the_switch_of_the_heating_shows_how_it_was_switched_to_who_comes_in() {
+    let mut bench = Bench::changed(|fiz, mmd| {
+        fiz.heating.switch_impulse = false;
+        retype(mmd, Control::TrainHeatingSwitch, None);
+    });
+    let enter_again = |bench: &mut Bench| {
+        bench.click(C::CabChangeBackward);
+        bench.click(C::CabChangeForward);
+        assert_eq!(bench.cab.place(), CabPlace::Front);
+        bench.target(Control::TrainHeatingSwitch)
+    };
+    assert!(enter_again(&mut bench) < 0.5);
+    let scope = rsz_physics::types::Scope::Local;
+    let id = bench.vehicles[0];
+    assert!(
+        bench
+            .rig
+            .fleet
+            .command(id, V::HeatingSwitch { on: true, scope })
+            .is_ok()
+    );
+    bench.run(0.1);
+    // no voltage, no heating
+    assert!(!bench.state().electrics.heating.on);
+    assert!(enter_again(&mut bench) > 0.5);
+    assert!(
+        bench
+            .rig
+            .fleet
+            .command(id, V::HeatingSwitch { on: false, scope })
+            .is_ok()
+    );
+    assert!(enter_again(&mut bench) < 0.5);
 }
 
 #[test]

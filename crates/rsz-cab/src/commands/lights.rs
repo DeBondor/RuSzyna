@@ -7,7 +7,7 @@ use rsz_input::{Command as C, Phase};
 use rsz_physics::VehicleCommand as V;
 use rsz_physics::electrics::lights::{clamp_dimmer_position, preset_cab_light};
 use rsz_physics::types::{LampSet, Scope};
-use rsz_vehicle::lights::{CUSTOM_POSITION, RED_LAMPS, lamps_of, withdraws_other_request};
+use rsz_vehicle::lights::{CUSTOM_POSITION, RED_LAMPS, lamps_of};
 use rsz_vehicle_def::cab::{CabPlace, Control};
 
 use crate::cab::{CabInput, CabRequest, RoomLight};
@@ -452,23 +452,15 @@ fn compartments(work: &mut Work, phase: Phase, turn_on: bool) {
         },
     };
     let has_switch = work.has(Control::CompartmentLightsSwitch);
-    let [button, other_button] = match turn_on {
-        true => [
-            Control::CompartmentLightsOnSwitch,
-            Control::CompartmentLightsOffSwitch,
-        ],
-        false => [
-            Control::CompartmentLightsOffSwitch,
-            Control::CompartmentLightsOnSwitch,
-        ],
+    let button = match turn_on {
+        true => Control::CompartmentLightsOnSwitch,
+        false => Control::CompartmentLightsOffSwitch,
     };
     match phase {
         Phase::Press => {
-            work.tell_occupied(request(turn_on, true));
-            let stays = work.is_toggle(Control::CompartmentLightsSwitch);
-            if withdraws_other_request(has_switch, stays, work.has(other_button)) {
-                work.tell_occupied(request(!turn_on, false));
-            }
+            // one always takes the other back (MaSzyna #1343): that may have been left behind by a computer who drove before
+            work.tell_occupied(request(true, turn_on));
+            work.tell_occupied(request(false, !turn_on));
             if has_switch {
                 work.switch(Control::CompartmentLightsSwitch, on(turn_on));
             }

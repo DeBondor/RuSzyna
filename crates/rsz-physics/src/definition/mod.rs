@@ -18,7 +18,7 @@ use std::sync::Arc;
 use rsz_core::{ByEnd, End};
 use rsz_dynamics::adhesion::AdhesionConfig;
 use rsz_dynamics::diesel_cooling::CoolingConfig;
-use rsz_dynamics::induction_motor::InductionMotorConfig;
+use rsz_dynamics::induction_motor::{InductionMotorConfig, SupplySystem};
 use rsz_protection::ProtectionConfig;
 use rsz_steam::SteamTables;
 use rsz_vehicle_def::fiz::{
@@ -97,6 +97,8 @@ pub struct VehicleDefinition {
     pub adhesion: Option<AdhesionConfig>,
     /// The induction motors, for `EngineType=ElectricInductionMotor`.
     pub induction: Option<InductionMotorConfig>,
+    /// The supply systems of such a vehicle for more than one, with the drive as it is on each. Ask [`VehicleDefinition::drive`].
+    pub supply_systems: Vec<SupplySystem>,
     /// The cooling by the heat balance, for `CoolingModel=HeatBalance`.
     pub cooling: Option<CoolingConfig>,
     /// The steam engine, for `EngineType=SteamEngine` with `SteamLocomotive:`. The files of the game have no such section, and their
@@ -118,12 +120,17 @@ impl VehicleDefinition {
             CouplerDefinition::new(&fiz.couplers[End::Front]),
             CouplerDefinition::new(&fiz.couplers[End::Rear]),
         );
+        let induction = (fiz.engine.kind == EngineKind::ElectricInductionMotor)
+            .then(|| convert::induction(&fiz.induction));
         Ok(Arc::new(Self {
             couplers,
             brakes: BrakeDefinition::new(&fiz),
             adhesion: convert::adhesion(&fiz.wheels),
-            induction: (fiz.engine.kind == EngineKind::ElectricInductionMotor)
-                .then(|| convert::induction(&fiz.induction)),
+            supply_systems: induction
+                .as_ref()
+                .map(|drive| convert::supply_systems(&fiz.induction, drive))
+                .unwrap_or_default(),
+            induction,
             cooling: fiz
                 .diesel_electric
                 .cooling
@@ -145,6 +152,18 @@ impl VehicleDefinition {
     /// The kinds of vehicles handled their own way (`trainType`).
     pub fn train_kind(&self) -> TrainKind {
         self.fiz.body.kind
+    }
+
+    /// The supply system of this number, of a vehicle which has one: [`crate::traction::state::TractionState::supply_system`].
+    pub fn supply_system(&self, number: i32) -> Option<&SupplySystem> {
+        self.supply_systems.iter().find(|system| system.number == number)
+    }
+
+    /// The induction motors as they are on the supply system of this number, or by `Engine:` alone without one.
+    pub fn drive(&self, supply_system: i32) -> Option<&InductionMotorConfig> {
+        self.supply_system(supply_system)
+            .map(|system| &system.drive)
+            .or(self.induction.as_ref())
     }
 
     /// An electric or a diesel multiple unit (`is_multiple_unit`).

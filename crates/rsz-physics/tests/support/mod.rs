@@ -84,6 +84,19 @@ pub fn definition(installation: &Path, path: &str) -> Result<Arc<VehicleDefiniti
     VehicleDefinition::new(name, fiz).map_err(|error| error.to_string())
 }
 
+/// A definition of the sources of the newer original (a53a875), by its path below `docs` without `.fiz`; none without the
+/// sources.
+pub fn proposed(path: &str) -> Option<Arc<VehicleDefinition>> {
+    let sources = folder("RSZ_CPP_DIR")?;
+    let file = sources.join(format!("docs/{path}.fiz"));
+    assert!(
+        file.is_file(),
+        "RSZ_CPP_DIR is older than a53a875: no {}",
+        file.display()
+    );
+    Some(definition(&sources, &format!("cpp:docs/{path}")).unwrap())
+}
+
 /// A replay in a line.
 pub fn summary(name: &str, outcome: &replay::Outcome) -> String {
     let (values, exact) = outcome.counts();

@@ -5,10 +5,12 @@
 use rsz_dynamics::adhesion::{AdhesionConfig, RailLaw, SpeedLaw};
 use rsz_dynamics::diesel_cooling::CoolingConfig;
 use rsz_dynamics::induction_motor::{
-    Braking, Converter, InductionMotorConfig, SwitchingRow, Traction, Winding,
+    BrakeLevels, Braking, Converter, InductionMotorConfig, SupplySystem, SwitchingRow, Traction, Winding,
 };
 use rsz_protection::{AtpConfig, ProtectionConfig, SecurityConfig};
-use rsz_vehicle_def::fiz::{BrakeSystem, Cooling, FizDef, FrequencyPoint, Induction, PolachRail, Wheels};
+use rsz_vehicle_def::fiz::{
+    self, BrakeSystem, Cooling, FizDef, FrequencyPoint, Induction, PolachRail, Wheels,
+};
 
 fn rail(law: &PolachRail) -> RailLaw {
     RailLaw {
@@ -85,6 +87,7 @@ pub(super) fn induction(induction: &Induction) -> InductionMotorConfig {
             force_drop_per_speed: induction.traction.force_drop,
             max_power: induction.traction.max_power,
             max_current: induction.traction.max_current,
+            ..Traction::default()
         },
         braking: Braking {
             max_force: induction.braking.max_force,
@@ -93,6 +96,15 @@ pub(super) fn induction(induction: &Induction) -> InductionMotorConfig {
             full_speed: induction.braking.full_speed,
             cylinder_pressure_gain: induction.braking.cylinder_pressure_gain,
             max_ep_deceleration: induction.braking.max_ep_deceleration,
+            resistor_max_power: induction.braking.resistor_max_power,
+            recuperation_off: induction.braking.recuperation_off,
+            recuperation_max_voltage: induction.braking.recuperation_max_voltage,
+            losses: induction.braking.losses,
+            levels: BrakeLevels {
+                goods: induction.braking.levels.goods,
+                passenger: induction.braking.levels.passenger,
+                rapid: induction.braking.levels.rapid,
+            },
         },
         max_power_table: induction.max_power.points().to_vec(),
         inverter_count: u32::try_from(inverter.count).unwrap_or_default(),
@@ -100,6 +112,54 @@ pub(super) fn induction(induction: &Induction) -> InductionMotorConfig {
         switching: switching(&induction.frequencies, induction.frequencies_size),
         braking_switching: switching(&induction.braking_frequencies, induction.braking_frequencies_size),
     }
+}
+
+/// The supply systems with the whole drive as it is on each: what the system gives over what `Power:` and `Engine:` do
+/// (`SupplySystem::Apply`).
+pub(super) fn supply_systems(induction: &Induction, base: &InductionMotorConfig) -> Vec<SupplySystem> {
+    let system = |given: &fiz::SupplySystem| {
+        let mut drive = base.clone();
+        let InductionMotorConfig {
+            converter,
+            traction,
+            braking,
+            ..
+        } = &mut drive;
+        if let Some(power) = given.max_power {
+            traction.max_power = power;
+            traction.system_max_power = power;
+        }
+        for (target, value) in [
+            (&mut traction.max_current, given.max_current),
+            (&mut converter.no_load_current, given.no_load_current),
+            (&mut converter.max_link_voltage, given.max_link_voltage),
+            (&mut converter.braking_link_voltage, given.braking_link_voltage),
+            (&mut braking.max_power, given.braking_power),
+        ] {
+            *target = value.unwrap_or(*target);
+        }
+        braking.resistor_max_power = given.resistor_power.or(braking.resistor_max_power);
+        braking.recuperation_off = given.recuperation_off.unwrap_or(braking.recuperation_off);
+        // RecupVMax of Engine: is of another voltage, but says that the resistors take over gradually: here up to MaxVoltage
+        if given.recuperation_max_voltage > 0.0 {
+            braking.recuperation_max_voltage = given.recuperation_max_voltage;
+        } else if braking.recuperation_max_voltage > 0.0 {
+            braking.recuperation_max_voltage = given.max_voltage;
+        }
+        if given.delta {
+            drive.switch_to_delta();
+        }
+        SupplySystem {
+            number: given.number,
+            nominal_voltage: given.nominal_voltage,
+            min_voltage: given.min_voltage,
+            max_voltage: given.max_voltage,
+            trip_voltage: fiz::trip_voltage(given.trip_voltage, given.max_voltage),
+            current_reserve: given.current_reserve.unwrap_or(induction.line_current.reserve),
+            drive,
+        }
+    };
+    induction.supply_systems.iter().map(system).collect()
 }
 
 /// `Cooling:` of a vehicle with `CoolingModel=HeatBalance`.

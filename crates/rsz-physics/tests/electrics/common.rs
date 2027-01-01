@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use rsz_core::End;
 use rsz_physics::controllers::{field_shunting, positions, rows};
+use rsz_physics::electrics::collector_min_voltage;
 use rsz_physics::electrics::train_line::trainset_high_voltage;
 use rsz_physics::state::VehicleState;
 use rsz_physics::traction::state::MainCircuit;
@@ -37,6 +38,7 @@ pub fn train_of(definitions: Vec<Arc<VehicleDefinition>>) -> Driven {
     }
     Driven {
         train,
+        lead: 0,
         engine,
         pantographs,
     }
@@ -160,12 +162,6 @@ pub fn try_to_start(driven: &mut Driven, seconds: u32) -> bool {
         .vehicle(driven.pantographs)
         .definition()
         .has_collectors();
-    let least = definition
-        .fiz
-        .power
-        .engine
-        .collector()
-        .map_or(0.0, |collector| collector.min_voltage);
     let is_closed = |driven: &Driven| driven.train.state(engine).traction.main.line_breaker.closed;
     let mut auxiliaries = false;
     for _ in 0..seconds {
@@ -194,6 +190,8 @@ pub fn try_to_start(driven: &mut Driven, seconds: u32) -> bool {
             .train
             .turn(engine, |turn| trainset_high_voltage(turn))
             .max(own);
+        // by the supply system it is set to, of a vehicle which has them
+        let least = collector_min_voltage(&definition, driven.train.state(engine));
         if !collector || voltage > least {
             // a direction first: the relays are reset only with one set
             driven.forward();
@@ -268,4 +266,73 @@ pub fn full_power(driven: &mut Driven, seconds: u32) {
         driven.drive(1);
     }
     driven.drive(seconds);
+}
+
+/// A key of a definition changed: its section, the key and the value.
+pub type Change<'a> = (&'a str, &'a str, &'a str);
+
+/// The Dragon 2 of the installation with keys changed: the locomotive the original tries its induction drives on.
+pub fn dragon(changes: &[Change<'_>]) -> Option<Driven> {
+    let mut dragon = Driven::alone(crate::train::changed("pkp/e6act_v2/e6acta", changes)?);
+    dragon.train.rig.voltage = WIRE;
+    Some(dragon)
+}
+
+/// Ready to run with its brakes let go and the reservoir of its distributor full again (`await_release`).
+#[track_caller]
+pub fn ready(driven: &mut Driven) {
+    start_up(driven);
+    driven.release_brakes();
+    let released = |driven: &Driven| {
+        let distributor = &driven.train.brakes(0).distributor;
+        distributor.electrodynamic_pressure() <= 0.05 && distributor.base().auxiliary_pressure() >= 4.95
+    };
+    wait_for(driven, 300, released);
+    assert!(released(driven), "the brakes don't let go");
+}
+
+/// The master controller to its full power position at once.
+pub fn notch_up(driven: &mut Driven) {
+    for _ in 0..60 {
+        let vehicle = driven.train.vehicle(0);
+        if positions::is_max_power(vehicle.definition(), &vehicle.state) {
+            break;
+        }
+        driven.cab(C::IncMainCtrl { speed: 1 });
+    }
+}
+
+/// So many steps with the speed held \[km/h\].
+pub fn hold(driven: &mut Driven, speed: f64, steps: u32) {
+    for step in 0..steps {
+        driven.train.rig.push(speed / 3.6);
+        driven.train.step();
+        if step % 100 == 0 {
+            attend(driven);
+        }
+    }
+}
+
+/// Goes on without the blending of the train, which runs for the vehicle with the driver alone: as the tests of the original do,
+/// which step the vehicle by itself. What it has set goes with it.
+pub fn unblended(driven: &mut Driven) {
+    let state = &mut driven.train.vehicle_mut(0).state;
+    state.driver = None;
+    state.controllers.analog = 0.0;
+    state.controllers.shunt_mode_allowed = false;
+}
+
+/// So many steps of it with the speed held \[km/h\]. What the vehicle then knows of the pipe of its train is its own.
+pub fn hold_alone(driven: &mut Driven, speed: f64, steps: u32) {
+    for _ in 0..steps {
+        let pipe = driven.train.pipe(0);
+        driven
+            .train
+            .vehicle_mut(0)
+            .state
+            .air
+            .brakes
+            .equivalent_pipe_pressure = pipe;
+        hold(driven, speed, 1);
+    }
 }

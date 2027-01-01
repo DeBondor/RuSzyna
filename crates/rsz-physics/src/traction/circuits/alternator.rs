@@ -6,12 +6,13 @@
 //! with the revolutions; the field regulator leaves it a share of that excitation, and the voltage with it; the rectifier lets
 //! no current back. The regulator holds the power of each position as that of the ST43 does ([`super::compound`]), and may see
 //! the revolutions of the engine and the current of the alternator besides. The relays of the field shunting go by the
-//! voltage.
+//! voltage. Braking ([`super::rheostatic`]) the alternator feeds the fields of the motors only.
 
 use rsz_vehicle_def::fiz;
 
 use super::grouped::{GroupedInputs, GroupedState};
-use super::groups::{self, VoltageSource};
+use super::groups::{self, MAX_GROUPS, VoltageSource};
+use super::rheostatic::{BrakeInputs, Motors, RheostaticBrakeState};
 use super::{CircuitInputs, EngineView};
 use crate::numbers::{clamp, lerp, max, min};
 use crate::types::state_macro::state;
@@ -44,6 +45,8 @@ state! {
         pub voltage_relays: FieldVoltageState,
         /// The motors.
         pub shared: GroupedState,
+        /// The motors braking into resistors.
+        pub brake: RheostaticBrakeState,
     }
 }
 
@@ -263,6 +266,11 @@ fn revolutions_shortfall(input: &CircuitInputs, engine: &EngineView<'_>) -> f64 
     }
 }
 
+/// The power the alternator takes from the shaft of the engine \[W\].
+fn shaft_power(config: &fiz::AlternatorCircuit, voltage: f64, current: f64) -> f64 {
+    max(voltage * current, 0.0) / config.alternator.efficiency
+}
+
 impl AlternatorState {
     /// The contact the brush of the field regulator is on, from 1, the most excitation.
     pub fn contact(&self, config: &fiz::AlternatorCircuit) -> f64 {
@@ -288,14 +296,24 @@ impl AlternatorState {
             revolutions_shortfall: revolutions_shortfall(input, engine),
             ..GroupedInputs::regulated(&config.motors, input, engine, scheduled)
         };
-        self.step(config, &inputs);
+        self.step_braking(config, &inputs, input.brake_demand);
     }
 
-    /// A step of the whole circuit.
+    /// A step of the whole circuit, no brake asked for.
     pub fn step(&mut self, config: &fiz::AlternatorCircuit, input: &GroupedInputs) {
-        if input.dt <= 0.0 {
+        self.step_braking(config, input, 0.0);
+    }
+
+    /// A step of the whole circuit, with the effort asked of its rheostatic brake, 0 to 1.
+    pub fn step_braking(&mut self, config: &fiz::AlternatorCircuit, driven: &GroupedInputs, demand: f64) {
+        if driven.dt <= 0.0 {
             return;
         }
+        // the time relays of the change between driving and braking keep the line contactors open
+        let input = &GroupedInputs {
+            contactors: driven.contactors && !self.brake.holds_traction(),
+            ..*driven
+        };
         let first_position = config.regulator.first_position;
         self.shared.begin_step(&config.motors, input, first_position);
         let excited = self.shared.excited;
@@ -324,12 +342,43 @@ impl AlternatorState {
             .step_groups(&config.motors, input, self.voltage_relays.stage, &source);
         let last = &self.shared.last;
         let voltage = last.voltage;
-        self.shared.shaft_power = max(voltage * last.current, 0.0) / config.alternator.efficiency;
+        self.shared.shaft_power = shaft_power(config, voltage, last.current);
         if config.weakening.on_voltage > 0.0 {
             let stages = input.stages.min(groups::stages(&config.motors.groups));
             self.voltage_relays
                 .update(&config.weakening, voltage, excited, stages, input.dt);
         }
+        self.step_brake(config, input, demand);
+    }
+
+    /// Braking, the alternator feeds the fields of all the motors in series, and the armatures of each group work on its
+    /// resistor.
+    fn step_brake(&mut self, config: &fiz::AlternatorCircuit, input: &GroupedInputs, demand: f64) {
+        let motor = groups::motor_of(&config.motors.motor);
+        let brake = BrakeInputs {
+            demand,
+            // the switch of the groups of motors on I + II, the excitation of the alternator there
+            allowed: input.engine_revolutions > 0.0
+                && !input.excitation_cut
+                && !self.shared.is_idle_forced()
+                && input.groups_out == [false; MAX_GROUPS],
+            omega: &input.motor_omega,
+            dt: input.dt,
+        };
+        let motors = Motors {
+            config: &config.motors.groups,
+            state: &self.shared.groups,
+            motor: &motor,
+        };
+        let last = &mut self.shared.last;
+        self.brake
+            .update(&config.brake, &brake, &motors, &mut last.moments);
+        if !self.brake.closed {
+            return;
+        }
+        last.current = self.brake.field_current;
+        last.voltage = self.brake.field_voltage(&motors);
+        self.shared.shaft_power = shaft_power(config, last.voltage, last.current);
     }
 }
 

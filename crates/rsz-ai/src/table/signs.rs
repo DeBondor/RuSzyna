@@ -5,12 +5,15 @@
 use rsz_core::End;
 use rsz_physics::VehicleCommand;
 
+use super::scan::length_as_set;
 use super::update::{Advice, Reckoning, Then};
 use super::{PointFlags, SpeedPoint};
+use crate::cell_command::is_for_driver;
 use crate::command::{Reading, SignKind};
 use crate::driver::Driver;
 use crate::orders::Orders;
 use crate::scene::Scene;
+use crate::signal_scope::SpeedEnd;
 use crate::state::{NO_MOVEMENT, StopReason, least_speed};
 
 /// How long the reach of a magnet along the track is \[m\].
@@ -76,8 +79,8 @@ impl Driver {
             // it stays for a train order given before the next signal
             return;
         }
-        // a signal passed at stop goes on holding the train
-        if self.speeds.signal_last > 0.0 {
+        // a signal passed at stop goes on holding the train, and one whose speed holds to the next signal too
+        if self.speeds.signal_last > 0.0 && self.speeds.signal_speed_end != SpeedEnd::NextSignal {
             self.speeds.signal_last = -1.0;
         }
         point.clear();
@@ -101,10 +104,16 @@ impl Driver {
                 Then::Leave
             }
             SignKind::Magnet => {
-                // the driver is taken to be in the first vehicle
-                let magnet = scene
-                    .body(self.train.ends[End::Front])
+                // that of his own vehicle, behind the head by the vehicles it pushes; REF took that of the first vehicle, and a
+                // wagon has none (pull request 1179)
+                let own = scene
+                    .body(self.vehicle)
                     .map_or(0.0, |body| body.definition.protection.security.magnet_location);
+                let pushed = scene.from_head(self.train.ends[End::Front]).into_iter();
+                let magnet = pushed
+                    .take_while(|id| *id != self.vehicle)
+                    .filter_map(|id| scene.body(id))
+                    .fold(own, |sum, body| sum + body.definition.length());
                 let passed = point.distance < -(magnet + MAGNET_REACH);
                 let moves = scene
                     .body(self.vehicle)
@@ -177,7 +186,7 @@ impl Driver {
             self.read_automatic_block(scene, state, point, reading);
         } else if point.is_signal_for(self.assignment.list.current()) {
             if point.distance < 0.0 {
-                return self.read_signal_passed(point, index);
+                return self.read_signal_passed(scene, point, index);
             }
             self.read_signal_ahead(scene, state, point);
         } else if point.flags.any(F::ROAD_SPEED) {
@@ -193,7 +202,9 @@ impl Driver {
         if self.assignment.list.current().any(Orders::OBEY_TRAIN) {
             // a train may go faster from there on, or already past the last switch
             state.velocity = -1.0;
-            if point.distance < 0.0 || !self.flags.switch_found {
+            let speeds = &self.speeds;
+            let holds_past = speeds.signal_last > 0.0 && speeds.signal_speed_end == SpeedEnd::NextSignal;
+            if !holds_past && (point.distance < 0.0 || !self.flags.switch_found) {
                 self.speeds.signal_last = -1.0;
             }
             return;
@@ -231,20 +242,58 @@ impl Driver {
     }
 
     /// A signal behind the head (`tableUpdateSignalPassed`).
-    fn read_signal_passed(&mut self, point: &mut SpeedPoint, index: usize) -> Then {
+    fn read_signal_passed(&mut self, scene: &Scene<'_, '_>, point: &mut SpeedPoint, index: usize) -> Then {
         if self.person && point.distance < -self.left_behind() {
             self.speeds.signal = -1.0;
             point.clear();
             return Then::Leave;
         }
         self.speeds.signal_last = point.velocity;
-        // the end of the area of a signal before it isn't the end of the one of this signal
+        if !scene.around.settings.signal_scope {
+            // he goes by what is in sight, as after any other signal
+            point.speed_end = SpeedEnd::Unknown;
+        }
+        self.speeds.signal_speed_end = point.speed_end;
+        self.speeds.signal_switches.enter();
         for before in self.table.points.iter_mut().take(index) {
             if before.flags.any(PointFlags::AREA_END) {
+                // the end of the area of a signal before it isn't the end of the one of this signal
                 before.clear();
+            }
+            if point.speed_end == SpeedEnd::Switches && before.flags.any(PointFlags::SWITCH) {
+                // a long train may still be on them
+                before.flags = before.flags.with(PointFlags::SWITCH_BEFORE_SIGNAL);
             }
         }
         Then::Go
+    }
+
+    /// The switches the signal passed last protects (`updateSignalSwitches`): a speed which holds up to them ends once the train
+    /// has left them, whatever lies ahead (Ie-1 par. 4 ust. 8). The mark of the end of the area in a scenery works beside it. In
+    /// REF every speed of a signal held on as long as another signal, a switch or a stop was in sight.
+    pub(super) fn update_signal_switches(&mut self, scene: &Scene<'_, '_>) {
+        use PointFlags as F;
+        if self.speeds.signal_last <= 0.0 || self.speeds.signal_speed_end != SpeedEnd::Switches {
+            return;
+        }
+        let mut ahead = false;
+        for point in &self.table.points {
+            if point.flags.has(F::EVENT.with(F::SIGNAL)) && point.distance > 0.0 {
+                // the switches past the next signal are its own
+                break;
+            }
+            let length = point.track().map_or(0.0, |track| {
+                length_as_set(scene.around.network, track, point.route)
+            });
+            let clear = point.distance + length + self.train.length;
+            if point.flags.any(F::SWITCH) && !point.flags.any(F::SWITCH_BEFORE_SIGNAL) && clear > 0.0 {
+                ahead = true;
+                self.speeds.switch_clear = clear;
+            }
+        }
+        if self.speeds.signal_switches.left(ahead) {
+            self.speeds.signal_last = -1.0;
+        }
     }
 
     /// A signal ahead of the head (`tableUpdateSignalAhead`).
@@ -354,7 +403,7 @@ impl Driver {
                 // the signs beyond a closed crossing aren't for who waits before it
                 state.advice = Advice::Nothing;
             } else if reading.to_take {
-                self.read_cell_command(state, point);
+                self.read_cell_command(scene, state, point);
             }
         }
     }
@@ -407,10 +456,18 @@ impl Driver {
     }
 
     /// A cell with a command to be done once the train stands before it (`tableUpdateCellCommand`).
-    fn read_cell_command(&mut self, state: &mut Reckoning, point: &SpeedPoint) {
+    fn read_cell_command(&mut self, scene: &Scene<'_, '_>, state: &mut Reckoning, point: &SpeedPoint) {
         self.table.sign = point.event();
-        if point.distance >= self.obstacle.distance {
-            // it is for the vehicle before it
+        let ahead = self.obstacle.vehicle;
+        let has_driver = ahead.is_some_and(|id| {
+            scene.others.contains_key(&id)
+                || scene
+                    .vehicle(id)
+                    .is_some_and(|vehicle| vehicle.state.owner.is_some())
+        });
+        let pushes = (self.assignment.list.current()).any(Orders::LOOSE_SHUNT.with(Orders::BANK));
+        if !is_for_driver(point.distance, self.obstacle.distance, has_driver, pushes) {
+            // it is for the vehicle before it. Wagons he pushes take no commands (pull request 1375)
             return;
         }
         // persons stop wherever they like and expect it to work all the same

@@ -89,6 +89,8 @@ macro_rules! defaults {
 }
 defaults! {
     first: usize = 1;
+    five: f64 = 5.0;
+    twenty: f64 = 20.0;
     fast: f64 = 20.0;
     creeping: f64 = 2.0;
     still: f64 = 0.5;
@@ -117,6 +119,15 @@ pub enum Check {
         limit: f64,
         #[serde(default)]
         tolerance: f64,
+        from_distance: Option<f64>,
+        until_distance: Option<f64>,
+    },
+    /// The light of the security system comes on first between two places of its way, over a magnet say.
+    SecurityLight {
+        min_distance: f64,
+        max_distance: f64,
+        #[serde(default = "twenty")]
+        after: f64,
     },
     /// Once it has moved off, the brake cylinder reaches a pressure.
     Brakes {
@@ -292,6 +303,12 @@ pub enum Check {
         max_detour: f64,
         exclude: Option<String>,
     },
+    /// A vehicle is never farther from where it was before than its speed takes it \[m\].
+    NoJumps {
+        vehicle: String,
+        #[serde(default = "five")]
+        max_jump: f64,
+    },
 }
 
 impl Check {
@@ -300,6 +317,7 @@ impl Check {
         match self {
             Self::Starts { .. } => "starts",
             Self::MaxSpeed { .. } => "max_speed",
+            Self::SecurityLight { .. } => "security_light",
             Self::Brakes { .. } => "brakes",
             Self::TrainBrakeAlone { .. } => "train_brake_alone",
             Self::Stops { .. } => "stops",
@@ -327,6 +345,7 @@ impl Check {
             Self::StopsDriverless { .. } => "stops_driverless",
             Self::Moves { .. } => "moves",
             Self::OnTrack { .. } => "on_track",
+            Self::NoJumps { .. } => "no_jumps",
         }
     }
 

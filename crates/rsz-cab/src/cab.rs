@@ -311,6 +311,8 @@ pub(crate) struct Helpers {
     pub shows_next_current: bool,
     pub coupling_disconnect: bool,
     pub coupling_disconnect_back: bool,
+    /// The ignition key turned after the engine, not by the player.
+    pub key_by_itself: bool,
     pub previous_battery: bool,
     pub previous_direction: i32,
     pub local_brake_pressure: Option<f64>,
@@ -337,6 +339,7 @@ impl Default for Helpers {
             shows_next_current: false,
             coupling_disconnect: false,
             coupling_disconnect_back: false,
+            key_by_itself: false,
             previous_battery: false,
             previous_direction: 0,
             local_brake_pressure: None,

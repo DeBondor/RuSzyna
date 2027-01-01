@@ -417,7 +417,9 @@ impl Work<'_> {
         self.put(Control::CompressorSwitch, on(is_enabled));
         self.put(Control::CompressorLocalSwitch, on(compressor.allowed_locally));
         self.put(Control::CompressorListSwitch, (compressor.preset - 1) as f32);
-        let heats = self.controlled().electrics.heating.on;
+        // as it was switched, not whether the heating has its power (MaSzyna #1343): with the voltage of the line gone the switch
+        // stays on
+        let heats = self.controlled().electrics.heating.allowed;
         if !self.is_push(Control::TrainHeatingSwitch) && !self.occupied_kind().fiz.heating.switch_impulse {
             self.put(Control::TrainHeatingSwitch, on(heats));
         }

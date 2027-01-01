@@ -117,12 +117,14 @@ impl Driver {
         };
         let pulled = brakes.distributor.base().releaser();
         let wanted = decide(&state);
+        // the brake of the locomotive stays on with that of the train
+        let actuate = wanted.actuate && !self.keeps_brake(scene);
         let mut in_place = true;
         if let Some(position) = unlock.filter(|_| wanted.fill_pipe) {
             self.cue(scene, Hint::TrainBrakeUnlockPipe, 0.0);
             in_place = self.braking.handle == position;
         }
-        if wanted.actuate {
+        if actuate {
             // some work only with the controller at 0
             self.cue(scene, Hint::ControllerToZero, 0.0);
             if !pulled && in_place {
@@ -166,6 +168,8 @@ impl Driver {
             // not at the risk of overcharging it, nor without air in the reservoir, nor again so soon, nor before braking
             && (pipe < 4.5 || blocked)
             && reservoir >= 7.5
+            // nor with no compressor to give the air back
+            && self.power.engine_active
             && self.braking.filling_pause >= 0.0
             && (speeds.distance > 100.0 || least_speed(speed, speeds.next) >= speed)
         {
@@ -180,8 +184,9 @@ impl Driver {
             5.2
         };
         let handle = self.braking.handle;
-        let ends =
-            reservoir < 5.0 || (handle < RUNNING && (pipe > full || self.is_filling_done(scene, &vehicles)));
+        // one on the move keeps its brake with little in the reservoir too: let go each time, it never got past the first step
+        let ends = (reservoir < 5.0 && (handle < RUNNING || stands))
+            || (handle < RUNNING && (pipe > full || self.is_filling_done(scene, &vehicles)));
         let (hold, charged) = (self.braking.charge_hold, self.train.charged);
         if ends && !brake_charge::holds_application(hold, charged, stands, handle) {
             self.cue(scene, Hint::TrainBrakeRelease, 0.0);

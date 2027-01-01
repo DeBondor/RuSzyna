@@ -102,6 +102,7 @@ pub struct Settings {
 }
 
 impl Default for Settings {
+    /// Those of the original when nothing is set. Its newer versions have the cheaper physics on, older ones had it off.
     fn default() -> Self {
         Self {
             collisions: CollisionModel::default(),
@@ -114,14 +115,26 @@ impl Default for Settings {
             buffer_stops: BufferStops::default(),
             couplers: CouplerModel::default(),
             control_coupling_check: true,
-            rest_when_held: false,
+            rest_when_held: true,
             pipe_wake: 0.0,
-            simple_road_vehicles: false,
+            simple_road_vehicles: true,
             air_temperature: 15.0,
             weather: weather::Settings::default(),
             curved_world: false,
             debug: false,
             load_weights: BTreeMap::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cheaper_physics_is_on_unless_it_is_switched_off() {
+        let settings = Settings::default();
+        assert!(settings.rest_when_held && settings.simple_road_vehicles);
+        assert_eq!(settings.pipe_wake, 0.0);
     }
 }

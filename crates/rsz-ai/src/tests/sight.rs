@@ -121,6 +121,56 @@ fn a_signal_behind_lets_him_go_back() {
 }
 
 #[test]
+fn he_goes_on_up_to_a_farther_signal_if_the_one_ahead_lets_him_go() {
+    // the signal ahead lets him go, one farther is at stop, and one behind would let him go back
+    for (found, next_signal, distance, expected) in [
+        (true, 25.0, 60.0, Orders::SHUNT),
+        // the signal ahead lets him go without a limit
+        (true, -1.0, 60.0, Orders::SHUNT),
+        // no room is left: short of vehicles just past it there is no way to go
+        (true, 25.0, 50.0, Orders::SHUNT.with(Orders::CHANGE_DIRECTION)),
+        (true, 0.0, 60.0, Orders::SHUNT.with(Orders::CHANGE_DIRECTION)),
+        (false, 25.0, 60.0, Orders::SHUNT.with(Orders::CHANGE_DIRECTION)),
+    ] {
+        let (mut yard, id) = signal_behind("ShuntVelocity 25 0");
+        let orders = yard.with(id, |driver, scene| {
+            driver.margins.farthest = 50.0;
+            driver.flags.signal_found = found;
+            (driver.speeds.next, driver.speeds.signal_next) = (0.0, next_signal);
+            driver.speeds.distance = distance;
+            driver.check_route_behind(scene, 1000.0);
+            driver.assignment.list.current()
+        });
+        assert_eq!(orders, expected, "{found} {next_signal} {distance}");
+    }
+}
+
+#[test]
+fn of_two_signals_behind_the_nearer_one_counts() {
+    // the farther one at stop is the first of the events of the track
+    for (near, far, turns) in [
+        ("ShuntVelocity 25 0", "ShuntVelocity 0 0", true),
+        ("ShuntVelocity 0 0", "ShuntVelocity 25 0", false),
+    ] {
+        let text = track("a", 0.0, 100.0, "")
+            + &track("b", 100.0, 200.0, "event1 far_read event1 near_read")
+            + &track("line", 200.0, 600.0, "")
+            + &signal("far", 130.0, far)
+            + &signal("near", 170.0, near);
+        let mut yard = Yard::new(&text);
+        let id = yard.train("t", "line", 100.0, 1, false);
+        yard.say(id, "Shunt", [-1.0, 0.0]);
+        yard.look(id);
+        let orders = yard.with(id, |driver, scene| {
+            driver.speeds.next = 0.0;
+            driver.check_route_behind(scene, 1000.0);
+            driver.assignment.list.current()
+        });
+        assert_eq!(orders.any(Orders::CHANGE_DIRECTION), turns, "{near}");
+    }
+}
+
+#[test]
 fn vehicles_behind_hide_the_signal() {
     let (mut yard, id) = signal_behind("ShuntVelocity 25 0");
     yard.put("other", "b", 90.0, |_| {});

@@ -375,6 +375,9 @@ data! {
         pub fans_sustain_time: i32,
         /// The most current of the resistor cooled without the fans [A].
         pub passive_max_current: i32,
+        /// The fans go by the current of the resistors against `passive_max_current`, not by the condition of the older
+        /// original.
+        pub fans_by_current: bool,
     }
 
     /// The blending of the electrodynamic and the electropneumatic brake (`Blending:`).
@@ -401,6 +404,11 @@ data! {
         pub ed_first_delay: f64,
         /// The delay of the ED brake the times after [s].
         pub ed_next_delay: f64,
+        /// Before a stop the ED brake is handed over to the EP one by time: the deceleration it gives up in a
+        /// second [m/s3]; 0, by the speed alone. In the newer original only.
+        pub ed_fade_rate: f64,
+        /// How much earlier the EP brake comes in than the ED one goes [s].
+        pub ed_fade_delay: f64,
     }
 
     /// The electrodynamic brake of a multiple unit with direct current motors (`DCEMUED:`).
@@ -421,6 +429,10 @@ data! {
         pub deceleration: f64,
         /// It waits for the demand of power this long [s].
         pub release_delay: f64,
+        /// Under this speed it comes on, over twice of it it is off [km/h]. This and the next one are in the newer original only.
+        pub speed: f64 = 0.5,
+        /// It waits for the motors to hold this much of what the grade pulls the train back with; 0, it doesn't.
+        pub release_force: f64,
     }
 
     /// The spring brake (`SpringBrake:`), and what the keys of `Cntrl.` say of it.
@@ -610,6 +622,8 @@ pub(super) fn control(def: &mut FizDef, line: &Line) {
     line.set(&mut brakes.independent_traxx, "LocalBrakeTraxx");
     line.set(&mut brakes.holding.deceleration, "SBD");
     line.set(&mut brakes.holding.release_delay, "SBDReleaseDelay");
+    line.positive(&mut brakes.holding.speed, "HoldingSpeed");
+    line.not_negative(&mut brakes.holding.release_force, "HoldingRelease");
     let spring = &mut brakes.spring;
     line.set(&mut spring.releases_parking, "ReleaseParkingBySpringBrake");
     line.set(
@@ -709,6 +723,8 @@ pub(super) fn blending(def: &mut FizDef, line: &Line) {
     line.set(&mut blending.ed_force_factor, "MED_FrEDFactor");
     line.set(&mut blending.ed_first_delay, "MED_FirstDelayED");
     line.set(&mut blending.ed_next_delay, "MED_ScndDelayED");
+    line.not_negative(&mut blending.ed_fade_rate, "EdFadeRate");
+    line.not_negative(&mut blending.ed_fade_delay, "EdFadeDelay");
 }
 
 /// `DCEMUED:`

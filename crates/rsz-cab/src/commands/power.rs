@@ -10,6 +10,7 @@ use rsz_physics::controllers::{disconnector, positions};
 use rsz_physics::diesel;
 use rsz_physics::diesel::state::CoolingSwitches;
 use rsz_physics::electrics;
+use rsz_physics::traction::cut::current_switch_on;
 use rsz_physics::types::{CoolingSwitchKind, Scope};
 use rsz_vehicle_def::cab::{Control, ControlType};
 use rsz_vehicle_def::fiz::{Couplings, EngineKind, TrainKind};
@@ -220,6 +221,8 @@ fn open(work: &mut Work, phase: Phase) {
             // a diesel with only the button of its starter gets its engine stopped, and the button stays put: held down it would
             // start the engine again
             work.cab.helpers.main_relay_time = 0.0;
+            // the ignition key goes back as well: left turned, it would start the engine again (MaSzyna #1343)
+            work.set(Control::IgnitionKey, 0.0);
             if work.cab.breaker == BreakerControl::Open {
                 return;
             }
@@ -275,6 +278,7 @@ fn close(work: &mut Work, phase: Phase) {
                 work.switch(Control::MainSwitch, 1.0);
             } else {
                 work.set(Control::IgnitionKey, 1.0);
+                work.cab.helpers.key_by_itself = false;
             }
         }
         Phase::Release => {
@@ -283,7 +287,7 @@ fn close(work: &mut Work, phase: Phase) {
             } else if work.is_present(Control::MainSwitch) && !is_plain_toggle(work, Control::MainSwitch) {
                 work.switch(Control::MainSwitch, 0.5);
             }
-            // the original leaves the key turned, which would start the engine again as soon as it is stopped
+            // the key held in place of a switch
             work.set(Control::IgnitionKey, 0.0);
             if work.cab.breaker == BreakerControl::Closed {
                 return;
@@ -541,12 +545,7 @@ fn connectors_close(work: &mut Work, phase: Phase) {
 
 /// The switch of the overload relay stands on its high threshold, or on the shunting mode where it switches that.
 pub(crate) fn is_threshold_high(work: &Work) -> bool {
-    let state = work.controlled();
-    if state.controllers.shunt_mode_allowed {
-        state.controllers.shunt_mode
-    } else {
-        state.traction.high_overload_threshold
-    }
+    current_switch_on(work.controlled_kind(), work.controlled())
 }
 
 /// The control and the state of a switch of the coolers.

@@ -17,12 +17,10 @@ use crate::fleet::{Own, Turn};
 use crate::state::VehicleState;
 use crate::types::{Faults, Relays, Scope};
 
-/// How much over the highest voltage of the definition the line breaker of an induction drive still holds \[V\].
-const INDUCTION_OVERVOLTAGE: f64 = 200.0;
-
 /// The line breaker opened by a voltage out of the range of the motors, and the line contactors of a diesel-electric
 /// (`CheckVoltageRelays`).
 pub(super) fn check_voltage_relays(turn: &mut Turn<'_, '_>) {
+    electrics::select_supply_system(turn);
     match turn.definition().engine() {
         EngineKind::ElectricSeriesMotor => check_series_relays(turn),
         EngineKind::ElectricInductionMotor => check_induction_voltage(turn),
@@ -73,14 +71,10 @@ fn check_induction_voltage(turn: &mut Turn<'_, '_>) {
     }
     let voltage = electrics::traction_supply_voltage(turn);
     let least = electrics::traction_supply_min_voltage(turn);
-    let fiz = &turn.definition().fiz;
-    let most = fiz
-        .power
-        .engine
-        .collector()
-        .map_or(0.0, |collector| collector.max_voltage);
-    let too_low = voltage < least && !fiz.control.starts.pantographs_require_line_breaker;
-    if too_low || voltage > most + INDUCTION_OVERVOLTAGE {
+    let starts = &turn.definition().fiz.control.starts;
+    let too_low = voltage < least && !starts.pantographs_require_line_breaker;
+    let trip = electrics::traction_supply_trip_voltage(turn.definition(), turn.state());
+    if too_low || voltage > trip {
         open_line_breaker(turn);
     }
 }

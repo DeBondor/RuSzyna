@@ -295,3 +295,28 @@ fn on_the_converter_its_own_delay_counts_from_the_voltage() {
     train.run(10.0);
     assert!(works(&train));
 }
+
+#[test]
+fn a_fault_holds_where_the_pressures_follow_the_cab_too() {
+    let by_cab = text(0.0)
+        .set("Brake:", "MinCP_B", 7.0)
+        .set("Brake:", "MaxCP_B", 9.0);
+    let mut train = put_down(&by_cab);
+    power(&mut train, true);
+    let set = |faults| VehicleCommand::SetEquipmentFaults { faults };
+    train.vehicle_mut(0).state.cab.active = 1;
+    run(&mut train, STEP);
+    assert_eq!(train.air(0).supply.compressor.max_pressure, 8.0);
+    train.command(0, set(Faults::COMPRESSOR));
+    for cab in [1, 0, -1] {
+        train.vehicle_mut(0).state.cab.active = cab;
+        run(&mut train, 1.0);
+        assert!(!works(&train), "{cab}");
+    }
+    // repaired, it works at the pressures of the cab again
+    train.command(0, set(Faults::default()));
+    run(&mut train, STEP);
+    let compressor = &train.air(0).supply.compressor;
+    assert!(compressor.running);
+    assert_eq!((compressor.min_pressure, compressor.max_pressure), (7.0, 9.0));
+}

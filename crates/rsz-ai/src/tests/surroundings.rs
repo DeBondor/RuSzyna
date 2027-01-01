@@ -19,7 +19,7 @@ use crate::told::Told;
 
 const DT: f64 = 1.0;
 
-fn own(yard: &mut Yard, id: VehicleId) -> &mut VehicleState {
+pub(super) fn own(yard: &mut Yard, id: VehicleId) -> &mut VehicleState {
     &mut yard.vehicles.fleet_mut().vehicle_mut(id).expect("there").state
 }
 
@@ -33,7 +33,7 @@ fn person_in(more: &str, change: impl FnOnce(&mut FizDef)) -> (Yard, VehicleId) 
 }
 
 /// The steps waiting now, after some work of his.
-fn hints(
+pub(super) fn hints(
     yard: &mut Yard,
     id: VehicleId,
     work: fn(&mut crate::Driver, &mut crate::Scene<'_, '_>),
@@ -63,7 +63,11 @@ fn he_draws_up_as_near_as_his_work_asks_for() {
     assert_eq!(margins(&mut yard, Orders::DISCONNECT), [1.0, 10.0, 1.0, 0.5]);
     assert_eq!(margins(&mut yard, Orders::LOOSE_SHUNT), [-1.0, 0.0, 2.0, 0.5]);
     assert_eq!(margins(&mut yard, Orders::PREPARE_ENGINE), [5.0, 10.0, 2.0, 5.0]);
-    assert_eq!(margins(&mut yard, Orders::OBEY_TRAIN)[2..], [3.0, 3.0]);
+    let train = margins(&mut yard, Orders::OBEY_TRAIN);
+    assert_eq!(train[2..], [3.0, 3.0]);
+    // who helps to push a train stops as one, whatever he did before
+    margins(&mut yard, Orders::CONNECT);
+    assert_eq!(margins(&mut yard, Orders::BANK), train);
     yard.with(id, |driver, _| driver.flags.late = true);
     assert_eq!(margins(&mut yard, Orders::OBEY_TRAIN)[2..], [5.0, 1.0]);
     yard.with(id, |driver, _| driver.flags.connect = true);
@@ -107,7 +111,13 @@ fn the_braking_distance_grows_with_the_square_of_the_speed() {
 
 /// An engine with two pantographs up, on the way with both of them under the wire.
 fn electric(more: &str, ai: AiHints) -> (Yard, VehicleId) {
+    dual(|_| {}, more, ai)
+}
+
+/// The same with something else in its definition.
+pub(super) fn dual(change: fn(&mut FizDef), more: &str, ai: AiHints) -> (Yard, VehicleId) {
     let (mut yard, id) = person_in(more, |fiz| {
+        change(fiz);
         fiz.engine.kind = EngineKind::ElectricSeriesMotor;
         fiz.power.engine.kind = SourceKind::CurrentCollector;
         fiz.power.engine.details = SourceDetails::CurrentCollector(CurrentCollector {

@@ -129,26 +129,26 @@ fn at_a_pace(turn: &mut Turn<'_, '_>, dt: f64) {
 }
 
 /// The controller of the Elf (`EIMICFromFourPositions`): the positions move the demand towards -1, 0 or 1 once it has stood
-/// on one for the delay of the controller, a little at once as it comes onto it. The position of the emergency brake under
-/// them brakes in full right away.
+/// on one for the delay of the controller, a little at once as it comes onto it. The lowest one asks for the whole brake right
+/// away (in the original since eu07/maszyna#1540), and so does the position of the emergency brake under it.
 fn from_four_positions(turn: &mut Turn<'_, '_>, dt: f64) {
     let Own {
         definition, state, ..
     } = turn.own();
     let delays = positions::delays(definition, state);
-    let emergency = positions::is_emergency(definition, state);
+    let full_brake = positions::emergency_positions(definition);
     let since_switch = state.traction.main.contactors.since_switch;
     let controllers = &mut state.controllers;
     let stands = controllers.main_actual == controllers.main;
     let demand = &mut controllers.integrated.demand;
-    if emergency {
-        // the brake pipe is emptied by the pneumatics
+    if controllers.main <= full_brake {
+        // the brake pipe is emptied by the pneumatics, in the position of the emergency brake
         *demand = -1.0;
     } else if !stands || since_switch > delays.initial {
         // the delay of the positions is their pace here [1/s]
         let step = if stands { dt * delays.up } else { FIRST_STEP };
-        match controllers.main - positions::emergency_positions(definition) {
-            0 | 1 => {
+        match controllers.main - full_brake {
+            1 => {
                 *demand -= within(1.0 + *demand, 0.0, step);
                 if *demand > 0.0 {
                     *demand = 0.0;

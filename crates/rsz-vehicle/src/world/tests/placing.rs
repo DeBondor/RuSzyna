@@ -90,6 +90,32 @@ fn a_vehicle_put_past_the_end_of_a_track_is_on_the_next_one_without_its_events()
     assert!(!events.is_empty() && events.iter().all(standing), "{events:?}");
 }
 
+/// `TIsolated::Modify`, as the scenery puts its vehicles down after the events were bound: a script which counts what comes into a
+/// section and what leaves it (`sm42_coaches_td_portal_isolated`) counts those standing there from the start.
+#[test]
+fn vehicles_put_into_a_section_take_it_as_those_running_in_do() {
+    let mut layout = Layout {
+        events: vec!["it:busy", "it:free", "it:inc", "it:dec"],
+        ..Layout::default()
+    };
+    layout.plain("outside", at(0.0, 0.0), at(0.0, 100.0));
+    layout.plain("line", at(0.0, 100.0), at(0.0, 400.0)).sections = vec!["it".into()];
+    let mut scene = Scene::new(&layout);
+    scene.put("first", "outside", 200.0);
+    scene.put("second", "line", 200.0);
+    let events: Vec<u32> = scene
+        .frame()
+        .effects
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::Event { event, .. } => Some(event.0),
+            _ => None,
+        })
+        .collect();
+    // it is taken by the first of the four axles
+    assert_eq!(events, [0, 2, 2, 2, 2]);
+}
+
 #[test]
 fn what_has_no_place_is_refused() {
     let mut scene = Scene::line(100.0);
@@ -199,6 +225,38 @@ fn a_trainset_goes_down_coupled_with_the_mark_of_its_end() {
             .as_ref()
             .is_some_and(|crew| crew.primary && !crew.person)
     );
+}
+
+#[test]
+fn a_trainset_with_two_drivers_is_driven_from_the_end_which_goes_ahead() {
+    // the cabs of the two drivers, the speed [km/h], placed as reversed, and which of them drives
+    for (cabs, velocity, reversed, leads) in [
+        (["headdriver", "headdriver"], 0.0, false, 0),
+        (["headdriver", "reardriver"], 0.0, false, 0),
+        (["headdriver", "reardriver"], -30.0, false, 2),
+        (["reardriver", "reardriver"], 30.0, false, 2),
+        (["headdriver", "reardriver"], 30.0, true, 2),
+    ] {
+        let mut scene = Scene::line(500.0);
+        let mut set = trainset(200.0, 3);
+        (set.vehicles[0].driver, set.vehicles[2].driver) = (Name::from(cabs[0]), Name::from(cabs[1]));
+        (set.velocity, set.reversed) = (velocity, reversed);
+        let placed =
+            scene
+                .world
+                .place_trainset(&mut scene.network, &set, &mut |_| Some(stock()), &mut |_| None);
+        let leading = placed.vehicles[leads];
+        assert_eq!(placed.order.map(|order| order.driver), Some(leading), "{cabs:?}");
+        let primary: Vec<_> = [0, 2]
+            .map(|place| {
+                let vehicle = scene.world.vehicle(placed.vehicles[place]).expect("there");
+                vehicle.state.crew.as_ref().is_some_and(|crew| crew.primary)
+            })
+            .to_vec();
+        assert_eq!(primary, [leads == 0, leads == 2], "{cabs:?}");
+        let other = scene.state(placed.vehicles[2 - leads]);
+        assert_eq!(other.air.brakes.levers.independent, 0.0);
+    }
 }
 
 #[test]

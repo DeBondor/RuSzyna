@@ -20,7 +20,8 @@ use crate::traction::circuits::CircuitView;
 use crate::types::{TWO_PI, sign};
 
 /// The tractive force of the vehicle \[N\], above 0 towards its front (`TractionForce`). Of an electric one also the current
-/// it takes. Only called with a power in the definition.
+/// it takes. Only called with a power in the definition. What the vehicle is pushed with is held to
+/// [`crate::security::state::SecurityState::acceleration_cap`], the force of its motors isn't.
 pub fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) -> f64 {
     turn.state_mut().traction.force = 0.0;
     let transmission = diesel::update_engine_revolutions(turn, dt);
@@ -47,7 +48,8 @@ pub fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) -> f64 {
             EngineKind::DieselEngine => diesel::engine_traction_force(turn, dt, transmission),
             EngineKind::DieselElectric => {
                 diesel::electric_traction_force(turn, transmission.revolutions, dt);
-                if turn.state().diesel.dynamic_brake.level > 0.0 {
+                let (definition, state) = (turn.definition(), turn.state());
+                if state.diesel.dynamic_brake.level > 0.0 && !diesel::circuit_brakes(definition, state) {
                     // braking: no power asked for, so the drive above gave no force
                     diesel::apply_dynamic_brake(turn, dt);
                 }
@@ -63,7 +65,13 @@ pub fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) -> f64 {
         }
         _ => {}
     }
-    turn.state().traction.force
+    let state = turn.state();
+    let most = state.security.acceleration_cap * state.body.mass.total;
+    if most > 0.0 {
+        clamp(state.traction.force, -most, most)
+    } else {
+        state.traction.force
+    }
 }
 
 /// The voltage given to the motors in the step, into [`crate::traction::state::TractionState::engine_voltage`]
@@ -119,7 +127,11 @@ pub fn mains_power_available(turn: &mut Turn<'_, '_>) -> bool {
             if fiz.control.starts.pantographs_require_line_breaker {
                 low_voltage.is_available()
             } else {
-                electrics::engine_source_voltage(turn) > 0.5 * fiz.power.engine.max_voltage
+                let system = turn
+                    .definition()
+                    .supply_system(turn.state().traction.supply_system);
+                let most = system.map_or(fiz.power.engine.max_voltage, |system| system.max_voltage);
+                electrics::engine_source_voltage(turn) > 0.5 * most
             }
         }
         EngineKind::None | EngineKind::WheelsDriven | EngineKind::SteamEngine | EngineKind::Main => true,

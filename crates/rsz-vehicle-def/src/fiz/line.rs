@@ -229,6 +229,21 @@ impl<'a> Line<'a> {
         self.limited(target, key, |value| value > 0.0, "over 0");
     }
 
+    /// A size or a position of a table: kept within it, and told when it is cut (`size_within`, MaSzyna #1347).
+    pub fn size_within(&self, target: &mut i32, key: &str, (least, most): (i32, i32)) {
+        if !self.set(target, key) {
+            return;
+        }
+        let taken = (*target).clamp(least, most);
+        if taken != *target {
+            self.at.error(format!(
+                "{} {key}={target}: outside of its table, which has {least} to {most}; {taken} taken",
+                self.section
+            ));
+            *target = taken;
+        }
+    }
+
     /// A time, a gain or a power: not under 0, or it is ignored with a warning.
     pub fn not_negative(&self, target: &mut f64, key: &str) {
         self.limited(target, key, |value| value >= 0.0, "at least 0");

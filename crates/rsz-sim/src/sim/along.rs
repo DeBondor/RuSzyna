@@ -392,23 +392,25 @@ mod tests {
         }
     }
 
-    /// Somebody drives, so there is no duty, no conductor and no door about to shut: the counts of the three are the last bytes.
+    /// The vehicles have more values since the version 8, in the middle of a state: read as one of now, an older one would give
+    /// them those of others.
     #[test]
-    fn drives_saved_by_versions_before_are_read() {
+    fn drives_saved_by_versions_before_are_refused() {
         let (simulation, engine) = driven();
         let bytes = simulation.save().expect("saved").to_bytes().expect("written");
-        assert_eq!(
-            bytes[8..12],
-            6_u32.to_le_bytes(),
-            "another version: are the ones before still read?"
-        );
-        for (version, zeros) in [(5_u32, 3), (4, 5), (3, 6)] {
-            let mut older = bytes[..bytes.len() - zeros].to_vec();
+        assert_eq!(bytes[8..12], 8_u32.to_le_bytes(), "another version");
+        let saved = crate::save::Saved::from_bytes(&bytes).expect("read");
+        let content = simulation.content().clone();
+        let again = Simulation::restore(&content, &saved).expect("and gone on from");
+        assert!(again.driver(engine).is_some_and(|driver| driver.person));
+        for version in 0..8_u32 {
+            let mut older = bytes.clone();
             older[8..12].copy_from_slice(&version.to_le_bytes());
-            let saved = crate::save::Saved::from_bytes(&older).expect("read");
-            let content = simulation.content().clone();
-            let again = Simulation::restore(&content, &saved).expect("and gone on from");
-            assert!(again.driver(engine).is_some_and(|driver| driver.person));
+            let refused = crate::save::Saved::from_bytes(&older);
+            assert!(
+                matches!(refused, Err(crate::save::RestoreError::Version { found }) if found == version),
+                "{version}"
+            );
         }
     }
 
@@ -431,7 +433,7 @@ mod tests {
     }
 
     #[test]
-    fn who_joins_with_the_version_before_can_read_the_state() {
+    fn the_state_for_who_joins_is_without_conductors() {
         let (mut simulation, engine) = driven();
         let conductor = rsz_ai::service::Conductor {
             player: rsz_core::PlayerId(7),
@@ -441,8 +443,8 @@ mod tests {
         simulation.rail.drivers.set_conductors(vec![conductor]);
         let state = simulation.state(false).expect("saved");
         let bytes = state.to_bytes().expect("written");
-        // the version of 28 December 2026
-        assert_eq!(bytes[8..12], 4_u32.to_le_bytes());
+        // whoever has the game of another version doesn't get as far: the channels have another one too (`net::parcel::VERSION`)
+        assert_eq!(bytes[8..12], 8_u32.to_le_bytes());
         let read = crate::save::Saved::from_bytes(&bytes).expect("read");
         assert!(
             read.conductors.is_empty(),

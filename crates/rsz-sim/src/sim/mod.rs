@@ -40,6 +40,8 @@ use rsz_walk::{WalkInput, WalkState};
 use rsz_weather::World as Weather;
 
 pub use acts::MOST_ORDER_TEXT;
+#[cfg(feature = "net")]
+pub(crate) use acts::moves_the_clock;
 use desks::Desks;
 use railway::{Outlook, Railway, Trackside};
 pub(crate) use scripts::Scripts;
@@ -179,7 +181,7 @@ impl Simulation {
             ladders: Ladders::default(),
             spawns: Vec::new(),
             folk: Folk::default(),
-            desks: Desks::default(),
+            desks: Desks::of(&rules),
             cabs_heard: Default::default(),
             wildlife: Wildlife::new(content.seed, &rules),
             records: Records::default(),

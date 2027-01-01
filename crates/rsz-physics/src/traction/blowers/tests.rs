@@ -132,7 +132,7 @@ fn a_blower_worked_by_hand_needs_its_switch_and_stops_by_the_other_one() {
 }
 
 #[test]
-fn the_switches_go_along_the_train_to_the_blowers_without_switches() {
+fn the_switches_go_along_the_train_to_the_blowers_with_switches() {
     let mut rig = Rig::new();
     let starts = [Start::Manual, Start::Manual, Start::Converter];
     let ids = starts.map(|start| {
@@ -147,8 +147,8 @@ fn the_switches_go_along_the_train_to_the_blowers_without_switches() {
         motor_blowers_switch(turn, true, End::Front, Scope::Consist).expect("a switch");
         motor_blowers_switch_off(turn, true, End::Rear, Scope::Consist).expect("a switch");
     });
-    // those with switches take no notice of the others', as in the original: `commands/run.rs`
-    for (id, listens) in ids.into_iter().zip([true, false, true]) {
+    // those which start by themselves take no notice of the switch of another vehicle (MaSzyna-EU07/maszyna#1371)
+    for (id, listens) in ids.into_iter().zip([true, true, false]) {
         let blowers = &rig.state(id).traction.blowers;
         assert_eq!(
             [blowers[End::Front].enabled, blowers[End::Rear].enabled],

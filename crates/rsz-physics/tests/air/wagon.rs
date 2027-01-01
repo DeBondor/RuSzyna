@@ -4,6 +4,7 @@
 //! less is a full service application.
 
 use rsz_brakes::BrakeDelays;
+use rsz_physics::event::{Event, VehicleSound};
 use rsz_physics::{Settings, VehicleCommand};
 use rsz_vehicle_def::fiz::Couplings;
 
@@ -286,5 +287,55 @@ fn a_freight_wagon_fills_and_empties_its_cylinder_in_the_times_of_the_original()
         assert_near(times.applied, applied, 0.01);
         assert_near(times.fill, fill, 0.05);
         assert_near(times.release, release, 0.05);
+    }
+}
+
+/// How often the accelerator of a distributor is told of while the pipe goes up and down.
+fn gulps(valve: &str) -> usize {
+    let definition = Text::wagon()
+        .set("Brake:", "BrakeValve", valve)
+        .set("Brake:", "Size", 14)
+        .read();
+    let mut wagon = Train::of(definition);
+    let mut heard = 0;
+    let mut pipe: f64 = 5.0;
+    for (wanted, seconds) in [
+        (5.0, 60),
+        (4.4, 20),
+        (4.0, 20),
+        (5.0, 120),
+        (3.5, 20),
+        (5.0, 120),
+        (0.0, 20),
+        (5.0, 200),
+    ] {
+        for _ in 0..seconds * 100 {
+            // an emergency braking empties it no faster
+            pipe += (wanted - pipe).clamp(-0.05, 0.05);
+            wagon.hold_pipe(0, pipe);
+            wagon.step();
+            let events = wagon.rig.fleet.take_events();
+            let gulps = events.iter().filter(|told| {
+                matches!(
+                    told.event,
+                    Event::Sound {
+                        sound: VehicleSound::BrakeAccelerator,
+                        ..
+                    }
+                )
+            });
+            heard += gulps.count();
+        }
+    }
+    heard
+}
+
+#[test]
+fn the_accelerator_is_told_of_once_for_each_braking_and_only_by_a_distributor_with_one() {
+    for valve in ["NESt3", "ESt3", "ESt3AL2", "ESt4", "EStED", "KE"] {
+        assert_eq!(gulps(valve), 3, "{valve}");
+    }
+    for valve in ["W", "K", "CV1", "EP1", "EP2"] {
+        assert_eq!(gulps(valve), 0, "{valve}");
     }
 }

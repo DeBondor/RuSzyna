@@ -55,21 +55,30 @@ pub fn radiostop_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
     Ok(state.security.protection.switch_radio_stop(on, speed))
 }
 
-/// [`crate::VehicleCommand::SecuritySystemReset`]: all of it answered at once, as the driver of the program does.
+/// [`crate::VehicleCommand::SecuritySystemReset`]: all of it answered at once, as the driver of the program does. A passive device is
+/// held pressed: let go, it would brake.
 pub fn security_system_reset(turn: &mut Turn<'_, '_>) -> CommandResult {
-    turn.state_mut().security.protection.security.reset();
+    let own = turn.own();
+    let security = &mut own.state.security.protection.security;
+    if own.definition.fiz.control.security.passive {
+        security.acknowledge_press();
+        security.reset_cab_signal();
+    } else {
+        security.reset();
+    }
     Ok(true)
 }
 
 /// [`crate::VehicleCommand::SecurityAcknowledgePress`] and [`crate::VehicleCommand::SecurityAcknowledgeRelease`]. The button works
 /// with the reverser set, on an electric multiple unit always; it can be let go any time, as the reverser could have been moved
-/// to neutral with the button held down.
+/// to neutral with the button held down. A passive device is held before the reverser leaves neutral, too.
 pub fn acknowledge(turn: &mut Turn<'_, '_>, pressed: bool) -> CommandResult {
     let own = turn.own();
     let protection = &mut own.state.security.protection;
     if pressed {
         let neutral = own.state.controllers.direction == 0;
-        let unit = own.definition.train_kind() == TrainKind::Emu;
+        let passive = own.definition.fiz.control.security.passive;
+        let unit = own.definition.train_kind() == TrainKind::Emu || passive;
         protection.press_acknowledge(neutral, unit);
         return Ok(unit || !neutral);
     }

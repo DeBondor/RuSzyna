@@ -290,6 +290,7 @@ fn a_locomotive_joined_on_foot_goes_the_way_of_who_sits_down() {
         vehicle: joint.0,
         end: joint.1,
     };
+    assert_ne!(ways(&drive)[0], ways(&drive)[1]);
     // the main hose first, then the cable
     for _ in 0..2 {
         assert_eq!(drive.simulation.act(me, &couple), Ok(()));
@@ -300,7 +301,11 @@ fn a_locomotive_joined_on_foot_goes_the_way_of_who_sits_down() {
         .joined(first, End::Rear, Couplings::CONTROL);
     assert!(cable.is_some());
     let ahead = ways(&drive)[0];
-    assert_ne!(ahead, ways(&drive)[1], "on foot nobody moves the reversers");
+    assert_eq!(
+        ahead,
+        ways(&drive)[1],
+        "the driver brings them in line as the cable is joined"
+    );
     sit_down(&mut drive);
     assert_eq!(ways(&drive), [ahead, ahead]);
 }

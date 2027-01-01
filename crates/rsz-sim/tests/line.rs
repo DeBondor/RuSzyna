@@ -3,6 +3,9 @@
 //! substation, scripts which keep files, settings of a scenery, and the physics log.
 
 mod common;
+#[cfg(feature = "net")]
+#[path = "common/play.rs"]
+mod play;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -14,8 +17,9 @@ use rsz_core::VehicleId;
 use rsz_core::glam::DVec3;
 use rsz_sim::load::ground::GroundDetail;
 use rsz_sim::load::{Content, Watch, Wish};
-use rsz_sim::{Action, Happening, Rules, Saved, Simulation};
+use rsz_sim::{Action, Happening, Refusal, Rules, Saved, Simulation};
 use rsz_text::Severity;
+use rsz_track::catenary::Switch;
 use rsz_vfs::{Layer, LayerSource, Vfs};
 use rsz_weather::Date;
 
@@ -201,6 +205,66 @@ fn a_train_goes_under_a_line_made_by_types_and_stops_without_its_current() {
     simulation.act(me, &Action::Event(event)).expect("one may");
     run(&mut simulation, 1.0);
     assert!(volts(&simulation, engine) > 2000.0);
+
+    // and so does its lever
+    let work = Action::Disconnector { index: 0 };
+    let lever = simulation.disconnector(0).expect("it is there");
+    assert_eq!((lever.name, lever.card), ("od1", "0655"));
+    assert_eq!((lever.state, lever.next), (Switch::Closed, Switch::Open));
+    assert_eq!(simulation.can_reach(me, &work), Ok(()), "from any distance");
+    simulation.act(me, &work).expect("one may");
+    run(&mut simulation, 1.0);
+    assert_eq!(volts(&simulation, engine), 0.0);
+    assert_eq!(
+        simulation.disconnector(0).expect("it is there").next,
+        Switch::Closed
+    );
+    let none = Action::Disconnector { index: 1 };
+    assert_eq!(simulation.act(me, &none), Err(Refusal::NoSuchThing));
+}
+
+/// One with an earthing contact, whose lever goes from closed over open to earthed and back.
+#[cfg(feature = "net")]
+#[test]
+fn a_guest_works_a_disconnector_for_everybody() {
+    use rsz_net::virtual_net::LineQuality;
+
+    let scenery = format!(
+        "time 10:00 6:00 19:30 endtime
+{TRACKS}catenary siec.txt endcatenary
+FirstInit
+{TRAIN}"
+    );
+    let line = overhead_line().replace("card 0655", "card 0663");
+    let made = Made::new("lever", &[("made.scn", &scenery), ("siec.txt", &line)]);
+    let wish = Wish {
+        scenery: "made.scn".into(),
+        ..Wish::default()
+    };
+    let mut play = play::Play::with(made.load(Wish::default()), &wish, &[]);
+    let guests = [LineQuality::BAD, LineQuality::GOOD].map(|quality| play.join(quality));
+    for guest in guests {
+        assert!(play.run_until(20.0, play::is_playing(guest)));
+    }
+    let work = Action::Disconnector { index: 0 };
+    let lever = |simulation: &Simulation| {
+        let lever = simulation.disconnector(0).expect("it is there");
+        (lever.state, lever.next)
+    };
+    let states = [
+        (Switch::Open, Switch::Earthed),
+        (Switch::Earthed, Switch::Open),
+        (Switch::Open, Switch::Closed),
+        (Switch::Closed, Switch::Open),
+    ];
+    for state in states {
+        assert_eq!(play.act(guests[0], &work), Ok(()), "a guest may");
+        play.run(1.5);
+        assert_eq!(lever(&play.simulation), state);
+        for guest in guests {
+            assert_eq!(lever(play.of(guest)), state, "as the host has it");
+        }
+    }
 }
 
 #[test]

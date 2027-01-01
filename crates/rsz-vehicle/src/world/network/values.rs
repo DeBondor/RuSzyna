@@ -401,7 +401,7 @@ numbers! {
         /// The air of its time reservoir.
         ValveTimed = 79, 100.0, (-1000.0, 1000.0), [heard.valve[4]];
         /// How often its relays and what sounds like them were heard: counts, not a level, but a lost one does no harm either.
-        RelayCounts = 80, 1.0, (0.0, 33_554_431.0), [tally.relays];
+        RelayCounts = 80, 1.0, (0.0, 1_073_741_823.0), [tally.relays];
         /// The same of its front end.
         FrontCouplerCounts = 81, 1.0, (0.0, 1_048_575.0), [tally.ends.0[0]];
         /// Of its rear end.

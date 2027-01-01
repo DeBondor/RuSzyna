@@ -3,6 +3,7 @@
 //! What the blending of the brakes of a consist is told of the vehicles, and what it tells them.
 
 use crate::flags::{BrakeDelays, OperatingModes};
+use crate::flow::{max, min};
 use crate::friction::FrictionPair;
 use crate::kinds::HandleKind;
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,11 @@ pub struct BlendingSettings {
     pub ed_first_delay: f64,
     /// The delay of each growth of it after that, s (`MED_ScndDelayED`).
     pub ed_next_delay: f64,
+    /// Before a stop the electrodynamic brake is handed over to the EP one by the time and not by the speed: the deceleration
+    /// it gives up in a second, m/s^3 (`EdFadeRate`, in the newer original only, feat/36wea-physics); 0, by the speed.
+    pub ed_fade_rate: f64,
+    /// How long before the electrodynamic brake the EP one starts then, for its cylinders to fill, s (`EdFadeDelay`).
+    pub ed_fade_delay: f64,
 }
 
 impl Default for BlendingSettings {
@@ -93,12 +99,14 @@ impl Default for BlendingSettings {
             ed_force_factor: 1.0,
             ed_first_delay: 0.0,
             ed_next_delay: 0.0,
+            ed_fade_rate: 0.0,
+            ed_fade_delay: 0.0,
         }
     }
 }
 
 /// The holding brake: it holds the consist standing and lets go once power is demanded.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HoldingBrake {
     /// The deceleration it holds with, m/s^2 (`SBD`).
     pub deceleration: f64,
@@ -106,9 +114,40 @@ pub struct HoldingBrake {
     pub release_delay: f64,
     /// How long it has been demanded without a break, s.
     pub release_timer: f64,
+    /// It comes in under this speed and is off again over twice of it, km/h (`HoldingSpeed`).
+    pub speed: f64,
+    /// It lets go only once the motors of the train give this many times the force the grade pulls it back with
+    /// (`HoldingRelease`, [`LeadInput::rolls_back`]); 0, whatever they give.
+    pub release_force: f64,
+}
+
+impl Default for HoldingBrake {
+    /// What a definition which says nothing of it gives.
+    fn default() -> Self {
+        Self {
+            deceleration: 0.0,
+            release_delay: 0.0,
+            release_timer: 0.0,
+            speed: 0.5,
+            release_force: 0.0,
+        }
+    }
 }
 
 impl HoldingBrake {
+    /// How much of their force the motors may give with the brake on, 0 to 1: none until power has been demanded for the
+    /// delay, then more by the second. Without a delay, or with a brake which waits for the motors, all of it
+    /// (`TractionAllowed`, in the newer original only, eu07/maszyna#576).
+    pub fn traction_allowed(&self) -> f64 {
+        /// The share they get back in a second.
+        const RISE: f64 = 0.4;
+        if self.release_delay > 0.0 && self.release_force <= 0.0 {
+            min(max((self.release_timer - self.release_delay) * RISE, 0.0), 1.0)
+        } else {
+            1.0
+        }
+    }
+
     /// Whether the brake lets go in a step with this demand, over zero for power (`UpdateStopBrakeRelease`). No demand
     /// starts the count again.
     pub fn release(&mut self, demand: f64, dt: f64) -> bool {
@@ -148,6 +187,8 @@ pub struct UnitInput {
     pub traxx_independent_brake: bool,
     /// The most force of the electrodynamic brake, kN (`Fh`).
     pub ed_max_force: f64,
+    /// The speed over which it gives all it can, km/h (`Vh1`).
+    pub ed_full_speed: f64,
     /// How many axles are driven.
     pub powered_axles: u32,
     /// The most the EP brake may decelerate it before the force goes to the others, m/s^2 (`edep`).
@@ -229,9 +270,6 @@ pub struct LeadInput {
     pub controller: f64,
     /// The setting the speed control wants; the lower one counts (`eimicSpeedCtrl`).
     pub speed_control: f64,
-    /// The controller is one as of the Elf (`EIMCtrlType` 2), in its lowest position or in the emergency one under it,
-    /// which brake fully at once.
-    pub full_braking_position: bool,
     /// The AI drives, which works the Traxx-like independent brake itself.
     pub ai_driving: bool,
     /// The setting of that brake, 0 to 1 (`eim_localbrake`).
@@ -269,6 +307,8 @@ pub struct LeadInput {
     pub spring_brake: LeadSpringBrake,
     /// Its holding brake, with what [`LeadOutput::holding_timer`] was.
     pub holding_brake: HoldingBrake,
+    /// The motors of the train don't give what [`HoldingBrake::release_force`] asks for yet.
+    pub rolls_back: bool,
     /// The holding brake works: what [`LeadOutput::shunt_mode`] was.
     pub shunt_mode: bool,
     /// What [`LeadOutput::shunt_mode_allowed`] was.
@@ -294,6 +334,11 @@ pub struct LeadOutput {
     pub holding_timer: f64,
     /// The count of the delay of the electrodynamic brake, s.
     pub ed_delay_timer: f64,
+    /// How much of their force the motors may give, 0 to 1, for every vehicle of the consist (`tractionLimit`).
+    pub traction_limit: f64,
+    /// The electrodynamic brake is handed over by the time, for every vehicle of the consist (`edFading`): what it is asked for
+    /// has the fading in it.
+    pub ed_fading: bool,
 }
 
 /// The sums of the last step, for the debug screen and for whoever writes a log of the braking.

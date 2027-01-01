@@ -74,9 +74,13 @@ What the caller has to do with it:
 | `speed`, `approach`, `brake_test` | how fast to go and how hard to pull or to brake | `ai/speed.cpp` |
 | `force`, `braking`, `brake_pipe` | power, brakes, relays, the start uphill, the brake pipe and the releaser | `ai/force.cpp` |
 | `controls`, `throttle`, `timed_levers` | the levers of every kind of vehicle | `ai/controls.cpp` |
+| `banking`, `banking_rules` | a bank engine: he leaves the train to its leader and only pushes | `ai/banking.cpp`, `banking.h` |
+| `powerless_section` | a section run without power ahead: power off and pantographs down in time | `powerlesssection.cpp` |
+| `genset_takeover` | the generator set of a dual-mode vehicle taken where the wire gives nothing | `ai/genset.cpp`, `gensettakeover.cpp` |
+| `signal_scope` | where the speed of a signal written as a statement ends | `signalling/speedend.h` |
 | `steam` | the fireman of a steam locomotive with the figures of its engine, who keeps the pressure and the water whoever drives, and the regulator, the cut-off and the cylinder cocks of the computer | ours |
 | `engine`, `doors` | starting and stopping every engine, pantographs; doors, passengers, departure | `ai/engine.cpp`, `ai/doors.cpp` |
-| `brake_setting`, `brake_charge`, `brake_releaser`, `braking_curve`, `light_engine_brake`, `uphill_start`, `notching`, `power_stall` | the rules those go by, without a vehicle | the headers of the same names in `vehicle/`, `ainotching.h`, `aipower.h` |
+| `brake_setting`, `brake_charge`, `brake_releaser`, `braking_curve`, `light_engine_brake`, `uphill_start`, `notching`, `power_stall`, `engineless_braking`, `cell_command`, `road_turn` | the rules those go by, without a vehicle | the headers of the same names in `vehicle/`, `ainotching.h`, `aipower.h` |
 | `shunting` | the rules of shunting of Ir-9: speeds, cuts and what may roll off a hump, hand brakes, the way onto the line, the permission and the order, and the old command `Shunt` as steps. As in the original no driver goes by them yet | `signalling/shunting.cpp`, `signalling/systems/plir9.cpp` |
 | `physics_log` | a line of the state of a train every 0.05 s (`Settings::physics_log`), as `rsz-record` reads it; `physics_line` is that of a vehicle without a driver | `ai/physicslog.cpp` |
 
@@ -101,6 +105,28 @@ nor in the original).
   not with locomotives in multiple, see below.
 - An order put in the place of the current one doesn't reset the lamps asked for by `SetLights`; the next one does.
 
+## From the newer MaSzyna
+
+The source the rest is ported from ends before these; each comment where it matters names the pull request of MaSzyna.
+
+- Heating works up to the first coach without the line (eu07/maszyna#590). Near the overspeed relay of the excitation he takes
+  positions off (1068). The bank engine (1225). `GensetTakeover`, `ShuntButtonFirst` and `AwareSystem=Passive` of a `.fiz` (1157).
+- He shuts off before a section run without power, and takes none on it. `ai.powerlessahead` of the settings
+  (`Settings::powerless_ahead`) puts the old way back.
+- The speed of a signal holds past the switches it protects, or to the next signal (`Settings::signal_scope`, `ai.signalscope`).
+- With the engine off he brakes a train which rolls, and keeps the last of the air (1154, 1173).
+- The end of a line is planned for from afar beside the limit before it (1376). A command past wagons he pushes is his (1375).
+- A place beside the roads past a crossing of roads counts from its near side (eu07/maszyna#588). The traction of a road vehicle is
+  held to 3 m/s2 (1040), and a car turns at the speed the curve allows (1254).
+- Shunting: `ShuntVelocity 0 0` stops a train on the move (1335), the nearest signal behind counts (1207), nobody turns round with the
+  signal ahead clear (1336), the stop of the timetable doesn't hold an engine told to shunt there (1337), and a slow independent brake
+  is put on sooner. A banking driver has distances of his own (1178).
+- The magnet of the SHP is that of the vehicle driven from (1179). The last stop for passengers is the last one which isn't technical
+  (1187). No crawl down a gradient before a limit (263).
+- Induction drives cut off by their speed get the controller at zero, or they wouldn't come back. A load being exchanged by a command of
+  the scenery isn't taken from the vehicle. The voltages are those of the supply system the vehicle is set to. The world is told whether
+  his engine works: a running train without one goes by its forces wherever it is.
+
 ## Otherwise than the original
 
 - The hint for an adapter at the rear coupler is done when that one has it; the original looked at the front one.
@@ -114,12 +140,13 @@ nor in the original).
   rules of the original two EU07 passed the signal in 6 of 12 runs with other dice, two EU04 in all of them: the train brake takes
   longer to act than the last 12 m last at 10 km/h. The physics isn't the cause: the same movements of the levers given to the C++
   physics (`tools/cpp-reference`, curve of 600 m, brakes on R) give the same pressures within some thousandths of a bar, and the
-  speed of the EU07 within 0.5 km/h over a minute. The original's own test is a single run with fixed dice.
+  speed of the EU07 within 0.5 km/h over a minute. The original's own test is a single run with fixed dice. As they come up slowly,
+  the last metres don't begin sooner for them with a brake worked by time (pull request 1222): they stood short and moved off again.
 - A triple valve without a control reservoir (ET21, EU04) which is in lap with an empty cylinder doesn't hold the train
   (`holds_nothing`). Such a locomotive put down ready to go is so from the first step, in the C++ physics too, and the driver of
   the original waits more than 20 minutes until enough of the air has leaked.
-- A train which rolls with its engine off (a dead wire, torn pantographs) is still braked by the computer (`coasts`). The driver of
-  the original touches nothing until the engine runs again, so his train passes the stations and the signals at stop.
+- A train which rolls with its engine off (a dead wire, torn pantographs) is braked as in the newer MaSzyna (`engineless_braking`),
+  but the brake isn't let go for a start of the engine while the train has to slow down (`prepare_brakes`).
 - The original keeps every track which a `switch` event names in the table (`iAction 0x100`). Here plain tracks the search left out
   are watched beside it, and come into it when they are closed (`table::watch`). They don't break a limit which goes on through
   them, as those in the table would.
@@ -168,11 +195,16 @@ on with one. On the 100 m of `mini.scn` a train with nowhere to go stays.
 
 ### The scenario tests of the original
 
-51 of its cases with a computer driver, judged by its own rules (`rsz_record::trial`): all pass. An EU07 stands 758 m on before a red
+77 of its cases with a computer driver, judged by its own rules (`rsz_record::trial`), those of the newer MaSzyna too: 76 pass. The
+goods train of the ST43 down 6 km of 12 per mille stops after 5931 m, 19 m before what is allowed, with the driver of before as well.
+Left out: what needs a signal of the signalling (`node .. signal`) or a script in Lua, and `e6actad_genset_powerless_section`, in which
+he keeps the power on as he should, but near 40 km/h the drive gives 8.9 kN and 10 are asked for. An EU07 stands 758 m on before a red
 signal, as the original did; with three coaches it stops at Przystanek after 1402 m (1380 to 1420 are allowed), the EN57 after 1401 m.
-A goods train of 45 wagons with steel goes down 6 km of 12 per mille, an EU07A with eight coaches up 5.5 km of 10 per mille, an ET41 with
+An EU07A with eight coaches up 5.5 km of 10 per mille, an ET41 with
 1670 t starts on a slope of 10 per mille with slippery rails. What needs the log of the program isn't looked at, and told.
-The two pairs of locomotives in multiple are driven from 11 speeds between 40 and 90 km/h besides: none passes the signal.
+The two pairs of locomotives in multiple are driven from 11 speeds between 40 and 90 km/h besides: none passes the signal. From 26
+speeds the two EU07 always stand well, the two EU04 in 17 runs: from 52 and 64 km/h they pass it, in the others they creep on once more
+or work the brakes otherwise than the case asks for.
 
 ### Whole sceneries
 
@@ -226,11 +258,14 @@ What was found, and why:
 - In a run before this one an EP07 in baltyk_skm1 passed a signal at danger with both pantographs torn off, one of them in the step it
   came back from going without forces (`kinematic_radius`), and on linia61 an EN57 without power rolled into a standing one. The
   strips have the height of a wire far behind at that moment, and a wire more than 15 cm lower breaks them; the source of the original
-  has the same. Now the computer brakes such a train too (`coasts`), but it doesn't go on without its pantographs. The correction belongs into `VehicleWorld::touch_wires` of `rsz-vehicle`.
+  has the same. Now the computer brakes such a train too, but it doesn't go on without its pantographs. The correction belongs into `VehicleWorld::touch_wires` of `rsz-vehicle`.
 
 ## Missing
 
 - When he goes to the other end of a train a person sits in, the cab the person sees has to follow: `Drivers::take_moves` tells of it,
   and the desks of `rsz-sim` go along. The original moved its `TTrain`.
 - The black box and the log of the drivers' tables are for who gets the tellings.
-- `Bank` is an order without rules of its own, as in the original.
+- The lines of the log about a bank engine coming to a train and going off it, and about the change between the wire and the
+  generator set, aren't told.
+- Where the speed of a signal ends needs who holds the written signals to hand them over (`EventSigns::with_written`).
+- Buses have a word for standing in a bay (`Driver::hold_at_bus_stop`); the ways into the bays belong to the roads.

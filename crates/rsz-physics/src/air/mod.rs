@@ -88,6 +88,7 @@ pub(crate) fn initial(definition: &VehicleDefinition) -> AirState {
         },
         brake_pipe: pipe(),
         main_pipe: pipe(),
+        suspension_air: 0.0,
         brakes: BrakeState {
             distributor: Box::new(definition.brakes.make_distributor()),
             handle: Box::new(definition.brakes.make_handle()),
@@ -124,6 +125,16 @@ pub fn update_main_reservoir_pressure(turn: &mut Turn<'_, '_>) {
     } else {
         supply.main_reservoir_pressure = 0.0;
         supply.compressor.running = false;
+    }
+}
+
+/// The pressure of the air springs \[bar\] (`AirSuspension::Pressure`); none without them.
+pub fn suspension_pressure(definition: &VehicleDefinition, air: &AirState) -> f64 {
+    let volume = definition.fiz.air.suspension.volume;
+    if volume > 0.0 {
+        air.suspension_air / volume
+    } else {
+        0.0
     }
 }
 

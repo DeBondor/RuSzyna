@@ -5,9 +5,10 @@
 
 use rsz_core::glam::DVec3;
 use rsz_core::{End, VehicleId};
+use rsz_physics::body::sleep;
 use rsz_physics::cab::mirrors_fold;
 use rsz_physics::collisions::derail::{is_road_wreck, leaves_track};
-use rsz_physics::types::{Damage, Operation, Scope, Side};
+use rsz_physics::types::{Damage, Operation, Scope, Side, WakeCause};
 use rsz_physics::{Detail, Event, FrameTime, VehicleCommand, VehicleState};
 use rsz_track::Network;
 use rsz_vehicle_def::fiz::Couplings;
@@ -104,6 +105,9 @@ impl VehicleWorld {
         for (id, _) in going.iter().filter(|(_, pace)| *pace != Pace::Tick) {
             self.touch_wires(*id, around.wires, around.sway);
         }
+        for (id, _) in going.iter().filter(|(_, pace)| *pace == Pace::Tick) {
+            self.watch_supply(*id, around);
+        }
         let stops = self.update_all_neighbours(&ids, around.network);
         self.meet_replicas(&ids, total);
         self.wake_neighbours(&ids);
@@ -119,6 +123,7 @@ impl VehicleWorld {
                 self.fleet.set_input(*id, input);
             }
         }
+        self.keep_exchanging(&by_forces);
         self.fleet.begin_frame();
         let threads = self.threads.clone();
         threads.share(|| self.fleet.run_steps(frame));
@@ -136,6 +141,18 @@ impl VehicleWorld {
             let stepped = self.fleet.vehicle(id).is_some_and(|body| is_stepped(&body.state));
             if stepped || self.vehicle(id).is_some_and(fresh) {
                 self.take_track(id, around);
+            }
+        }
+    }
+
+    /// A vehicle which has passengers to let out or in at a stop stays awake until it is done. In the original one which sleeps
+    /// held by its brakes stops halfway; only the commands of the load keep it awake there (`exchanging_load_by_command`).
+    fn keep_exchanging(&mut self, ids: &[VehicleId]) {
+        for id in ids {
+            let exchanges = |vehicle: &WorldVehicle| !vehicle.state.exchange.is_over();
+            if self.vehicle(*id).is_some_and(exchanges) {
+                self.fleet
+                    .with_turn(*id, |turn| sleep::switch_physics(turn, true, WakeCause::Other));
             }
         }
     }

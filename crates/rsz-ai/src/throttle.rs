@@ -6,8 +6,11 @@ use rsz_core::math;
 use rsz_physics::VehicleCommand as C;
 use rsz_physics::body::adhesion::adhesive;
 use rsz_physics::commands::WireCommand;
+use rsz_physics::controllers::field_shunting::{Attempt, ButtonStep, ShuntButton, button_step};
 use rsz_physics::controllers::speed_control::{is_engaged, is_separate};
 use rsz_physics::controllers::{connectors, positions, rows};
+use rsz_physics::electrics::sources::{collector_max_voltage, collector_min_voltage};
+use rsz_physics::traction::cut;
 use rsz_physics::traction::series::momentum_excited;
 use rsz_vehicle_def::fiz::{Couplings, EimController, EngineKind, SourceKind, TrainKind};
 
@@ -97,6 +100,9 @@ impl Driver {
             return false;
         };
         let engine = own.definition.engine();
+        if self.holds_power_off(scene) {
+            return false;
+        }
         let presses = self.train.ready || self.flags.press;
         let overloaded = self.train.motors_overloaded;
         match engine {
@@ -117,10 +123,19 @@ impl Driver {
                     && may
                     && presses
                     && self.power.ammeter.advice() == Step::Up
-                    && self.inc_any(scene)
+                    && self.overspeed_relay_advice(scene) == Step::Up
+                    && (self.shunt_by_button(scene) || self.inc_any(scene))
             }
             EngineKind::ElectricInductionMotor => {
-                if overloaded || !(presses || own.state.controllers.shunt_mode) {
+                let waits = self.drives_wait_for_zero(scene);
+                let shunts = scene
+                    .body(self.vehicle)
+                    .is_some_and(|own| own.state.controllers.shunt_mode);
+                if waits {
+                    self.zero_speed(scene, false);
+                    return false;
+                }
+                if overloaded || !(presses || shunts) {
                     return false;
                 }
                 let more = self.inc_speed_eim(scene);
@@ -144,6 +159,58 @@ impl Driver {
         self.inc_speed_eim(scene)
             || self.drive(scene, C::IncMainCtrl { speed: 1 })
             || self.drive(scene, C::IncScndCtrl { speed: 1 })
+    }
+
+    /// The field was shunted or not as he looks at it (`ShuntButton`): the relay may have taken back what he had shunted.
+    pub(crate) fn look_at_shunt_button(&mut self, scene: &Scene<'_, '_>) {
+        let motors = scene.body(self.controlling).filter(|_| !self.person);
+        let Some(motors) = motors.filter(|motors| ShuntButton::of(motors.definition).is_some()) else {
+            self.power.shunt_button = Attempt::default();
+            return;
+        };
+        let closed = motors.state.traction.main.contactors.closed;
+        let shunted = motors.state.controllers.second > 0;
+        self.power.shunt_button.look(shunted, closed);
+    }
+
+    /// The field as he leaves the controls.
+    pub(crate) fn leave_shunt_button(&mut self, scene: &Scene<'_, '_>) {
+        if let Some(motors) = scene.body(self.controlling) {
+            self.power.shunt_button.leave(motors.state.controllers.second > 0);
+        }
+    }
+
+    /// The field shunted by the button of the driver, as on the SM42: the controller back to the last position the button works on,
+    /// the button pressed at a later look, once the engine is down to the revolutions of that position, and up again from there.
+    /// Whether this step was the button's (`shuntByButton`, pull request 1157).
+    fn shunt_by_button(&mut self, scene: &mut Scene<'_, '_>) -> bool {
+        let Some(motors) = scene.body(self.controlling) else {
+            return false;
+        };
+        let attempt = self.power.shunt_button;
+        match button_step(motors.definition, motors.state, attempt) {
+            ButtonStep::NotchBack(last) => {
+                let position = |scene: &Scene<'_, '_>| {
+                    let motors = scene.body(self.controlling);
+                    motors.map_or(0, |motors| motors.state.controllers.main)
+                };
+                while position(scene) > last && self.drive(scene, C::DecMainCtrl { speed: 1 }) {}
+                self.power.shunt_button.begun = true;
+                true
+            }
+            ButtonStep::Wait => true,
+            ButtonStep::Press => {
+                if self.drive(scene, C::IncScndCtrl { speed: 1 }) {
+                    self.power.shunt_button.refused = false;
+                }
+                self.power.shunt_button.begun = false;
+                true
+            }
+            ButtonStep::None => {
+                self.power.shunt_button.begun = false;
+                false
+            }
+        }
     }
 
     /// The hand on a rail bicycle, by where its crank is.
@@ -175,7 +242,7 @@ impl Driver {
         let from_wire = scene
             .body(self.pantographs)
             .is_some_and(|roof| roof.definition.has_collectors());
-        if from_wire && (self.power.overhead.mode >= 0.0 || self.power.overhead.track_without_current) {
+        if from_wire && self.runs_without_current() {
             // to be passed without current
             return false;
         }
@@ -233,11 +300,12 @@ impl Driver {
                 0.09
             };
         let shunted = controllers.second > 0;
-        let collector = scene.body(self.pantographs).and_then(|roof| {
-            let collector = roof.definition.collector()?;
-            Some((collector.min_voltage, collector.max_voltage))
+        let (least_voltage, most_voltage) = scene.body(self.pantographs).map_or((0.0, 0.0), |roof| {
+            (
+                collector_min_voltage(roof.definition, roof.state),
+                collector_max_voltage(roof.definition, roof.state),
+            )
         });
-        let (least_voltage, most_voltage) = collector.unwrap_or((0.0, 0.0));
         let share = if train.heavy_cargo { 0.35 } else { 0.40 };
         let series_voltage = lerp(least_voltage, most_voltage, share);
         let series_speed = if train.cargo { 40.0 } else { 30.0 }
@@ -450,6 +518,13 @@ impl Driver {
     /// No power (`ZeroSpeed`).
     pub(crate) fn zero_speed(&mut self, scene: &mut Scene<'_, '_>, force: bool) {
         while self.dec_speed(scene, force) {}
+    }
+
+    /// The drives cut off by their speed come back only once he asks for no power; the shunting mode somebody left on is switched
+    /// off on the way (`drives_wait_for_zero`). From the newer MaSzyna.
+    fn drives_wait_for_zero(&self, scene: &mut Scene<'_, '_>) -> bool {
+        let fleet = scene.around.vehicles.fleet_mut();
+        fleet.with_turn(self.controlling, cut::drives_wait_for_zero) == Some(true)
     }
 
     /// The positions of power of the master controller.

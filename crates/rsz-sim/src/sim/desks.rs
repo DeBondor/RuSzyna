@@ -21,6 +21,7 @@ use super::sky::Sky;
 use crate::action::{Leaving, Refusal};
 use crate::happening::Happening;
 use crate::load::kind::Kind;
+use crate::rules::Rules;
 
 /// The dirt road is of quality 20: the usual track.
 const USUAL_QUALITY: i32 = 20;
@@ -122,6 +123,13 @@ fn number_of(place: CabPlace) -> u8 {
 }
 
 impl Desks {
+    /// Without anybody, for a simulation with these rules.
+    pub(crate) fn of(rules: &Rules) -> Self {
+        let mut desks = Self::default();
+        desks.settings.debug = rules.physics.debug;
+        desks
+    }
+
     /// The desk in a vehicle.
     pub fn get(&self, vehicle: VehicleId) -> Option<&Desk> {
         self.by_vehicle.get(&vehicle)
@@ -148,6 +156,14 @@ impl Desks {
     /// Who came to another desk without walking there since this was last asked for: their seat is there now.
     pub fn take_moved(&mut self) -> Vec<Moved> {
         std::mem::take(&mut self.moved)
+    }
+
+    /// The keys for testing work do something from now on, or nothing any more, also at the desks with somebody at them.
+    pub(crate) fn set_debug(&mut self, debug: bool) {
+        self.settings.debug = debug;
+        for desk in self.by_vehicle.values_mut() {
+            desk.cab.settings.debug = debug;
+        }
     }
 
     /// The vehicles there is somebody in.

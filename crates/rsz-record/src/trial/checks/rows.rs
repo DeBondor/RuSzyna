@@ -14,7 +14,17 @@ pub(super) fn judge(check: &Check, rows: &[TapeRow]) -> Option<Found> {
             within,
             after,
         } => tape.starts(*min_speed, *within, *after),
-        Check::MaxSpeed { limit, tolerance } => tape.max_speed(*limit, *tolerance),
+        Check::MaxSpeed {
+            limit,
+            tolerance,
+            from_distance,
+            until_distance,
+        } => tape.max_speed(*limit, *tolerance, *from_distance, *until_distance),
+        Check::SecurityLight {
+            min_distance,
+            max_distance,
+            after,
+        } => tape.security_light(*min_distance, *max_distance, *after),
         Check::Brakes {
             min_pressure,
             moving_speed,
@@ -139,14 +149,45 @@ impl<'a> Tape<'a> {
         ))
     }
 
-    fn max_speed(&self, limit: f64, tolerance: f64) -> Judged {
-        let worst = most(self.0.iter(), |row| row.wheel_speed_kmh).ok_or(OLD)?;
+    /// Of the whole run, or of the part of it between two places of its way.
+    fn max_speed(&self, limit: f64, tolerance: f64, from: Option<f64>, until: Option<f64>) -> Judged {
+        let mut place = String::new();
+        let mut rows: Vec<&TapeRow> = self.0.iter().collect();
+        if from.is_some() || until.is_some() {
+            let (first, last) = (from.unwrap_or_default(), until.unwrap_or(f64::INFINITY));
+            let ways = self.ways();
+            let run = ways.last().copied().unwrap_or_default();
+            let here = self.0.iter().zip(&ways);
+            rows = here
+                .filter(|(_, way)| (first..=last).contains(*way))
+                .map(|(row, _)| row)
+                .collect();
+            if rows.is_empty() || until.is_some_and(|until| run < until) {
+                let wanted = until.unwrap_or(first);
+                return Err(format!("travelled {run:.0} m only, wanted {wanted:.0} m"));
+            }
+            place = format!(" between {first:.0} and {last:.0} m");
+        }
+        let worst = most(rows.into_iter(), |row| row.wheel_speed_kmh).ok_or(OLD)?;
         let speed = worst.wheel_speed_kmh;
         let detail = format!(
-            "top speed {speed:.1} km/h at t={:.1}s (limit {limit} +{tolerance})",
+            "top speed {speed:.1} km/h at t={:.1}s{place} (limit {limit} +{tolerance})",
             worst.time
         );
         Ok((speed <= limit + tolerance, detail))
+    }
+
+    /// The first metres don't count: the system tests itself as the cab is taken.
+    fn security_light(&self, least: f64, most: f64, after: f64) -> Judged {
+        let ways = self.ways();
+        let came_on = self
+            .0
+            .windows(2)
+            .zip(ways.iter().skip(1))
+            .find(|(pair, way)| !pair[0].security && pair[1].security && **way > after);
+        let (_, way) = came_on.ok_or("the light never came on")?;
+        let detail = format!("the light came on after {way:.0} m (wanted {least} to {most})");
+        Ok(((least..=most).contains(way), detail))
     }
 
     fn brakes(&self, pressure: f64, moving: f64) -> Judged {

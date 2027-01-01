@@ -174,6 +174,13 @@ state! {
         pub crank_angle: f64 = std::f64::consts::PI * 0.5,
         /// The drive of induction motors, of a vehicle which has them.
         pub induction: Option<InductionMotor>,
+        /// The number of the supply system the vehicle is set to (`SupplySystems`); 0, none, as before it first had voltage and on
+        /// its generator set.
+        pub supply_system: i32,
+        /// The limit of the current from the line the driver set \[A\]; 0, none (`LineCurrentLimiter`).
+        pub line_current_limit: f64,
+        /// The traction is cut off over `TractionCutSpeed`, or not back from there yet (`TractionCut`).
+        pub cut_by_speed: bool,
         /// The main circuit of a diesel-electric by its own parts, if its definition has them.
         pub circuit: Option<CircuitState>,
         /// The force of each wheelset.

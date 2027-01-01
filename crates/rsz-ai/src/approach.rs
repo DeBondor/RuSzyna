@@ -5,7 +5,9 @@
 use rsz_core::End;
 use rsz_vehicle_def::fiz::{BrakeSystem, LocalBrakeKind};
 
-use crate::braking_curve::{Approach, demand, is_brake_acting, shaped_demand, stops_where_it_is};
+use crate::braking_curve::{
+    Approach, demand, fill_run, fill_time, is_brake_acting, shaped_demand, stops_where_it_is,
+};
 use crate::driver::Driver;
 use crate::math::within;
 use crate::orders::Orders;
@@ -136,11 +138,9 @@ impl Driver {
     /// engine alone stops there by its independent brake. The train brake takes longer to act than that way lasts, so two
     /// locomotives in multiple stood before the signal or passed it by the moment his look fell on.
     fn creep_up(&mut self, scene: &Scene<'_, '_>) {
-        let in_multiple = self.train.vehicles > 1 && self.train.engines == self.train.vehicles;
-        let by_train_brake = self.braking.system == BrakeSystem::Pneumatic && in_multiple;
         // onto vehicles he goes at a speed of its own
         let to_a_stop = self.speeds.next == 0.0 && self.obstacle.distance >= 50.0;
-        if !by_train_brake || !to_a_stop || !self.assignment.list.current().any(Orders::SHUNT) {
+        if !self.creeps_up() || !to_a_stop || !self.assignment.list.current().any(Orders::SHUNT) {
             return;
         }
         let time = self.response_horizon(scene, 1.0, self.braking.table.first[0]);
@@ -148,6 +148,35 @@ impl Driver {
         // he takes power only so much under the speed he wants, and has to get there
         let speed = (3.6 * room / time).max(self.margins.under + 1.0);
         self.speeds.desired = least_speed(self.speeds.desired, speed);
+    }
+
+    /// Whether he shunts locomotives in multiple by the train brake, and so comes up to a stop slowly ([`Self::creep_up`]).
+    fn creeps_up(&self) -> bool {
+        let in_multiple = self.train.vehicles > 1 && self.train.engines == self.train.vehicles;
+        in_multiple && self.braking.system == BrakeSystem::Pneumatic
+    }
+
+    /// From how far the last metres to a stop begin \[m\] (`final_approach_range`). For shunting the range is some 10 m, which at
+    /// 10 km/h is gone before an independent brake worked by time acts, and REF ran past the signal (pull request 1222).
+    fn final_approach_range(&self, scene: &Scene<'_, '_>, speed: f64) -> f64 {
+        let farthest = self.margins.farthest;
+        let Some(own) = scene.body(self.vehicle) else {
+            return farthest;
+        };
+        let brakes = &own.state.air.brakes;
+        let shunts = self.is_train(scene) && self.assignment.list.current().any(Orders::SHUNT);
+        let by_time = brakes.independent_handle.base().timed;
+        // braked by the train brake it has no use for it: it stops short of the signal and creeps on. Onto vehicles it coasts
+        let by_train_brake =
+            self.braking.system != BrakeSystem::Individual && !self.brakes_as_light_engine(scene);
+        // locomotives in multiple are slow already when they get there, which those of the original aren't: with the longer range
+        // they stood short of the signal and moved off again
+        let slow_already = by_train_brake || self.creeps_up();
+        if !shunts || !by_time || slow_already || self.obstacle.distance < 50.0 {
+            return farthest;
+        }
+        let fill = fill_time(own.definition.fiz.brakes.max_cylinder_pressure.local);
+        farthest + fill_run(speed, brakes.levers.independent > 0.0, fill)
     }
 
     /// The last metres to a stop (`adjust_desired_speed_for_final_approach`).
@@ -222,7 +251,7 @@ impl Driver {
         if speed > NO_MOVEMENT {
             if distance > nearest {
                 // only a stop has a final approach; for a lower speed the curve goes on to where that begins
-                if next == 0.0 && distance < farthest {
+                if next == 0.0 && distance < self.final_approach_range(scene, speed) {
                     self.draw_up(scene, speed);
                 } else {
                     self.follow_braking_curve(scene, speed);
@@ -360,13 +389,48 @@ impl Driver {
     pub(crate) fn brake_factor(&self, scene: &Scene<'_, '_>) -> f64 {
         let speed = scene.body(self.vehicle).map_or(0.0, |own| own.speed());
         let (wanted, threshold) = (self.speeds.acceleration, self.braking.threshold);
-        let near =
-            self.speeds.distance > self.margins.nearest || speed > self.speeds.desired + self.margins.over;
+        // a train under the speed asked for at the place ahead has nothing left to lose before it: the factor grows without bound as
+        // the place comes near, and one held down a gradient was braked far too hard (pull request 263; REF had it so)
+        let near = (self.speeds.distance > self.margins.nearest && speed > self.speeds.next)
+            || speed > self.speeds.desired + self.margins.over;
         if threshold == 0.0 || wanted >= 0.0 || !near {
             return 1.0;
         }
         let late = if self.braking.handle < 0.5 { 1.5 } else { 1.0 };
         1.0 + self.braking.reaction * late * speed / (self.speeds.distance.max(0.0) + 1.0)
             * ((wanted - self.train.acceleration) / threshold)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testing::{Yard, track};
+
+    #[test]
+    fn a_train_under_the_speed_ahead_isnt_braked_the_harder_for_it() {
+        let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+        let id = yard.train("t", "line", 200.0, 1, false);
+        for (speed, next, desired, harder) in [
+            (50.0, 40.0, 60.0, true),
+            // down a gradient, held under the speed of a place 30 m ahead
+            (39.0, 40.0, 60.0, false),
+            (40.0, 40.0, 60.0, false),
+            // over the speed of now it is, wherever the place is
+            (39.0, 40.0, 30.0, true),
+            (10.0, -1.0, 60.0, true),
+        ] {
+            let body = &mut (yard.vehicles.fleet_mut().vehicle_mut(id).expect("there"))
+                .state
+                .body;
+            (body.velocity, body.speed) = (speed / 3.6, speed);
+            yard.with(id, |driver, scene| {
+                (driver.braking.threshold, driver.braking.reaction) = (-0.2, 0.25);
+                (driver.margins.nearest, driver.margins.over) = (10.0, 3.0);
+                (driver.speeds.next, driver.speeds.desired) = (next, desired);
+                (driver.speeds.distance, driver.speeds.acceleration) = (30.0, -0.3);
+                let factor = driver.brake_factor(scene);
+                assert_eq!(factor > 1.0, harder, "{speed} {next} {desired}: {factor}");
+            });
+        }
     }
 }

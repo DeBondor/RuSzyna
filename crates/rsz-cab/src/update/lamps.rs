@@ -4,6 +4,7 @@
 
 use rsz_brakes::{BrakeDelays, BrakeStatus};
 use rsz_core::{End, VehicleId};
+use rsz_physics::cab::driving::is_cab_master;
 use rsz_physics::controllers::connectors;
 use rsz_physics::doors::door_closure_lamp_lit;
 use rsz_physics::electrics::main_switch::is_main_circuit_initialised;
@@ -522,7 +523,8 @@ impl Work<'_> {
         };
         let lit = &self.occupied().electrics.lights.lit;
         self.cab.instrument_light = match key {
-            Lamp::InstrumentLightA => true,
+            // with the activation of the cab (MaSzyna #1368)
+            Lamp::InstrumentLightA => is_cab_master(self.occupied()),
             Lamp::InstrumentLightL => End::BOTH.iter().any(|end| lit[*end] != LampSet::NONE),
             _ => self.cab.instrument_light,
         };

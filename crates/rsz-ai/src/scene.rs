@@ -6,12 +6,13 @@ use std::collections::BTreeMap;
 
 use rsz_core::glam::DVec3;
 use rsz_core::{EventId, MemCellId, TrackId, VehicleId};
+use rsz_events::signalling::{Head, Indication, SignalCell};
 use rsz_events::{Contents, Effect, Events, Passage};
 use rsz_physics::{Vehicle, VehicleCommand, VehicleDefinition, VehicleState};
 use rsz_scenery::Name;
 use rsz_scenery::timetable::{Timetable, Unread};
-use rsz_track::Network;
 use rsz_track::road::{OrderId, RoadOrder, Roads, Traffic};
+use rsz_track::{Network, Wires, still};
 use rsz_vehicle::world::{VehicleWorld, WorldVehicle};
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::command::Reading;
 use crate::driver::Driver;
 use crate::physics_log::PhysicsLog;
+use crate::signal_scope;
 use crate::told::{Telling, Told};
 
 /// What a driver reads ahead.
@@ -47,7 +49,25 @@ pub trait Signs {
 
     /// A driver whose train stands before a cell takes the command it has. The cell doesn't give it again.
     fn take(&mut self, cell: MemCellId) -> Option<Contents>;
+
+    /// Whether there is a wire a pantograph could be raised to: the base of its arms, the front of its vehicle, and half the width
+    /// of its strip \[m\] (`wire_over`). Without the wires none is there.
+    fn has_wire_over(&self, base: DVec3, front: DVec3, half_width: f64) -> bool {
+        let _ = (base, front, half_width);
+        false
+    }
 }
+
+/// The signals written as statements of the scenery (`node ... signal ... endsignal`).
+pub trait WrittenSignals: std::fmt::Debug {
+    /// What the signal of a memory cell (`<signal>_sem_mem`, `<signal>_sem_distmem`) tells, with its head, while the cell holds
+    /// what the signal wrote there: an event of the scenery may write to the cell too, and then that counts
+    /// (`SignalTable::ToldBy`). None for a cell of no signal.
+    fn told_by(&self, cell: &str, held: &SignalCell) -> Option<(Indication, Head)>;
+}
+
+/// How high over its base a pantograph reaches for the wire, more than any does \[m\] (`pantographReach`).
+const PANTOGRAPH_REACH: f64 = 3.5;
 
 /// [`Signs`] of the events of a scenery.
 ///
@@ -61,6 +81,10 @@ pub struct EventSigns<'a> {
     pub effects: Vec<Effect>,
     /// The roads of newer sceneries, whose junctions and crossings hold the cars.
     pub roads: Option<(&'a Roads, &'a Traffic)>,
+    /// The wires, for who looks for one over his pantographs.
+    pub wires: Option<&'a Wires>,
+    /// The signals written as statements, for where their speeds end.
+    pub written: Option<&'a dyn WrittenSignals>,
 }
 
 impl<'a> EventSigns<'a> {
@@ -70,7 +94,31 @@ impl<'a> EventSigns<'a> {
             events,
             effects: Vec::new(),
             roads: None,
+            wires: None,
+            written: None,
         }
+    }
+
+    /// With these wires over the tracks.
+    pub fn with_wires(mut self, wires: &'a Wires) -> Self {
+        self.wires = Some(wires);
+        self
+    }
+
+    /// With these signals written as statements.
+    pub fn with_written(mut self, signals: &'a dyn WrittenSignals) -> Self {
+        self.written = Some(signals);
+        self
+    }
+
+    /// What the signal a sign reads tells, if it is written as a statement.
+    fn told_by(&self, sign: &rsz_events::Sign<'_>) -> Option<(Indication, Head)> {
+        let name = self.events.program().cell_name(sign.cell?)?;
+        let held = SignalCell {
+            command: sign.command.clone(),
+            values: sign.values,
+        };
+        self.written?.told_by(name, &held)
     }
 
     /// With these roads and what goes on there.
@@ -123,7 +171,15 @@ impl Signs for EventSigns<'_> {
 
     fn read(&self, sign: SignId) -> Option<Reading> {
         match sign {
-            SignId::Event(event) => self.events.sign(event).map(|sign| Reading::of(&sign)),
+            SignId::Event(event) => self.events.sign(event).map(|sign| {
+                let told = self.told_by(&sign);
+                Reading {
+                    speed_end: told.map_or_else(Default::default, |(told, head)| {
+                        signal_scope::end_of(&told, &head)
+                    }),
+                    ..Reading::of(&sign)
+                }
+            }),
             SignId::Road(lane, id) => {
                 let order = self.orders(lane).find(|order| order.id == id)?;
                 Some(Reading::of_order(&order))
@@ -144,6 +200,11 @@ impl Signs for EventSigns<'_> {
 
     fn take(&mut self, cell: MemCellId) -> Option<Contents> {
         self.events.take_command(&mut Gather(&mut self.effects), cell)
+    }
+
+    fn has_wire_over(&self, base: DVec3, front: DVec3, half_width: f64) -> bool {
+        let heights = 0.0..=PANTOGRAPH_REACH;
+        (self.wires).is_some_and(|wires| wires.is_covered(base, front, half_width, heights, &still))
     }
 }
 
@@ -194,6 +255,13 @@ pub struct Settings {
     pub brakes_by_the_rules: bool,
     /// Whose physics is logged.
     pub physics_log: PhysicsLog,
+    /// They tell of every track they look over (`debuglog`, its bit 8).
+    pub tells_route: bool,
+    /// They keep to the speed of a signal written as a statement as far as its aspect says, else as to any other signal
+    /// (`ai.signalscope`).
+    pub signal_scope: bool,
+    /// They shut the current off before a section run without power, else once on it (`ai.powerlessahead`).
+    pub powerless_ahead: bool,
 }
 
 impl Default for Settings {
@@ -202,6 +270,9 @@ impl Default for Settings {
             trainman: true,
             brakes_by_the_rules: true,
             physics_log: PhysicsLog::Off,
+            tells_route: false,
+            signal_scope: true,
+            powerless_ahead: true,
         }
     }
 }

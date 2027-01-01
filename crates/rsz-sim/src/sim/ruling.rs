@@ -63,6 +63,7 @@ impl Simulation {
         }
         self.rail.driver_settings = rules.drivers;
         self.wildlife.allow(rules.animals);
+        self.desks.set_debug(rules.physics.debug);
         self.rules = rules;
     }
 }

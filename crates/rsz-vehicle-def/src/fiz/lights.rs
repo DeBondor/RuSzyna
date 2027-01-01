@@ -108,9 +108,9 @@ data! {
 /// `LightsList:`
 pub(super) fn lights(def: &mut FizDef, line: &Line) {
     let lights = &mut def.lights;
-    line.set(&mut lights.preset_positions, "Size");
+    line.size_within(&mut lights.preset_positions, "Size", (0, 18));
     line.set(&mut lights.presets_wrap, "Wrap");
-    line.set(&mut lights.default_preset, "Default");
+    line.size_within(&mut lights.default_preset, "Default", (1, 18));
 }
 
 /// A row of `LightsList:`

@@ -18,6 +18,8 @@ pub struct CaseFiles<'a> {
     pub fragment: Option<&'a str>,
     /// The text of its timetable.
     pub timetable: Option<&'a str>,
+    /// The text of its script.
+    pub script: Option<&'a str>,
 }
 
 /// The scenery of a case.
@@ -169,6 +171,7 @@ impl Case {
         let mut names = BTreeMap::from([
             ("vehicle".to_owned(), vehicle.clone()),
             ("timetable".to_owned(), own("")),
+            ("script".to_owned(), own(".lua")),
         ]);
         for variant in &self.vehicle_variants {
             let file = own(&format!("_{}", variant.name));
@@ -237,6 +240,12 @@ impl Case {
                 .timetable
                 .ok_or_else(|| unfit("the text of the timetable is missing".to_owned()))?;
             files.insert(format!("scenery/{}", own(".txt")), text.to_owned());
+        }
+        if self.script.is_some() {
+            let text = beside
+                .script
+                .ok_or_else(|| unfit("the text of the script is missing".to_owned()))?;
+            files.insert(format!("scenery/{}", own(".lua")), text.to_owned());
         }
         for path in files.keys() {
             inside(path)?;

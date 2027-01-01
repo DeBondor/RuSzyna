@@ -29,7 +29,8 @@ use rsz_dynamics::derailment::{
 };
 use rsz_dynamics::diesel_cooling::{CoolingConfig, CoolingControl, CoolingInput, DieselCooling};
 use rsz_dynamics::induction_motor::{
-    Converter, DriveInput, DriveOutput, InductionMotor, InductionMotorConfig, SwitchingRow, Traction, Winding,
+    Converter, DriveInput, DriveLimits, DriveOutput, InductionMotor, InductionMotorConfig, SwitchingRow,
+    Traction, Winding,
 };
 use rsz_dynamics::joint_jolt::{self, Shake};
 use rsz_dynamics::road_motion::{self, Demand, Limits};
@@ -685,6 +686,7 @@ fn draw_drive(r: &mut Draw) -> InductionMotorConfig {
             force_drop_per_speed: r.range(0.0, 1.0),
             max_power: r.range(1000.0, 7000.0),
             max_current: r.range(500.0, 5000.0),
+            ..Traction::default()
         },
         ..InductionMotorConfig::default()
     };
@@ -748,16 +750,18 @@ fn induction() {
                         powered_axles,
                         wheel_diameter,
                         genset_power_limit,
+                        limits: DriveLimits::default(),
                     },
                 );
             }
             let state = &motor.state;
-            out.extend([
-                output.force,
-                output.motor_current,
-                output.engine_power,
-                output.wheel_moment,
-            ]);
+            // this older original counts the power of the inverters which are out too (MaSzyna-EU07/maszyna#1347)
+            let of_all = if motor.inverter_ratio > 0.0 {
+                output.engine_power / motor.inverter_ratio
+            } else {
+                output.engine_power
+            };
+            out.extend([output.force, output.motor_current, of_all, output.wheel_moment]);
             out.extend([
                 motor.force_share,
                 state.full_force,

@@ -767,3 +767,70 @@ fn purging_and_sorting_keep_the_signals_found() {
     assert_eq!((table.next_signal, table.next_stop_signal), (Some(0), None));
     assert!(!table.lacks(sign(3), 60.0) && table.lacks(sign(3), 121.0) && table.lacks(sign(9), 0.0));
 }
+
+#[test]
+fn a_magnet_works_under_the_vehicle_of_the_driver() {
+    // the magnet of the vehicle he drives is 5 m behind its front, and he pushes two vehicles of 14 m
+    let text = sign("shp", 300.0, "CabSignal 0 0") + &onward("a", 0.0, "event2 shp");
+    for (driven, works, over) in [(0, 5.0, 6.0), (2, 33.0, 34.0)] {
+        let mut yard = Yard::new(&text);
+        let train: Vec<_> = (0..3)
+            .map(|number| {
+                yard.put(
+                    &format!("v{number}"),
+                    "a",
+                    295.0 - 14.0 * f64::from(number),
+                    |fiz| {
+                        fiz.control.security.magnet_location = 5.0;
+                    },
+                )
+            })
+            .collect();
+        yard.couple(&train);
+        let id = train[driven];
+        yard.man(id, COMPUTER);
+        runs(&mut yard, id, Orders::OBEY_TRAIN);
+        yard.look(id);
+        let known = |yard: &mut Yard, ahead: f64| {
+            yard.with(id, |driver, scene| {
+                for point in &mut driver.table.points {
+                    if point.event().is_some() {
+                        point.distance = ahead;
+                    }
+                }
+                driver.read_table(scene);
+                driver
+                    .table
+                    .points
+                    .iter()
+                    .any(|point| point.event().is_some() && point.flags.any(PointFlags::ENABLED))
+            })
+        };
+        assert!(known(&mut yard, 2.0), "ahead");
+        assert!(known(&mut yard, -works - 0.5), "right under it");
+        assert!(!known(&mut yard, -over - 0.1), "{driven}: done");
+    }
+}
+
+#[test]
+fn a_car_turns_a_corner_by_its_radius() {
+    let text = "node -1 0 cross track cross 20 6 0.5 25 20 0 flat unvis
+        0 0 0 0 0 0 5.5 0 0 -5.5 0 0 20 0 0
+        -10 0 10 0 5.5 0 0 -5.5 0 0 10 0 10 0 0 endtrack\n";
+    let yard = Yard::new(text);
+    let crossing = yard.network.find("cross").expect("there");
+    let speed = |route: i8| {
+        let flags = PointFlags::ENABLED.with(PointFlags::TRACK);
+        let mut point = SpeedPoint::of_track(&yard.network, Some(crossing), 50.0, flags);
+        point.route = route;
+        assert!(!point.update(&yard.network, |_| None));
+        point.velocity
+    };
+    assert_eq!([speed(0), speed(1)], [-1.0, -1.0], "none picked, and straight on");
+    // straight on across the main road, or from its other end
+    assert_eq!([speed(2), speed(-1)], [30.0, 30.0]);
+    // a corner with a radius of 10 m
+    for route in [3, 4, 5, 6, -3] {
+        assert!((15.0..20.0).contains(&speed(route)), "{route}: {}", speed(route));
+    }
+}

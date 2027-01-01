@@ -77,6 +77,8 @@ data! {
         pub regulator: FieldRegulator,
         /// The field shunting of the motors.
         pub weakening: VoltageWeakening,
+        /// The motors braking into resistors.
+        pub brake: RheostaticBrake,
         /// The motors.
         pub motors: GroupedMotors,
     }
@@ -94,6 +96,8 @@ pub(super) struct Vehicle {
     pub positions: i32,
     /// The rows of `DieselFillSteps:`, if they work.
     pub fill_steps: usize,
+    /// Something sets the effort of its dynamic brake (`EDBrake` of `Engine:`).
+    pub dynamic_brake: bool,
 }
 
 /// The sections of all the circuits.
@@ -109,6 +113,7 @@ enum Section {
     FieldRegulator,
     FieldWeakening,
     Alternator,
+    RheostaticBrake,
     Excitation,
     Motors,
     GeneratorMagnetisation,
@@ -124,7 +129,7 @@ enum Section {
 
 impl Section {
     /// The sections with the words which name them.
-    const NAMES: [(&'static str, Self); 21] = [
+    const NAMES: [(&'static str, Self); 22] = [
         ("MainGenerator:", Self::MainGenerator),
         ("Exciter:", Self::Exciter),
         ("PileRegulator:", Self::PileRegulator),
@@ -135,6 +140,7 @@ impl Section {
         ("FieldRegulator:", Self::FieldRegulator),
         ("FieldWeakening:", Self::FieldWeakening),
         ("Alternator:", Self::Alternator),
+        ("RheostaticBrake:", Self::RheostaticBrake),
         ("DEExcitation:", Self::Excitation),
         ("DEMotors:", Self::Motors),
         ("GeneratorMagnetisation:", Self::GeneratorMagnetisation),
@@ -292,6 +298,11 @@ impl Circuit {
                 if circuit.weakening.on_voltage <= 0.0 && circuit.motors.groups.field_shares.len() > 1 {
                     at.warning("Alternator: the stages of field shunting need OnVoltage of FieldWeakening:");
                 }
+                if circuit.brake.is_defined() && !vehicle.dynamic_brake {
+                    at.warning(
+                        "RheostaticBrake: needs EDBrake of Engine: to set its effort, the vehicle has no dynamic brake without it",
+                    );
+                }
                 circuit.missing(vehicle)
             }
             Self::Selective(circuit) => circuit.complete(vehicle, at),
@@ -354,6 +365,13 @@ impl CompoundCircuit {
             "TractionMotor:, MotorGroups:, FieldRheostat:",
         )?;
         self.motors.regulated(vehicle)
+    }
+}
+
+impl RheostaticBrake {
+    /// The circuit has this brake.
+    pub fn is_defined(&self) -> bool {
+        self.resistance > 0.0 && self.field_current > 0.0
     }
 }
 

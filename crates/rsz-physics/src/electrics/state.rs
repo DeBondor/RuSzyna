@@ -139,8 +139,10 @@ state! {
         pub revolutions: f64,
         /// Its voltage \[V\].
         pub voltage: f64,
-        /// The power it gives to the traction \[kW\].
+        /// The power it gives \[kW\]: to the traction, and with `GensetHeating` to the heating.
         pub output: f64,
+        /// What the heating and the cars of the high voltage line take of it \[kW\], with `GensetHeating` (`auxiliary_load`).
+        pub auxiliary_load: f64,
         /// The fuel it burns \[l/h\].
         pub fuel_flow: f64,
         /// The fuel it burnt so far \[l\].

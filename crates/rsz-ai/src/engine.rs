@@ -46,7 +46,11 @@ impl Driver {
         };
         let speed = own.speed();
         if speed < 1.0 && self.timers.action < 0.0 {
-            // a person may be about to take his place
+            // a person may be about to take his place. With the engine on nobody asks again, and the computer given the controls
+            // back at a stand would be left without a direction, taking its speed for none (pull request 1413)
+            if self.power.engine_active && self.assignment.direction == 0 {
+                self.prepare_direction(scene);
+            }
             return false;
         }
         self.timers.reaction = 0.0;
@@ -78,18 +82,18 @@ impl Driver {
             self.prepare_direction(scene);
             self.close_line_breaker(scene);
         }
-        self.prepare_pantographs(scene);
+        if !self.power.genset.keeps_pantographs_down() {
+            self.prepare_pantographs(scene);
+        }
 
-        let line = scene.trainset_voltage(self.controlling);
-        let powered = scene.body(self.controlling).is_none_or(|motors| {
-            let least = motors
-                .definition
-                .collector()
-                .map_or(0.0, |collector| collector.min_voltage);
-            !motors.definition.has_collectors()
-                || line.max(motors.state.electrics.pantograph_circuit.supply_voltage) > least
-        });
-        self.report_power_stall(scene, powered);
+        // from the wire, or from the generator set of a dual-mode vehicle
+        let (voltage, least) = self.traction_voltage(scene);
+        let powered = scene
+            .body(self.controlling)
+            .is_none_or(|motors| !motors.definition.has_collectors() || voltage > least);
+        let stall = self.power_stall(scene, powered);
+        self.report_power_stall(scene, stall);
+        self.control_genset(scene, stall);
         let ready = !self.power.too_cold && powered && self.switch_on(scene);
         if ready {
             self.action = Action::Awake;
@@ -234,7 +238,7 @@ impl Driver {
         }
         if stands {
             self.secure_standing_train(scene);
-        } else if !released && !(self.coasts(scene) && self.speeds.acceleration < 0.0) {
+        } else if !released && !(self.brakes_without_engine(scene) && self.speeds.acceleration < 0.0) {
             // not while he stops a train whose engine is off
             self.cue(scene, Hint::TrainBrakeRelease, 0.0);
         }
@@ -247,37 +251,43 @@ impl Driver {
         self.cue(scene, hint, 0.0);
     }
 
-    /// Tells once of standing with the pantographs up and no voltage (`report_power_stall`).
-    fn report_power_stall(&mut self, scene: &mut Scene<'_, '_>, powered: bool) {
+    /// Whether he stands with the pantographs up and no voltage (`power_stall`).
+    fn power_stall(&self, scene: &Scene<'_, '_>, powered: bool) -> Stall {
         let needed = self.pantograph_pressure(scene);
         let (Some(own), Some(motors), Some(roof)) = (
             scene.body(self.vehicle),
             scene.body(self.controlling),
             scene.body(self.pantographs),
         ) else {
-            return;
+            return Stall::None;
         };
+        // on a set he may take, running or starting, the vehicle doesn't wait for the wire, unless an engine in multiple can't do
+        // without it
+        let on_genset = self.runs_on_genset(scene);
+        let waits_for_wire = on_genset && !self.all_run_on_genset(scene);
+        let set = &motors.state.electrics.genset;
+        let runs_set = on_genset && !waits_for_wire && (set.active || set.cranking);
         let electrics = &roof.state.electrics;
         let is_up = |end| electrics.pantographs[end].active;
         let contacts = scene
             .vehicle(self.pantographs)
             .map_or(&[][..], |vehicle| &vehicle.state.contacts);
-        let now = power_stall::Situation {
-            collector: motors.definition.has_collectors(),
-            power: powered,
+        power_stall::check(&power_stall::Situation {
+            collector: motors.definition.has_collectors() && !runs_set,
+            power: powered && !waits_for_wire,
             standing: own.speed() < NO_MOVEMENT,
             pantographs_up: electrics.pantograph_air.pressure >= needed && End::BOTH.into_iter().any(is_up),
             wire: End::BOTH
                 .into_iter()
                 .zip(contacts)
                 .any(|(end, contact)| is_up(end) && contact.wire.is_some()),
-        };
+        })
+    }
+
+    /// Tells of it once (`report_power_stall`).
+    fn report_power_stall(&mut self, scene: &mut Scene<'_, '_>, stall: Stall) {
         // a person sees the voltmeters
-        let stall = if self.person {
-            Stall::Waiting
-        } else {
-            power_stall::check(&now)
-        };
+        let stall = if self.person { Stall::Waiting } else { stall };
         if let Some(stall) = self.power.stall.update(stall, self.timers.elapsed) {
             let wire = stall == Stall::NoVoltage;
             scene.tell(self.vehicle, Told::PowerStall { wire });
@@ -309,11 +319,15 @@ impl Driver {
             Hint::CompressorOff,
             Hint::ConverterOff,
             Hint::LineBreakerOpen,
-            Hint::FrontPantographDown,
-            Hint::RearPantographDown,
         ] {
             self.cue(scene, hint, 0.0);
         }
+        // off the set he runs on by his own choice: the selector turns once the line breaker is open
+        if !self.person && self.power.genset.has_taken() {
+            self.switch_traction_source(scene, false);
+        }
+        self.cue(scene, Hint::FrontPantographDown, 0.0);
+        self.cue(scene, Hint::RearPantographDown, 0.0);
         let motors = self.controlling;
         let runs = |scene: &Scene<'_, '_>| {
             scene.body(motors).is_some_and(|motors| {

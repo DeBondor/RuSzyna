@@ -94,6 +94,12 @@ pub struct Kinematics {
     pub(super) vehicles: usize,
     /// It is parked far from everybody, held like all it is coupled with: nothing is done for it at all.
     pub(super) parked: bool,
+    /// Its driver has no engine working (`set_engine_running`).
+    pub(super) engineless: bool,
+    /// How long its raised pantographs have had no voltage while it goes so \[s\]. None: none is raised, or it goes by its forces.
+    pub(super) dead_time: Option<f64>,
+    /// Since the wires over it were last looked at \[s\].
+    pub(super) unwatched: f64,
 }
 
 /// What of a vehicle in the world changes.

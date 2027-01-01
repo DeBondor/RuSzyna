@@ -67,7 +67,8 @@ pub(super) fn sample(rail: &Railway, desks: &Desks, id: VehicleId) -> Option<Cab
         let turns = state.body.wheels.revolutions;
         sample.wheel_speed_kmh = (same_way * std::f64::consts::PI * diameter * turns * 3.6) as f32;
     }
-    sample.acceleration = controlling.body.acceleration as f32;
+    // of the occupied one, as the speed: the one with the motors may face the other way
+    sample.acceleration = occupied.body.acceleration as f32;
     sample.lateral_acceleration = occupied.body.lateral as f32;
     if let Some(owner) = owner {
         let orders = owner.assignment.list.current();
@@ -81,8 +82,9 @@ pub(super) fn sample(rail: &Railway, desks: &Desks, id: VehicleId) -> Option<Cab
     }
     sample.odometer_km = occupied.body.distance as f32;
     sample.driver = driver_of(rail, id);
-    let security = &controlling.security.protection.security;
-    let outputs = &controlling.security.outputs;
+    // only the train protection of the vehicle driven from is on
+    let security = &occupied.security.protection.security;
+    let outputs = &occupied.security.outputs;
     sample.flags = CabFlags(all_of(&[
         (true, CabFlags::IN_CAB.0),
         (

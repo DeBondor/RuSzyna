@@ -10,6 +10,7 @@ use super::{PointFlags, SpeedPoint};
 use crate::driver::Driver;
 use crate::orders::Orders;
 use crate::scene::Scene;
+use crate::signal_scope::SpeedEnd;
 use crate::state::{BEYOND_SIGHT, least_speed};
 use crate::track_end;
 
@@ -81,11 +82,13 @@ impl Driver {
             index += 1;
         }
         self.apply_point_limits(scene);
+        self.update_signal_switches(scene);
         let nothing_found =
             !(self.flags.signal_found || self.flags.switch_found || self.flags.stop_point_found);
         let runs = self.assignment.list.current().any(Orders::OBEY_TRAIN);
         let speeds = &mut self.speeds;
-        if speeds.signal_last >= 0.0 && nothing_found && runs {
+        let holds_to_next = speeds.signal_speed_end == SpeedEnd::NextSignal;
+        if speeds.signal_last >= 0.0 && !holds_to_next && nothing_found && runs {
             speeds.signal_last = -1.0;
         }
         if speeds.limit_end.distance > 0.0 && state.limit_goes_on {
@@ -145,6 +148,12 @@ impl Driver {
         index: usize,
     ) -> bool {
         use PointFlags as F;
+        if point.is_rails_end() {
+            if self.is_train(scene) {
+                self.read_rails_end(scene, state, point);
+            }
+            return self.speeds.next == 0.0;
+        }
         if point.flags.any(F::PASSENGER_STOP) && self.read_stop_point(scene, state, point) == Then::Leave {
             return false;
         }
@@ -158,10 +167,7 @@ impl Driver {
         } else if point.flags.any(F::EVENT) && self.read_event(scene, state, point, index) == Then::Leave {
             return false;
         }
-        let ends_rails = point.flags.any(F::TRACK_END) && self.is_train(scene);
-        if (state.velocity >= 0.0 || ends_rails)
-            && self.read_speed(scene, state, point, length, ends_rails) == Then::Leave
-        {
+        if state.velocity >= 0.0 && self.read_speed(scene, state, point, length) == Then::Leave {
             return false;
         }
         // where nothing limits the speed, the limit in force can't go on. Limits go on through switches as a rule, and limits at a
@@ -186,28 +192,22 @@ impl Driver {
         false
     }
 
-    /// A place with a speed, or the end of the rails (`tableUpdatePointSpeed`).
+    /// A place with a speed (`speed_target::take`).
     fn read_speed(
         &mut self,
         scene: &Scene<'_, '_>,
         state: &mut Reckoning,
         point: &SpeedPoint,
         length: f64,
-        ends_rails: bool,
     ) -> Then {
         use PointFlags as F;
         // the point lies beyond its sign, and stays ahead until the head passes it
         let is_point = point.flags.any(F::POINT_SPEED);
         state.distance = point.distance + point.beyond;
-        if state.velocity >= 0.0
-            && self.reckon_acceleration(scene, state, point, length, ends_rails) == Then::Leave
-        {
+        if self.reckon_acceleration(scene, state, point, length) == Then::Leave {
             return Then::Leave;
         }
-        if ends_rails {
-            self.read_track_end(scene, state, length);
-        }
-        self.take_for_target(state, point);
+        self.take_for_target(state, point.flags.any(F::PASSENGER_STOP));
         // how far the limit in force goes
         let limit = &mut self.speeds.limit_end;
         if !is_point && state.velocity < limit.velocity && (state.distance < 0.0 || limit.distance > 0.0) {
@@ -231,7 +231,6 @@ impl Driver {
         state: &mut Reckoning,
         point: &SpeedPoint,
         length: f64,
-        ends_rails: bool,
     ) -> Then {
         use PointFlags as F;
         let Some(speed) = scene.body(self.vehicle).map(|body| body.speed()) else {
@@ -250,7 +249,8 @@ impl Driver {
                 self.approach_place(scene, state, is_point, speed);
             }
         } else if point.flags.any(F::TRACK) {
-            return self.read_track_under(state, point, length, ends_rails);
+            self.read_track_under(state, point, length);
+            return Then::Leave;
         } else if state.velocity > 0.0 {
             state.acceleration = self.speeds.acceleration;
         } else {
@@ -278,16 +278,10 @@ impl Driver {
     }
 
     /// A track the head is on or past: it limits the train until all of it has left (`tableUpdateTrackBehind`).
-    fn read_track_under(
-        &mut self,
-        state: &mut Reckoning,
-        point: &SpeedPoint,
-        length: f64,
-        ends_rails: bool,
-    ) -> Then {
+    fn read_track_under(&mut self, state: &mut Reckoning, point: &SpeedPoint, length: f64) {
         let left = state.distance + length;
-        if state.velocity >= 1.0 && left < -self.train.length && !ends_rails {
-            return Then::Leave;
+        if state.velocity >= 1.0 && left < -self.train.length {
+            return;
         }
         self.speeds.desired = self.speeds.desired.min(state.velocity);
         let limit = &mut self.speeds.limit_end;
@@ -301,25 +295,34 @@ impl Driver {
             // the limit can begin after this one, so only then it is broken
             state.limit_goes_on = false;
         }
-        if ends_rails { Then::Go } else { Then::Leave }
     }
 
-    /// The end of the rails as a place to stop at (`tableUpdateTrackEnd`).
-    fn read_track_end(&mut self, scene: &Scene<'_, '_>, state: &mut Reckoning, length: f64) {
+    /// The end of the rails as a place to stop at (`speed_target::take_track_end`).
+    fn read_rails_end(&mut self, scene: &Scene<'_, '_>, state: &mut Reckoning, point: &SpeedPoint) {
         let speed = scene.body(self.vehicle).map_or(0.0, |body| body.speed());
-        let stop = track_end::stop_acceleration(speed, state.distance + length);
-        if track_end::is_target(stop, state.acceleration) {
-            state.acceleration = stop;
-            state.velocity = 0.0;
-            state.distance += length;
-            if state.distance < self.margins.nearest {
-                self.speeds.desired = 0.0;
-            }
+        let distance = point.distance + point.beyond;
+        let stop = track_end::stop_acceleration(speed, distance);
+        if !track_end::is_target(stop, state.acceleration) {
+            return;
+        }
+        state.acceleration = stop;
+        state.velocity = 0.0;
+        state.distance = distance;
+        if distance < self.margins.nearest {
+            self.speeds.desired = 0.0;
+        }
+        self.take_for_target(state, false);
+        // a limit in force up to the end reaches there with all of the train
+        let limit = &mut self.speeds.limit_end;
+        if limit.velocity > 0.0 && (distance < 0.0 || limit.distance > 0.0) {
+            limit.distance = distance + self.train.length;
+        } else {
+            state.limit_goes_on = false;
         }
     }
 
-    /// Takes a place for the one to drive towards, if it asks for more than those before it (`tableUpdateTarget`).
-    fn take_for_target(&mut self, state: &Reckoning, point: &SpeedPoint) {
+    /// Takes a place for the one to drive towards, if it asks for more than those before it (`take_target`).
+    fn take_for_target(&mut self, state: &Reckoning, passenger_stop: bool) {
         let speeds = &mut self.speeds;
         // farther ones with the same limit don't count, they would only slow the train down. The first speed found is the first
         // target, and what lies farther takes its place if it asks for less
@@ -328,7 +331,7 @@ impl Driver {
             speeds.acceleration = state.acceleration;
             speeds.next = state.velocity;
             speeds.distance = state.distance;
-            speeds.next_is_stop = state.velocity == 0.0 && point.flags.any(PointFlags::PASSENGER_STOP);
+            speeds.next_is_stop = state.velocity == 0.0 && passenger_stop;
         }
     }
 

@@ -171,6 +171,7 @@ impl World for Railway {
                     let name = name.map_or("", |name| &**name);
                     log.push(words::cell(name, &contents.text, contents.values));
                 }
+                Note::Put(command) => log.push(words::put(&command.text, command.values)),
                 _ => {}
             }
         }
@@ -210,7 +211,18 @@ impl Railway {
             Effect::TrackVelocity { track, velocity } => self.network.set_velocity(track, velocity),
             Effect::TrackBuckle { track, buckle } => {
                 // where the track has no word of the place, it is drawn by the seed of the session: the same everywhere
-                self.network.buckle(track, &buckle, &mut self.launched);
+                if self.network.buckle(track, &buckle, &mut self.launched) {
+                    let launched = |happening: &Happening| match happening {
+                        Happening::Launched { event, .. } => Some(*event),
+                        _ => None,
+                    };
+                    self.out.push(Happening::Buckled {
+                        track,
+                        buckle: self.network.state(track).buckle,
+                        by_heat: false,
+                        event: self.out.iter().rev().find_map(launched),
+                    });
+                }
             }
             Effect::Disconnector { name, state } => {
                 let switch = match state {
@@ -218,6 +230,12 @@ impl Railway {
                     DisconnectorState::Open => Switch::Open,
                     DisconnectorState::Earthed => Switch::Earthed,
                 };
+                // the lever is worked elsewhere: which way it goes on is seen by where it came from
+                if !self.leads
+                    && let Some(before) = self.supply.as_ref().and_then(|supply| supply.state_of(&name))
+                {
+                    self.objects.worked(&name, before);
+                }
                 if !self
                     .supply
                     .as_mut()
@@ -271,7 +289,13 @@ impl Railway {
     /// Throws a switch, or locks and releases a turntable, as an event does.
     pub fn throw(&mut self, track: TrackId, state: i32, speed: Option<f32>, lag: Option<f32>) {
         let rules = self.vehicles.run_through_rules();
-        let before = self.network.state(track).set;
+        let known = self.network.state(track);
+        let before = known.set;
+        let damaged = known.run_through && (state & 1) as u8 != before;
+        if damaged && (rules.refuses_throws || rules.tells_damage) {
+            let refused = rules.refuses_throws;
+            self.out.push(Happening::SwitchRefused { track, refused });
+        }
         // 0 and below 0: as before
         let (speed, lag) = (speed.unwrap_or(0.0), lag.unwrap_or(-1.0));
         self.network
@@ -289,7 +313,9 @@ impl Railway {
         work: impl FnOnce(&mut Drivers, &mut Around<'_>) -> R,
     ) -> R {
         let mut signs = Listening {
-            signs: EventSigns::new(events).with_roads(&self.content.roads, &self.traffic),
+            signs: EventSigns::new(events)
+                .with_roads(&self.content.roads, &self.traffic)
+                .with_wires(&self.wires),
             took: Vec::new(),
         };
         let timetables = Files {
@@ -356,6 +382,16 @@ impl Railway {
             }
             Later::Crew { request, activator } => {
                 let manned = std::mem::take(&mut self.manned);
+                let named = match &request.vehicle {
+                    Some(name) => self.vehicles.find(name),
+                    None => activator,
+                };
+                let in_charge = self.log.as_ref().and(named).map(|driver| {
+                    let owned = self.vehicles.vehicles();
+                    owned
+                        .filter(|vehicle| vehicle.state.owner == Some(driver))
+                        .count()
+                });
                 let decision = self.with_drivers(events, |drivers, around| {
                     drivers.change_crew(around, &request, activator, &manned)
                 });
@@ -367,6 +403,9 @@ impl Railway {
                         .map(|own| own.name());
                     let name = request.vehicle.as_deref().or(own).unwrap_or_default();
                     log.push(format!("Crew: [{name}] {}", words::crew(decision)));
+                    if let (rsz_events::crew::Decision::Remove, Some(count)) = (decision, in_charge) {
+                        log.push(words::in_charge(name, count));
+                    }
                 }
             }
         }
@@ -403,8 +442,19 @@ impl Railway {
         // where buffers caught or a coupler broke, the driver counts his train again
         let mut recount = BTreeSet::new();
         for event in &report.events {
-            if let Event::ConsistChanged { .. } | Event::CouplerBroke { .. } = event.event {
-                recount.extend(self.leader_near(event.vehicle));
+            match event.event {
+                // whose vehicle it is which caught, else who sits in it (`updateCouplingState`); nobody of a wagon just met
+                Event::ConsistChanged { .. } => {
+                    let owner = self
+                        .vehicles
+                        .vehicle(event.vehicle)
+                        .and_then(|own| own.state.owner);
+                    let known = owner.unwrap_or(event.vehicle);
+                    let driver = self.drivers.get(known).map(|_| known);
+                    recount.extend(driver.or_else(|| self.leader_near(event.vehicle)));
+                }
+                Event::CouplerBroke { .. } => recount.extend(self.leader_near(event.vehicle)),
+                _ => {}
             }
         }
         for effect in report.effects {
@@ -418,6 +468,9 @@ impl Railway {
         }
         for (vehicle, sign) in report.signs {
             self.out.push(Happening::Sign(vehicle, sign));
+        }
+        for (vehicle, tiding) in report.tidings {
+            self.out.push(Happening::Tiding(vehicle, tiding));
         }
         // without a session nobody asks for them, and there are none
         self.strikes.extend(report.strikes);
@@ -471,6 +524,7 @@ impl Railway {
             }
             rsz_track::Effect::Moved { track } => {
                 self.put_back(track);
+                self.tell_heat(track);
                 self.out.push(Happening::TrackMoved(track));
             }
             // the vehicles have seen to the switches they ran through, the drivers look at the current by themselves, and the
@@ -480,6 +534,20 @@ impl Railway {
             | rsz_track::Effect::Overhead { .. }
             | rsz_track::Effect::RunThrough { .. }
             | rsz_track::Effect::Derailed { .. } => {}
+        }
+    }
+
+    /// A track which moved and no event did it was buckled by the heat.
+    fn tell_heat(&mut self, track: TrackId) {
+        let buckle = self.network.state(track).buckle;
+        let is_told = |happening: &Happening| matches!(happening, Happening::Buckled { track: told, .. } if *told == track);
+        if buckle.is_some() && !self.out.iter().any(is_told) {
+            self.out.push(Happening::Buckled {
+                track,
+                buckle,
+                by_heat: true,
+                event: None,
+            });
         }
     }
 
@@ -565,6 +633,10 @@ impl rsz_ai::Signs for Listening<'_> {
     fn take(&mut self, cell: MemCellId) -> Option<Contents> {
         self.took.push(cell);
         self.signs.take(cell)
+    }
+
+    fn has_wire_over(&self, base: DVec3, front: DVec3, half_width: f64) -> bool {
+        self.signs.has_wire_over(base, front, half_width)
     }
 }
 

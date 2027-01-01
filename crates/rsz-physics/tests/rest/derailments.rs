@@ -23,7 +23,7 @@ use rsz_physics::{Settings, VehicleCommand, VehicleDefinition};
 use rsz_vehicle_def::fiz::Couplings;
 
 use crate::common::{crush, is_derailed, load, step_with, told};
-use crate::train::{HOOK_AND_BRAKE_HOSE, Text, Train, assert_near, real};
+use crate::train::{HOOK_AND_BRAKE_HOSE, Text, Train, always_stepped, assert_near, real};
 
 /// Of the curve of the tests \[m\].
 const RADIUS: f64 = 300.0;
@@ -215,7 +215,7 @@ fn the_brake_hoses_tear() {
 
 #[test]
 fn stopped_off_the_rails_it_stays_put_on_a_slope() {
-    let mut train = locomotive(Settings::default(), 150.0);
+    let mut train = locomotive(always_stepped(), 150.0);
     train.rig.shape.slope = 0.01;
     steps(&mut train, 2000);
     assert_eq!((outcome(&train), train.speed(0)), (Outcome::Overturned, 0.0));
@@ -224,6 +224,26 @@ fn stopped_off_the_rails_it_stays_put_on_a_slope() {
         let body = &train.state(0).body;
         assert_eq!((body.velocity, body.acceleration), (0.0, 0.0));
     }
+}
+
+#[test]
+fn back_on_the_rails_the_torn_hoses_are_whole_again() {
+    for broken in [false, true] {
+        let mut train = locomotive(Settings::default(), 150.0);
+        train.vehicle_mut(0).state.couplers[End::Rear].couplings = HOOK_AND_BRAKE_HOSE;
+        steps(&mut train, 20);
+        assert!(train.state(0).air.brakes.alarm_chain);
+        // those of a broken coupler wait for its repair
+        train.vehicle_mut(0).state.couplers[End::Rear].broken = broken;
+        train.command(0, VehicleCommand::Rerail);
+        assert_eq!(outcome(&train), Outcome::None);
+        assert_eq!(train.state(0).air.brakes.alarm_chain, broken);
+    }
+    // a handle pulled by hand in a vehicle which stands on the rails stays so
+    let mut train = locomotive(Settings::default(), 0.0);
+    train.vehicle_mut(0).state.air.brakes.alarm_chain = true;
+    train.command(0, VehicleCommand::Rerail);
+    assert!(train.state(0).air.brakes.alarm_chain);
 }
 
 /// Fallen over in the curve on a slope, stopped, and repaired.

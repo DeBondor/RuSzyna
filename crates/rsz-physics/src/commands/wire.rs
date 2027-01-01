@@ -99,6 +99,8 @@ wire_commands! {
     GensetSwitch = "GensetSwitch",
     /// The fuel of the generator set.
     GensetFuel = "GensetFuel",
+    /// The limit of the current from the line \[A\], 0 for none. In the newer original only (feat/br189-physics).
+    LineCurrentLimit = "LineCurrentLimit",
     /// The valve of a pantograph.
     PantographValve = "PantValve",
     /// The valve of all pantographs.
@@ -193,7 +195,7 @@ mod tests {
                 Some((*command, String::new()))
             );
         }
-        assert_eq!(WireCommand::NAMED.len(), 56);
+        assert_eq!(WireCommand::NAMED.len(), 57);
     }
 
     #[test]

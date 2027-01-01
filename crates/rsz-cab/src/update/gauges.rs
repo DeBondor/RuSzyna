@@ -352,11 +352,14 @@ impl Work<'_> {
         }
     }
 
-    /// The key of a diesel is turned while its engine runs or is being started, unless somebody turns it.
-    fn read_ignition_key(&self) -> Reading {
+    /// The key of a diesel turns by itself while its engine runs or is being started, and back when that stops, unless somebody
+    /// turns it. One turned by itself doesn't hold the starter: with the engine stopped by anything but the button for it, the
+    /// key would start it again (`ignition_key::follow`, MaSzyna #1343).
+    fn read_ignition_key(&mut self) -> Reading {
         let is_diesel = self.controlled_kind().engine() == EngineKind::DieselEngine;
         let key = Control::IgnitionKey;
-        if !is_diesel || !self.is_present(key) || self.target(key) != 0.0 {
+        let is_held = self.target(key) != 0.0 && !self.cab.helpers.key_by_itself;
+        if !is_diesel || !self.is_present(key) || is_held {
             return Reading::Moved;
         }
         let state = self.controlled();
@@ -366,6 +369,7 @@ impl Work<'_> {
             || self.cab.helpers.main_relay_time > 0.0
             || is_down(Control::MainSwitch)
             || is_down(Control::MainOnButton);
+        self.cab.helpers.key_by_itself = is_on;
         Reading::Shows(on(is_on))
     }
 

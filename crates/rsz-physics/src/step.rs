@@ -402,6 +402,9 @@ pub fn compute_movement_shared(turn: &mut Turn<'_, '_>, dt: f64) {
     if traction::update_engine(turn, dt) {
         turn.sound(VehicleSound::Relay);
     }
+    // by the current of the step before, so ahead of its being counted anew
+    let auxiliaries = electrics::genset_auxiliary_power(turn);
+    turn.state_mut().electrics.genset.auxiliary_load = auxiliaries;
     turn.state_mut().traction.line_current = 0.0;
 
     electrics::low_voltage_power_check(turn, dt);
@@ -474,14 +477,28 @@ fn overload_threshold(definition: &VehicleDefinition, state: &mut VehicleState) 
 }
 
 /// The fans of the braking resistor: on while the current into it is more than it cools by itself, and a while after.
+///
+/// Without `ResistorFansByCurrent` the condition is that of the original, which takes a current off a power.
 fn cool_brake_resistor(definition: &VehicleDefinition, state: &mut VehicleState, dt: f64) {
     let dynamic = &definition.fiz.brakes.dynamic;
-    let drive = state.traction.induction.as_ref().map(|motor| &motor.state);
+    let traction = &state.traction;
+    let drive = traction.induction.as_ref().map(|motor| &motor.state);
     // a vehicle without induction motors has 0 for both in the original
     let (power, line) = drive.map_or((0.0, 0.0), |drive| (drive.electrical_power, drive.line_current));
-    let into_resistor = power.abs() - line.abs();
+    let most = f64::from(dynamic.passive_max_current);
+    let needed = if dynamic.fans_by_current {
+        let on_genset = electrics::sources::genset_selected(state);
+        let current = definition.drive(traction.supply_system).map_or(0.0, |drive| {
+            drive
+                .braking
+                .resistor_current(line, traction.resistor_share, on_genset)
+        });
+        current > most
+    } else {
+        power.abs() - line.abs() > most && line < 0.0
+    };
     let brake = &mut state.air.brakes.electrodynamic;
-    if into_resistor > f64::from(dynamic.passive_max_current) && line < 0.0 {
+    if needed {
         brake.resistor_fans_timer = 0.0;
         brake.resistor_fans = true;
     } else {

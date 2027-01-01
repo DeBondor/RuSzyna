@@ -211,6 +211,8 @@ pub struct GeneratorInput<'a> {
     pub towards_minimum: bool,
     /// Running on part of the motors: the tables of `DEGenUIEmergency:`, where it has them.
     pub emergency: bool,
+    /// The field of the motors shunted.
+    pub shunted: bool,
     /// The engine is near the revolutions of the position.
     pub at_set_speed: bool,
     /// How far the engine is under its set revolutions \[1/min\], by the governor of `DieselTorqueModel`; 0 without it.
@@ -245,6 +247,7 @@ impl GeneratorState {
         self.update_field(generator, input, table, speed_ratio);
         self.position = input.position;
         self.emergency = input.emergency;
+        self.shunted = input.shunted;
         let voltage_scale = speed_ratio * self.field * self.load_regulator;
         if !input.circuit_closed {
             // no load: the voltage of the table at no current
@@ -295,7 +298,12 @@ impl GeneratorState {
             self.field = target;
             return;
         }
-        if self.position >= 0 && (self.position != input.position || self.emergency != input.emergency) {
+        // the contact of the shunting raises the excitation through the field's own lag, as the position does. At a position
+        // without a table the field so begins anew with it
+        let switched = self.position != input.position
+            || self.emergency != input.emergency
+            || self.shunted != input.shunted;
+        if self.position >= 0 && switched {
             let before = table_voltage(table_of(generator, self.position, self.emergency), self.current);
             let after = table_voltage(table, self.current);
             self.field = if after > 0.0 {

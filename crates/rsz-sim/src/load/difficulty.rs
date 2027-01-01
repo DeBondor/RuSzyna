@@ -90,6 +90,8 @@ pub(crate) fn set_rule(rules: &mut Rules, key: &str, value: &str) -> Set {
         ),
         "ai.trainman" => put(&mut drivers.trainman, switch),
         "ai.brakesetting.cw1" => put(&mut drivers.brakes_by_the_rules, switch),
+        "ai.signalscope" => put(&mut drivers.signal_scope, switch),
+        "ai.powerlessahead" => put(&mut drivers.powerless_ahead, switch),
         "livetraction" => put(&mut vehicles.live_wires, switch),
         "enabletraction" => put(&mut vehicles.wires_break, switch),
         _ => Set::Unknown,

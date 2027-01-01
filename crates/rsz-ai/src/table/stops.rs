@@ -29,9 +29,12 @@ fn passengers_at(run: &Run, platforms: Platforms) -> Stop {
     let stop = run.current();
     let name = stop.map_or("", |stop| &stop.station.ascii);
     let ware = stop.map_or("", |stop| &stop.ware);
+    let (first, last) = run.passenger_stops();
+    let is_last = last == Some(run.index);
     Stop {
-        first: run.index == 1,
-        last: run.index == run.count(),
+        // one which is both counts as the last: everybody gets off and nobody gets on
+        first: first == Some(run.index) && !is_last,
+        last: is_last,
         // the original reads the texts, and so these letters within any word too
         maintenance: ware.contains("pt"),
         small: name.ends_with("po") || ware.contains("po"),
@@ -59,6 +62,15 @@ impl Driver {
             self.read_other_stop(point, &reading);
             return Then::Leave;
         }
+        if self.flags.shunt_past_stop {
+            // it neither holds who shunts nor makes a train of him, and stays in the table for the train he may be again at it,
+            // unless left behind (pull request 1337)
+            if point.distance < -self.train.length {
+                point.drop_flags();
+            }
+            point.velocity = -1.0;
+            return Then::Leave;
+        }
         if !self.flags.stop_points {
             // while the engine goes round its train the stops don't count
             point.drop_flags();
@@ -72,6 +84,19 @@ impl Driver {
         } else {
             self.read_passed_station(scene, point, &reading)
         }
+    }
+
+    /// Whether the table has the stop point of the next stop, no farther than one counts from or under the train
+    /// (`TableStandsAtStopPoint`).
+    pub(crate) fn is_stop_point_near(&self, scene: &Scene<'_, '_>) -> bool {
+        let counts = PointFlags::ENABLED.with(PointFlags::PASSENGER_STOP);
+        self.table.points.iter().any(|point| {
+            point.flags.has(counts)
+                && point.distance <= FARTHEST_STOP
+                && point.distance >= -self.train.length
+                && (point.event().and_then(|event| scene.around.signs.read(event)))
+                    .is_some_and(|reading| stop_point_is_for(&reading.text, &self.service.next_stop))
+        })
     }
 
     /// A stop point of another station than the next one (`tableUpdateOtherStopPoint`).

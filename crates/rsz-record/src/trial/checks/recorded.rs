@@ -57,6 +57,7 @@ pub(super) fn judge(check: &Check, black_box: &Recording, tested: &str) -> Found
                 *max_detour,
             )
         }
+        Check::NoJumps { vehicle, max_jump } => box_.no_jumps(&named(vehicle), *max_jump),
         _ => Err("not a check of the black box".to_owned()),
     };
     found.unwrap_or_else(|fault| (false, fault))
@@ -136,6 +137,29 @@ impl Judged<'_> {
         states
             .map(Vec::as_slice)
             .ok_or_else(|| format!("the black box has no state of {vehicle}"))
+    }
+
+    fn no_jumps(&self, vehicle: &str, most: f64) -> Result<Found> {
+        let states = self.states(vehicle)?;
+        let jump = |pair: &[(f64, VehicleState)]| {
+            let [(before, was), (after, is)] = pair else {
+                return None;
+            };
+            let run = speed(was).max(speed(is)) / 3.6 * (after - before);
+            Some((way(was, is) - run, *before, *after))
+        };
+        let worst = states.windows(2).filter_map(jump);
+        let (jump, start, end) = worst
+            .max_by(|one, other| one.0.total_cmp(&other.0))
+            .ok_or_else(|| format!("the black box has a single state of {vehicle}"))?;
+        let detail = format!(
+            "{vehicle} moves at most {jump:.1} m more than its speed takes it, t={start:.1}-{end:.1}s"
+        );
+        Ok(if jump <= most {
+            (true, detail)
+        } else {
+            (false, format!("{detail}: over {most} m"))
+        })
     }
 
     fn derailment(&self, vehicle: VehicleNo, phase: DerailPhase, after: f64) -> Option<&Derailment> {

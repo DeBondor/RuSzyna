@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rsz_core::{EventId, InstanceId, MemCellId, VehicleId};
+use rsz_events::signalling::{Head, Indication, SignalCell};
 use rsz_events::{Events, Linker, Options, Program};
 use rsz_physics::rig::wagon;
 use rsz_physics::{FrameTime, VehicleCommand};
@@ -21,7 +22,7 @@ use rsz_vehicle_def::fiz::{Couplings, FizDef};
 use crate::crews::Drivers;
 use crate::driver::Driver;
 use crate::orders::Orders;
-use crate::scene::{Around, Clock, DepartureCall, EventSigns, Scene, Settings, Timetables};
+use crate::scene::{Around, Clock, DepartureCall, EventSigns, Scene, Settings, Timetables, WrittenSignals};
 use crate::told::Told;
 
 /// The timetables of a test.
@@ -64,6 +65,17 @@ impl Names for Known<'_> {
     }
 }
 
+/// Signals written as statements: what the cell of each holds, and what the signal tells with it.
+#[derive(Debug, Default)]
+pub(crate) struct Written(pub BTreeMap<String, (SignalCell, Indication, Head)>);
+
+impl WrittenSignals for Written {
+    fn told_by(&self, cell: &str, held: &SignalCell) -> Option<(Indication, Head)> {
+        let (own, told, head) = self.0.get(cell)?;
+        (own == held).then(|| (*told, head.clone()))
+    }
+}
+
 /// A scenery with its trains and drivers.
 pub(crate) struct Yard {
     pub network: Network,
@@ -75,6 +87,7 @@ pub(crate) struct Yard {
     pub drivers: Drivers,
     pub tables: Tables,
     pub settings: Settings,
+    pub written: Written,
     pub clock: Clock,
     pub grip: f64,
     pub brightness: f64,
@@ -166,7 +179,11 @@ impl Yard {
             vehicles: VehicleWorld::new(
                 &network,
                 rsz_physics::Settings::default(),
-                WorldSettings::default(),
+                // nobody looks on here, and a train far from everybody goes in steps of several frames
+                WorldSettings {
+                    kinematic_radius: 0.0,
+                    ..WorldSettings::default()
+                },
                 1,
             ),
             wires: Wires::new(&scenery.entries, &diagnostics),
@@ -177,6 +194,7 @@ impl Yard {
             drivers: Drivers::new(1),
             tables: Tables::default(),
             settings: Settings::default(),
+            written: Written::default(),
             clock: Clock {
                 hour: 10,
                 minute: 0,
@@ -254,7 +272,10 @@ impl Yard {
     }
 
     pub fn act<R>(&mut self, work: impl FnOnce(&mut Around<'_>, &mut Drivers) -> R) -> R {
-        let mut signs = EventSigns::new(&mut self.events).with_roads(&self.roads, &self.traffic);
+        let mut signs = EventSigns::new(&mut self.events)
+            .with_roads(&self.roads, &self.traffic)
+            .with_wires(&self.wires)
+            .with_written(&self.written);
         let mut around = Around {
             vehicles: &mut self.vehicles,
             network: &self.network,

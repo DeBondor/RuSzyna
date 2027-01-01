@@ -18,7 +18,7 @@ const MOST_POSITIONS: i32 = 17;
 /// the releaser of the brake (`release_ai_controls`). `occupied` is the vehicle of the driver, `controlling` the one whose
 /// engine he controls.
 pub(crate) fn release_controls(scene: &mut Scene<'_, '_>, occupied: VehicleId, controlling: VehicleId) {
-    let commands = |own: &VehicleState, motors: &VehicleState| {
+    let commands = |own: &VehicleState, motors: &VehicleState, passive: bool| {
         let sand = &motors.body.sand;
         let mut commands = vec![(occupied, C::SetWarningSignal { horns: Horns::NONE })];
         if sand.dosing && !(sand.manual || sand.automatic) {
@@ -43,12 +43,17 @@ pub(crate) fn release_controls(scene: &mut Scene<'_, '_>, occupied: VehicleId, c
         if own.air.brakes.distributor.base().releaser() {
             commands.push((occupied, C::BrakeReleaser { on: false }));
         }
+        if passive {
+            // whoever takes over holds it himself
+            commands.push((occupied, C::SecurityAcknowledgeRelease));
+        }
         commands
     };
     let Some((own, motors)) = scene.body(occupied).zip(scene.body(controlling)) else {
         return;
     };
-    for (vehicle, command) in commands(own.state, motors.state) {
+    let passive = own.definition.fiz.control.security.passive;
+    for (vehicle, command) in commands(own.state, motors.state, passive) {
         scene.command(vehicle, command);
     }
 }

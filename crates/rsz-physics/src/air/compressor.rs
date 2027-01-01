@@ -94,10 +94,10 @@ pub fn compressor_check(turn: &mut Turn<'_, '_>, dt: f64) {
     }
 }
 
-/// The pressures of the occupied cab, where they follow it (`SelectCab`). They are written over the ones moved by a fault,
-/// which so ends as soon as a cab is occupied: a quirk of the original.
+/// The pressures of the occupied cab, where they follow it (`SelectCab`). With a fault they stay out of reach and follow the cab
+/// again once it's gone; until MaSzyna-EU07/maszyna#1347 the original wrote them over the fault, which so ended.
 fn select_cab(config: &fiz::Compressor, compressor: &mut Compressor, cab: i32) {
-    if !config.cab_dependent || cab == 0 {
+    if !config.cab_dependent || cab == 0 || compressor.faulty {
         return;
     }
     (compressor.min_pressure, compressor.max_pressure) = if cab > 0 {
@@ -105,7 +105,6 @@ fn select_cab(config: &fiz::Compressor, compressor: &mut Compressor, cab: i32) {
     } else {
         (config.min_pressure_cab_b, config.max_pressure_cab_b)
     };
-    compressor.faulty = false;
 }
 
 fn inputs(turn: &mut Turn<'_, '_>) -> Inputs {

@@ -152,6 +152,8 @@ state! {
         pub current: f64,
         /// The table of the last step was one of `DEGenUIEmergency`.
         pub emergency: bool,
+        /// And whether the field of the motors was shunted in it.
+        pub shunted: bool,
     }
 
     /// The governor of the engine by the balance of its moments (`DieselGovernor`).

@@ -164,10 +164,12 @@ fn the_emergency_position_shifts_the_others_up() {
     on(&mut bench, 5, 300, |_| {});
     assert_eq!(demand(&mut bench), 1.0);
 
-    // from the drive straight to the brake
-    on(&mut bench, 1, 1, |value| assert_eq!(value, 0.0));
-    on(&mut bench, 1, 1000, |_| {});
-    assert_eq!(demand(&mut bench), -1.0);
+    // from the drive to the braking position, and to the full one, which brakes in full at once (eu07/maszyna#1540)
+    on(&mut bench, 2, 1, |value| assert_eq!(value, 0.0));
+    on(&mut bench, 2, 100, |value| assert_eq!(value, 0.0));
+    on(&mut bench, 2, 101, |_| {});
+    assert_near(demand(&mut bench), -0.25, 0.01);
+    on(&mut bench, 1, 1000, |value| assert_eq!(value, -1.0));
     on(&mut bench, 3, 200, |value| assert_eq!(value, -1.0));
     on(&mut bench, 4, 200, |_| {});
     assert_near(demand(&mut bench), -0.74, 0.01);

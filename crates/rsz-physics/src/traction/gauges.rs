@@ -68,7 +68,14 @@ fn drive_current(definition: &VehicleDefinition, state: &VehicleState, ammeter: 
         }),
         // the first ammeters of an induction drive show its force, on a scale the `WindingRes` of its definition gives
         (EngineKind::ElectricInductionMotor, 1) => {
-            Some(definition.fiz.series.winding_resistance * traction.motor_moment / traction.resistor_share)
+            // the share of the resistors gets to none in a vehicle with the keys of it, where the newer original shows nothing
+            let share = traction.resistor_share;
+            let scale = definition.fiz.series.winding_resistance;
+            Some(if share != 0.0 {
+                scale * traction.motor_moment / share
+            } else {
+                0.0
+            })
         }
         (EngineKind::ElectricInductionMotor, 2) => {
             let share = traction.induction.as_ref().map_or(0.0, |motor| motor.force_share);

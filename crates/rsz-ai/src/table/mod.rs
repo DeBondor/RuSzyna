@@ -21,13 +21,15 @@ mod watch;
 use rsz_core::TrackId;
 use rsz_core::glam::DVec3;
 use rsz_scenery::{TrackKind, Way};
-use rsz_track::Network;
+use rsz_track::{Network, Over};
 use serde::{Deserialize, Serialize};
 
 use crate::command::{Reading, SignKind};
 use crate::orders::Orders;
+use crate::road_turn::{self, Corner};
 use crate::scene::SignId;
 use crate::signal_passing;
+use crate::signal_scope::SpeedEnd;
 
 /// What a place of the table is, and what became of it (`SpeedPointFlag`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -84,6 +86,8 @@ flags! {
     ROAD_SPEED_HELD = 0x100000,
     /// The end of the area of the signal passed last.
     AREA_END = 0x200000,
+    /// A switch the head was past as it passed the last signal: one of the signal before.
+    SWITCH_BEFORE_SIGNAL = 0x400000,
 }
 
 impl PointFlags {
@@ -137,7 +141,7 @@ pub struct SpeedPoint {
     pub velocity: f64,
     /// How long a limit for a stretch is \[m\]; 0 no more than the point, under 0 up to the next one.
     pub section: f64,
-    /// How far past the sign the point of a limit is \[m\].
+    /// How far past the sign the point of a limit is \[m\]; of the end of the rails, the length of the last track.
     pub beyond: f64,
     /// What it is.
     pub flags: PointFlags,
@@ -149,6 +153,8 @@ pub struct SpeedPoint {
     pub seen_ahead: bool,
     /// The speed the computer keeps to on the curve of a track without a limit \[km/h\], -1 none.
     pub curve_limit: f64,
+    /// Where the speed a signal gives ends.
+    pub speed_end: SpeedEnd,
     /// Where it is.
     pub position: DVec3,
 }
@@ -166,6 +172,7 @@ impl Default for SpeedPoint {
             moved: None,
             seen_ahead: false,
             curve_limit: -1.0,
+            speed_end: SpeedEnd::Unknown,
             position: DVec3::ZERO,
         }
     }
@@ -186,6 +193,11 @@ impl SpeedPoint {
             Some(Source::Event(event)) => Some(event),
             _ => None,
         }
+    }
+
+    /// It is the end of the rails, a place of its own past that of the last track (`IsTrackEnd`).
+    pub fn is_rails_end(&self) -> bool {
+        self.flags.any(PointFlags::TRACK_END) && !self.flags.any(PointFlags::TRACK)
     }
 
     /// It doesn't count any more, but stays where it is (`ResetFlags`).
@@ -216,6 +228,7 @@ impl SpeedPoint {
         // the point of a limit is taken anew from the command of now
         self.flags = self.flags.without(F::POINT_SPEED);
         self.beyond = 0.0;
+        self.speed_end = reading.speed_end;
         let not_a_stop = F::SHUNT_SIGNAL
             .with(F::PASSENGER_STOP)
             .with(F::AUTOMATIC_BLOCK_STOP);
@@ -329,11 +342,32 @@ impl SpeedPoint {
         }
         point.velocity = network.velocity(id);
         if point.flags.any(F::TRACK_END) {
-            // a train stops there, a car slows down
-            point.velocity = if owner.way == Way::Rail { 0.0 } else { 20.0 };
+            // a car slows down at the end of its road. The rails end with a place of their own, [`SpeedPoint::rails_end`]
+            point.velocity = 20.0;
         }
         let path = owner.path(network.state(id).set & 1);
         point.position = path.end(usize::from(flags.any(F::REVERSE)));
+        point
+    }
+
+    /// Makes it the end of the rails past their last track, which is so far ahead (`SetTrackEnd`). REF took the last track for it,
+    /// whose own speed was lost by that (pull request 1376).
+    pub fn rails_end(network: &Network, last: TrackId, distance: f64, reverse: bool) -> Self {
+        use PointFlags as F;
+        let mut point = Self {
+            source: Some(Source::Track(last)),
+            // that of the last track, for the search goes on from there: a turntable may join the end
+            distance,
+            velocity: 0.0,
+            flags: F::ENABLED.with(F::TRACK_END),
+            ..Self::default()
+        };
+        point.flags.set(F::REVERSE, reverse);
+        if let Some(track) = network.track(last) {
+            let path = track.path(network.state(last).set & 1);
+            point.beyond = path.length();
+            point.position = path.end(usize::from(!reverse));
+        }
         point
     }
 
@@ -382,9 +416,10 @@ impl SpeedPoint {
                 self.flags.set(F::SWITCH_STATE, set);
                 return !self.flags.any(F::ELAPSED);
             }
-        } else if self.route != 0 && self.route != 1 {
-            // slower round a corner. The ways straight on against their direction count as corners too
-            self.velocity = 30.0;
+        } else if let Some(over) = Over::from_number(self.route) {
+            // slower round a corner, by its radius; the turn never lifts a limit, where REF took 30 km/h for every one (pull
+            // request 1254). The ways straight on against their direction count as corners too
+            self.velocity = road_turn::limit(self.velocity, self.route, Corner::of(track.path(over.path)));
         }
         false
     }
@@ -503,13 +538,24 @@ impl SpeedTable {
         });
     }
 
-    /// Puts the places in the order of their distances, but for the last one (`TableSort`). The events of a track come into the
+    /// Puts the places in the order of their distances, but for the last one and the track it ends (`TableSort`). The events of a track come into the
     /// table before the track.
     pub(crate) fn sort(&mut self) {
         if self.points.len() < 3 {
             return;
         }
-        let sorted = self.points.len() - 1;
+        // the end of the rails stays with the last track before it
+        let kept = match self.points[..] {
+            [.., before, last]
+                if last.is_rails_end()
+                    && before.flags.any(PointFlags::TRACK)
+                    && before.source == last.source =>
+            {
+                2
+            }
+            _ => 1,
+        };
+        let sorted = self.points.len() - kept;
         let event_at = |index: Option<usize>, points: &[SpeedPoint]| {
             index
                 .filter(|index| *index < sorted)

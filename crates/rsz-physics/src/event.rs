@@ -29,6 +29,8 @@ pub enum VehicleSound {
     Pneumatic,
     /// The doors permitted to open (`doorpermit`).
     DoorPermit,
+    /// The accelerator of the distributor lets a gulp out of the brake pipe (`sf_Acc`).
+    BrakeAccelerator,
 }
 
 /// A sound of an end of the vehicle (`Couplers[].sounds`).

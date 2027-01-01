@@ -7,12 +7,14 @@ use std::f64::consts::PI;
 use super::circuit::Vehicle;
 use super::line::At;
 use super::{
-    BrakeSubsystem, BrakeSystem, Circuit, CompressorSupply, EimController, EngineKind, FizDef, PowerKind,
-    ShuntModeGenerator, SourceDetails, SourceKind, Start, lights, steam,
+    BrakeSubsystem, BrakeSystem, Circuit, CompressorSupply, DynamicBrakeControl, EimController, EngineKind,
+    FizDef, PowerKind, ShuntModeGenerator, SourceDetails, SourceKind, Start, lights, steam,
 };
 
 /// How many rows `MotorParamTable:` has past the one of the full field.
 const MOTOR_ROWS: i32 = 10;
+/// The last position of the master controller in the table of a diesel and in that of the universal controller.
+const LAST_POSITION: i32 = 32;
 
 pub(super) fn finish(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
     lights::finish(def);
@@ -20,7 +22,7 @@ pub(super) fn finish(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
     controls(def, at);
     diesel_electric(def, circuit, at);
     checks(def, at);
-    brakes(def);
+    brakes(def, at);
     power(def, at);
     security(def);
 }
@@ -44,6 +46,14 @@ fn controls(def: &mut FizDef, at: &At) {
             control.second_positions
         ));
         control.second_positions = MOTOR_ROWS;
+    }
+    let by_short_table = def.engine.kind.is_diesel() || control.eim_controller == EimController::List;
+    if by_short_table && control.main_positions > LAST_POSITION {
+        at.warning(format!(
+            "Cntrl. MCPN={} is more than the table of the positions can have; {LAST_POSITION} taken",
+            control.main_positions
+        ));
+        control.main_positions = LAST_POSITION;
     }
     if control.eim_controller == EimController::List {
         let positions = usize::try_from(control.main_positions).unwrap_or(0);
@@ -113,6 +123,7 @@ fn diesel_electric(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
         } else {
             0
         },
+        dynamic_brake: electric.dynamic_brake.control != DynamicBrakeControl::None,
     };
     electric.circuit = circuit.and_then(|circuit| circuit.complete(&vehicle, at));
 }
@@ -136,8 +147,12 @@ fn checks(def: &FizDef, at: &At) {
     }
 }
 
-fn brakes(def: &mut FizDef) {
+fn brakes(def: &mut FizDef, at: &At) {
     let brakes = &mut def.brakes;
+    if brakes.dynamic.split_from_pneumatic && brakes.blending.ed_fade_rate > 0.0 {
+        at.warning("Blending: EdFadeRate ignored: with SplitEDPneumaticBrake the electrodynamic brake has a lever of its own");
+        brakes.blending.ed_fade_rate = 0.0;
+    }
     let loaded = brakes.max_cylinder_pressure.loaded;
     if brakes.valve_volume == 0.0 && loaded > 0.0 && brakes.system != BrakeSystem::Individual {
         let cylinders = &brakes.cylinders;
@@ -172,6 +187,15 @@ fn power(def: &mut FizDef, at: &At) {
     if power.genset.is_some() && !(from_wire && def.engine.kind == EngineKind::ElectricInductionMotor) {
         at.warning("Power: GensetPower works only with EngineType=ElectricInductionMotor and EnginePower=CurrentCollector; left out");
         power.genset = None;
+    }
+    let motors = &mut def.induction;
+    if def.engine.kind != EngineKind::ElectricInductionMotor && !motors.supply_systems.is_empty() {
+        at.warning("SupplySystem1: to SupplySystem4: ignored: only a vehicle with EngineType=ElectricInductionMotor has them");
+        motors.supply_systems.clear();
+    }
+    if power.genset.is_none() {
+        // the newer original takes the threshold of the genset away with the genset
+        motors.traction_cut.genset_speed = 0.0;
     }
     // older definitions don't tell what feeds the heating
     if from_wire && power.heating.kind == SourceKind::NotDefined {

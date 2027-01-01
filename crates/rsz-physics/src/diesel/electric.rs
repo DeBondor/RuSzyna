@@ -416,6 +416,7 @@ fn balance(turn: &mut Turn<'_, '_>, dt: f64) {
             && (!at_minimum || config.load_regulator_time > 0.0),
         towards_minimum: at_minimum,
         emergency: on_part,
+        shunted: state.controllers.second > 0,
         at_set_speed: engine_rpm >= row.rpm - RAISE_SPEED_BAND,
         speed_shortfall: if governor.engaged {
             60.0 * governor.set_revolutions - engine_rpm

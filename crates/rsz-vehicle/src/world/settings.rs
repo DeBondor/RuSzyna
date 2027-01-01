@@ -43,11 +43,23 @@ impl Default for Settings {
             snow: false,
             road_junctions: false,
             road_yield: true,
-            coarse_roads: false,
-            kinematic_radius: 0.0,
+            coarse_roads: true,
+            kinematic_radius: 5000.0,
             networked: false,
             replicas_collide: true,
             wire_arcs: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_far_from_everybody_goes_by_the_cheaper_physics() {
+        let settings = Settings::default();
+        assert!(settings.coarse_roads);
+        assert_eq!(settings.kinematic_radius, 5000.0);
     }
 }

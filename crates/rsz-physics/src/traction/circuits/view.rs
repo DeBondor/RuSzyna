@@ -2,10 +2,13 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/dieselelectricmaincircuit.h, physics/components/dieselelectriccircuits.cpp, physics/components/groupedmotors/groupedmaincircuit.cpp, physics/components/st44/maincircuit.cpp
 //! What the vehicle asks its main circuit for.
 
-use rsz_vehicle_def::fiz::{Circuit, EimController, ExciterCircuit, GroupedMotors, SelectiveCircuit};
+use rsz_vehicle_def::fiz::{
+    Circuit, EimController, ExciterCircuit, GroupedMotors, RheostaticBrake, SelectiveCircuit,
+};
 
 use super::exciter::ExciterState;
 use super::grouped::GroupedState;
+use super::rheostatic::RheostaticBrakeState;
 use super::selective::SelectiveState;
 use super::{CircuitState, LEAST_SHARED_FORCE, selective_motors};
 use crate::definition::VehicleDefinition;
@@ -17,6 +20,8 @@ use crate::state::VehicleState;
 pub struct CircuitView<'a> {
     model: Model<'a>,
     stage: i32,
+    /// The brake into resistors its motors have, if they do.
+    brake: Option<(&'a RheostaticBrake, &'a RheostaticBrakeState)>,
 }
 
 #[derive(Clone, Copy)]
@@ -53,7 +58,13 @@ impl<'a> CircuitView<'a> {
             ),
             _ => return None,
         };
-        Some(Self { model, stage })
+        let brake = match (definition.fiz.diesel_electric.circuit.as_ref()?, state) {
+            (Circuit::Alternator(config), CircuitState::Alternator(state)) => {
+                config.brake.is_defined().then_some((&config.brake, &state.brake))
+            }
+            _ => None,
+        };
+        Some(Self { model, stage, brake })
     }
 
     /// The circuit the vehicle takes its current, voltage and force from now (`DieselCircuitInCharge`): not one which only
@@ -63,6 +74,26 @@ impl<'a> CircuitView<'a> {
             return None;
         }
         Self::new(definition, state.traction.circuit.as_ref()?)
+    }
+
+    /// The motors of the circuit brake the vehicle by themselves at the effort its dynamic brake asks for: that one gives the
+    /// effort only, not the force of its `EDBrakeFmax` and `EDBrakePmax` (`HasOwnDynamicBrake`).
+    pub fn has_own_dynamic_brake(&self) -> bool {
+        self.brake.is_some()
+    }
+
+    /// The motors brake by themselves after the last step (`IsOwnDynamicBrakeOn`).
+    pub fn is_own_dynamic_brake_on(&self) -> bool {
+        self.braking().is_some()
+    }
+
+    fn braking(&self) -> Option<&'a RheostaticBrakeState> {
+        self.brake.map(|(_, state)| state).filter(|state| state.closed)
+    }
+
+    /// The speed of the fans of the resistors of its brake, of their rated one.
+    pub fn brake_fan_speed(&self) -> f64 {
+        self.brake.map_or(0.0, |(config, state)| state.fan_speed(config))
     }
 
     /// The current of the generator after the last step \[A\].
@@ -83,6 +114,9 @@ impl<'a> CircuitView<'a> {
 
     /// The current of the traction motor which carries the most \[A\].
     pub fn greatest_motor_current(&self) -> f64 {
+        if let Some(brake) = self.braking() {
+            return brake.greatest_current();
+        }
         match self.model {
             Model::Grouped(_, state, _) => state.groups.greatest_current(),
             Model::Selective(_, state, _) => {
@@ -102,14 +136,16 @@ impl<'a> CircuitView<'a> {
         }
     }
 
-    /// What an ammeter of the cab shows, by its number from 1 \[A\]: that of each group of motors; the others, and any of the
-    /// circuit without groups, the current of the generator.
+    /// What an ammeter of the cab shows, by its number from 1 \[A\]: that of each group of motors, braking that of its resistor;
+    /// the others, and any of the circuit without groups, the current of the generator.
     pub fn ammeter_current(&self, ammeter: i32) -> f64 {
         let group = match self.model {
             Model::Grouped(config, state, _) if ammeter > 0 && ammeter <= config.groups.groups => {
-                usize::try_from(ammeter - 1)
-                    .ok()
-                    .and_then(|group| state.groups.currents.get(group))
+                usize::try_from(ammeter - 1).ok().and_then(|group| {
+                    self.braking()
+                        .map_or(&state.groups.currents, |brake| &brake.currents)
+                        .get(group)
+                })
             }
             _ => None,
         };

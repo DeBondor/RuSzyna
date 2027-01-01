@@ -149,7 +149,12 @@ impl Scenario {
             frame: FrameTime { dt: 0.01, steps: 2 },
             duration: 60.0,
             every: 5,
-            settings: Settings::default(),
+            // those of the original since a53a875, which the references are of. The light model of road vehicles is no part of the
+            // program they come from
+            settings: Settings {
+                simple_road_vehicles: false,
+                ..Settings::default()
+            },
             orders: Vec::new(),
             around: Vec::new(),
             events: Vec::new(),

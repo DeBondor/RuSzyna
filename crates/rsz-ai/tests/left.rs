@@ -59,7 +59,12 @@ fn line(on: &str, slope: f64, vehicles: &[(&str, &str)], speed: f64) -> Option<L
     let told = Diagnostics::default();
     let scenery = Scenery::read(&text, "line.scn", &Default::default(), &told).expect("it is there");
     let mut network = Network::new(&scenery.entries, &NoNames, Default::default(), &told);
-    let mut world = VehicleWorld::new(&network, Default::default(), Default::default(), 1);
+    // nobody looks on here, and a train far from everybody goes in steps of several frames
+    let settings = rsz_vehicle::world::Settings {
+        kinematic_radius: 0.0,
+        ..Default::default()
+    };
+    let mut world = VehicleWorld::new(&network, Default::default(), settings, 1);
     let track = network.find("line").expect("the scenery has it");
     let mut offset = 500.0;
     let mut train = Vec::new();

@@ -506,6 +506,36 @@ fn a_broken_coupler_tears_the_hose_and_can_be_repaired() {
 }
 
 #[test]
+fn a_vehicle_repaired_whole_mends_the_other_half_of_its_torn_coupling() {
+    let (mut rig, first, second) = pair(
+        Settings::default(),
+        (&passenger, 0.0),
+        (&passenger, 0.0),
+        0.0,
+        false,
+    );
+    assert!(rig.join_last(HOOK_AND_HOSE));
+    let third = rig.add_with("third", passenger);
+    assert!(rig.join_last(HOOK_AND_HOSE));
+    for end in End::BOTH {
+        rig.fleet
+            .with_turn(second, |turn| damage_coupler(turn, end))
+            .unwrap();
+    }
+    let broken = |rig: &Rig, id: VehicleId, end: End| rig.state(id).couplers[end].broken;
+    assert!(broken(&rig, first, End::Rear) && broken(&rig, third, End::Front));
+    // the first one alone, as the part of the train left on its side of the torn coupling
+    rig.fleet.command(first, VehicleCommand::RepairDamage).unwrap();
+    assert!(!broken(&rig, first, End::Rear) && !broken(&rig, second, End::Front));
+    // the other coupling isn't its
+    assert!(broken(&rig, second, End::Rear) && broken(&rig, third, End::Front));
+    assert!(rig.state(second).body.damage.has(Damage::COUPLING));
+    rig.fleet.command(third, VehicleCommand::RepairDamage).unwrap();
+    assert!(!broken(&rig, second, End::Rear));
+    assert!(!rig.state(second).body.damage.has(Damage::COUPLING));
+}
+
+#[test]
 fn a_coupler_pulled_over_its_strength_breaks_after_a_while() {
     // the draw gear is overstretched for as long as the wagons stand: the gap is held by hand
     let run = |settings: Settings, held: f64| {

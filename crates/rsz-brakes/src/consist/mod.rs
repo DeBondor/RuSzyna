@@ -39,7 +39,18 @@ pub fn followed_position(followed: i32, followed_positions: i32, positions: i32)
 pub struct ConsistBlending {
     /// The force demanded of the ED brake in the step before, N, over which it grows only with a delay (`lastEdDemand`).
     last_ed_demand: f64,
+    /// The handing over of the ED brake to the EP one, while it goes on.
+    ed_fade: Option<EdFade>,
     figures: BlendingFigures,
+}
+
+/// The ED brake being handed over to the EP one by the time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct EdFade {
+    /// How long it has been, s (`edFadeTime`).
+    time: f64,
+    /// The force of the ED brakes of the consist as it began, N (`edFadeForce`).
+    force: f64,
 }
 
 /// The state shared by the parts of a step (`Step`). Forces in N.
@@ -64,6 +75,10 @@ struct Step {
     ed_demand: f64,
     pneumatic_demand: f64,
     saturated: u32,
+    /// The most of the speeds over which the ED brakes of the consist give all they can, km/h (`fadeSpeed`).
+    fade_speed: f64,
+    /// What the demand leaves to the ED brakes, before their delays and the handing over (`wantedED`).
+    wanted_ed: f64,
 }
 
 impl ConsistBlending {
@@ -75,6 +90,11 @@ impl ConsistBlending {
     /// The force demanded of the ED brake in the last step, N.
     pub fn last_ed_demand(&self) -> f64 {
         self.last_ed_demand
+    }
+
+    /// How long the ED brake has been handed over to the EP one, s, while it is.
+    pub fn ed_fade_time(&self) -> Option<f64> {
+        self.ed_fade.map(|fade| fade.time)
     }
 
     /// A step of `dt` seconds. `consist` has the lead vehicle too; `outputs` is cleared and gets one for each vehicle.
@@ -96,9 +116,9 @@ impl ConsistBlending {
         sum_forces(&mut step, consist);
         compute_deceleration(&mut step, lead, consist);
         update_shunt_mode(&mut step, lead, &mut output);
-        compute_demand(&mut step, lead, &mut output, dt);
+        self.compute_demand(&mut step, lead, &mut output, dt);
         self.compute_ed_demand(&mut step, lead, &mut output, dt);
-        distribute_forces(&mut step, lead, consist, outputs, dt);
+        distribute_forces(&mut step, lead, output.ed_fading, consist, outputs, dt);
 
         self.figures = BlendingFigures {
             mass: step.mass * 0.001,
@@ -119,7 +139,7 @@ impl ConsistBlending {
     }
 
     /// The part of the demand the ED brake takes, brought in with a delay, and the rest left to the pneumatic one.
-    fn compute_ed_demand(&self, step: &mut Step, lead: &LeadInput, output: &mut LeadOutput, dt: f64) {
+    fn compute_ed_demand(&mut self, step: &mut Step, lead: &LeadInput, output: &mut LeadOutput, dt: f64) {
         let settings = &lead.unit.settings;
         let allowed = if lead.handle == HandleKind::MHZ_EN57 {
             lead.operating_mode.contains(OperatingModes::MED)
@@ -129,6 +149,7 @@ impl ConsistBlending {
         if step.braking > settings.min_ed_demand && allowed {
             step.ed_demand = min(step.demand, step.max_ed);
         }
+        step.wanted_ed = step.ed_demand;
         if step.ed_demand > self.last_ed_demand {
             // the count goes from minus the delay up to over zero, when the demand may grow for one step
             if output.ed_delay_timer <= 0.0 {
@@ -147,8 +168,69 @@ impl ConsistBlending {
         }
         if emergency_loop(lead) {
             step.ed_demand = 0.0;
+            step.wanted_ed = 0.0;
         }
-        step.pneumatic_demand = step.demand - step.ed * settings.ed_force_factor;
+        let counted = self.fade_ed(step, lead, output, dt);
+        step.pneumatic_demand = step.demand - counted * settings.ed_force_factor;
+    }
+
+    /// The ED brake handed over to the EP one before a stop by the time: its demand lowered, and the force of it the EP brake
+    /// counts on, N (`FadeElectrodynamic`).
+    fn fade_ed(&mut self, step: &mut Step, lead: &LeadInput, output: &mut LeadOutput, dt: f64) -> f64 {
+        /// How much faster than where it is handed over the ED brake comes back, km/h, so that a unit held at that speed on a
+        /// falling grade doesn't change its brakes all the time.
+        const COMEBACK: f64 = 2.0;
+        let settings = &lead.unit.settings;
+        let band = if self.ed_fade.is_some() { COMEBACK } else { 0.0 };
+        if settings.ed_fade_rate <= 0.0 || step.wanted_ed <= 0.0 || lead.unit.speed > step.fade_speed + band {
+            self.ed_fade = None;
+            return step.ed;
+        }
+        let fade = self.ed_fade.get_or_insert(EdFade {
+            time: 0.0,
+            force: step.ed,
+        });
+        output.ed_fading = true;
+        let rate = settings.ed_fade_rate * step.mass;
+        let left = |time: f64| max(0.0, fade.force - rate * max(0.0, time));
+        step.ed_demand = min(step.ed_demand, left(fade.time - settings.ed_fade_delay));
+        // the EP brake is ahead by the delay, so that its cylinders fill in the meantime
+        let counted = min(step.ed, left(fade.time));
+        fade.time += dt;
+        counted
+    }
+
+    /// The braking force demanded of the whole consist.
+    fn compute_demand(&self, step: &mut Step, lead: &LeadInput, output: &mut LeadOutput, dt: f64) {
+        step.demand = step.max_deceleration * step.braking * step.mass;
+        if emergency_loop(lead) || lead.emergency_valve_flow > 0.0 {
+            step.demand = step.max_deceleration * step.mass;
+        }
+        // not while the ED brake is handed over: the EP one has to give the whole demand until it comes back
+        let by_share = lead.force_share_control && self.ed_fade.is_none();
+        if by_share && lead.unit.speed > lead.ed_full_speed && step.max_ed > 0.0 {
+            // the second one is never over zero, so nothing is demanded: such a drive goes by the share of its force, which it
+            // gets as its ED position, and the air stays out of it
+            step.demand = min(step.braking * step.max_ed, step.full_ed);
+        }
+        let mut holding = lead.holding_brake;
+        let released = holding.release(step.controller, dt) && !lead.rolls_back;
+        output.holding_timer = holding.release_timer;
+        if (output.shunt_mode && !released) || step.door_open {
+            let spring = lead.spring_brake;
+            let deceleration = if spring.active && spring.replaces_holding {
+                0.0
+            } else {
+                holding.deceleration
+            };
+            step.demand = max(step.demand, deceleration * step.mass);
+        }
+        // under way the brake is out of it, and the motors follow the demand at once
+        output.traction_limit = if output.shunt_mode {
+            holding.traction_allowed()
+        } else {
+            1.0
+        };
     }
 }
 
@@ -161,9 +243,6 @@ fn emergency_loop(lead: &LeadInput) -> bool {
 fn set_control(step: &mut Step, lead: &LeadInput, output: &mut LeadOutput) {
     step.controller = min(lead.controller, lead.speed_control);
     output.controller = step.controller;
-    if lead.full_braking_position {
-        step.controller = -1.0;
-    }
     output.consist_power = max(0.0, step.controller);
     step.braking = max(-step.controller, 0.0);
     step.local_brake = if lead.ai_driving || !lead.unit.traxx_independent_brake {
@@ -203,6 +282,9 @@ fn sum_forces(step: &mut Step, consist: &[UnitInput]) {
         if unit.drive_ready && unit.ed_max_force * f64::from(unit.powered_axles) > 0.0 {
             step.max_ed += unit.ed_max_force * 1000.0;
         }
+        if unit.ed_max_force * f64::from(unit.powered_axles) > 0.0 {
+            step.fade_speed = max(step.fade_speed, unit.ed_full_speed);
+        }
         // not a sum in the original: that of the last vehicle counts
         step.full_ed = min(unit.full_drive_force, 0.0) * 1000.0;
         step.ed -= min(unit.drive_force, 0.0) * 1000.0;
@@ -225,12 +307,14 @@ fn compute_deceleration(step: &mut Step, lead: &LeadInput, consist: &[UnitInput]
         );
 }
 
-/// The shunting mode, in which the holding brake works: from a stop until over 1 km/h with the doors closed.
+/// The shunting mode, in which the holding brake works: from a stop until over twice the speed it comes in at, with the doors
+/// closed.
 fn update_shunt_mode(step: &mut Step, lead: &LeadInput, output: &mut LeadOutput) {
     let spring = lead.spring_brake;
     step.door_open = lead.doors.open() && !(spring.replaces_holding_with_open_door && spring.active);
 
-    if lead.unit.speed < 0.5
+    let holding_speed = lead.holding_brake.speed;
+    if lead.unit.speed < holding_speed
         && (step.controller < 0.0 || step.door_open || lead.electrodynamic_pressure != 0.0)
     {
         output.shunt_mode = true;
@@ -238,34 +322,9 @@ fn update_shunt_mode(step: &mut Step, lead: &LeadInput, output: &mut LeadOutput)
     if output.shunt_mode {
         output.shunt_mode_allowed = !step.door_open && step.braking < 0.01;
     }
-    if lead.unit.speed > 1.0 && !step.door_open {
+    if lead.unit.speed > 2.0 * holding_speed && !step.door_open {
         output.shunt_mode = false;
         output.shunt_mode_allowed = lead.cylinder_pressure > 0.2 && step.braking < 0.01;
-    }
-}
-
-/// The braking force demanded of the whole consist.
-fn compute_demand(step: &mut Step, lead: &LeadInput, output: &mut LeadOutput, dt: f64) {
-    step.demand = step.max_deceleration * step.braking * step.mass;
-    if emergency_loop(lead) || lead.emergency_valve_flow > 0.0 {
-        step.demand = step.max_deceleration * step.mass;
-    }
-    if lead.force_share_control && lead.unit.speed > lead.ed_full_speed && step.max_ed > 0.0 {
-        // the second one is never over zero, so nothing is demanded: such a drive goes by the share of its force, which it
-        // gets as its ED position, and the air stays out of it
-        step.demand = min(step.braking * step.max_ed, step.full_ed);
-    }
-    let mut holding = lead.holding_brake;
-    let released = holding.release(step.controller, dt);
-    output.holding_timer = holding.release_timer;
-    if (output.shunt_mode && !released) || step.door_open {
-        let spring = lead.spring_brake;
-        let deceleration = if spring.active && spring.replaces_holding {
-            0.0
-        } else {
-            holding.deceleration
-        };
-        step.demand = max(step.demand, deceleration * step.mass);
     }
 }
 
@@ -274,6 +333,7 @@ fn compute_demand(step: &mut Step, lead: &LeadInput, output: &mut LeadOutput, dt
 fn distribute_forces(
     step: &mut Step,
     lead: &LeadInput,
+    ed_fading: bool,
     consist: &[UnitInput],
     outputs: &mut Vec<UnitOutput>,
     dt: f64,
@@ -285,7 +345,7 @@ fn distribute_forces(
     };
     outputs.clear();
     outputs.extend(consist.iter().map(|unit| UnitOutput {
-        ed_position: if lead.force_share_control {
+        ed_position: if lead.force_share_control && !ed_fading {
             step.braking
         } else {
             f64::from(ed_share)

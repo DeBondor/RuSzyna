@@ -595,3 +595,31 @@ fn the_ballast_between_the_beams_is_not_let_sink_into_the_ground() {
         .map(|vertex| vertex.position.y);
     assert!(f64::from(highest.fold(f32::MIN, f32::max)) + far.origin.y > free + 0.03);
 }
+
+#[test]
+fn a_hidden_track_is_left_out_and_the_one_beside_it_stays() {
+    let mut layout = Layout::default();
+    shown(layout.plain("one", at(0.0, 0.0), at(0.0, 20.0)));
+    shown(layout.plain("other", at(10.0, 0.0), at(10.0, 20.0)));
+    // the corners of the rails and the places of what holds them, left and right of the middle
+    let count = |look: &Look| {
+        let mut count = [0; 2];
+        for index in 0..look.chunks().len() {
+            let chunk = look.build(ChunkId(index as u32), Level::Near);
+            let corners = chunk.batches.iter().flat_map(|(_, mesh)| &mesh.vertices);
+            let places = chunk.places.iter().flat_map(|places| &places.at);
+            let along = corners.map(|corner| f64::from(corner.position.x));
+            let along = along.chain(places.map(|place| f64::from(place.w_axis.x)));
+            for x in along {
+                count[usize::from(chunk.origin.x + x > 5.0)] += 1;
+            }
+        }
+        count
+    };
+    let mut look = look(&layout);
+    let before = count(&look);
+    assert!(before[0] > 100 && before[1] > 100, "{before:?}");
+    let other = layout.build().find("other").expect("a track");
+    look.leave_out(|track| track == other);
+    assert_eq!(count(&look), [before[0], 0]);
+}

@@ -62,6 +62,22 @@ pub fn max_current_switch(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> Co
     Ok(on != before)
 }
 
+/// The limit of the current from the line, 0 for none, of a vehicle which has one to set (`SetLineCurrentLimit`). A scenery sets
+/// it by [`WireCommand::LineCurrentLimit`] for all the locomotives driven together.
+pub fn set_line_current_limit(turn: &mut Turn<'_, '_>, current: f64) {
+    let Own {
+        definition, state, ..
+    } = turn.own();
+    let limit = &definition.fiz.induction.line_current;
+    if limit.highest > 0.0 {
+        state.traction.line_current_limit = if current > 0.0 {
+            clamp(current, limit.lowest, limit.highest)
+        } else {
+            0.0
+        };
+    }
+}
+
 /// [`crate::VehicleCommand::MinCurrentSwitch`]: the current under which the automatic start steps on.
 pub fn min_current_switch(turn: &mut Turn<'_, '_>, on: bool) -> CommandResult {
     let Own {

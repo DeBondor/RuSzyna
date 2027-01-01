@@ -4,7 +4,9 @@
 //! radio, the lights; how far his train needs to stop, and how near he draws up.
 
 use rsz_core::End;
+use rsz_physics::commands::relay::command_left_for_driver;
 use rsz_physics::controllers::positions;
+use rsz_physics::electrics::sources::{collector_max_voltage, collector_min_voltage};
 use rsz_physics::traction::drive;
 use rsz_physics::types::LampSet;
 use rsz_physics::{Vehicle, VehicleCommand as C};
@@ -118,7 +120,11 @@ impl Driver {
     /// The pantographs (`control_pantographs`).
     pub(crate) fn control_pantographs(&mut self, scene: &mut Scene<'_, '_>) {
         self.look_at_wires(scene);
-        let line = scene.trainset_voltage(self.controlling);
+        if !self.takes_from_wire(scene) {
+            return;
+        }
+        self.look_at_genset(scene);
+        let (voltage, least) = self.traction_voltage(scene);
         let (Some(own), Some(motors), Some(roof)) = (
             scene.body(self.vehicle),
             scene.body(self.controlling),
@@ -126,19 +132,11 @@ impl Driver {
         ) else {
             return;
         };
-        if !is_collector(&roof) {
-            return;
-        }
         let auto_valve = roof.definition.fiz.control.starts.pantograph_auto_valve;
         let main_pipe = own.state.air.main_pipe.pressure;
         let speed = own.speed();
         // the voltage averaged: after it fell under the least one he waits a while by chance before he takes power again
-        self.power.voltage =
-            0.5 * (self.power.voltage + line.max(motors.state.electrics.pantograph_circuit.supply_voltage));
-        let least = motors
-            .definition
-            .collector()
-            .map_or(0.0, |collector| collector.min_voltage);
+        self.power.voltage = 0.5 * (self.power.voltage + voltage);
         let hints = &own.definition.fiz.control.ai;
         // what the vehicle suggests for shunting, 0 for nothing
         let shunting = self.assignment.list.current().any(Orders::SHUNTING);
@@ -153,6 +151,11 @@ impl Driver {
         }
         if self.power.voltage < least && self.timers.action >= PREPARE_TIME {
             self.timers.action = -2.0 - self.dice.range(0.0, 10.0);
+        }
+        if self.power.genset.has_taken() {
+            // on the set the pantographs are of no use, but to try the wire over a stop
+            self.control_pantographs_on_genset(scene);
+            return;
         }
         if speed > NO_MOVEMENT {
             self.control_pantographs_moving(scene, shunt_setup, usual_layout);
@@ -173,11 +176,10 @@ impl Driver {
         shunt_setup: i32,
         usual_layout: bool,
     ) {
-        let overhead = self.power.overhead;
-        if overhead.mode >= 0.0 || overhead.track_without_current {
+        if self.runs_without_current() && !self.runs_on_genset(scene) {
             self.cue(scene, Hint::ControllerToZero, 0.0);
         }
-        if overhead.mode > 0.0 || overhead.track_without_pantographs {
+        if self.runs_with_pantographs_down() {
             for (end, down) in [
                 (End::Front, Hint::FrontPantographDown),
                 (End::Rear, Hint::RearPantographDown),
@@ -358,6 +360,14 @@ impl Driver {
         let Some(own) = scene.body(self.vehicle) else {
             return;
         };
+        // a passive device is held pressed the whole drive; a person holds it himself. In REF there was none (pull request 1157)
+        let security = &own.state.security.protection.security;
+        if !self.person && own.definition.fiz.control.security.passive && security.config().vigilance {
+            scene.command(self.vehicle, C::SecurityAcknowledgePress);
+        }
+        let Some(own) = scene.body(self.vehicle) else {
+            return;
+        };
         let security = &own.state.security.protection.security;
         let separate = security.config().separate_acknowledge;
         let asked = [
@@ -435,10 +445,8 @@ impl Driver {
         let open = !main.contactors.closed && !motors.state.controllers.waits_on_first;
         match motors.definition.engine() {
             EngineKind::ElectricSeriesMotor => {
-                let collector = motors.definition.collector();
-                let (least, most) = collector.map_or((0.0, 0.0), |collector| {
-                    (collector.min_voltage, collector.max_voltage)
-                });
+                let least = collector_min_voltage(motors.definition, motors.state);
+                let most = collector_max_voltage(motors.definition, motors.state);
                 if open && position > 1 {
                     self.cue(scene, Hint::ControllerToZero, 0.0);
                 }
@@ -527,14 +535,20 @@ impl Driver {
 
     /// Takes a command which was given to his vehicle and which that doesn't know or can't do (`UpdateCommand`, `RecognizeCommand`).
     pub(crate) fn take_vehicle_command(&mut self, scene: &mut Scene<'_, '_>) {
+        let waits = scene.body(self.vehicle).is_some_and(|own| {
+            let pending = &own.state.pending_command;
+            pending.command.is_some() || !pending.text.is_empty()
+        });
+        // one the vehicle knows is still there only because it can't do it: then it is dropped here. One of a load goes on until all
+        // of it is in or out; in REF he dropped it as well
+        let fleet = scene.around.vehicles.fleet_mut();
+        if !waits || fleet.with_turn(self.vehicle, command_left_for_driver) != Some(true) {
+            return;
+        }
         let Some(own) = scene.body(self.vehicle) else {
             return;
         };
         let pending = &own.state.pending_command;
-        if pending.command.is_none() && pending.text.is_empty() {
-            return;
-        }
-        // one the vehicle knows is still there only because it can't do it: then it is dropped here
         let (text, values) = (pending.text.clone(), [pending.value1, pending.value2]);
         let place = pending.location;
         scene.command(self.vehicle, C::ClearPendingCommand);
@@ -601,7 +615,9 @@ impl Driver {
                 set(nearest, farthest, 2.0, (0.1 * shunt_speed).min(3.0));
             }
             Orders::LOOSE_SHUNT => set(-1.0, 0.0, 2.0, 0.5),
-            Orders::OBEY_TRAIN if is_train => {
+            // who helps to push a train stops as a train does. REF left him the margins of the order before, such as those to couple
+            // with, and he ran past a signal at stop and into the vehicles ahead (pull request 1178)
+            Orders::OBEY_TRAIN | Orders::BANK if is_train => {
                 // one which is late makes haste; else the train may be 5 per cent over its speed, and by as much under it
                 let (over, under) = if late {
                     (5.0, 1.0)
@@ -619,14 +635,12 @@ impl Driver {
                     under,
                 };
             }
-            Orders::OBEY_TRAIN => {
+            Orders::OBEY_TRAIN | Orders::BANK => {
                 let more = if slippery { 0.75 } else { 0.0 };
                 let nearest = (speed * 0.2).max(3.5) + more;
                 let farthest = (speed * 0.375).max(9.5) + more;
                 set(nearest, farthest, (speed * 0.1).min(10.0), 2.0);
             }
-            // nobody has written it
-            Orders::BANK => {}
             _ => set(5.0, 10.0, 2.0, 5.0),
         }
     }

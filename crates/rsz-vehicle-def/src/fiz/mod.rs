@@ -20,6 +20,8 @@ mod engine;
 mod finish;
 mod lights;
 pub(crate) mod line;
+#[cfg(test)]
+mod newer_tests;
 mod power;
 #[cfg(test)]
 mod reference;
@@ -186,7 +188,7 @@ const ENDS: [(&str, &[Table]); 21] = [
 type Section = fn(&mut FizDef, &Line);
 
 /// The sections of values.
-const SECTIONS: [(&str, Section); 36] = [
+const SECTIONS: [(&str, Section); 41] = [
     ("Param.", body::param),
     ("Load:", body::load),
     ("Dimensions:", body::dimensions),
@@ -216,6 +218,19 @@ const SECTIONS: [(&str, Section); 36] = [
     ("Engine:", engine::engine),
     ("Switches:", control::switches),
     ("Circuit:", electric::circuit),
+    ("EimEDLevel:", electric::braking_levels),
+    ("SupplySystem1:", |def, line| {
+        electric::supply_system(def, 1, line)
+    }),
+    ("SupplySystem2:", |def, line| {
+        electric::supply_system(def, 2, line)
+    }),
+    ("SupplySystem3:", |def, line| {
+        electric::supply_system(def, 3, line)
+    }),
+    ("SupplySystem4:", |def, line| {
+        electric::supply_system(def, 4, line)
+    }),
     ("AI:", control::ai),
     ("SteamLocomotive:", steam::locomotive),
     ("SteamTender:", steam::tender),

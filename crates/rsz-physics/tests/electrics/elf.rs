@@ -243,3 +243,49 @@ fn the_controller_of_the_impuls_knows_no_such_key() {
     set(&mut impuls, 0, 0);
     assert!(!is_emergency(&impuls, 0));
 }
+
+#[test]
+#[ignore = "needs a MaSzyna installation"]
+fn the_full_braking_position_asks_for_all_of_it_at_once() {
+    // in the original since eu07/maszyna#1540
+    for data in [Plain, Emergency] {
+        let Some(mut elf) = elf(&[data]) else { return };
+        let full = positions::emergency_positions(elf.train.vehicle(0).definition());
+        let (brake, hold, release) = (full + 1, full + 2, full + 3);
+        assert_eq!((release, position(&elf, 0)), (neutral(&elf, 0), release));
+        assert_near(demand(&elf), 0.0, 1e-5);
+        let charged = elf.train.pipe(0);
+
+        // the ordinary braking goes up with time
+        move_to(&mut elf, brake);
+        elf.train.step();
+        assert_near(demand(&elf), -0.01, 1e-5);
+        elf.drive(2);
+        assert!(demand(&elf) < -0.05 && demand(&elf) > -0.5, "{}", demand(&elf));
+
+        // the full one is there after a step
+        move_to(&mut elf, full);
+        assert!(!is_emergency(&elf, 0));
+        elf.train.step();
+        assert_near(demand(&elf), -1.0, 1e-5);
+        elf.drive(5);
+        assert_near(demand(&elf), -1.0, 1e-5);
+
+        // kept in the holding position, and in the braking one on the way there
+        move_to(&mut elf, brake);
+        elf.drive(2);
+        assert_near(demand(&elf), -1.0, 1e-5);
+        move_to(&mut elf, hold);
+        elf.drive(10);
+        assert_near(demand(&elf), -1.0, 1e-5);
+
+        // the releasing position lets it go with time
+        move_to(&mut elf, release);
+        elf.drive(2);
+        assert!(demand(&elf) > -0.95 && demand(&elf) < -0.5, "{}", demand(&elf));
+        elf.drive(10);
+        assert_near(demand(&elf), 0.0, 1e-5);
+        // all of it with the brake pipe left charged
+        assert!(elf.train.pipe(0) > charged - 0.05);
+    }
+}

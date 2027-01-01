@@ -172,6 +172,36 @@ fn a_cab_has_its_room_and_the_places_of_the_driver() {
 }
 
 #[test]
+fn the_places_of_the_driver_go_in_any_order() {
+    let [angle, position, sitting] = [
+        "driver1angle: 90 -45",
+        "driver1pos: 1.5 -2 3.25",
+        "driver1sitpos: 1 2.5 -3",
+    ];
+    for [one, two, three] in [
+        [angle, position, sitting],
+        [angle, sitting, position],
+        [position, angle, sitting],
+        [position, sitting, angle],
+        [sitting, angle, position],
+        [sitting, position, angle],
+    ] {
+        let cab = front(&format!("{one} {two} {three} cab1model: cab.t3d"));
+        let [pitch, yaw] = cab.view_angle.unwrap();
+        assert!(near(pitch, -45_f32.to_radians()) && near(yaw, 90_f32.to_radians()));
+        assert_eq!(cab.standing, Some([1.5, -2.0, 3.25]));
+        assert_eq!(cab.sitting, Some([1.0, 2.5, -3.0]));
+        assert_eq!(cab.model, CabModel::File("cab.t3d".to_owned()));
+    }
+    // the sitting one alone leaves the other as it is
+    let cab = front(&format!("{sitting} cab1model: cab.t3d"));
+    assert_eq!((cab.standing, cab.sitting), (None, Some([1.0, 2.5, -3.0])));
+    // and at the end of the file
+    let cab = front(&format!("{angle} {position}"));
+    assert!(cab.view_angle.is_some() && cab.sitting == cab.standing && cab.standing.is_some());
+}
+
+#[test]
 fn the_controls_of_a_later_cab_belong_to_the_earlier_one_too() {
     let text =
         "cab1definition: 0 0 0 0 0 0 mainctrl: a rot 1 0 0 cab2definition: 0 0 0 0 0 0 scndctrl: b rot 1 0 0";

@@ -57,8 +57,10 @@ impl LightSwitches {
             .and_then(|position| positions.get(position))
             .cloned()
             .unwrap_or_default();
+        // it works the lamps of the end of the active cab; the other end gives up what the dimmer did to it when the driver was
+        // there, or its red markers would stay dark (MaSzyna #1347). Without an active cab both stay as they are
         if let Some(end) = cab_end(state.cab.active) {
-            self.off[end] = position.off;
+            self.off = ByEnd([End::Front, End::Rear].map(|each| position.off && each == end));
         }
         self.dimmed = position.dimmed;
         self.high_beam = position.high_beam;
@@ -179,17 +181,6 @@ pub fn shows_tail(has: LampSet, lit: LampSet) -> bool {
     [RED_LAMPS, LampSet::END_BOARDS]
         .iter()
         .any(|of| has.any(*of) && lit == LampSet(has.0 & of.0))
-}
-
-/// Whether a command for one of the two requests of the compartment lights, on or off, takes the other one back too. A switch
-/// with two positions holds one of them, buttons take back their own when let go; a cab with neither acts as with the switch,
-/// or nothing would ever take the request to put them off back.
-pub fn withdraws_other_request(has_switch: bool, switch_stays: bool, has_other_button: bool) -> bool {
-    if has_switch {
-        switch_stays
-    } else {
-        !has_other_button
-    }
 }
 
 #[cfg(test)]
@@ -320,9 +311,20 @@ mod tests {
         vehicle.state.cab.active = -1;
         switches.follow_dimmer(&definition, &vehicle.state);
         assert_eq!(switches.off, ByEnd([false, true]));
+        // the driver leaves the cab with the dimmer off: nothing changes until the other cab is active, and then the end left
+        // behind has its lamps back, for the red markers
+        vehicle.state.cab.active = 0;
+        switches.follow_dimmer(&definition, &vehicle.state);
+        assert_eq!(switches.off, ByEnd([false, true]));
+        vehicle.state.cab.active = 1;
+        switches.follow_dimmer(&definition, &vehicle.state);
+        assert_eq!(switches.off, ByEnd([true, false]));
+        // also with the dimmer moved out of its off position by then
+        vehicle.state.cab.active = -1;
         vehicle.state.electrics.lights.dimmer = 1;
         switches.follow_dimmer(&definition, &vehicle.state);
-        assert!(!switches.off[End::Rear] && switches.high_beam);
+        assert_eq!(switches.off, ByEnd([false; 2]));
+        assert!(switches.high_beam);
         assert_eq!(switches.brightness(&definition), f64::from(2.8_f32));
     }
 
@@ -347,21 +349,5 @@ mod tests {
         );
         vehicle.state.controllers.direction = 1;
         assert_eq!(end_of_train(&definition, &vehicle.state, END_OF_TRAIN), RED_LAMPS);
-    }
-
-    #[test]
-    fn which_command_takes_the_other_request_back() {
-        for (switch, stays, button, expected) in [
-            (true, true, false, true),
-            (true, true, true, true),
-            (true, false, false, false),
-            (true, false, true, false),
-            (false, false, true, false),
-            (false, true, true, false),
-            (false, false, false, true),
-            (false, true, false, true),
-        ] {
-            assert_eq!(withdraws_other_request(switch, stays, button), expected);
-        }
     }
 }

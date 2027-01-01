@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/inductionmotor.h, traction.cpp (InductionMotorTractionForce, InductionMotorDrive)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/inductionmotor.h, traction.cpp (InductionMotorTractionForce, InductionMotorDrive, InductionMotorForceLimits, TakeElectrodynamicLosses)
 //! The drive of asynchronous motors fed by inverters: its definition, its state and the characteristic, from the voltage and
 //! the force asked to the frequency, the currents, the moment and the force.
 //!
 //! What the drive is asked for is the business of the vehicle: the controllers, the speed control, the blending of the
 //! electrodynamic and the pneumatic brake give the share of the force, [`InductionMotor::follow`] brings the drive to it, and
 //! [`InductionMotor::update`] works the motors out.
+
+mod energy;
+mod supply;
+
+pub use energy::{BrakeLevels, EnergyShare};
+pub use supply::{SupplySystem, pick_supply_system};
 
 use crate::num::{max, min};
 use rsz_core::math;
@@ -47,7 +53,7 @@ pub struct Converter {
 }
 
 /// What the drive gives in traction.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Traction {
     /// `F0`: the force at a standstill, kN.
     pub starting_force: f64,
@@ -57,6 +63,20 @@ pub struct Traction {
     pub max_power: f64,
     /// `Imax`: the most current of the motors, A.
     pub max_current: f64,
+    /// The most power on the supply system, which the table of it by the speed doesn't go over either, kW.
+    pub system_max_power: f64,
+}
+
+impl Default for Traction {
+    fn default() -> Self {
+        Self {
+            starting_force: 0.0,
+            force_drop_per_speed: 0.0,
+            max_power: 0.0,
+            max_current: 0.0,
+            system_max_power: f64::MAX,
+        }
+    }
 }
 
 /// The electrodynamic brake of the drive.
@@ -74,6 +94,18 @@ pub struct Braking {
     pub cylinder_pressure_gain: f64,
     /// `edep`: the most the electro-pneumatic brake of a vehicle decelerates its mass before the force goes elsewhere, m/s2.
     pub max_ep_deceleration: f64,
+    /// `PhRes`: the most braking power at the wheels with all of it going to the resistors, kW; 0: there are none. Without it
+    /// nothing limits the brake but [`Braking::max_power`].
+    pub resistor_max_power: Option<f64>,
+    /// `RecupOff`: nothing goes back to the line.
+    pub recuperation_off: bool,
+    /// `RecupVMax`: from this voltage up the line takes no more energy back, V; 0: from the most voltage of the pantographs.
+    pub recuperation_max_voltage: f64,
+    /// `EDLosses`: the most force and the most power are those at the wheels, and the losses of the gear, of the motors and of
+    /// the converter come off what goes back to the line.
+    pub losses: bool,
+    /// `EimEDLevel:`, the most force by the setting of the brake delays.
+    pub levels: BrakeLevels,
 }
 
 impl Default for Braking {
@@ -85,6 +117,11 @@ impl Default for Braking {
             full_speed: 0.0,
             cylinder_pressure_gain: 0.0,
             max_ep_deceleration: 1.5,
+            resistor_max_power: None,
+            recuperation_off: false,
+            recuperation_max_voltage: 0.0,
+            losses: false,
+            levels: BrakeLevels::default(),
         }
     }
 }
@@ -147,7 +184,10 @@ impl InductionMotorConfig {
     /// The most power of the traction at the speed \[km/h\], kW.
     pub fn max_power(&self, speed: f64) -> f64 {
         if self.max_power_table.len() > 1 {
-            interpolate(&self.max_power_table, speed)
+            min(
+                interpolate(&self.max_power_table, speed),
+                self.traction.system_max_power,
+            )
         } else {
             self.traction.max_power
         }
@@ -248,6 +288,23 @@ pub struct DriveInput {
     pub wheel_diameter: f64,
     /// The most power the genset of a dual-mode vehicle gives, running on it, kW.
     pub genset_power_limit: Option<f64>,
+    /// What only some vehicles have; its default changes nothing.
+    pub limits: DriveLimits,
+}
+
+/// The limits of the drive only some vehicles have.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DriveLimits {
+    /// The most current the drive may take from the line by the setting of the driver (`LineCurrentLimit`), A.
+    pub line_current: Option<f64>,
+    /// The limits never turn the power of the traction round: with a limit of the line current set, or with supply systems, the
+    /// auxiliaries may take all there is.
+    pub never_negative: bool,
+    /// The most power of the electrodynamic brake with what the resistors take now ([`Braking::power_limit`]), kW; none, that
+    /// of the definition.
+    pub brake_power: Option<f64>,
+    /// The share of the most braking force by the setting of the brake delays ([`BrakeLevels::share`]), where there is one.
+    pub brake_level: Option<f64>,
 }
 
 /// What the drive gives in the step.
@@ -283,6 +340,11 @@ pub struct InductionMotor {
 /// The sign as the original takes it, 1 of 0.
 fn sign(value: f64) -> f64 {
     if value >= 0.0 { 1.0 } else { -1.0 }
+}
+
+/// The efficiency of the gear the losses are counted with.
+fn gear_efficiency(input: &DriveInput) -> f64 {
+    max(input.transmission_efficiency, 0.01)
 }
 
 /// The share of the force by the logarithm of the share asked.
@@ -350,28 +412,32 @@ impl InductionMotor {
     /// The force the motors give at full and at the setting, braking within the power and the force of the electrodynamic
     /// brake, driving within the power and the starting force.
     fn limit_forces(&mut self, config: &InductionMotorConfig, input: &DriveInput) {
+        let losses = self.takes_losses(config);
         let state = &mut self.state;
         let share = self.force_share;
         if share < 0.0 {
             let braking = &config.braking;
-            let by_power = braking.max_power * 3.6 / if input.speed != 0.0 { input.speed } else { 0.001 };
+            let by_power = state.power_limit * 3.6 / if input.speed != 0.0 { input.speed } else { 0.001 };
             let against = -sign(input.velocity) * input.direction;
-            state.full_force = min(by_power, min(braking.max_force, state.absolute_max_force));
-            state.max_force = against
-                * min(
-                    by_power,
-                    min(-braking.max_force * share, state.absolute_max_force),
-                );
+            // the most the motors hold; with the losses counted at the wheels, where those of the gear brake too
+            let most = if losses {
+                state.absolute_max_force / gear_efficiency(input)
+            } else {
+                state.absolute_max_force
+            };
+            state.full_force = min(by_power, min(braking.max_force, most));
+            state.max_force = against * min(by_power, min(-braking.max_force * share, most));
             let share = if config.log_force {
-                -log_share(-share)
+                let curved = -log_share(-share);
+                // the curve gives more than the setting, but not more than the level of the brake delays
+                input
+                    .limits
+                    .brake_level
+                    .map_or(curved, |level| max(curved, -level))
             } else {
                 share
             };
-            state.force = against
-                * min(
-                    by_power,
-                    min(-braking.max_force * share, state.absolute_max_force),
-                );
+            state.force = against * min(by_power, min(-braking.max_force * share, most));
             if self.inverter_ratio < 1.0 {
                 state.full_force = 0.0;
             }
@@ -405,17 +471,24 @@ impl InductionMotor {
         let state = &mut self.state;
         state.link_voltage = min(input.voltage - converter.voltage_drop, link_voltage);
         state.critical_frequency = state.link_voltage / volts_per_hertz;
+        let limits = &input.limits;
         state.power_limit = if self.force_share < 0.0 {
-            config.braking.max_power
+            limits.brake_power.unwrap_or(config.braking.max_power)
         } else {
+            let most_current = limits.line_current.unwrap_or(config.traction.max_current);
             let by_current = 0.001
                 * input.voltage
-                * (config.traction.max_current - converter.no_load_current)
+                * (most_current - converter.no_load_current)
                 * (2.0 * PI)
                 * winding.torque_per_current
                 / winding.pole_pairs
                 / winding.volts_per_hertz;
             let limit = min(config.max_power(input.speed), by_current);
+            let limit = if limits.never_negative {
+                max(limit, 0.0)
+            } else {
+                limit
+            };
             // on the genset of a dual-mode vehicle the traction takes no more than the genset gives
             input
                 .genset_power_limit
@@ -446,9 +519,13 @@ impl InductionMotor {
             inverter.active = inverter.switched_on && !inverter.error;
         }
 
+        let losses = self.takes_losses(config);
         let state = &mut self.state;
         let turning = input.direction * input.turns * winding.pole_pairs;
         state.slip_share = state.force / state.absolute_max_force;
+        if losses {
+            state.slip_share *= gear_efficiency(input);
+        }
         state.slip_frequency = state.slip_share * winding.max_slip_frequency;
         state.supply_frequency = turning + state.slip_frequency;
         state.flux = if state.supply_frequency.abs() <= state.critical_frequency {
@@ -468,14 +545,23 @@ impl InductionMotor {
                 / 1000.0;
         state.electrical_power = state.line_current * input.voltage / 1000.0;
         state.efficiency = state.mechanical_power / state.electrical_power;
+        if losses {
+            self.take_losses(config, input);
+        }
 
+        let state = &mut self.state;
         let motor_moment = state.torque * input.direction;
-        let wheel_moment = motor_moment * input.gear_ratio * input.transmission_efficiency;
+        let wheel_moment = if losses {
+            motor_moment * input.gear_ratio / gear_efficiency(input)
+        } else {
+            motor_moment * input.gear_ratio * input.transmission_efficiency
+        };
         let wheel_force = wheel_moment * 2.0 / input.wheel_diameter;
         let force = wheel_force * axles * self.inverter_ratio;
         let output = DriveOutput {
             motor_current: state.field_current,
-            engine_power: (state.torque_current * state.voltage * axles).abs() / 1000.0,
+            // that of the inverters which work, as in the original since its pull request 1347 (before, all of them)
+            engine_power: (state.torque_current * state.voltage * axles * self.inverter_ratio).abs() / 1000.0,
             motor_moment,
             wheel_moment,
             wheel_force,
@@ -484,6 +570,39 @@ impl InductionMotor {
         state.force = input.direction * force / 1000.0;
         self.switching_frequency = self.switching(config, input.braking);
         output
+    }
+
+    /// The vehicle brakes with its motors and has the losses of that counted (`ElectrodynamicLosses`).
+    fn takes_losses(&self, config: &InductionMotorConfig) -> bool {
+        config.braking.losses && self.force_share < 0.0
+    }
+
+    /// The current the motors give back to the line, less by the losses (`TakeElectrodynamicLosses`).
+    fn take_losses(&mut self, config: &InductionMotorConfig, input: &DriveInput) {
+        let (winding, converter) = (&config.winding, &config.converter);
+        let state = &mut self.state;
+        // the constants of the motor give its losses as what it takes over the power of its shaft. A motor which gives power
+        // back loses the same share of it, so it returns less than the shaft takes, not more
+        let efficiency = min(
+            1.0,
+            (2.0 * PI) * winding.torque_per_current / (winding.pole_pairs * winding.volts_per_hertz),
+        );
+        // the converter drops its voltage on the way to the line as well
+        let returned = state.torque_current
+            * f64::from(input.powered_axles)
+            * self.inverter_ratio
+            * state.voltage
+            * (efficiency * efficiency)
+            / (input.voltage + converter.voltage_drop);
+        if returned >= 0.0 {
+            return; // so slow that the motors take power to brake
+        }
+        state.line_current = returned + converter.no_load_current;
+        state.electrical_power = state.line_current * input.voltage / 1000.0;
+        if state.electrical_power < 0.0 {
+            // what comes out of what goes in
+            state.efficiency = state.electrical_power / state.mechanical_power;
+        }
     }
 
     /// The switching frequency of the inverters at the supply frequency, from the list of the drive or of its brake.

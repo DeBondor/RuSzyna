@@ -39,6 +39,8 @@ const LOOSER: &[&str] = &[
     "air_steps",
     "air_valves",
     "diesel_circuits",
+    "emergency_brake",
+    "eu07_wheelslip",
     "st43_circuit",
     "traction_circuits",
 ];

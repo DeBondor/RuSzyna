@@ -35,6 +35,21 @@ data! {
         pub leak_rate: f64 = 0.01,
         /// The main compressor.
         pub compressor: Compressor,
+        /// The air springs.
+        pub suspension: AirSuspension,
+        /// The opening the main pipe is fed from the brake pipe through while the vehicle is hauled dead; 0, it isn't. In the
+        /// newer original only.
+        pub haul_supply: f64,
+    }
+
+    /// The reservoir of the air springs, fed from the main pipe over an overflow valve. In the newer original only.
+    pub struct AirSuspension {
+        /// Its volume [l]; 0, the vehicle has none.
+        pub volume: f64,
+        /// It takes air over this pressure of the main pipe [bar].
+        pub min_pressure: f64,
+        /// The opening of its valve, in the unit of the flows of the brake valves.
+        pub valve_area: f64 = 0.1,
     }
 
     /// The main compressor.
@@ -118,6 +133,10 @@ pub(super) fn brake_keys(air: &mut Air, line: &Line) {
     if let Some(multiplier) = line.get::<f64>("AirLeakRate") {
         air.leak_rate = multiplier * 0.01;
     }
+    line.not_negative(&mut air.haul_supply, "HaulSupply");
+    line.not_negative(&mut air.suspension.volume, "SuspVolume");
+    line.not_negative(&mut air.suspension.min_pressure, "SuspMinPress");
+    line.positive(&mut air.suspension.valve_area, "SuspArea");
 
     if compressor.min_pressure_cab_b > 0.0 {
         compressor.min_pressure_cab_a = compressor.min_pressure;
@@ -136,9 +155,9 @@ pub(super) fn brake_keys(air: &mut Air, line: &Line) {
 /// `CompressorList:`
 pub(super) fn compressor_list(def: &mut FizDef, line: &Line) {
     let compressor = &mut def.air.compressor;
-    line.set(&mut compressor.preset_positions, "Size");
+    line.size_within(&mut compressor.preset_positions, "Size", (0, 8));
     line.set(&mut compressor.presets_wrap, "Wrap");
-    line.set(&mut compressor.default_preset, "Default");
+    line.size_within(&mut compressor.default_preset, "Default", (0, 8));
 }
 
 /// A row of `CompressorList:`

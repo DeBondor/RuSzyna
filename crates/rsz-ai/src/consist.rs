@@ -87,8 +87,11 @@ impl Driver {
         let (Some(head), Some(tail)) = (train.first().copied(), train.last().copied()) else {
             return;
         };
-        let leads = self.is_leader(scene, &train);
+        let (leads, banks) = self.is_leader(scene, &train);
         self.count(scene, &train);
+        if banks {
+            self.begin_banking(scene);
+        }
         if leads {
             self.flags.primary = true;
         }
@@ -136,11 +139,31 @@ impl Driver {
     }
 
     /// Whether he leads the train: with a direction and his brake cut in he sends the others in it to sleep, else one who leads
-    /// already goes on leading.
-    fn is_leader(&mut self, scene: &mut Scene<'_, '_>, train: &[VehicleId]) -> bool {
-        let mut leads = true;
+    /// already goes on leading. Who is told to bank leaves the train to one who isn't. Also whether he banks for another one now.
+    fn is_leader(&mut self, scene: &mut Scene<'_, '_>, train: &[VehicleId]) -> (bool, bool) {
+        let (mut leads, mut banks) = (true, false);
+        let has_bank_order = self.has_bank_order();
         for id in train {
-            if *id == self.vehicle || !scene.others.get(id).is_some_and(|other| other.flags.primary) {
+            let Some(other) = scene
+                .others
+                .get(id)
+                .filter(|other| *id != self.vehicle && other.flags.primary)
+            else {
+                continue;
+            };
+            let other_has_bank_order = other.has_bank_order();
+            if has_bank_order && !other_has_bank_order {
+                leads = false;
+                banks = true;
+                continue;
+            }
+            if other_has_bank_order && !has_bank_order {
+                // and one who leads the train keeps it, however his controls are set
+                if let Some(mut other) = scene.others.remove(id) {
+                    other.begin_banking(scene);
+                    other.show_crew(scene);
+                    scene.others.insert(*id, other);
+                }
                 continue;
             }
             let strong = scene.body(self.vehicle).is_some_and(|own| {
@@ -154,25 +177,11 @@ impl Driver {
                 continue;
             };
             other.flags.primary = false;
-            other.zero_local_brake(scene);
-            let cut_off = scene.body(*id).map(|body| {
-                body.state
-                    .air
-                    .brakes
-                    .handle
-                    .position(rsz_brakes::HandlePosition::CutOff)
-            });
-            if let Some(position) = cut_off {
-                scene.command(*id, C::BrakeLevelSet { position });
-            }
-            let handle = scene
-                .body(*id)
-                .map_or(0, |body| body.state.air.brakes.levers.handle);
-            other.brake_level_set(f64::from(handle));
+            other.leave_brakes(scene);
             other.show_crew(scene);
             scene.others.insert(*id, other);
         }
-        leads
+        (leads, banks)
     }
 
     /// The length, the mass and the highest speed of the train.
@@ -200,6 +209,8 @@ impl Driver {
             |scene: &Scene<'_, '_>, id| scene.body(id).is_some_and(|body| body.definition.power() > 1.0);
         self.train.engines = u32::from(powered(scene, train[0]));
         let scope = Scope::Local;
+        // unless the generator set can't feed it
+        let heats = !self.power.genset.heating_off;
         let mut strays = Vec::new();
         for id in train.iter().copied() {
             if id != self.vehicle {
@@ -222,7 +233,7 @@ impl Driver {
                         .body(id)
                         .is_some_and(|body| body.definition.fiz.heating.power > 0.0)
                     {
-                        scene.command(id, C::AllowHeating { on: true });
+                        scene.command(id, C::AllowHeating { on: heats });
                         scene.command(id, C::ConverterSwitch { on: true, scope });
                     }
                 }
@@ -290,29 +301,54 @@ impl Driver {
             }
         }
         self.cue(scene, Hint::DoorLocksOn, 0.0);
-        let hauls = self.train.passenger && self.train.vehicles > self.train.engines;
-        let joined = self.train.engines != 1
-            || (scene.around.vehicles).are_connected(
-                self.train.ends[End::Front],
-                self.train.ends[End::Rear],
-                Couplings::HEATING,
-            );
-        let has_heaters = scene
+        let heated = self.heated_coaches(scene);
+        self.switch_engine_heating(scene, &heated);
+    }
+
+    /// The vehicles with heaters which nobody drives from here.
+    fn heated_coaches(&self, scene: &Scene<'_, '_>) -> Vec<VehicleId> {
+        let (own, vehicles) = (self.vehicle, &scene.around.vehicles);
+        scene
             .from_head(self.train.ends[End::Front])
             .into_iter()
-            .any(|id| {
-                id != self.vehicle
+            .filter(|id| {
+                *id != own
                     && scene
-                        .body(id)
+                        .body(*id)
                         .is_some_and(|body| body.definition.fiz.heating.power > 0.0)
-                    && !scene
-                        .around
-                        .vehicles
-                        .are_connected(id, self.vehicle, Couplings::CONTROL)
-            });
-        let needed = self.is_emu(scene)
-            || self.is_dmu(scene)
-            || (orders.any(Orders::OBEY_TRAIN.with(Orders::BANK)) && joined && hauls && has_heaters);
+                    && !vehicles.are_connected(*id, own, Couplings::CONTROL)
+            })
+            .collect()
+    }
+
+    /// The heating of the coaches and of the engine, without waiting for the next look at the train (`control_train_heating`).
+    pub(crate) fn control_train_heating(&mut self, scene: &mut Scene<'_, '_>) {
+        let heated = self.heated_coaches(scene);
+        let on = !self.power.genset.heating_off;
+        for id in &heated {
+            scene.command(*id, C::AllowHeating { on });
+        }
+        self.switch_engine_heating(scene, &heated);
+    }
+
+    /// The heating the engine feeds the train with, or its own in a multiple unit, on where the train needs it
+    /// (`switch_engine_heating`).
+    fn switch_engine_heating(&mut self, scene: &mut Scene<'_, '_>, heated: &[VehicleId]) {
+        let (own, vehicles) = (self.vehicle, &scene.around.vehicles);
+        let orders = self.assignment.list.current();
+        let hauls = self.train.passenger && self.train.vehicles > self.train.engines;
+        let has_heaters = !heated.is_empty();
+        // a coach without the line, at the end or farther on, leaves those before it heated. REF asks for the line from one end of
+        // the train to the other; this is from the newer MaSzyna (eu07/maszyna#590)
+        let joined = self.train.engines != 1
+            || heated
+                .iter()
+                .any(|id| vehicles.are_connected(*id, own, Couplings::HEATING));
+        // nor where he switched it off, for the generator set to have something left for the traction
+        let needed = !self.power.genset.heating_off
+            && (self.is_emu(scene)
+                || self.is_dmu(scene)
+                || (orders.any(Orders::OBEY_TRAIN.with(Orders::BANK)) && joined && hauls && has_heaters));
         let allowed = scene
             .body(self.controlling)
             .is_some_and(|body| body.state.electrics.heating.allowed);

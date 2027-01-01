@@ -37,7 +37,7 @@ const REACH_EVENT: f32 = 8.0;
 /// A vehicle put into another one by less than this isn't moved out of it \[m\].
 const SLIGHT: f32 = -0.001;
 /// The notches of the independent brake of a vehicle on standby.
-const LOCAL_NOTCHES: f32 = 10.0;
+pub(super) const LOCAL_NOTCHES: f32 = 10.0;
 
 /// Who sits in a vehicle of a scenery.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -192,6 +192,12 @@ fn name_of(vehicle: &rsz_scenery::Vehicle) -> String {
         .as_ref()
         .map(ToString::to_string)
         .unwrap_or_default()
+}
+
+/// Whether an effect of the tracks comes of putting a vehicle down as well as of its running: the events of the tracks and of their
+/// sections do (`TIsolated::Modify`, called by `TTrackFollower::Init` and `Move`).
+fn is_of_placing(effect: &Effect) -> bool {
+    matches!(effect, Effect::Section { .. } | Effect::Event { .. })
 }
 
 impl VehicleWorld {
@@ -406,8 +412,8 @@ impl VehicleWorld {
         if let Some(old) = state.registered.take() {
             network.remove_vehicle(old, id);
         }
-        // onto the track first, and then along it: no events are set off, and the switches on the way go over without harm, for it
-        // is the axles which go to their places, not a train
+        // onto the track first, and then along it: the switches on the way go over without harm, for it is the axles which go to
+        // their places, not a train. The sections it is put into are taken with their events, as by a train running in
         let crew = state.crew.take();
         let mut wish = |_: &Network, crossing| crew.as_ref().and_then(|crew| crew.way_over(crossing));
         for (axle, place) in state.axles.iter_mut().zip([middle + half, middle - half]) {
@@ -435,7 +441,7 @@ impl VehicleWorld {
         state.forks = Forks::default();
         // the wheels can't have pushed a nose of a frog over either: the original derails a vehicle which a scenery puts down
         // beyond a switch set the other way
-        effects.retain(|effect| matches!(effect, Effect::Section { .. }));
+        effects.retain(is_of_placing);
         if let Some(on) = state.axles[0].track() {
             state.registered = Some(on);
             state.enabled &= network.add_vehicle(on, id, &train, &mut effects);
@@ -537,7 +543,7 @@ impl VehicleWorld {
             let told = self.report.effects.len();
             self.move_vehicle(next, by, network);
             let mut rest = self.report.effects.split_off(told);
-            rest.retain(|effect| matches!(effect, Effect::Section { .. }));
+            rest.retain(is_of_placing);
             self.report.effects.append(&mut rest);
             self.locate(next);
             look(self, network);
@@ -647,13 +653,11 @@ impl VehicleWorld {
             };
             self.attach_next(first, next, *coupling, network);
         }
-        let drives = |id: &&VehicleId| {
-            self.vehicle(**id)
-                .and_then(|vehicle| vehicle.state.crew.as_ref())
-                .is_some_and(|crew| crew.primary)
-        };
-        // the last one with a driver in charge gets the timetable
-        let driver = placed.vehicles.iter().rev().find(drives).copied();
+        // the one of its drivers who drives it gets the timetable, and the others leave the train to him
+        let driver = self.leading_vehicle(&placed.vehicles, trainset.velocity, trainset.reversed);
+        if let Some(driver) = driver {
+            self.stand_down_others(&placed.vehicles, driver);
+        }
         placed.order = driver.map(|driver| Order {
             driver,
             timetable: trainset.name.to_string(),

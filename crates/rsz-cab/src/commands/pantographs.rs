@@ -168,9 +168,11 @@ fn stays(work: &Work, control: Control) -> bool {
 fn toggle_selected(work: &mut Work, phase: Phase) {
     match phase {
         Phase::Press => {
-            // the valves of the preset are set again
-            change_selection(work, 1);
-            change_selection(work, -1);
+            // the selector may not have been moved since somebody came into the cab: the valves are set by it. A cab without one
+            // leaves them to the switches of the pantographs (MaSzyna #1343)
+            if work.has(Control::PantSelectSwitch) && !work.has(Control::PantValvesSwitch) {
+                update_valves(work);
+            }
             let valve = &work.collecting().electrics.pantograph_air.valve;
             let is_open = valve.enabled || valve.active;
             operate_selected(work, phase, !is_open);

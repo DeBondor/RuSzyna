@@ -490,5 +490,8 @@ fn every_step_and_command_leaves_what_the_original_leaves() {
     if let Some(folder) = &folder {
         std::fs::write(folder.join("trains.rust.out"), &lines).expect("a file");
     }
-    assert_eq!(fnv(&lines), 0x571b_5dde_7588_82da, "{:016x}", fnv(&lines));
+    // what the original makes of them since a53a875. Before, until the limits of the inverters came at once in the full position
+    // of the controller (MaSzyna-EU07/maszyna#1540), an engine being started could be stopped (#1343) and the heating went off
+    // with the lock of the pantographs, it was 571b_5dde_7588_82da
+    assert_eq!(fnv(&lines), 0xb642_d92e_56cd_230d, "{:016x}", fnv(&lines));
 }

@@ -11,7 +11,8 @@ roads, weather, animals and people. It joins the crates which know one thing eac
 - **`Action`** is what players do: taking a cab and working its controls, doors, couplers, hoses, cocks, hand brakes, points, events,
   orders to drivers, the weather, trains put down and taken away. Each is checked for whether the player may (`Rights`) and whether
   their person can reach it, and a `Refusal` has its text in Polish and English.
-- **`Happening`** is what happened, told once: for sounds, effects, messages and the log.
+- **`Happening`** is what happened, told once: for sounds, effects, messages and the log. That of a run in test mode puts it into the words of
+  the original: accidents and drivers in `trial/words.rs`, switches, tracks, zones, wires and faults of numbers in `trial/tidings.rs`.
 - **`WorldView`** (`Simulation::view`) is how everything stands, borrowed: places in `f64` now and a frame before, moved parts, lamps,
   lights, cab shake, people, models moved by events, blades of switches, and the ground by squares.
 - **`movement::Movement`** has the clips and the channels of a model the events set: names and times of the simulation, saved and told to
@@ -19,7 +20,9 @@ roads, weather, animals and people. It joins the crates which know one thing eac
 - **`planet`** says where a scenery lies on a globe (`Wish::planet`, off by default; `WorldView::planet`), for who draws it. The simulation goes by
   the plane either way, to the bit; only its sun and its moon are those of the place where the scenery begins. `Planet::sky` has them for a camera.
 - **`Saved`** is the whole state, every lever, needle and timer of a desk and the chances still to be drawn among it. A simulation restored
-  from it goes on to the bit as the one which was saved. Taking it changes nothing, so it can be done at any time.
+  from it goes on to the bit as the one which was saved. Taking it changes nothing, so it can be done at any time. A scenery changed since is
+  taken too when everything the drive needs is still where it was (`save/matching.rs`): what was added begins as in a new drive, and what
+  is in the way is told (`RestoreError::Changed`). `Simulation::restore_told` also gives the remarks.
 - **`signals`** has the signals of the scenery by their meaning, the routes of a dispatcher and the tools of an instructor, see below.
 - **`net`** (feature, on by default) joins a simulation to a session of `rsz-net`.
 - **`record`** fills the black box and the driving log with its score.
@@ -100,6 +103,9 @@ the buzzers and all the rest follow from the values of the vehicles (`rsz_vehicl
   whether others share the simulation. `HostBridge::set_rules` does it for a session.
 - `Simulation::log_vehicle` writes the physics of one vehicle into `<name>.dat` by the columns of the original, with a driver or without;
   `Simulation::log_physics` is that of the drivers.
+- `inspect/{couplers,cells,events}` add read/write helpers for the debug panels (`rsz-panels`): nearest-coupler lookup and live coupler
+  parameter tuning, memory cell editing and logging, queued events, active/enabled vehicle counts, consist brake cylinder pressures and
+  pantograph wire contacts. They ask for no right: who calls them has to (`rsz_panels::PanelCommand::right`).
 
 ## Trains far away
 
@@ -148,6 +154,8 @@ the world walks its player by the same pieces (`Streaming::things`), so the host
 - A scenery asks for a route by the memory cell `__dispatch.route` (`signals/asked.rs`).
 - `Action::Instruct` is for whoever leads the session, and for no role of it: obstacles (a train which touches one sets off the event
   `obstacle_collision`), Pc6 and A1, commands to a driver, single lamps. `Action::RepairCoupler` mends one coupler with `Right::Spawn`.
+- `Action::Disconnector` switches a disconnector of the overhead line as a click on it does in the original: closed, open and, where its card
+  has an earthing contact, earthed. `Simulation::disconnector` tells its name, how it stands and what comes next.
 - Routes and obstacles are in a `Saved`. In a session the host has them and tells the others what changes (`OfVehicles::Dispatch`).
 
 ## Scripts of a scenery

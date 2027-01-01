@@ -624,6 +624,11 @@ impl Content {
         self.weather.choice == Choice::Live && self.weather.place.is_some()
     }
 
+    /// Whether a change of the weather would set a clock which can't be set.
+    pub(crate) fn locks(&self, command: &rsz_weather::Command) -> bool {
+        matches!(command, rsz_weather::Command::Clock { .. }) && self.is_clock_locked()
+    }
+
     /// A train without its road vehicles but for the `kept` ones; none when nothing is left of it.
     fn without_road_vehicles(&mut self, item: &Item, kept: &[String]) -> Option<Item> {
         let network = &self.network;

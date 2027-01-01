@@ -36,6 +36,7 @@ mod checks;
 mod crossings;
 mod fastenings;
 mod gauge;
+mod hidden;
 mod joints;
 mod knots;
 mod lay;

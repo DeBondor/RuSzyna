@@ -310,6 +310,15 @@ impl Supply {
         self.switches.get(index).map(|(_, state)| *state)
     }
 
+    /// How the disconnector with a name stands: the first of them, as all of a name are switched together.
+    pub fn state_of(&self, name: &str) -> Option<Switch> {
+        let mut named = self
+            .switches
+            .iter()
+            .filter(|item| item.0.eq_ignore_ascii_case(name));
+        named.next().map(|(_, state)| *state)
+    }
+
     /// A substation: its current, its voltage and its breaker.
     pub fn feed(&self, name: &str) -> Option<&Feed> {
         let feeds = self.wiring.circuit.feeds();

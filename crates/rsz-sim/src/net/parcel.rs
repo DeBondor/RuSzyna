@@ -34,7 +34,7 @@ pub const PARTS: ChannelId = ChannelId(33);
 /// The clips and channels of a model of the scenery, whenever they change. Who joins has those before with the state of the world.
 pub const MOVEMENTS: ChannelId = ChannelId(34);
 /// The version of all these messages. Raised with every change of what they mean.
-pub const VERSION: u16 = 4;
+pub const VERSION: u16 = 5;
 
 /// The most conductors in a session.
 pub const MOST_CONDUCTORS: usize = 64;

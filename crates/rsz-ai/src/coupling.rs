@@ -13,6 +13,7 @@ use crate::driver::Driver;
 use crate::hints::Hint;
 use crate::orders::Orders;
 use crate::scene::Scene;
+use crate::told::Told;
 
 /// Within this of vehicles ahead coupling begins \[m\].
 const COUPLING_BEGINS: f64 = 20.0;
@@ -213,6 +214,7 @@ impl Driver {
             // he goes on pressing
             return;
         }
+        scene.tell(self.vehicle, Told::Uncoupled);
         self.assignment.keep_vehicles = None;
         self.check_vehicles(scene, Orders::DISCONNECT);
         let head = scene.body(self.train.ends[End::Front]);

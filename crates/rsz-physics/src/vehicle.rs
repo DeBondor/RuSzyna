@@ -368,6 +368,14 @@ fn prepare_air(definition: &VehicleDefinition, state: &mut VehicleState, placeme
         }
     }
     let air = &mut state.air;
+    // of the unit, so that a car without a main reservoir has it too
+    let least = fiz.air.compressor.min_pressure;
+    let springs = if least > 0.0 {
+        least * if ready { 9.8 / 10.0 } else { 0.55 }
+    } else {
+        main_pipe
+    };
+    air.suspension_air = fiz.air.suspension.volume * springs;
     air.main_pipe.pressure = main_pipe;
     air.brake_pipe.pressure = pipe;
     let brakes = &mut air.brakes;

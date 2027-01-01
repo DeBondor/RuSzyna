@@ -32,6 +32,8 @@ const HURRIED_REACTION_TIME: f64 = 0.2;
 /// The acceleration of a calm one and of one in a hurry \[m/s2\].
 const CALM_ACCELERATION: f64 = 0.85;
 const HURRIED_ACCELERATION: f64 = 9.81;
+/// The hardest he speeds a road vehicle up with \[m/s²\]: a small car from 0 to 50 km/h in about 5 s (`briskAcceleration`).
+const BRISK_ACCELERATION: f64 = 3.0;
 /// He looks back for a signal as far as this \[m\].
 const LOOK_BACK: f64 = 1000.0;
 
@@ -315,16 +317,22 @@ impl Driver {
         }
         self.look_at_way(scene);
         if !self.flags.primary {
+            // who doesn't lead does nothing, unless he pushes
+            if self.flags.banks {
+                self.update_banking(scene, dt);
+            }
             return;
         }
         self.update_timers(scene, dt);
         self.update_logs(scene, dt);
+        self.hold_acceleration(scene);
         let reaction = self.character.reaction_time.min(2.0);
         if self.timers.reaction < reaction {
             return;
         }
         self.timers.reaction -= reaction;
         self.update_hints(scene);
+        self.look_at_shunt_button(scene);
         self.determine_consist_state(scene);
         self.tend_fire(scene);
         self.reckon_braking_distance(scene);
@@ -361,11 +369,13 @@ impl Driver {
         self.pick_optimal_speed(scene, range);
         if self.power.engine_active {
             self.control_tractive_and_braking_force(scene);
-        } else if self.coasts(scene) {
+        } else if self.brakes_without_engine(scene) {
+            self.control_brake_pipe(scene);
             self.control_braking_force(scene);
         }
         self.hand_road_demand(scene);
         self.set_time_controllers(scene);
+        self.leave_shunt_button(scene);
     }
 
     /// Looks back, with no way ahead; the last thing in picking the speed.
@@ -388,6 +398,20 @@ impl Driver {
             self.hand_over(scene, check);
         }
         self.show_crew(scene);
+    }
+
+    /// The computer drives a road vehicle no harder than a driver in traffic would, whatever force its data gives; a person has all
+    /// of it (`AccelerationCap`). In REF nothing held it; this is from the newer MaSzyna (pull request 1040).
+    fn hold_acceleration(&self, scene: &mut Scene<'_, '_>) {
+        let Some(motors) = scene.around.vehicles.fleet_mut().vehicle_mut(self.controlling) else {
+            return;
+        };
+        let by_road = motors.definition().category_flag() & 2 != 0;
+        motors.state.security.acceleration_cap = if by_road && !self.person {
+            BRISK_ACCELERATION
+        } else {
+            0.0
+        };
     }
 
     /// The computer takes the train over.
@@ -442,6 +466,7 @@ impl Driver {
         }
         self.person = true;
         self.show_crew(scene);
+        self.hold_acceleration(scene);
         self.limit_curves(scene);
         if computer_drove {
             self.sync_lights_dimmer(scene);
@@ -559,6 +584,11 @@ impl Driver {
 
     /// Tells the vehicles in the world of him, if anything has changed.
     pub(crate) fn show_crew(&self, scene: &mut Scene<'_, '_>) {
+        // a running train with no engine working goes by its forces however far from everybody it is: in the newer MaSzyna only
+        scene
+            .around
+            .vehicles
+            .set_engine_running(self.vehicle, self.power.engine_active);
         let crew = self.crew(scene);
         if scene
             .vehicle(self.vehicle)

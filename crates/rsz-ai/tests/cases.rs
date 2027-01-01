@@ -75,6 +75,32 @@ const CASES: &[&str] = &[
     "test_mode_signal_passed_at_danger",
     "test_mode_standing_1m_past_signal",
     "test_mode_standing_4m_past_signal",
+    "e6actad_genset_takeover",
+    "e6actad_genset_takeover_heating",
+    "e6actad_genset_out_of_fuel",
+    "e6actad_genset_selected",
+    "et22_coal_td_bank_engine",
+    "eu07_coaches_td_bank_standing_wagons",
+    "eu07_coaches_td_powerless_section_ahead",
+    "eu07x2_td_powerless_section_pushed",
+    "traxx_td_powerless_section",
+    "traxx_td_powerless_section_lowered",
+    "sm42_td_shunt_at_w4",
+    "sm42_td_shunt_next_w4",
+    "sm42_td_shunt_past_w4",
+    "sm42_td_shunt_to_w4",
+    "sm42_td_shunt_vehicles_past_signal",
+    "sm42_td_couple_past_shunt_signal",
+    "et21_td_shunt_slow_red_signal",
+    "eu04_td_shunt_slow_red_signal",
+    "sm03_td_shunt_slow_red_signal",
+    "sm03_coal_td_shunt_slow_red_signal",
+    "golf_td_signal_beyond_crossroads",
+    "golf_td_signal_before_crossroads",
+    "golf_td_signal_behind_crossroads",
+    "golf_td_turn_at_crossroads",
+    "golf_td_start_on_crossroads",
+    "golf_td_turn_closed_crossroads",
 ];
 
 /// Checks which go by the physics log alone.
@@ -222,6 +248,7 @@ fn judge(folder: &Path, name: &str, speed: Option<&str>) -> (bool, String) {
     let files = CaseFiles {
         fragment: fragment.as_deref(),
         timetable: timetable.as_deref(),
+        script: None,
     };
     let made = match case.scenery(name, &|path| content.text(path), files) {
         Ok(made) => made,

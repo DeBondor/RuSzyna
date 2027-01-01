@@ -300,11 +300,14 @@ impl Driver {
             own.state.controllers.main,
             own.state.controllers.integrated.demand,
         );
+        // the position which holds would keep the power of before, with the cruise control drawing from it
+        let holds_off = self.holds_power_off(scene);
+        let emergency = positions::emergency_positions(own.definition);
         let position = match own.definition.fiz.control.eim_controller {
-            EimController::Pace if main > 3 => Some(5),
+            EimController::Pace if main > 3 => Some(if holds_off { 3 } else { 5 }),
             EimController::Pace if main < 3 => Some(1),
-            EimController::Elf if demand > 0.0 => Some(3 + positions::emergency_positions(own.definition)),
-            EimController::Elf if demand < 0.0 => Some(2 + positions::emergency_positions(own.definition)),
+            EimController::Elf if demand > 0.0 => Some(if holds_off { 2 } else { 3 } + emergency),
+            EimController::Elf if demand < 0.0 => Some(2 + emergency),
             _ => None,
         };
         if let Some(position) = position {

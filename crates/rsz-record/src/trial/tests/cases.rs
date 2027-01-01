@@ -41,6 +41,7 @@ fn the_scenery_of_a_case() {
     let beside = CaseFiles {
         fragment: Some(fragment),
         timetable: Some("rows"),
+        script: None,
     };
     let case = Case::parse(case).unwrap();
     let CaseScenery { scenery, files } = case.scenery("c", &game, beside).unwrap();
@@ -111,7 +112,7 @@ fn cases_which_cant_be() {
     );
     let beside = CaseFiles {
         fragment: Some("{{nothing}}"),
-        timetable: None,
+        ..CaseFiles::default()
     };
     let case = Case::parse(r#"{"base_scenery":"line.scn","fragment":"f"}"#).unwrap();
     assert!(
@@ -152,4 +153,33 @@ fn how_a_run_was_to_end() {
     assert!(Status::ExpectedFailure.is_good() && !Status::UnexpectedPass.is_good());
     let crash = case("").judge("c", &RunEnd::default(), &Evidence::default());
     assert_eq!(crash.status, Status::Fail);
+}
+
+#[test]
+fn a_case_brings_its_script_and_changes_its_scenery_for_the_snapshot() {
+    let case = r#"{
+        "base_scenery": "line.scn", "fragment": "f.scn", "script": "s.lua",
+        "snapshot": {
+            "at": 5, "until": 9, "load_ini": ["a 1"], "refused": "isn't there",
+            "changes": [{ "replace": "node {{vehicle}} x", "with": "node {{vehicle}} y" }]
+        }
+    }"#;
+    let case = Case::parse(case).unwrap();
+    let beside = CaseFiles {
+        fragment: Some("lua {{script}}\nnode {{vehicle}} x\n"),
+        script: Some("-- nothing"),
+        timetable: None,
+    };
+    let made = case.scenery("c", &game, beside).unwrap();
+    assert_eq!(made.files["scenery/autotest_c.lua"], "-- nothing");
+    let text = made.files["scenery/autotest_c.scn"].clone();
+    assert!(text.contains("lua autotest_c.lua"));
+    let plan = case.snapshot.unwrap();
+    assert!(plan.refused.is_some() && plan.ini.is_empty() && plan.load_ini.len() == 1);
+    let changed = plan.changed(text, "autotest_c").unwrap();
+    assert!(changed.contains("node autotest_c y") && !changed.contains("node autotest_c x"));
+    assert!(
+        plan.changed(changed, "autotest_c").is_err(),
+        "it isn't there any more"
+    );
 }

@@ -67,6 +67,9 @@ impl Circuit {
             (Self::Alternator(circuit), Section::FieldWeakening) => {
                 voltage_weakening(&mut circuit.weakening, line)
             }
+            (Self::Alternator(circuit), Section::RheostaticBrake) => {
+                rheostatic_brake(&mut circuit.brake, line)
+            }
             (Self::Alternator(circuit), Section::AlternatorLimit) => circuit.alternator.limit.clear(),
 
             // the exciter holds the revolutions itself, and has no schedule
@@ -257,6 +260,19 @@ fn voltage_weakening(config: &mut VoltageWeakening, line: &Line) {
             config.off_voltage, config.on_voltage
         ));
         config.off_voltage = 0.0;
+    }
+}
+
+fn rheostatic_brake(config: &mut RheostaticBrake, line: &Line) {
+    line.not_negative(&mut config.resistance, "Resistance");
+    line.not_negative(&mut config.field_current, "FieldCurrent");
+    line.not_negative(&mut config.current_limit, "CurrentLimit");
+    line.not_negative(&mut config.switch_delay, "SwitchDelay");
+    line.not_negative(&mut config.fan_voltage, "FanVoltage");
+    if !config.is_defined() {
+        line.at().warning(
+            "RheostaticBrake: needs Resistance and FieldCurrent over 0, the vehicle brakes without it",
+        );
     }
 }
 

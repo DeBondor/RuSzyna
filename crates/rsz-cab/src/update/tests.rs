@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rsz_input::Command as C;
 use rsz_vehicle::world::network::Calls;
 use rsz_vehicle_def::cab::{CabSound, Lamp};
-use rsz_vehicle_def::fiz::Couplings;
+use rsz_vehicle_def::fiz::{Couplings, EngineKind};
 use rsz_vehicle_def::sound::SoundDef;
 
 use super::*;
@@ -104,6 +104,58 @@ fn lamps_are_dark_without_the_battery() {
     bench.click(C::BatteryDisable);
     bench.run(0.1);
     assert_eq!(lit(&bench), []);
+}
+
+#[test]
+fn the_lights_of_the_instruments_of_their_kind_are_lit_in_the_cab_it_is_driven_from() {
+    let mut bench = Bench::changed(|_, mmd| {
+        for cab in [&mut mmd.cabs.front, &mut mmd.cabs.rear].into_iter().flatten() {
+            for lamp in &mut cab.lamps {
+                if lamp.lamp == Lamp::InstrumentLight {
+                    lamp.lamp = Lamp::InstrumentLightA;
+                }
+            }
+        }
+    })
+    .powered();
+    bench.run(0.1);
+    assert!(rsz_physics::cab::driving::is_cab_master(bench.state()));
+    assert!(bench.cab.panel().is_lit(Lamp::InstrumentLight));
+    // the low voltage is still there, but the train is driven from elsewhere
+    bench.state_mut().cab.master = false;
+    bench.run(0.1);
+    assert!(!rsz_physics::cab::driving::is_cab_master(bench.state()));
+    assert!(bench.state().electrics.low_voltage.is_available());
+    assert!(!bench.cab.panel().is_lit(Lamp::InstrumentLight));
+}
+
+#[test]
+fn the_ignition_key_turned_by_itself_follows_the_engine_and_never_holds_the_starter() {
+    let mut bench = Bench::changed(|fiz, mmd| {
+        fiz.engine.kind = EngineKind::DieselEngine;
+        add(mmd, Control::IgnitionKey, None);
+    });
+    // only the cab goes on: the engine is told to run here
+    let look = |bench: &mut Bench, runs: bool| {
+        bench.state_mut().traction.main.line_breaker.closed = runs;
+        for _ in 0..5 {
+            let around = Surroundings::default();
+            bench.cab.update(&mut bench.rig.fleet, &around, 0.02);
+        }
+        let held = bench.cab.helpers.main_relay_time > 0.0;
+        (bench.target(Control::IgnitionKey), held)
+    };
+    assert_eq!(look(&mut bench, false), (0.0, false));
+    assert_eq!(look(&mut bench, true), (1.0, false));
+    // the engine stopped by something else than the button
+    assert_eq!(look(&mut bench, false), (0.0, false));
+    // turned by the player it stays, whatever the engine does
+    assert!(!bench.cab.helpers.key_by_itself);
+    let key = bench.cab.panel.place_of(Control::IgnitionKey);
+    bench.cab.panel.gauges_mut()[key.expect("the cab has it")].put(1.0);
+    for runs in [false, true, false] {
+        assert!(look(&mut bench, runs).0 > 0.5 && !bench.cab.helpers.key_by_itself);
+    }
 }
 
 #[test]

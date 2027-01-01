@@ -623,6 +623,65 @@ fn an_adapter_is_wanted_at_the_end_it_is_asked_for() {
 }
 
 #[test]
+fn the_force_of_the_electropneumatic_brake_is_held_by_a_handle_with_a_position_for_it() {
+    // a driver of a unit with such a handle, or one without
+    let unit = |kind: HandleKind| {
+        let mut yard = Yard::new(&track("line", 0.0, 500.0, ""));
+        let id = yard.put("unit", "line", 200.0, |fiz| {
+            definition(fiz, false, "nothing");
+            fiz.brakes.handle = kind;
+        });
+        yard.man(id, true);
+        base_vehicle(
+            &mut yard.vehicles.fleet_mut().vehicle_mut(id).expect("there").state,
+            false,
+        );
+        base_driver(yard.drivers.get_mut(id).expect("there"), false);
+        (yard, id)
+    };
+    // the handle there, the force asked for and the train braked or not: whether the step given now waits
+    let waits = |yard: &mut Yard, id, position, force, braked, given: bool| {
+        let brakes = &mut yard
+            .vehicles
+            .fleet_mut()
+            .vehicle_mut(id)
+            .expect("there")
+            .state
+            .air
+            .brakes;
+        brakes.levers.handle_smooth = brakes.handle.position(position);
+        brakes.ep_force = force;
+        yard.with(id, |driver, scene| {
+            driver.train.braked = braked;
+            if given {
+                driver.cue(scene, Hint::BrakeLap, 0.0);
+            } else {
+                driver.update_hints(scene);
+            }
+            driver.hints.has(Hint::BrakeLap)
+        })
+    };
+    use HandlePosition::{Emergency, EpBrake, EpHold, EpRelease, FirstStep, FullService};
+    let (mut yard, id) = unit(HandleKind::FVel6);
+    assert!(waits(&mut yard, id, EpBrake, 0.0, true, true));
+    assert!(waits(&mut yard, id, EpBrake, 0.0, true, false));
+    assert!(!waits(&mut yard, id, EpHold, 0.0, true, false));
+    // the brake only just applied
+    assert!(waits(&mut yard, id, EpBrake, 1.0, false, true));
+    // let go of altogether, and in ordinary driving: nothing to hold
+    assert!(!waits(&mut yard, id, EpRelease, -1.0, false, false));
+    assert!(!waits(&mut yard, id, EpRelease, -1.0, false, true));
+    // braked with the pipe: held where the handle is, the position which holds the brake would let it go
+    for position in [FirstStep, FullService, Emergency] {
+        assert!(!waits(&mut yard, id, position, 0.0, true, true), "{position:?}");
+    }
+    for kind in [HandleKind::FV4a, HandleKind::MHZ_EN57] {
+        let (mut yard, id) = unit(kind);
+        assert!(!waits(&mut yard, id, EpBrake, 0.0, true, true), "{kind:?}");
+    }
+}
+
+#[test]
 fn a_step_given_again_is_kept_once_with_the_last_number() {
     let (mut yard, id) = train_in("nothing", false);
     let waiting = yard.with(id, |driver, scene| {

@@ -12,7 +12,7 @@ use rsz_physics::types::{Operation, Relays, Scope};
 use rsz_physics::{Settings, VehicleCommand as C, VehicleDefinition};
 use rsz_vehicle_def::fiz::{EngineKind, Start, TrainKind};
 
-use crate::train::{ALL_NOTCHES, FULL_COUPLING, FULL_LEVER, Train, real};
+use crate::train::{ALL_NOTCHES, FULL_COUPLING, FULL_LEVER, Train, always_stepped, real};
 
 /// The wire of the Polish railways \[V\].
 const WIRE: f64 = 3000.0;
@@ -21,6 +21,8 @@ const WHOLE: Scope = Scope::Consist;
 /// A train with a driver in its first vehicle, who does what the original's program does.
 pub struct Driven {
     pub train: Train,
+    /// The vehicle he sits in.
+    pub lead: usize,
     /// The vehicle with the engine he works.
     pub engine: usize,
     /// The one with the pantographs.
@@ -29,7 +31,7 @@ pub struct Driven {
 
 impl Driven {
     pub fn new(paths: &[&str], speed: f64) -> Option<Self> {
-        Self::with(Settings::default(), paths, speed)
+        Self::with(always_stepped(), paths, speed)
     }
 
     pub fn with(settings: Settings, paths: &[&str], speed: f64) -> Option<Self> {
@@ -53,6 +55,7 @@ impl Driven {
         let pantographs = first(&|index| train.vehicle(index).definition().has_collectors());
         Some(Self {
             train,
+            lead: 0,
             engine,
             pantographs,
         })
@@ -64,24 +67,32 @@ impl Driven {
         train.add(definition, 1, FULL_COUPLING, 0.0);
         Self {
             train,
+            lead: 0,
             engine: 0,
             pantographs: 0,
         }
     }
 
     pub fn cab(&mut self, command: C) -> bool {
-        self.train.command(0, command)
+        self.train.command(self.lead, command)
     }
 
     /// Goes on for so many seconds, with the driver attending to the vigilance device.
     pub fn drive(&mut self, seconds: u32) {
         for _ in 0..seconds {
-            let security = &self.train.state(0).security.protection.security;
+            let security = &self.train.state(self.lead).security.protection.security;
             let cab_signal = security.is_cab_signal_lit() && security.config().separate_acknowledge;
             if cab_signal {
                 self.cab(C::CabSignalReset);
             }
-            if self.train.state(0).security.protection.security.is_blinking() {
+            if self
+                .train
+                .state(self.lead)
+                .security
+                .protection
+                .security
+                .is_blinking()
+            {
                 self.cab(C::SecuritySystemReset);
             }
             self.train.run(1.0);
@@ -132,7 +143,7 @@ impl Driven {
 
     pub fn forward(&mut self) {
         for _ in 0..3 {
-            if self.train.state(0).controllers.direction <= 0 {
+            if self.train.state(self.lead).controllers.direction <= 0 {
                 self.cab(C::DirectionForward);
             }
         }
@@ -231,11 +242,11 @@ impl Driven {
 
     /// Lets every brake go the driver has a hand on, and those of the vehicles behind him.
     pub fn release_brakes(&mut self) {
-        self.train.handle_to(0, HandlePosition::Running);
+        self.train.handle_to(self.lead, HandlePosition::Running);
         self.cab(C::DecLocalBrakeLevel { speed: FULL_LEVER });
         self.cab(C::DecManualBrakeLevel { speed: ALL_NOTCHES });
         self.cab(C::SpringBrakeActivate { on: false });
-        for index in 1..self.train.ids.len() {
+        for index in (0..self.train.ids.len()).filter(|&index| index != self.lead) {
             self.train.release_hand_brake(index);
             self.train.vehicle_mut(index).state.air.brakes.spring.activate = false;
         }

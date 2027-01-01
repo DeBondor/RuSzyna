@@ -74,6 +74,11 @@ data! {
         pub auto_relay: AutoRelay,
         /// The switch of the relay stops the field shunting only.
         pub field_shunt_switch: bool,
+        /// The first position of the master controller on which the driver's button shunts the field of a diesel-electric, as on the
+        /// SM42; 0, there is no such button (`ShuntButtonFirst` of `Engine:`, pull request 1157).
+        pub shunt_button_first: i32,
+        /// The last one (`ShuntButtonLast`).
+        pub shunt_button_last: i32,
         /// Both controllers move together.
         pub coupled: bool,
         /// The contactors are worked by a camshaft.
@@ -295,6 +300,9 @@ data! {
         pub cab_signal: bool,
         /// The vigilance device is a pedal to be held, and let go now and then.
         pub sifa: bool,
+        /// The vigilance device is one held pressed: let go with the reverser out of neutral, it brakes, as that of the SM42. In REF
+        /// `Passive` was no device; this is from the newer MaSzyna (pull request 1157).
+        pub passive: bool,
         /// The cab signal is acknowledged by a button of its own.
         pub separate_acknowledge: bool,
         /// The vehicle can be stopped by radio.
@@ -355,6 +363,8 @@ data! {
         pub pantographs: i32,
         /// The same for shunting.
         pub shunting_pantographs: i32,
+        /// The computer may change between the wire and the genset by itself; of use only with a genset.
+        pub genset_takeover: bool,
         /// Both pantographs go up standing for long.
         pub pantographs_up_if_idle: bool = true,
         /// The deceleration it takes off with the brake of the vehicle.
@@ -381,7 +391,7 @@ fn controllers(control: &mut Control, line: &Line) {
     control.horn = line.word("HornType").unwrap_or_default();
     control.horn3 = line.word("Horn3Type").unwrap_or(control.horn);
 
-    line.set(&mut control.main_positions, "MCPN");
+    line.size_within(&mut control.main_positions, "MCPN", (0, 63));
     line.set(&mut control.second_positions, "SCPN");
     control.second_in_main = line.or("SCIM", 0) != 0;
     line.set(&mut control.max_direction_change_position, "DirChangeMaxPos");
@@ -570,6 +580,7 @@ pub(super) fn security(def: &mut FizDef, line: &Line) {
     security.vigilance |= systems.contains("Active");
     security.cab_signal |= systems.contains("CabSignal");
     security.sifa |= systems.contains("Sifa");
+    security.passive |= systems.contains("Passive");
     security.separate_acknowledge |= systems.contains("SeparateAcknowledge");
     line.set(&mut security.aware_delay, "AwareDelay");
     security.aware_min_speed = line.or("AwareMinSpeed", 0.1 * def.body.max_speed);
@@ -626,6 +637,33 @@ pub(super) fn ai(def: &mut FizDef, line: &Line) {
     let hints = &mut def.control.ai;
     line.set(&mut hints.pantographs, "Pantstate");
     line.set(&mut hints.shunting_pantographs, "ShuntPantstate");
+    line.set(&mut hints.genset_takeover, "GensetTakeover");
     line.set(&mut hints.pantographs_up_if_idle, "IdlePantUp");
     line.set(&mut hints.local_brake_factor, "LocalBrakeAccFactor");
+}
+
+#[cfg(test)]
+mod tests {
+    //! The keys of the newer original.
+
+    use super::super::tests::wagon;
+
+    #[test]
+    fn the_computer_may_take_the_genset_only_where_the_file_says_so() {
+        assert!(wagon("AI: GensetTakeover=Yes\n").control.ai.genset_takeover);
+        assert!(!wagon("AI: GensetTakeover=No\n").control.ai.genset_takeover);
+        assert!(!wagon("").control.ai.genset_takeover);
+    }
+
+    #[test]
+    fn a_vigilance_device_can_be_one_held_pressed() {
+        let security = |systems: &str| {
+            wagon(&format!("Security: AwareSystem={systems}\n"))
+                .control
+                .security
+        };
+        assert!(security("Passive").passive);
+        assert!(security("Passive,CabSignal").cab_signal);
+        assert!(!security("Active").passive);
+    }
 }

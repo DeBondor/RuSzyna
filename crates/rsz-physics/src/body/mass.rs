@@ -44,7 +44,14 @@ pub fn compute_mass(definition: &VehicleDefinition, state: &mut VehicleState, se
 pub fn compute_constants(definition: &VehicleDefinition, state: &mut VehicleState, ahead: Option<f64>) {
     let fiz = &definition.fiz;
     let body = &mut state.body;
-    let weight = body.mass.total * GRAVITY;
+    // the rotating masses count in the weight, as they always did, or in the inertia alone (`MredWeight=No`, in the newer
+    // original only, feat/br189-physics)
+    let weighed = if fiz.body.rotating_mass_weighs {
+        body.mass.total
+    } else {
+        body.mass.total - fiz.body.rotating_mass
+    };
+    let weight = weighed * GRAVITY;
     let bearing = if body.damage.has(Damage::BEARING) {
         2.0
     } else {

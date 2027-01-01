@@ -102,8 +102,6 @@ All texts are in English and in Polish, by keys: `cab.control.*`, `cab.lamp.*`, 
 - `Cab::let_go` lets go of buttons, too, not only of what goes on by itself: a window which loses the keyboard doesn't leave the
   horn on.
 
-- The ignition key goes back when it is let go. In the original it stays turned after `linebreakerclose`, and starts the engine again
-  once that is stopped.
 - The ignition key and the switch of the automatic sanding can be clicked.
 
 ## Missing

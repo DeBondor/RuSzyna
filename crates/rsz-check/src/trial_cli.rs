@@ -230,6 +230,7 @@ fn run_suite(args: &TestArgs, cases_dir: &Path) -> Result<u8, Box<dyn std::error
             slow_limit: args.slow_limit.max(1),
             include_slow: args.slow || !requested.is_empty(),
             no_assets: args.no_assets,
+            threads: Some(args.threads.max(1)),
             seed: args.seed.clone(),
             out_dir: args.out.clone(),
             exit_when_stuck: true,

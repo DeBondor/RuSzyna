@@ -3,7 +3,7 @@
 //! What the drivers tell the rest of the simulation: for the black box, the sounds, the panels and the log.
 
 use rsz_core::glam::DVec3;
-use rsz_core::{PlayerId, VehicleId};
+use rsz_core::{PlayerId, TrackId, VehicleId};
 use rsz_physics::types::Horns;
 use rsz_vehicle::destination::Announcement;
 use serde::{Deserialize, Serialize};
@@ -175,6 +175,12 @@ pub enum Told {
         /// There is a wire over it, but a dead one.
         wire: bool,
     },
+    /// He uncoupled the vehicles he was to leave.
+    Uncoupled,
+    /// A switch on his way was thrown: he looks for the way behind it anew.
+    SwitchThrown(TrackId),
+    /// Looking ahead he came to a track; only with [`crate::scene::Settings::tells_route`].
+    Traced(TrackId),
     /// A line for the physics log of the vehicle.
     PhysicsLog(String),
 }

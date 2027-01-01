@@ -13,7 +13,7 @@ use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, EngineKind, LocalBrakeKind};
 use crate::controls::CUT_OFF;
 use crate::driver::Driver;
 use crate::hints::Hint;
-use crate::notching::Step;
+use crate::notching::{OVERSPEED_BACK_INTERVAL, Step, by_speed};
 use crate::orders::Orders;
 use crate::scene::Scene;
 use crate::state::{MOST_FAILS, NO_ACCELERATION, NO_MOVEMENT, UPHILL_GRAVITY};
@@ -31,6 +31,7 @@ impl Driver {
         self.control_relays(scene);
         self.control_motor_connectors(scene);
         self.control_motor_current(scene);
+        self.control_overspeed_relay(scene);
 
         let (Some(own), Some(motors)) = (scene.body(self.vehicle), scene.body(self.controlling)) else {
             return;
@@ -46,13 +47,19 @@ impl Driver {
             // `control_wheelslip` sees to it
             return;
         }
+        self.control_brake_pipe(scene);
+        self.control_tractive_force(scene);
+        self.control_braking_force(scene);
+    }
+
+    /// What the train brake needs before it can brake (`control_brake_pipe`): the handle out of the position which cuts it off, the
+    /// releaser let go and the filling of the pipe at an end. None of it needs the engine.
+    pub(crate) fn control_brake_pipe(&mut self, scene: &mut Scene<'_, '_>) {
         if self.braking.handle == CUT_OFF {
             self.cue(scene, Hint::TrainBrakeRelease, 0.0);
         }
         self.control_releaser(scene);
         self.control_main_pipe(scene);
-        self.control_tractive_force(scene);
-        self.control_braking_force(scene);
     }
 
     /// The switch of the field shunting of a diesel-electric which has one: off, the field stays full (`control_field_shunting`).
@@ -126,6 +133,39 @@ impl Driver {
         if goes_back {
             scene.command(self.controlling, C::DecMainCtrl { speed: 1 });
         }
+    }
+
+    /// What the speed leaves of the controller on a diesel-electric with an overspeed relay on its excitation
+    /// (`overspeed_relay_advice`).
+    pub(crate) fn overspeed_relay_advice(&self, scene: &Scene<'_, '_>) -> Step {
+        scene
+            .body(self.controlling)
+            .filter(|motors| motors.definition.engine() == EngineKind::DieselElectric)
+            .map_or(Step::Up, |motors| {
+                let relay = motors.definition.fiz.diesel_electric.overspeed;
+                by_speed(motors.speed(), self.train.acceleration, relay)
+            })
+    }
+
+    /// Near the speed of that relay he takes a position at a time off, down to 0 if it takes that (`control_overspeed_relay`).
+    fn control_overspeed_relay(&mut self, scene: &mut Scene<'_, '_>) {
+        if self.person || self.overspeed_relay_advice(scene) != Step::Down {
+            return;
+        }
+        let at_zero = scene
+            .body(self.controlling)
+            .is_none_or(|motors| positions::is_no_power(motors.definition, motors.state));
+        if at_zero {
+            return;
+        }
+        let now = self.timers.elapsed;
+        // one later than now is from before the time went back
+        let last = self.power.overspeed_step_time.filter(|last| *last <= now);
+        if last.is_some_and(|last| now - last < OVERSPEED_BACK_INTERVAL) {
+            return;
+        }
+        scene.command(self.controlling, C::DecMainCtrl { speed: 1 });
+        self.power.overspeed_step_time = Some(now);
     }
 
     /// More or less power (`control_tractive_force`).

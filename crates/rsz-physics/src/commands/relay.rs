@@ -13,6 +13,7 @@ use super::run::run_command;
 use super::wire::{WireCommand, parse_wire_command};
 use crate::body::sleep;
 use crate::fleet::Turn;
+use crate::load;
 use crate::types::state_macro::state;
 use crate::types::{Scope, WakeCause, end_towards};
 
@@ -41,13 +42,23 @@ state! {
     }
 }
 
-/// Gives the vehicle a command by its name, to be done in its next step (`PutCommand`).
+/// Gives the vehicle a command by its name, to be done in its next step (`PutCommand`). A vehicle which sleeps wakes for it, as
+/// in the original since MaSzyna-EU07/maszyna#1346: its commands are done by its steps. The one which waits already, sent again,
+/// had its try.
 pub fn put_command(turn: &mut Turn<'_, '_>, text: &str, value1: f64, value2: f64, location: DVec3) {
     let (command, argument) = match parse_wire_command(text) {
         Some((command, argument)) => (Some(command), argument),
         None => (None, String::new()),
     };
-    let pending = &mut turn.state_mut().pending_command;
+    let state = turn.state_mut();
+    let pending = &state.pending_command;
+    let waits = pending.command == command
+        && pending.argument == argument
+        && pending.value1 == value1
+        && pending.value2 == value2
+        && pending.location == location;
+    load::end_replaced(state, command);
+    let pending = &mut state.pending_command;
     // the couplings of the command before stay, as in the original
     *pending = PendingCommand {
         command,
@@ -58,6 +69,19 @@ pub fn put_command(turn: &mut Turn<'_, '_>, text: &str, value1: f64, value2: f64
         couplings: pending.couplings,
         location,
     };
+    if !waits && command.is_some_and(|command| command != WireCommand::Unknown) {
+        sleep::switch_physics(turn, true, WakeCause::Command);
+    }
+}
+
+/// Tries the command waiting in the vehicle, for its driver, and returns whether one is left which he is to read and clear
+/// (`command_left_for_driver`). A load being exchanged is no such command: the vehicle goes on with it until it's done or leaves.
+pub fn command_left_for_driver(turn: &mut Turn<'_, '_>) -> bool {
+    let waits = |turn: &Turn<'_, '_>| {
+        let pending = &turn.state().pending_command;
+        pending.command.is_some() || !pending.text.is_empty()
+    };
+    waits(turn) && !run_internal_command(turn) && !load::exchanging_by_command(turn.state())
 }
 
 /// Gives the vehicle a command of the control cable. Returns whether it is another one than it has (`SetInternalCommand`).
@@ -78,6 +102,8 @@ pub fn set_internal_command(
     {
         return false;
     }
+    load::end_replaced(state, Some(command));
+    let pending = &mut state.pending_command;
     pending.command = Some(command);
     pending.text = command.name().to_owned();
     pending.argument.clear();

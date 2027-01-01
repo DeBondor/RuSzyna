@@ -319,6 +319,7 @@ pub(crate) fn put(
     position: rsz_core::glam::DVec3,
     activator: Option<VehicleId>,
 ) {
+    world.note(Note::Put(&command));
     if let Some(request) = crew::Request::parse(&command.text, command.values) {
         // it names its vehicle, so it works with nobody to set the event off too: by a key or a launcher
         world.apply(Effect::Crew { request, activator });

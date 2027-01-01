@@ -2,15 +2,16 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/ai/force.cpp (control_braking_force and its parts, uphill_stop_hold, uphill_brake_committed)
 //! The brakes for the deceleration he wants.
 
-use rsz_brakes::HandlePosition;
+use rsz_brakes::{BrakeDelays, HandlePosition};
 use rsz_vehicle_def::fiz::{BrakeSystem, LocalBrakeKind};
 
 use crate::approach::uphill_stopping_distance;
 use crate::brake_charge::release_waits;
 use crate::driver::Driver;
+use crate::engineless_braking::{Conditions, driver_brakes, keeps_brake};
 use crate::hints::Hint;
 use crate::orders::Orders;
-use crate::scene::Scene;
+use crate::scene::{Body, Scene};
 use crate::state::{NO_ACCELERATION, NO_MOVEMENT, UPHILL_GRAVITY};
 
 /// How often he compares the deceleration with what he wants \[s\].
@@ -54,7 +55,8 @@ impl Driver {
             && speed.min(self.train.velocity) < ROLLS_BACK
             && !self.braking.uphill.is_active();
         let wanted = self.speeds.acceleration;
-        if wanted > 0.0 && self.assignment.list.current() != Orders::DISCONNECT && !slips_back {
+        let releases = wanted > 0.0 && self.assignment.list.current() != Orders::DISCONNECT && !slips_back;
+        if releases && !self.keeps_brake(scene) {
             self.cue(scene, Hint::BrakesRelease, 0.0);
         }
         // the acceleration of the train has the gradient in it, what he wants of the brake hasn't
@@ -80,14 +82,50 @@ impl Driver {
         self.release_after_stop(scene);
     }
 
-    /// Whether his train rolls with its engine off, the wire dead or the pantographs torn off. The computer brakes it all the same; the
-    /// driver of the original touches nothing until the engine runs again, and passes the signals at stop.
-    pub(crate) fn coasts(&self, scene: &Scene<'_, '_>) -> bool {
-        !self.person
+    /// Whether the computer works the brakes though the engine doesn't run, the line breaker open or the wire dead: a driver of REF
+    /// touches nothing until the engine runs again, and passes the signals at stop. From the newer MaSzyna (pull requests 1154 and
+    /// 1173).
+    pub(crate) fn brakes_without_engine(&self, scene: &Scene<'_, '_>) -> bool {
+        let (Some(own), Some(motors)) = (scene.body(self.vehicle), scene.body(self.controlling)) else {
+            return false;
+        };
+        let slips = motors.state.body.wheels.slipping;
+        let drives = self.is_car(scene) || self.drives_train(scene);
+        driver_brakes(!self.person, drives, slips, own.speed())
+    }
+
+    /// A train on its way by its orders (`drives_train`). One which is only prepared keeps to the speed of shunting until its driver gets
+    /// others, and would be braked for nothing; and the brake the radio-stop put on isn't to be let go.
+    fn drives_train(&self, scene: &Scene<'_, '_>) -> bool {
+        let drives = Orders::CHANGE_DIRECTION
+            .with(Orders::CONNECT)
+            .with(Orders::DISCONNECT)
+            .with(Orders::SHUNT)
+            .with(Orders::LOOSE_SHUNT)
+            .with(Orders::OBEY_TRAIN)
+            .with(Orders::BANK);
+        let stopped = scene
+            .body(self.vehicle)
+            .is_some_and(|own| own.state.security.protection.radio_stop_state().is_braking());
+        self.assignment.list.current().any(drives) && !stopped
+    }
+
+    /// Whether the brake stays on once it is on, for there is no compressor to give the air of a release back (`keepsBrake`).
+    pub(crate) fn keeps_brake(&self, scene: &Scene<'_, '_>) -> bool {
+        let (Some(own), Some(motors)) = (scene.body(self.vehicle), scene.body(self.controlling)) else {
+            return false;
+        };
+        let reservoir = |body: &Body<'_>| body.state.air.supply.main_reservoir_pressure;
+        self.is_train(scene)
             && !self.power.engine_active
-            && scene
-                .body(self.vehicle)
-                .is_some_and(|own| own.speed() > NO_MOVEMENT)
+            && keeps_brake(&Conditions {
+                main_reservoir: reservoir(&own).max(reservoir(&motors)),
+                worked_by_air: own.definition.fiz.brakes.system != BrakeSystem::Individual,
+                electropneumatic: self.braking.system == BrakeSystem::ElectroPneumatic,
+                slow: own.state.air.brakes.delay_setting.bits() <= BrakeDelays::G.bits(),
+                stop_ahead: self.speeds.next == 0.0,
+                distance: self.speeds.distance,
+            })
     }
 
     /// A multiple unit by its electropneumatic brake (`controlBrakingForceMultipleUnit`).
@@ -115,7 +153,7 @@ impl Driver {
         if (wanted < threshold && brakes_less) || (gravity < -0.05 && speed < ROLLS_BACK && wanted < 0.0) {
             self.cue(scene, Hint::BrakeMore, 0.0);
         } else if self.assignment.list.current() != Orders::DISCONNECT {
-            if acceleration >= resultant - 0.05 {
+            if acceleration >= resultant - 0.05 || self.keeps_brake(scene) {
                 self.cue(scene, Hint::BrakeLap, 0.0);
             } else if self.braking.handle >= 0.0 && self.speeds.desired > 0.0 {
                 self.cue(scene, Hint::BrakeLess, 0.0);
@@ -173,6 +211,9 @@ impl Driver {
 
     /// The train slows down more than he wants (`controlBrakingForceDecrease`).
     fn brake_softer(&mut self, scene: &mut Scene<'_, '_>, resultant: f64) {
+        if self.keeps_brake(scene) {
+            return;
+        }
         let Some(own) = scene.body(self.vehicle) else {
             return;
         };

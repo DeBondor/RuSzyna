@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 //! How the models of the scenery are now, where that differs from what the scenery says.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use rsz_core::InstanceId;
 use rsz_core::glam::{DVec3, Vec3};
+use rsz_core::{InstanceId, TrackId, WireId};
 use rsz_events::{Effect, Events, MovedPart, SceneNode, Standing};
-use rsz_scenery::{Animation, Name};
+use rsz_scenery::{Animation, DisconnectorState, Name};
+use rsz_track::catenary::Switch;
 use serde::{Deserialize, Serialize};
 
+use crate::Simulation;
 use crate::movement::Movement;
 
 /// A submodel which events turned or shifted.
@@ -44,18 +46,115 @@ pub struct ObjectState {
 /// a copy of its own state and not of all.
 pub type States = BTreeMap<InstanceId, Arc<ObjectState>>;
 
+/// The tracks and wires which events have hidden or shown, each with whether it is seen now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    /// Of tracks.
+    pub tracks: BTreeMap<TrackId, bool>,
+    /// Of wires, in the order of the scenery.
+    pub wires: BTreeMap<WireId, bool>,
+}
+
 /// The models which changed, and all else the events did to the scenery which lasts.
 #[derive(Clone, Debug, Default)]
 pub struct Objects {
     standing: Standing,
     states: Arc<States>,
+    shown: Arc<Shown>,
     /// Parts moved by the machine which leads the scenery.
     remote: bool,
     /// The time of the simulation, s: clips started now begin with it.
     now: f64,
+    /// Disconnectors with an earthing contact whose lever goes on to closed from open, and not to earthed.
+    closing: BTreeSet<Name>,
+}
+
+/// A disconnector of the overhead line as it is now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lever<'s> {
+    /// Its name. Events switch it by that.
+    pub name: &'s str,
+    /// The card of what it is made of.
+    pub card: &'s str,
+    /// The foot of the pole it is on.
+    pub place: DVec3,
+    /// How it stands.
+    pub state: Switch,
+    /// How it stands after the lever was worked.
+    pub next: Switch,
+}
+
+impl Lever<'_> {
+    /// What the lever does.
+    pub(crate) fn effect(&self) -> Effect {
+        Effect::Disconnector {
+            name: self.name.into(),
+            state: match self.next {
+                Switch::Closed => DisconnectorState::Closed,
+                Switch::Open => DisconnectorState::Open,
+                Switch::Earthed => DisconnectorState::Earthed,
+            },
+        }
+    }
+}
+
+/// Whether the disconnector of a card has an earthing contact: a cradle which goes from closed over open to earthed, and back.
+pub fn has_earthing(card: &str) -> bool {
+    matches!(card, "0663" | "0664")
+}
+
+/// The next state of a disconnector whose lever is worked. `closing`: one with an earthing contact is on its way back.
+fn next_state(card: &str, state: Switch, closing: bool) -> Switch {
+    match state {
+        Switch::Closed => Switch::Open,
+        Switch::Open if has_earthing(card) && !closing => Switch::Earthed,
+        Switch::Open => Switch::Closed,
+        Switch::Earthed if has_earthing(card) => Switch::Open,
+        Switch::Earthed => Switch::Closed,
+    }
+}
+
+impl Simulation {
+    /// A disconnector by its place in [`Catenary::disconnectors`](rsz_track::catenary::Catenary::disconnectors).
+    pub fn disconnector(&self, index: usize) -> Option<Lever<'_>> {
+        let line = self.content().line.as_ref()?;
+        let (file, item) = line.disconnectors.get(index)?;
+        let state = self.supply()?.switch_state(index)?;
+        let on = if item.on.is_empty() {
+            &item.from[1]
+        } else {
+            &item.on
+        };
+        let held =
+            (line.suspensions.iter()).find(|held| held.file == *file && held.entry.head.name == *on)?;
+        Some(Lever {
+            name: &item.head.name,
+            card: &item.card,
+            place: held.entry.pole.as_ref()?.at,
+            state,
+            next: next_state(
+                &item.card,
+                state,
+                self.objects().closing.contains(&*item.head.name),
+            ),
+        })
+    }
 }
 
 impl Objects {
+    /// The lever of a disconnector which stands so is worked: from either end of its way one with an earthing contact goes to the other.
+    pub(crate) fn worked(&mut self, disconnector: &str, state: Switch) {
+        match state {
+            Switch::Closed => {
+                self.closing.remove(disconnector);
+            }
+            Switch::Earthed => {
+                self.closing.insert(disconnector.into());
+            }
+            Switch::Open => {}
+        }
+    }
+
     /// Takes note of an effect of an event.
     pub(crate) fn record(&mut self, effect: &Effect) {
         self.standing.record(effect);
@@ -82,6 +181,18 @@ impl Objects {
                 node: SceneNode::Model(model),
                 visible,
             } => self.state_mut(*model).visible = Some(*visible),
+            Effect::Visible {
+                node: SceneNode::Track(track),
+                visible,
+            } if self.shown.tracks.get(track) != Some(visible) => {
+                Arc::make_mut(&mut self.shown).tracks.insert(*track, *visible);
+            }
+            Effect::Visible {
+                node: SceneNode::Wire(wire),
+                visible,
+            } if self.shown.wires.get(wire) != Some(visible) => {
+                Arc::make_mut(&mut self.shown).wires.insert(*wire, *visible);
+            }
             _ => {}
         }
     }
@@ -119,6 +230,11 @@ impl Objects {
     /// All models which changed. Another `Arc` whenever something of it changed, and the same one for each model which didn't.
     pub fn states(&self) -> &Arc<States> {
         &self.states
+    }
+
+    /// The tracks and wires which events have hidden or shown. Another `Arc` whenever one of them changed.
+    pub fn shown(&self) -> &Arc<Shown> {
+        &self.shown
     }
 
     /// How a model is now; nothing for one which is as the scenery has it.
@@ -200,6 +316,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_disconnector_goes_to_earth_and_back() {
+        // as `disconnector_next` of the original
+        let way = |card: &str, count: usize| {
+            let (mut objects, mut state) = (Objects::default(), Switch::Closed);
+            let mut passed = Vec::new();
+            for _ in 0..count {
+                let next = next_state(card, state, objects.closing.contains("od"));
+                objects.worked("od", state);
+                state = next;
+                passed.push(state);
+            }
+            passed
+        };
+        use Switch::{Closed, Earthed, Open};
+        assert_eq!(way("0655", 4), [Open, Closed, Open, Closed]);
+        assert_eq!(way("0663", 6), [Open, Earthed, Open, Closed, Open, Earthed]);
+        assert_eq!(way("0664", 2), [Open, Earthed]);
+        // one which an event has earthed though it can't be
+        assert_eq!(next_state("0655", Earthed, false), Closed);
+    }
+
+    #[test]
     fn what_lasts_comes_back() {
         let mut objects = Objects::default();
         let lamp = InstanceId(4);
@@ -220,6 +358,16 @@ mod tests {
             visible: false,
         });
         assert!(!Arc::ptr_eq(&before, objects.states()));
+        let hide = |node, visible| Effect::Visible { node, visible };
+        objects.record(&hide(SceneNode::Track(TrackId(3)), false));
+        objects.record(&hide(SceneNode::Wire(WireId(5)), true));
+        let shown = Arc::clone(objects.shown());
+        assert_eq!(shown.tracks.get(&TrackId(3)), Some(&false));
+        assert_eq!(shown.wires.get(&WireId(5)), Some(&true));
+        objects.record(&hide(SceneNode::Track(TrackId(3)), false));
+        assert!(Arc::ptr_eq(&shown, objects.shown()), "nothing changed");
+        let later = Objects::restore(objects.standing().clone(), &BTreeMap::new(), 0.0);
+        assert_eq!(later.shown(), &shown, "whoever comes later sees the same");
         let lamp_then = Arc::clone(&objects.states()[&lamp]);
         objects.record(&Effect::Visible {
             node: SceneNode::Model(InstanceId(8)),

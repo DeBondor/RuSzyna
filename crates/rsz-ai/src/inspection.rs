@@ -79,7 +79,8 @@ impl Driver {
                 let driven = *id == self.vehicle;
                 // a person drives by the cab even while another one leads
                 let crew = scene.others.get(id);
-                let crew_drives = crew.is_some_and(|crew| crew.flags.primary || crew.person);
+                let crew_drives =
+                    crew.is_some_and(|crew| crew.flags.primary || crew.flags.banks || crew.person);
                 let controlled = (scene.around.vehicles).are_connected(*id, self.vehicle, Couplings::CONTROL);
                 let working = brake_setting::works(driven, crew_drives, controlled);
                 Some(brake_setting::describe(&scene.body(*id)?, driven, working))

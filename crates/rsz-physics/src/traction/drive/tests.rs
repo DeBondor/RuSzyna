@@ -72,6 +72,37 @@ fn a_dumb_engine_gives_its_share_of_the_force_or_of_the_power() {
 }
 
 #[test]
+fn the_computer_drives_a_road_vehicle_no_harder_than_a_driver_in_traffic() {
+    // `test_car_following.cpp`: at full power for 5 s, held to so much \[m/s²\]; what is gained \[km/h\]
+    let gain = |cap: f64, direction: i32| {
+        let mut bench = dumb();
+        let state = bench.state_mut();
+        (state.controllers.direction, state.controllers.direction_absolute) = (direction, direction);
+        state.body.mass.total = 18_000.0;
+        state.security.acceleration_cap = cap;
+        for _ in 0..500 {
+            let force = bench.turn(|turn| traction_force(turn, DT));
+            let body = &mut bench.state_mut().body;
+            body.velocity += force / body.mass.total * DT;
+            body.speed = (3.6 * body.velocity).abs();
+        }
+        3.6 * bench.state().body.velocity
+    };
+    assert!(gain(0.0, 1) > 15.0);
+    for (direction, sign) in [(1, 1.0), (-1, -1.0)] {
+        let held = sign * gain(0.5, direction);
+        assert!((held - 9.0).abs() < 1e-9, "{held}");
+    }
+    // a limit it doesn't come to changes nothing, and the motors give what they gave
+    assert_eq!(gain(100.0, 1), gain(0.0, 1));
+    let mut bench = dumb();
+    bench.state_mut().body.mass.total = 18_000.0;
+    bench.state_mut().security.acceleration_cap = 0.5;
+    assert_eq!(bench.turn(|turn| traction_force(turn, DT)), 9_000.0);
+    assert!(bench.state().traction.force > 40_000.0);
+}
+
+#[test]
 fn the_hands_push_the_crank_until_the_push_is_over() {
     let mut bench = Bench::new(|fiz| {
         fiz.engine.kind = EngineKind::WheelsDriven;

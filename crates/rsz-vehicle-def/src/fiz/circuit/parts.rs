@@ -134,6 +134,21 @@ data! {
         pub off_delay: f64,
     }
 
+    /// `RheostaticBrake:`: the motors brake into resistors, a resistor for each group, their fields in series fed by the
+    /// alternator (MaSzyna #1038).
+    pub struct RheostaticBrake {
+        /// The resistor of a group of motors [ohm]; 0, there is no such brake.
+        pub resistance: f64,
+        /// The current of the fields at the last position of the brake [A]; 0, there is no such brake.
+        pub field_current: f64,
+        /// The current of a resistor the feedback holds the fields back at [A]; 0, none.
+        pub current_limit: f64,
+        /// The time relays hold the change between driving and braking so long, either way [s].
+        pub switch_delay: f64,
+        /// The voltage of a resistor its fans run at their rated speed at [V]; 0, no fans.
+        pub fan_voltage: f64,
+    }
+
     /// `Alternator:`: a generator with a rectifier.
     pub struct Alternator {
         /// The revolutions `limit` is given at [1/min].

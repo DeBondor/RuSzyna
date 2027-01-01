@@ -157,6 +157,7 @@ fn input(position: i32, motor: &MotorCurve) -> GeneratorInput<'_> {
         excited: true,
         towards_minimum: false,
         emergency: false,
+        shunted: false,
         at_set_speed: true,
         speed_shortfall: 0.0,
         set_power: 811.0,
@@ -197,6 +198,42 @@ fn the_field_lags_behind_the_exciter_and_dies_out_without_it() {
         state.update(config, &cut);
     }
     assert!(state.current < 100.0, "{}", state.current);
+}
+
+#[test]
+fn shunting_the_motors_keeps_the_voltage_of_the_generator() {
+    let lagging = super::bench::sm31_regulated().engine(&[("GenFieldTime", "0.8")]);
+    let bench = Bench::new(&lagging, 0.0);
+    let config = &bench.definition().fiz.diesel_electric.generator;
+    let motor = motor(0);
+    let mut state = GeneratorState::default();
+    for _ in 0..600 {
+        state.update(config, &input(11, &motor));
+    }
+    let shunted = GeneratorInput {
+        shunted: true,
+        ..input(11, &motor)
+    };
+    // the same table before and after: the field goes on as it would have
+    let mut other = state.clone();
+    other.update(config, &input(11, &motor));
+    state.update(config, &shunted);
+    assert!(state.shunted);
+    assert_eq!(state.field, other.field);
+    // at a position without a table it has nothing to go on from
+    let none = |shunted| GeneratorInput {
+        shunted,
+        excited: false,
+        ..input(0, &motor)
+    };
+    state.field = 0.5;
+    state.update(config, &none(true));
+    assert!(state.field < 0.1, "{}", state.field);
+    state.field = 0.5;
+    state.update(config, &none(true));
+    assert!(state.field > 0.4, "{}", state.field);
+    state.update(config, &none(false));
+    assert!(state.field < 0.1, "{}", state.field);
 }
 
 #[test]

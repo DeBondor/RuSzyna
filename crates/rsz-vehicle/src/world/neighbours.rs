@@ -10,10 +10,11 @@ use rsz_physics::offtrack::contact::meet;
 use rsz_physics::settings::CollisionModel;
 use rsz_physics::{Neighbour, VehicleState};
 use rsz_scenery::{TrackKind, Way};
-use rsz_track::{Network, Run, Train};
+use rsz_track::{Network, Over, Run, Track, Train};
 
 use super::VehicleWorld;
 use super::buffer_stops::StopPlace;
+use super::cross_ways;
 use super::vehicle::WorldVehicle;
 use crate::flank::{self, Placed};
 
@@ -70,6 +71,32 @@ fn pass_on_road(one: &VehicleState, other: &VehicleState, widths: f64, same_way:
         one.body.offset_across + other.body.offset_across
     };
     2.0 * offset.abs() > widths
+}
+
+/// How far ahead along a stretch of the way the axle of another vehicle on its track is \[m\], below 0 behind, and the end of the
+/// vehicle which looks back along it. On a crossroads it may be on another way, which may run against this one and starts
+/// elsewhere: it is placed on this one by the end the two have in common (`meet`).
+fn place_on_leg(other: &WorldVehicle, track: &Track, leg: &Leg) -> (f64, End) {
+    let there = other.axle().distance();
+    if track.kind == TrackKind::Cross && other.axle().track() == Some(leg.track) {
+        let way = Over {
+            path: leg.path,
+            forwards: leg.forwards,
+        };
+        let length = track.path(leg.path).length();
+        let path = other.axle().path();
+        let on_path = (path, there, track.path(path).length());
+        if let Some(seen) = cross_ways::seen_from(track.roads(), (way, length), on_path) {
+            let from = if leg.forwards { leg.from } else { length - leg.from };
+            return (seen.along - from, other.end_towards(!seen.along_path));
+        }
+    }
+    let ahead = if leg.forwards {
+        there - leg.from
+    } else {
+        leg.from - there
+    };
+    (ahead, other.end_towards(!leg.forwards))
 }
 
 impl VehicleWorld {
@@ -192,17 +219,11 @@ impl VehicleWorld {
             {
                 continue;
             }
-            let there = other.axle().distance();
-            let ahead = if leg.forwards {
-                there - leg.from
-            } else {
-                leg.from - there
-            };
+            // and the end of it which looks back along the way
+            let (ahead, facing) = place_on_leg(other, track, leg);
             if ahead <= 0.0 || ahead >= reach {
                 continue;
             }
-            // the end of it which looks back along the way
-            let facing = other.end_towards(!leg.forwards);
             if track.way != Way::Rail {
                 let widths = vehicle.stock.definition.fiz.body.width + other.stock.definition.fiz.body.width;
                 if pass_on_road(&body.state, &other_body.state, widths, facing != end) {

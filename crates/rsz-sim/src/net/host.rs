@@ -17,6 +17,7 @@ use rsz_net::message::{
 use rsz_net::roles::{Permission, Permissions, Role};
 use rsz_net::weather::WeatherKeeper;
 use rsz_scenery::TrackKind;
+use rsz_walk::{Posture, WalkState};
 
 use super::MOST_FRAMES;
 use super::commands::can_take;
@@ -32,7 +33,7 @@ use crate::action::{Action, Conducting, Leaving, Refusal, Right, Rights};
 use crate::happening::Happening;
 use crate::people::{Player, walker_of};
 use crate::rules::Rules;
-use crate::sim::Simulation;
+use crate::sim::{Simulation, moves_the_clock};
 
 /// So long a train waits for its state from the machine which had it, before it goes on as it was shown \[s\].
 const STATE_WITHIN: f64 = 3.0;
@@ -43,6 +44,8 @@ const BACK_AGAIN: f64 = 0.4;
 const SEATED_WITHIN: f64 = 10.0;
 /// A train is taken over from the list of trains from this near \[m\]. The game offers it from 50 on, by where the player looks from.
 const TAKEN_OVER_FROM: f64 = 75.0;
+/// Whoever is in a cab without a seat stands so near to its middle \[m\].
+const AT_THE_MIDDLE: f64 = 0.5;
 /// Somebody is put back after an accident once in so long \[s\].
 const HURT_AGAIN: f64 = 2.0;
 
@@ -188,7 +191,7 @@ impl HostBridge {
         session.set_fleet(fleet_of(simulation.vehicles()));
         // the weather goes on from here by the steps of the session
         let mut weather =
-            rsz_weather::World::new(&simulation.content.weather, rsz_weather::Stations::builtin()).0;
+            rsz_weather::World::new(&simulation.content.weather, simulation.content.land.stations.clone()).0;
         if weather.restore(simulation.sky.snapshot()).is_err() {
             tracing::error!("the weather can't be taken over by the session");
         }
@@ -370,14 +373,16 @@ impl HostBridge {
                 phase,
                 value,
             } => match simulation.desks().of_player(HOST) {
-                Some(vehicle) if session.simulator(vehicle) != HOST => {
+                Some(vehicle) if session.simulator(vehicle) != HOST && !moves_the_clock(*command) => {
                     session.operate_as_host(super::operation_of(vehicle, *command, *phase, *value));
                     Ok(())
                 }
                 _ => simulation.act_from_afar(HOST, action),
             },
             Action::Weather(command) => {
-                if session.publish(WorldChange::Weather((**command).clone())) {
+                if simulation.content.locks(command) {
+                    Err(Refusal::Locked)
+                } else if session.publish(WorldChange::Weather((**command).clone())) {
                     Ok(())
                 } else {
                     Err(Refusal::Impossible)
@@ -778,6 +783,11 @@ impl HostBridge {
             let passed = last.map_or(1.0, |last| motion.time - last).clamp(0.0, 2.0);
             self.seen.insert(player, motion.time.min(now + 1.0));
             if let Err(why) = simulation.folk.show(id, &state, passed) {
+                if let Some((vehicle, cab)) = came_to_cab(simulation, session, player, &state)
+                    && simulation.seat_person(id, vehicle, cab)
+                {
+                    continue;
+                }
                 tracing::debug!(player = player.0, "a person isn't believed: {why:?}");
                 // once, and then again only when it can have come to them
                 let told = self.told_back.get(&player).copied();
@@ -943,7 +953,11 @@ impl HostBridge {
                 is_there.then_some(()).ok_or(OrderRefusal::Impossible)
             }
             WorldChange::Weather(_) | WorldChange::Clock(_) => {
-                if session.publish(change.clone()) {
+                let locked = match change {
+                    WorldChange::Weather(command) => simulation.content.locks(command),
+                    _ => false,
+                };
+                if !locked && session.publish(change.clone()) {
                     Ok(())
                 } else {
                     Err(OrderRefusal::Impossible)
@@ -1057,6 +1071,35 @@ impl HostBridge {
                     );
                 }
             }
+        }
+    }
+}
+
+/// The cab somebody is in who didn't walk there: the keys for another cab, or the computer they look on at, took the desk they have along, and
+/// them with it. Only within the train they have a desk of.
+fn came_to_cab(
+    simulation: &Simulation,
+    session: &HostSession,
+    player: PlayerId,
+    state: &WalkState,
+) -> Option<(VehicleId, u8)> {
+    let Frame::Vehicle(vehicle) = state.frame else {
+        return None;
+    };
+    let Frame::Vehicle(before) = simulation.folk().walker(walker_of(player))?.frame else {
+        return None;
+    };
+    let has_desk = session.simulator(vehicle) == player || simulation.desks().of_player(player) == Some(vehicle);
+    if !has_desk || !simulation.vehicles().same_train(before, vehicle) {
+        return None;
+    }
+    let form = simulation.folk().world().vehicle(vehicle)?.walk();
+    match state.posture {
+        Posture::Sitting(seat) => Some((vehicle, form.seats.get(usize::from(seat))?.driver.unwrap_or(0))),
+        // one without any seat has them stand in the middle
+        _ => {
+            let middle = form.place_for(0)?;
+            (middle.distance(state.position) < AT_THE_MIDDLE).then_some((vehicle, 0))
         }
     }
 }

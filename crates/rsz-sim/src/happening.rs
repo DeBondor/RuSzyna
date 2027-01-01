@@ -8,7 +8,7 @@ use rsz_events::{Play, SoundId};
 use rsz_physics::VehicleEvent;
 use rsz_scenery::Name;
 use rsz_track::road::Removal;
-use rsz_vehicle::world::{Notice, Sign};
+use rsz_vehicle::world::{Notice, Sign, Tiding};
 use rsz_walk::WalkEvent;
 
 use crate::action::Refusal;
@@ -41,12 +41,32 @@ pub enum Happening {
         /// Its path from now on.
         path: u8,
     },
+    /// An event was to throw a switch which was run through and is out of use until it is mended.
+    SwitchRefused {
+        /// Which one.
+        track: TrackId,
+        /// It stayed as it was. Else the derailment model only watches, and it was thrown all the same.
+        refused: bool,
+    },
+    /// An event or the heat buckled a track, or an event straightened it.
+    Buckled {
+        /// Which one.
+        track: TrackId,
+        /// The buckle; none, it is straight again.
+        buckle: Option<rsz_track::buckle::Lobes>,
+        /// The heat did it.
+        by_heat: bool,
+        /// The event which did it; none for a script.
+        event: Option<EventId>,
+    },
     /// The shape of a track changed: it is to be drawn anew.
     TrackMoved(TrackId),
     /// Of the physics of a vehicle: its sounds, a coupler which broke, a text for the driver.
     Vehicle(VehicleEvent),
     /// What is only heard and seen of a vehicle.
     Sign(VehicleId, Sign),
+    /// What an author wants to know of a vehicle at a switch or a crossing, for the log.
+    Tiding(VehicleId, Tiding),
     /// A derailment, a hit at a buffer stop, a switch run through.
     Accident(Notice),
     /// A vehicle came into the simulation.

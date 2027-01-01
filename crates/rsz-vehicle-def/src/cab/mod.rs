@@ -325,7 +325,7 @@ struct CabReader<'c> {
 }
 
 impl CabReader<'_> {
-    /// The room and the place of the driver, which come first and in this order.
+    /// The room and the place of the driver, which come first. The entries of the place go in any order (MaSzyna #1363).
     fn place(&mut self, reader: &mut Reader) {
         if word(reader).is_some_and(|token| token == "cablight:") {
             // three colours nothing is lit with
@@ -338,13 +338,11 @@ impl CabReader<'_> {
         let cab = &mut self.cab;
         cab.room = [(); 2].map(|()| [(); 3].map(|()| number(reader, "a corner of the cab")));
         let index = self.place.index();
-        for (key, step) in [("angle:", 0), ("pos:", 1), ("sitpos:", 2)] {
-            if reader
-                .peek()
-                .is_none_or(|token| token.text != format!("driver{index}{key}"))
-            {
-                continue;
-            }
+        let keys = ["angle:", "pos:", "sitpos:"].map(|key| format!("driver{index}{key}"));
+        while let Some(step) = reader
+            .peek()
+            .and_then(|token| keys.iter().position(|key| token.text == *key))
+        {
             reader.token();
             match step {
                 0 => {
@@ -352,13 +350,11 @@ impl CabReader<'_> {
                     let pitch: f32 = number(reader, "the pitch of the view");
                     cab.view_angle = Some([pitch.to_radians(), yaw.to_radians()]);
                 }
-                1 => {
-                    cab.standing = Some(point(reader));
-                    cab.sitting = cab.standing;
-                }
+                1 => cab.standing = Some(point(reader)),
                 _ => cab.sitting = Some(point(reader)),
             }
         }
+        cab.sitting = cab.sitting.or(cab.standing);
     }
 
     fn entry(&mut self, reader: &mut Reader, token: &str) {

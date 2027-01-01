@@ -17,6 +17,7 @@ use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
 use super::VehicleWorld;
+use super::tidings::{PastFork, Tiding};
 use super::trains::joined;
 use crate::num::plan;
 
@@ -121,23 +122,45 @@ impl VehicleWorld {
         let Some(vehicle) = self.vehicle(id) else { return };
         let axles = &vehicle.state.axles;
         let (leading, trailing) = (&axles[leads.index()], &axles[leads.other().index()]);
-        let bogies = entries[leads.other()]
-            .filter(|switch| fork::forked(Some(trailing.path()), path_ahead(leading, *switch)));
-        let coupled = entries[leads].filter(|switch| {
-            self.coupled_axle(id, leads)
-                .is_some_and(|(_, _, other)| fork::forked(Some(leading.path()), path_ahead(other, *switch)))
+        let bogies = entries[leads.other()].and_then(|switch| {
+            let ahead = path_ahead(leading, switch);
+            let way = trailing.path();
+            let told = Tiding::BogiesForked {
+                switch,
+                run_through: network.state(switch).run_through,
+                trailing: leads.other(),
+                way,
+                ahead: ahead.unwrap_or_default(),
+            };
+            fork::forked(Some(way), ahead).then_some((switch, told))
+        });
+        let coupled = entries[leads].and_then(|switch| {
+            let (other, _, axle) = self.coupled_axle(id, leads)?;
+            let ahead = path_ahead(axle, switch);
+            let way = leading.path();
+            let told = Tiding::CoupledForked {
+                switch,
+                run_through: network.state(switch).run_through,
+                end: leads,
+                other,
+                way,
+                ahead: ahead.unwrap_or_default(),
+            };
+            fork::forked(Some(way), ahead).then_some((switch, told))
         });
         let Some(vehicle) = self.vehicle_mut(id) else {
             return;
         };
         let forks = &mut vehicle.state.forks;
         let watch = |switch| Watch { switch, told: false };
-        if let Some(switch) = bogies {
+        if let Some((switch, _)) = bogies {
             forks.bogies = Some(watch(switch));
         }
-        if let Some(switch) = coupled {
+        if let Some((switch, _)) = coupled {
             forks.ends[leads] = Some(watch(switch));
         }
+        let told = [bogies, coupled].into_iter().flatten();
+        self.report.tidings.extend(told.map(|(_, told)| (id, told)));
     }
 
     /// After the bodies are placed again: whether a vehicle running forked can still go on so (`update_forks`).
@@ -150,7 +173,7 @@ impl VehicleWorld {
         let (frame, [front, rear]) = (vehicle.state.frame, &vehicle.state.axles);
         let side_of = |way: DVec3| if way.dot(frame.left) >= 0.0 { 1 } else { -1 };
         let heading = frame.heading();
-        let mut strained: Vec<(Watch, i32)> = Vec::new();
+        let mut strained: Vec<(Watch, i32, PastFork)> = Vec::new();
         // the bogies on the two ways: the body between them turns them under it
         if forks.bogies.is_some() && same_way(front, rear) {
             forks.bogies = None;
@@ -160,15 +183,24 @@ impl VehicleWorld {
             let turns = headings.map(|track| fork::turn(track, heading));
             let given = vehicle.stock.definition.fiz.wheels.min_curve_radius;
             let tightest = if given > 0.0 { given } else { fork::MINIMUM_CURVE };
-            if Strain::of_bogies(turns[0], turns[1], vehicle.state.axle_distance, tightest).past() {
+            let strain = Strain::of_bogies(turns[0], turns[1], vehicle.state.axle_distance, tightest);
+            if strain.past() {
                 // to the side the farther turned bogie heads, along the way of the vehicle
-                let farther = headings[usize::from(turns[0].abs() < turns[1].abs())];
-                let mut way = DVec3::new(-math::sin(farther), 0.0, math::cos(farther));
+                let farther = End::BOTH[usize::from(turns[0].abs() < turns[1].abs())];
+                let heads = headings[farther.index()];
+                let mut way = DVec3::new(-math::sin(heads), 0.0, math::cos(heads));
                 if way.dot(frame.front) < 0.0 {
                     way = -way;
                 }
                 watch.told = self.tells_forked(id);
-                strained.push((*watch, side_of(way)));
+                let past = PastFork::Bogies {
+                    farther,
+                    turned: strain.value,
+                    limit: strain.limit,
+                    pivots: vehicle.state.axle_distance,
+                    tightest,
+                };
+                strained.push((*watch, side_of(way), past));
             }
         }
         // the coupled vehicles on the two ways: their ends part sideways
@@ -193,16 +225,23 @@ impl VehicleWorld {
             let (own, theirs) = (vehicle.end(end), other.end(other_end));
             let (at, there): (DVec2, DVec2) = (plan(own), plan(theirs));
             let offset = fork::end_offset(at, heading, there, other.state.frame.heading());
-            if Strain::of_coupling(offset).past() {
+            let strain = Strain::of_coupling(offset);
+            if strain.past() {
                 watch.told = self.tells_forked(id);
-                strained.push((*watch, side_of(own - theirs)));
+                let past = PastFork::Ends {
+                    end,
+                    other: other.id,
+                    apart: strain.value,
+                    limit: strain.limit,
+                };
+                strained.push((*watch, side_of(own - theirs), past));
             }
         }
         if let Some(vehicle) = self.vehicle_mut(id) {
             vehicle.state.forks = forks;
         }
-        for (watch, side) in strained {
-            self.fork_past(id, watch, side, network);
+        for (watch, side, past) in strained {
+            self.fork_past(id, watch, side, &past, network);
         }
     }
 
@@ -214,22 +253,39 @@ impl VehicleWorld {
     }
 
     /// The vehicle leaves the rails (`fork_past`).
-    fn fork_past(&mut self, id: VehicleId, watch: Watch, side: i32, network: &Network) {
-        if !derails(&self.fleet, id) || self.fleet.settings().derailment != DerailmentModel::Physical {
+    fn fork_past(&mut self, id: VehicleId, watch: Watch, side: i32, past: &PastFork, network: &Network) {
+        if !self.tells_forked(id) {
             return;
         }
+        let body = self.fleet.vehicle(id);
+        let speed = body.map_or(0.0, |body| body.state.body.velocity.abs() * 3.6);
+        if self.fleet.settings().derailment == DerailmentModel::Monitor {
+            let told = Tiding::PastFork {
+                switch: watch.switch,
+                fork: *past,
+                speed,
+            };
+            self.report.tidings.push((id, told));
+            return;
+        }
+        let switch = network
+            .track(watch.switch)
+            .and_then(|track| track.name.as_deref());
+        let other = past.other().and_then(|other| self.vehicle(other));
+        let why = past.describe(
+            switch.unwrap_or("(none)"),
+            other.map_or("", |other| other.name()),
+            speed,
+        );
         // the loose blades of a switch run through before put it on the two ways: split by the switch
         let command = if network.state(watch.switch).run_through && self.run_through_rules().splits {
             VehicleCommand::DerailAtSwitch {
                 side,
                 reason: Reason::SplitSwitch,
-                why: "forked on a switch run through before".to_owned(),
+                why: format!("running forked on a switch run through before, {why}"),
             }
         } else {
-            VehicleCommand::DerailForked {
-                side,
-                why: "forked on a switch thrown under it".to_owned(),
-            }
+            VehicleCommand::DerailForked { side, why }
         };
         self.harm(id, command);
     }
@@ -238,9 +294,18 @@ impl VehicleWorld {
     /// blades over, and the axles after it take the other way (`split_at`).
     fn split_at(&mut self, id: VehicleId, switch: TrackId, network: &mut Network, effects: &mut Vec<Effect>) {
         let on_rails = network.track(switch).is_some_and(|track| track.way == Way::Rail);
-        if on_rails && derails(&self.fleet, id) && self.run_through_rules().splits {
+        let rules = self.run_through_rules();
+        if on_rails && derails(&self.fleet, id) && (rules.splits || rules.tells_damage) {
             let over = fork::pushed_over(network.state(switch).set & 1);
-            network.throw(switch, i32::from(over), -1.0, -1.0, effects);
+            let told = Tiding::LooseBlades {
+                switch,
+                over,
+                gave_way: rules.splits,
+            };
+            self.report.tidings.push((id, told));
+            if rules.splits {
+                network.throw(switch, i32::from(over), -1.0, -1.0, effects);
+            }
         }
     }
 

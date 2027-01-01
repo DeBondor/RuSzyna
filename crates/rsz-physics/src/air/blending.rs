@@ -10,12 +10,11 @@ use rsz_brakes::consist::{
 use rsz_brakes::flow::min;
 use rsz_brakes::{FrictionPair, HandlePosition};
 use rsz_core::{End, VehicleId};
-use rsz_vehicle_def::fiz::{self, Couplings, EimController};
+use rsz_vehicle_def::fiz::{self, Couplings};
 
 use crate::commands::relay::send_ctrl_to_next;
 use crate::commands::wire::WireCommand;
 use crate::controllers;
-use crate::controllers::positions;
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
 use crate::state::VehicleState;
@@ -134,6 +133,8 @@ fn settings(blending: &fiz::Blending) -> BlendingSettings {
         ed_force_factor: blending.ed_force_factor,
         ed_first_delay: blending.ed_first_delay,
         ed_next_delay: blending.ed_next_delay,
+        ed_fade_rate: blending.ed_fade_rate,
+        ed_fade_delay: blending.ed_fade_delay,
     }
 }
 
@@ -156,6 +157,7 @@ fn unit_input(definition: &VehicleDefinition, state: &VehicleState) -> UnitInput
         speed: state.body.speed,
         traxx_independent_brake: fiz.brakes.independent_traxx,
         ed_max_force: fiz.induction.braking.max_force,
+        ed_full_speed: fiz.induction.braking.full_speed,
         powered_axles: count(state.controllers.disconnector.powered_axles),
         max_ep_deceleration: fiz.induction.braking.max_ep_deceleration,
         drive_ready: state.traction.main.line_breaker.closed
@@ -171,6 +173,49 @@ fn unit_of(vehicle: &Vehicle) -> UnitInput {
     unit_input(vehicle.definition(), &vehicle.state)
 }
 
+/// Whether the motors give enough for the holding brake to let go without the train rolling back: [`HoldingBrake::release_force`]
+/// times what the grade pulls all of it back with, a vehicle hauled among it too (`HoldsGrade`).
+fn holds_grade(turn: &Turn<'_, '_>) -> bool {
+    let release = turn.definition().fiz.brakes.holding.release_force;
+    if release <= 0.0 {
+        return true;
+    }
+    // a vehicle prepared for hauling has no direction of its own: the way each stands comes from the couplers
+    let of = |vehicle: &Vehicle, way: f64| {
+        let body = &vehicle.state.body;
+        (
+            vehicle.state.traction.force * way,
+            -(body.mass.weight * body.shape.slope * way),
+        )
+    };
+    let lead = turn.vehicle();
+    let heading = f64::from(lead.state.controllers.direction_absolute);
+    // the force of the motors on the wheels the way the train is to go, and what the grade pulls it back with [N]
+    let (mut tractive, mut rollback) = of(lead, heading);
+    for end in [End::Front, End::Rear] {
+        let (mut here, mut ahead, mut way) = (turn.id(), end, heading);
+        for _ in 0..LONGEST_TRAIN {
+            let Some((id, joined)) = next(turn, here, ahead, Couplings::COUPLER) else {
+                break;
+            };
+            if id == turn.id() {
+                return tractive >= release * rollback; // a ring, all of it counted
+            }
+            let Some(vehicle) = turn.other(id) else {
+                break;
+            };
+            if joined == ahead {
+                way = -way; // turned the other way round
+            }
+            let (force, pull) = of(vehicle, way);
+            tractive += force;
+            rollback += pull;
+            (here, ahead) = (id, joined.other());
+        }
+    }
+    tractive >= release * rollback
+}
+
 /// What the blending reads of the vehicle the train is driven from.
 fn lead_input(vehicle: &Vehicle) -> LeadInput {
     let (definition, state) = (vehicle.definition(), &vehicle.state);
@@ -184,8 +229,6 @@ fn lead_input(vehicle: &Vehicle) -> LeadInput {
         unit: unit_of(vehicle),
         controller: controllers.integrated.demand,
         speed_control: controllers.speed_control.limit,
-        full_braking_position: control.eim_controller == EimController::Elf
-            && controllers.main <= positions::emergency_positions(definition),
         ai_driving: !state.driver.is_some_and(|driver| driver.person),
         local_brake: controllers.integrated.local_brake,
         available_delays: definition.brakes.available_delays,
@@ -216,7 +259,10 @@ fn lead_input(vehicle: &Vehicle) -> LeadInput {
             deceleration: config.holding.deceleration,
             release_delay: config.holding.release_delay,
             release_timer: brakes.holding_release_timer,
+            speed: config.holding.speed,
+            release_force: config.holding.release_force,
         },
+        rolls_back: false,
         shunt_mode: controllers.shunt_mode,
         shunt_mode_allowed: controllers.shunt_mode_allowed,
         ed_delay_timer: brakes.blending.ed_delay_timer,
@@ -236,7 +282,10 @@ pub fn distribute_induction_braking(turn: &mut Turn<'_, '_>, dt: f64) {
     let controllers = &mut turn.state_mut().controllers;
     controllers.integrated.effective = min(controllers.integrated.demand, controllers.speed_control.limit);
 
-    let lead = lead_input(turn.vehicle());
+    let lead = LeadInput {
+        rolls_back: !holds_grade(turn),
+        ..lead_input(turn.vehicle())
+    };
     // the others are told only what they are to drive with, which the blending doesn't read
     let units: Vec<UnitInput> = consist
         .iter()
@@ -266,11 +315,72 @@ pub fn distribute_induction_braking(turn: &mut Turn<'_, '_>, dt: f64) {
             state.controllers.analog = output.ed_position;
             state.controllers.shunt_mode = decided.shunt_mode;
             state.controllers.shunt_mode_allowed = decided.shunt_mode_allowed;
+            state.air.brakes.holding_traction_limit = decided.traction_limit;
+            state.air.brakes.blending.set_fading(decided.ed_fading);
             if let Some(local_brake) = output.local_brake {
                 state.controllers.integrated.local_brake = local_brake;
             }
             state.air.brakes.levers.independent_eim = output.ep_position;
             state.air.brakes.blending.ep_correction_timer = output.ep_correction_timer;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rsz_vehicle_def::fiz::FizDef;
+
+    use super::*;
+    use crate::rig::{Rig, wagon};
+    use crate::vehicle::Placement;
+
+    /// A consist of a vehicle driven, going towards its front, and a heavier one behind it, which may be turned round.
+    fn pair(release: f64, turned: bool, joined: bool) -> (Rig, [VehicleId; 2]) {
+        let mut rig = Rig::new();
+        let mut put = |name: &str, change: &dyn Fn(&mut FizDef), turned: bool| {
+            let mut fiz = wagon();
+            change(&mut fiz);
+            let definition = VehicleDefinition::new(name, fiz).expect("a wagon");
+            rig.add(name, definition, &Placement::default(), 0.0, turned)
+        };
+        let lead = put("lead", &|fiz| fiz.brakes.holding.release_force = release, false);
+        let hauled = put("hauled", &|fiz| fiz.body.empty_mass *= 2.0, turned);
+        if joined {
+            assert!(rig.join_last(Couplings::COUPLER));
+        }
+        for id in [lead, hauled] {
+            let body = &mut rig.vehicle_mut(id).state.body;
+            body.mass.weight = body.mass.total * 9.81;
+        }
+        rig.vehicle_mut(lead).state.controllers.direction_absolute = 1;
+        assert_eq!(rig.state(hauled).controllers.direction_absolute, 0);
+        (rig, [lead, hauled])
+    }
+
+    /// The cases of tests/unit/test_consist_braking.cpp: no force of the motors, and a grade under each of the two.
+    #[test]
+    fn the_pull_of_the_grade_is_that_on_the_whole_train() {
+        for (release, turned, joined, slopes, wanted) in [
+            // uphill, downhill, and the other one not coupled yet
+            (1.1, false, false, [-0.02, 0.0], false),
+            (1.1, false, false, [0.02, 0.0], true),
+            (1.1, false, false, [0.02, -0.02], true),
+            // the same way round: the same sign of the grade
+            (1.1, false, true, [0.0, -0.02], false),
+            (1.1, false, true, [0.02, -0.02], false),
+            (1.1, false, true, [-0.02, 0.04], true),
+            // the other way round
+            (1.1, true, true, [0.0, 0.02], false),
+            (1.1, true, true, [0.0, -0.02], true),
+            // no key, no waiting
+            (0.0, true, true, [-0.02, 0.02], true),
+        ] {
+            let (mut rig, ids) = pair(release, turned, joined);
+            for (id, slope) in ids.into_iter().zip(slopes) {
+                rig.vehicle_mut(id).state.body.shape.slope = slope;
+            }
+            let holds = rig.fleet.with_turn(ids[0], |turn| holds_grade(turn));
+            assert_eq!(holds, Some(wanted), "{release}, {turned}, {joined}, {slopes:?}");
+        }
     }
 }

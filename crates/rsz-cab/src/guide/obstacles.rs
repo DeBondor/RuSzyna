@@ -6,7 +6,7 @@ use rsz_physics::Fleet;
 use rsz_physics::controllers::{connectors, positions};
 use rsz_physics::diesel::state::DieselState;
 use rsz_physics::electrics::main_switch::is_main_circuit_initialised;
-use rsz_physics::electrics::sources::genset_selected;
+use rsz_physics::electrics::sources::{collector_min_voltage, genset_selected};
 use rsz_physics::electrics::trainset_high_voltage;
 use rsz_physics::types::{Damage, Side};
 use rsz_vehicle_def::cab::Control;
@@ -62,15 +62,13 @@ impl Work<'_> {
             self.controlled_kind().engine(),
             EngineKind::ElectricSeriesMotor | EngineKind::ElectricInductionMotor
         ) && !genset_selected(self.controlled());
-        let engine = &self.controlled_kind().fiz.power.engine;
-        let of_pantographs = &self
-            .vehicle(self.cab.units.pantographs)
-            .definition()
-            .fiz
-            .power
-            .engine;
-        let collector = engine.collector().or_else(|| of_pantographs.collector())?;
-        needs.then_some(collector.min_voltage)
+        let units = &self.cab.units;
+        // by the supply system it is set to, if it has several
+        let source = [units.controlled, units.pantographs]
+            .map(|unit| self.vehicle(unit))
+            .into_iter()
+            .find(|unit| unit.definition().fiz.power.engine.collector().is_some())?;
+        needs.then(|| collector_min_voltage(source.definition(), &source.state))
     }
 
     pub(super) fn has_wire_voltage(&mut self) -> bool {

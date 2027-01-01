@@ -17,7 +17,7 @@ use crate::common::{WIRE, attend, closed, start_up, state, to_zero};
 use crate::driven::Driven;
 use crate::train::{FULL_COUPLING, assert_near, changed};
 
-const SET: [(&str, &str, &str); 7] = [
+pub const SET: [(&str, &str, &str); 7] = [
     ("Power:", "GensetPower", "520"),
     ("Power:", "GensetVoltage", "3000"),
     ("Power:", "GensetIdleRPM", "700"),
@@ -29,25 +29,25 @@ const SET: [(&str, &str, &str); 7] = [
 const AUTOMATIC: (&str, &str, &str) = ("Cntrl.", "GensetStart", "Automatic");
 const TANK: (&str, &str, &str) = ("Power:", "GensetFuelCapacity", "50");
 /// It can join the control and the high voltage lines.
-const JOINS: (&str, &str, &str) = ("BuffCoupl.", "AllowedFlag", "47");
+pub const JOINS: (&str, &str, &str) = ("BuffCoupl.", "AllowedFlag", "47");
 /// What the traction may take from it at full revolutions \[kW\].
 const TRACTION_POWER: f64 = 520.0 * 0.85;
 
-type Changes = [(&'static str, &'static str, &'static str)];
+pub type Changes = [(&'static str, &'static str, &'static str)];
 
 /// The Dragon with the set and more keys, under a wire of a voltage \[V\].
-fn dragon(changes: &Changes, wire: f64) -> Option<Driven> {
+pub fn dragon(changes: &Changes, wire: f64) -> Option<Driven> {
     let keys = [&SET[..], changes].concat();
     let mut dragon = Driven::alone(changed("pkp/e6act_v2/e6acta", &keys)?);
     dragon.train.rig.voltage = wire;
     Some(dragon)
 }
 
-fn genset(dragon: &Driven) -> &Genset {
+pub fn genset(dragon: &Driven) -> &Genset {
     &state(dragon).electrics.genset
 }
 
-fn fitted(dragon: &Driven) -> GensetDefinition {
+pub fn fitted(dragon: &Driven) -> GensetDefinition {
     dragon
         .train
         .vehicle(0)
@@ -59,14 +59,14 @@ fn fitted(dragon: &Driven) -> GensetDefinition {
         .expect("a genset")
 }
 
-fn select(dragon: &mut Driven, mode: TractionMode) -> bool {
+pub fn select(dragon: &mut Driven, mode: TractionMode) -> bool {
     dragon.cab(C::TractionModeSwitch {
         mode,
         scope: Scope::Consist,
     })
 }
 
-fn switch(dragon: &mut Driven, on: bool) -> bool {
+pub fn switch(dragon: &mut Driven, on: bool) -> bool {
     dragon.cab(C::GensetSwitch {
         on,
         scope: Scope::Consist,
@@ -74,7 +74,7 @@ fn switch(dragon: &mut Driven, on: bool) -> bool {
 }
 
 /// The battery, the cab and a direction, as the driver begins.
-fn wake(dragon: &mut Driven) {
+pub fn wake(dragon: &mut Driven) {
     dragon.cab(C::BatterySwitch {
         on: true,
         scope: Scope::Consist,
@@ -85,7 +85,7 @@ fn wake(dragon: &mut Driven) {
 
 /// Makes it ready to run on its genset: the selector, the start, the line breaker once it runs, the converter, the compressor,
 /// the brakes released. An action a second, for five minutes at most.
-fn start_on_genset(dragon: &mut Driven) {
+pub fn start_on_genset(dragon: &mut Driven) {
     for _ in 0..300 {
         wake(dragon);
         select(dragon, TractionMode::Genset);
@@ -115,7 +115,7 @@ fn start_on_genset(dragon: &mut Driven) {
 }
 
 /// The master controller to its full power position at once.
-fn notch_up(dragon: &mut Driven) {
+pub fn notch_up(dragon: &mut Driven) {
     for _ in 0..60 {
         let vehicle = dragon.train.vehicle(0);
         if positions::is_max_power(vehicle.definition(), &vehicle.state) {
@@ -126,7 +126,7 @@ fn notch_up(dragon: &mut Driven) {
 }
 
 /// Steps with the driver attending to the vigilance device once a second, until `done` or so many steps. Returns how many.
-fn steps(dragon: &mut Driven, most: u32, mut done: impl FnMut(&Driven) -> bool) -> u32 {
+pub fn steps(dragon: &mut Driven, most: u32, mut done: impl FnMut(&Driven) -> bool) -> u32 {
     for step in 0..most {
         if done(dragon) {
             return step;
@@ -139,7 +139,7 @@ fn steps(dragon: &mut Driven, most: u32, mut done: impl FnMut(&Driven) -> bool) 
     most
 }
 
-fn limit(dragon: &mut Driven) -> f64 {
+pub fn limit(dragon: &mut Driven) -> f64 {
     dragon
         .train
         .turn(0, |turn| sources::genset_traction_power_limit(turn))

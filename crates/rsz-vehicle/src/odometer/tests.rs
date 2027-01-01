@@ -627,3 +627,65 @@ proptest::proptest! {
         proptest::prop_assert_eq!(read(&written).write(), written);
     }
 }
+
+#[test]
+fn both_cabs_of_a_unit_nothing_is_known_about_start_from_the_same_state() {
+    let start = |vehicle| starting_state(&Store::default(), vehicle, None).km;
+    for (one, other) in [
+        ("EN76-022a", "EN76-022d"),
+        ("EN57-001ra", "EN57-001rb"),
+        ("EN57-2062RA'21", "EN57-2062RB'21"),
+        ("EN57-082'11RA", "EN57-082'11RB"),
+    ] {
+        assert_eq!(start(one), start(other));
+    }
+    // other units have states of their own
+    assert_ne!(start("EN76-022a"), start("EN76-023a"));
+    for (vehicle, unit) in [
+        ("EN76-022a", "EN76-022"),
+        ("EN57-1051RA", "EN57-1051"),
+        ("EN57-2062RA'21", "EN57-2062'21"),
+        ("EN57-082'11S", "EN57-082'11"),
+        ("36WEa-008c", "36WEa-008"),
+        ("SM42-001", "SM42-001"),
+        ("EN57-2062'21", "EN57-2062'21"),
+        ("loco", "loco"),
+        ("wagon_a", "wagon_a"),
+        ("a", "a"),
+        ("", ""),
+        ("'21", "'21"),
+        ("ra'21", "ra'21"),
+        ("12", "12"),
+        ("EN57-1abc", "EN57-1abc"),
+        ("żółw1a", "żółw1"),
+    ] {
+        assert_eq!(unit_name(vehicle), unit);
+    }
+}
+
+#[test]
+fn a_saved_state_counted_from_the_whole_name_of_the_car_keeps_its_distance_run() {
+    // the made up states of the names, as every build before gave them
+    for (vehicle, made_up) in [
+        ("EN76-022a", 375_849.0),
+        ("EN76-022d", 300_482.0),
+        ("EN57-001ra", 232_917.0),
+        ("EN57-001rb", 308_284.0),
+    ] {
+        // saved by such a build, and by this one: 12.5 km run either way
+        for from in [made_up, guessed_state(vehicle)] {
+            let store = read(&format!("~{} {vehicle}\n", from + 12.5));
+            let state = starting_state(&store, vehicle, None);
+            assert_eq!(state.source, OdometerSource::Guessed);
+            assert!((state.km - from - 12.5).abs() < 1e-6 && (state.guess - from).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn a_name_with_a_path_in_it_has_no_file_of_the_screens() {
+    for name in ["../SM42-001", "a\\b", "c:x", "x\0y"] {
+        let files = legacy_files(name);
+        assert_eq!((files.in_vehicle_folder, files.in_scripts), (None, None));
+    }
+}

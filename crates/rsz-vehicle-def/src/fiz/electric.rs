@@ -149,8 +149,78 @@ data! {
         pub braking_frequencies: Vec<FrequencyPoint>,
         /// How many of `braking_frequencies` there are, as given by `Size`.
         pub braking_frequencies_size: i32,
-        /// The file asks for a log of the forces.
+        /// The force follows the demand by a logarithm of it.
         pub log_force: bool,
+        /// The limit of the current from the line the driver sets.
+        pub line_current: LineCurrentLimit,
+        /// The speeds the traction is cut off over.
+        pub traction_cut: TractionCut,
+        /// The supply systems of a multi-system vehicle (`SupplySystem1:` to `SupplySystem4:`), in the order of the file.
+        pub supply_systems: Vec<SupplySystem>,
+    }
+
+    /// The limit of the current from the line the driver sets. In the newer original only.
+    pub struct LineCurrentLimit {
+        /// The highest setting [A]; 0, the vehicle has none to set.
+        pub highest: f64,
+        /// The lowest setting [A].
+        pub lowest: f64,
+        /// What of the setting the auxiliaries take, over the current of the drive with no load [A].
+        pub reserve: f64,
+    }
+
+    /// The speeds the traction of induction motors is cut off over; each threshold works alone, 0 is none. In the newer
+    /// original only.
+    pub struct TractionCut {
+        /// Over this speed there is no traction [km/h].
+        pub speed: f64,
+        /// Having been cut off, the traction comes back under this speed [km/h].
+        pub reset_speed: f64,
+        /// And only once the driver has asked for no power.
+        pub reset_at_zero: bool,
+        /// Over this speed there is no traction in the shunting mode of the drive [km/h]; 0, it has no such mode.
+        pub shunt_speed: f64,
+        /// The share of the force the shunting mode leaves.
+        pub shunt_force_ratio: f64 = 1.0,
+        /// Over this speed there is no traction on the genset [km/h].
+        pub genset_speed: f64,
+    }
+
+    /// A supply system of a multi-system vehicle: the voltages it is picked at, and what of the drive is different on it. What
+    /// isn't given stays as `Power:` and `Engine:` have it. In the newer original only.
+    pub struct SupplySystem {
+        /// The number of its section, 1 to 4.
+        pub number: i32,
+        /// Its nominal voltage [V].
+        pub nominal_voltage: f64,
+        /// The lowest voltage [V].
+        pub min_voltage: f64,
+        /// The highest voltage [V].
+        pub max_voltage: f64,
+        /// The voltage the line breaker opens over [V]; 0, by `max_voltage`.
+        pub trip_voltage: f64,
+        /// The most power of the traction [kW], over the table of it too.
+        pub max_power: Option<f64>,
+        /// The most current of the motors [A].
+        pub max_current: Option<f64>,
+        /// The current with no load [A].
+        pub no_load_current: Option<f64>,
+        /// The most voltage the inverters give in the drive [V].
+        pub max_link_voltage: Option<f64>,
+        /// The most voltage in the brake [V].
+        pub braking_link_voltage: Option<f64>,
+        /// The most power of the electrodynamic brake [kW].
+        pub braking_power: Option<f64>,
+        /// The most power of it on the resistors [kW].
+        pub resistor_power: Option<f64>,
+        /// Nothing goes back to the line.
+        pub recuperation_off: Option<bool>,
+        /// What of the limit of the line current the auxiliaries take [A].
+        pub current_reserve: Option<f64>,
+        /// From this voltage up the line takes no more energy back [V]; 0, `max_voltage`.
+        pub recuperation_max_voltage: f64,
+        /// The motors are switched from star to delta.
+        pub delta: bool,
     }
 
     /// An induction motor.
@@ -215,6 +285,27 @@ data! {
         pub cylinder_pressure_gain: f64,
         /// The deceleration the EP brake gives before the force goes elsewhere [m/s2].
         pub max_ep_deceleration: f64 = 1.5,
+        /// The most power at the wheels with all of it going to the braking resistors [kW]: 0, there are none; without the key
+        /// nothing limits it apart from `max_power`. This and what follows is in the newer original only.
+        pub resistor_max_power: Option<f64>,
+        /// Nothing goes back to the line.
+        pub recuperation_off: bool,
+        /// From this voltage up the line takes no more energy back [V]; 0, from the most voltage of the pantographs.
+        pub recuperation_max_voltage: f64,
+        /// The most force and the most power are those at the wheels, and the losses come off what goes back to the line.
+        pub losses: bool,
+        /// The most force by the setting of the brake delays (`EimEDLevel:`).
+        pub levels: ElectrodynamicLevels,
+    }
+
+    /// The most force of the electrodynamic brake by the setting of the brake delays [kN]; 0, the most the brake has.
+    pub struct ElectrodynamicLevels {
+        /// Goods.
+        pub goods: f64,
+        /// Passenger.
+        pub passenger: f64,
+        /// Rapid.
+        pub rapid: f64,
     }
 }
 
@@ -251,7 +342,7 @@ pub(super) fn circuit(def: &mut FizDef, line: &Line) {
 /// `RList:`
 pub(super) fn resistors(def: &mut FizDef, line: &Line) {
     let series = &mut def.series;
-    line.set(&mut series.resistor_positions, "Size");
+    line.size_within(&mut series.resistor_positions, "Size", (0, 64));
     series.fans = match line.text("RVent").map(str::to_ascii_lowercase).as_deref() {
         Some("automatic") => ResistorFans::Automatic,
         Some("yes") => ResistorFans::Manual,
@@ -447,12 +538,28 @@ pub(super) fn induction(def: &mut FizDef, line: &Line) {
     line.set(&mut braking.full_speed, "Vh1");
     line.set(&mut braking.cylinder_pressure_gain, "abed");
     line.set(&mut braking.max_ep_deceleration, "edep");
+    optional(line, &mut braking.resistor_max_power, "PhRes");
+    line.set(&mut braking.recuperation_off, "RecupOff");
+    line.not_negative(&mut braking.recuperation_max_voltage, "RecupVMax");
+    line.set(&mut braking.losses, "EDLosses");
     line.set(&mut motors.log_force, "eimclf");
     line.set(&mut inverter.count, "InvNo");
     line.set(&mut inverter.control_couplings, "InvCtrCplFlag");
     line.set(&mut def.brakes.dynamic.passive_max_current, "Imaxrpc");
+    line.set(&mut def.brakes.dynamic.fans_by_current, "ResistorFansByCurrent");
     line.set(&mut def.brakes.dynamic.fans_sustain_time, "BRVto");
     line.set(&mut def.diesel_electric.flat, "Flat");
+    line_current(&mut motors.line_current, line);
+    let cut = &mut motors.traction_cut;
+    line.set(&mut cut.speed, "TractionCutSpeed");
+    line.set(&mut cut.reset_speed, "TractionCutReset");
+    line.set(&mut cut.reset_at_zero, "TractionCutZero");
+    line.set(&mut cut.shunt_speed, "ShuntVmax");
+    line.set(&mut cut.shunt_force_ratio, "ShuntForceRatio");
+    if cut.reset_speed <= 0.0 || cut.reset_speed > cut.speed {
+        cut.reset_speed = cut.speed;
+    }
+    cut.shunt_force_ratio = cut.shunt_force_ratio.clamp(0.0, 1.0);
     if traction.max_power > 0.0 && def.body.power > 0.0 && inverter.count == 0 {
         inverter.count = 1;
     }
@@ -465,14 +572,95 @@ pub(super) fn induction(def: &mut FizDef, line: &Line) {
     }
 }
 
+/// A value at least 0, which isn't there without its key.
+fn optional(line: &Line, target: &mut Option<f64>, key: &str) {
+    // -1 stays only where the key isn't given or its value is wrong, which is told
+    let mut value = target.unwrap_or(-1.0);
+    line.not_negative(&mut value, key);
+    *target = (value >= 0.0).then_some(value);
+}
+
+/// The limit of the line current of `Engine:`
+fn line_current(limit: &mut LineCurrentLimit, line: &Line) {
+    line.not_negative(&mut limit.highest, "LineCurrentLimit");
+    if limit.highest <= 0.0 {
+        line.unused(
+            &["LineCurrentLimitMin", "LineCurrentReserve"],
+            "there is no LineCurrentLimit",
+        );
+        return;
+    }
+    line.positive(&mut limit.lowest, "LineCurrentLimitMin");
+    limit.lowest = limit.lowest.min(limit.highest);
+    line.not_negative(&mut limit.reserve, "LineCurrentReserve");
+}
+
+/// `EimEDLevel:`
+pub(super) fn braking_levels(def: &mut FizDef, line: &Line) {
+    let levels = &mut def.induction.braking.levels;
+    line.positive(&mut levels.goods, "G");
+    line.positive(&mut levels.passenger, "P");
+    line.positive(&mut levels.rapid, "R");
+}
+
+/// The voltage of the overvoltage trip \[V\]: the one given, or 200 V over the most voltage.
+pub fn trip_voltage(given: f64, max_voltage: f64) -> f64 {
+    if given > 0.0 { given } else { max_voltage + 200.0 }
+}
+
+/// `SupplySystem1:` to `SupplySystem4:`
+pub(super) fn supply_system(def: &mut FizDef, number: i32, line: &Line) {
+    let mut system = SupplySystem {
+        number,
+        ..SupplySystem::default()
+    };
+    line.positive(&mut system.nominal_voltage, "Volt");
+    line.positive(&mut system.min_voltage, "MinV");
+    line.positive(&mut system.max_voltage, "MaxVoltage");
+    line.positive(&mut system.trip_voltage, "TripVoltage");
+    // without one of these the drive can't run
+    for (target, key) in [
+        (&mut system.max_current, "Imax"),
+        (&mut system.max_link_voltage, "Uzmax"),
+        (&mut system.braking_link_voltage, "Uzh"),
+    ] {
+        let mut value = 0.0;
+        line.positive(&mut value, key);
+        *target = (value > 0.0).then_some(value);
+    }
+    optional(line, &mut system.max_power, "Pmax");
+    optional(line, &mut system.no_load_current, "I0");
+    optional(line, &mut system.braking_power, "Ph");
+    optional(line, &mut system.resistor_power, "PhRes");
+    optional(line, &mut system.current_reserve, "LineCurrentReserve");
+    system.recuperation_off = line.get("RecupOff");
+    line.positive(&mut system.recuperation_max_voltage, "RecupVMax");
+    line.set(&mut system.delta, "Delta");
+
+    let (least, nominal, most) = (system.min_voltage, system.nominal_voltage, system.max_voltage);
+    let trip = system.trip_voltage;
+    if !(least > 0.0 && nominal >= least && most >= nominal && (trip == 0.0 || trip >= most)) {
+        line.at().warning(format!(
+            "SupplySystem{number}: ignored: it needs MinV={least}, Volt={nominal} and MaxVoltage={most}, in this order from the lowest, and TripVoltage={trip} not under MaxVoltage"
+        ));
+        return;
+    }
+    // a section given again takes the place of the one before
+    let systems = &mut def.induction.supply_systems;
+    match systems.iter_mut().find(|known| known.number == number) {
+        Some(known) => *known = system,
+        None => systems.push(system),
+    }
+}
+
 /// `ffList:`
 pub(super) fn frequencies(def: &mut FizDef, line: &Line) {
-    line.set(&mut def.induction.frequencies_size, "Size");
+    line.size_within(&mut def.induction.frequencies_size, "Size", (0, 33));
 }
 
 /// `ffBrakeList:`
 pub(super) fn braking_frequencies(def: &mut FizDef, line: &Line) {
-    line.set(&mut def.induction.braking_frequencies_size, "Size");
+    line.size_within(&mut def.induction.braking_frequencies_size, "Size", (0, 33));
 }
 
 /// A row of `ffList:` or of `ffBrakeList:`

@@ -53,6 +53,13 @@ fn checks_of_speeds() {
         ),
         (r#"{"type":"max_speed","limit":36}"#, true),
         (r#"{"type":"max_speed","limit":30,"tolerance":5}"#, false),
+        (r#"{"type":"max_speed","limit":20,"until_distance":10}"#, true),
+        (
+            r#"{"type":"max_speed","limit":20,"from_distance":10,"until_distance":40}"#,
+            false,
+        ),
+        (r#"{"type":"max_speed","limit":99,"until_distance":400}"#, false),
+        (r#"{"type":"max_speed","limit":99,"from_distance":400}"#, false),
         (r#"{"type":"distance","min":309,"max":312}"#, true),
         (r#"{"type":"distance","max":300}"#, false),
         (
@@ -230,6 +237,19 @@ fn checks_of_forces_and_handles() {
     }
     rows.last_mut().unwrap().local_brake = 0.4;
     assert!(!check(&rows, r#"{"type":"train_brake_alone"}"#));
+}
+
+#[test]
+fn the_light_of_the_security_system_comes_on_over_a_magnet() {
+    let light = r#"{"type":"security_light","min_distance":45,"max_distance":55}"#;
+    let mut rows = tape(&[36.0; 12]);
+    assert!(!check(&rows, light), "it never came on");
+    rows[5].security = true;
+    assert!(!check(&rows, light), "only as the cab was taken");
+    rows[50].security = true;
+    assert!(check(&rows, light));
+    rows[30].security = true;
+    assert!(!check(&rows, light), "too early");
 }
 
 // ---------------------------------------------------------------- checks of the log of the program
@@ -435,6 +455,24 @@ fn checks_of_drivers() {
     assert!(moves(r#","direction":"rear""#) && !moves(""));
 }
 
+#[test]
+fn a_vehicle_moved_by_more_than_its_speed_has_jumped() {
+    let mut run = recording(&["loco"]);
+    for (time, x, z) in [(0.0, 0.0, 0.0), (1.0, 0.0, 10.0), (2.0, 4.0, 20.0)] {
+        run.take(look(time, &[(1, x, z, 36.0, Driver::Computer)]));
+    }
+    let jumps = |rest: &str| {
+        judged(
+            &run,
+            &format!(r#"{{"type":"no_jumps","vehicle":"{{{{vehicle}}}}"{rest}}}"#),
+        )
+    };
+    assert!(jumps(""));
+    assert!(!jumps(r#","max_jump":0.5"#), "0.8 m aside");
+    run.take(look(3.0, &[(1, 40.0, 30.0, 36.0, Driver::Computer)]));
+    assert!(!judged(&run, r#"{"type":"no_jumps","vehicle":"loco"}"#));
+}
+
 fn derailment(vehicle: u32, time: f64, phase: DerailPhase, offset: f32, heading: f32) -> Record {
     Derailment {
         time,
@@ -561,7 +599,7 @@ proptest! {
         TestSettings::default().read(words.iter().map(String::as_str), Source::Scenery);
         let case = case(r#","track_events":{"t1":"a"},"fragment":"f","vars":{"a":"b"},"track_friction":0.1,"time":"9:00""#);
         let game = |_: &str| Some(format!("{text}\nnode 1 0 t1 track\nendtrack"));
-        _ = case.scenery("c", &game, CaseFiles { fragment: Some(&text), timetable: None });
+        _ = case.scenery("c", &game, CaseFiles { fragment: Some(&text), ..CaseFiles::default() });
     }
 }
 
@@ -598,9 +636,11 @@ fn the_cases_of_the_original() {
         }
         let beside = |file: &Option<String>| file.as_ref().and_then(|file| text(&path.with_file_name(file)));
         let (fragment, timetable) = (beside(&case.fragment), beside(&case.timetable));
+        let script = beside(&case.script);
         let files = CaseFiles {
             fragment: fragment.as_deref(),
             timetable: timetable.as_deref(),
+            script: script.as_deref(),
         };
         match case.scenery(name, &|path| text(&game.join(path)), files) {
             Ok(scenery) => {

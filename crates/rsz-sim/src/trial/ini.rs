@@ -5,6 +5,7 @@
 use rsz_ai::PhysicsLog;
 use rsz_record::trial::{Source, TestOptions, TestSettings};
 
+use super::tidings::TELLS_ROUTES;
 use crate::load::difficulty::{Set, parse_bool, set_rule};
 use crate::rules::Rules;
 
@@ -25,6 +26,9 @@ pub fn default_test_seed() -> u64 {
     seed_of("test")
 }
 
+/// `debuglog` where nothing else is said: the log in a file and in the window.
+const USUAL_LOG: u32 = 3;
+
 /// Settings gathered from `ini` lines and test command-line options.
 #[derive(Clone, Debug)]
 pub struct ParsedIni {
@@ -36,6 +40,8 @@ pub struct ParsedIni {
     pub seed: Option<u64>,
     /// Physics log mode (`physicslog` / `physicslog.trains`).
     pub physics_log: PhysicsLog,
+    /// What the log has beside the usual: the bits of `debuglog`.
+    pub debug_log: u32,
     /// Explicit `blackbox yes/no`, if set.
     pub black_box: Option<bool>,
     /// Setting warnings.
@@ -80,6 +86,7 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
     // two switches, as in the original: `physicslog yes` writes them all whatever the other says
     let (mut every_log, mut train_logs) = (default_physics_log, false);
     let mut black_box = None;
+    let mut debug_log = USUAL_LOG;
 
     let mut iter = refs.into_iter();
     while let Some(word) = iter.next() {
@@ -132,8 +139,13 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
                 }
             }
             // Known harmless / ignored display or cache settings in case ini blocks.
-            "debuglog"
-            | "file.binary.terrain"
+            "debuglog" => {
+                debug_log = match iter.next().unwrap_or_default() {
+                    "no" => 0,
+                    word => word.parse().unwrap_or(USUAL_LOG),
+                };
+            }
+            "file.binary.terrain"
             | "gfxrenderer"
             | "convertmodels"
             | "multiplelogs"
@@ -163,12 +175,14 @@ pub fn parse_ini(lines: &[String], options: &TestOptions, default_physics_log: b
     };
 
     rules.drivers.physics_log = physics_log;
+    rules.drivers.tells_route = debug_log & TELLS_ROUTES != 0;
 
     ParsedIni {
         rules,
         test,
         seed,
         physics_log,
+        debug_log,
         black_box,
         faults,
     }

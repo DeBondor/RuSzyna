@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/diesel.cpp (DieselElectricCircuitStep, dieselCircuitMotorSpeeds, circuitForceShares)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/diesel.cpp (DieselElectricCircuitStep, dieselCircuitOwnDynamicBrake, dieselCircuitMotorSpeeds, circuitForceShares)
 //! The step of the main circuit of a diesel-electric by its own parts ([`crate::traction::circuits`]): what the vehicle
 //! gives it, and the current, the voltage and the force the vehicle takes from it.
 
@@ -103,6 +103,7 @@ fn inputs(
         stages: definition.fiz.control.second_positions,
         ambient: f64::from(settings.air_temperature),
         dt,
+        brake_demand: state.diesel.dynamic_brake.level,
         line_contactors: contactors && !state.traction.fuse_blown,
         // the pressure switch of the brake pipe whatever PressureSwitchExcitation, the pressure of the oil, the load taken
         // off by the temperatures. Not `revolutions::is_held_idle` on purpose, see there
@@ -165,6 +166,7 @@ pub fn electric_circuit_step(turn: &mut Turn<'_, '_>, dt: f64) {
     let tripped = view.is_overcurrent_tripped();
     let (shares, force) = wheelset_forces(definition, &view, &motor_omega);
     let mut shares_given = shares;
+    let (own_brake, braking) = (view.has_own_dynamic_brake(), view.is_own_dynamic_brake_on());
     let divisor = view.share_force(&mut shares_given, state.controllers.disconnector.powered_axles);
 
     state.traction.motor_current = current;
@@ -185,6 +187,12 @@ pub fn electric_circuit_step(turn: &mut Turn<'_, '_>, dt: f64) {
 
     let own = turn.own();
     let (definition, state) = (own.definition, own.state);
+    if own_brake {
+        // the motors brake by themselves: the force of the dynamic brake is theirs. Braking they work against the turning
+        // whichever way the reverser is set, so the force along the reverser has either sign
+        let braking = if braking { force.abs() } else { 0.0 };
+        super::dynamic_brake::give_force(definition, state, braking);
+    }
     let given = &mut state.traction.force_shares;
     given.shares = shares_given;
     given.given = divisor != 0.0;

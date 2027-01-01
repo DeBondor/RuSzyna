@@ -18,8 +18,8 @@ fn train(wagons: usize) -> (Rig, Vec<VehicleId>) {
         min_offset: 0.0,
     }];
     fiz.load.max = 60.0;
-    // blowers worked by a switch don't listen to the cable
-    fiz.control.starts.motor_blowers = Start::Automatic;
+    // only blowers worked by a switch listen to the cable
+    fiz.control.starts.motor_blowers = Start::Manual;
     let definition = VehicleDefinition::new("wagon", fiz).unwrap();
     let mut rig = Rig::new();
     let place = Placement {

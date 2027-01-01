@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use rsz_core::End;
+use rsz_text::Diagnostics;
 use rsz_vehicle_def::fiz;
 
 use super::train::Train;
@@ -13,7 +14,7 @@ use super::{approx, goes_on_alike, groups};
 use crate::commands::VehicleCommand as C;
 use crate::definition::VehicleDefinition;
 use crate::state::VehicleState;
-use crate::traction::circuits::testing::{proposed, proposed_changed};
+use crate::traction::circuits::testing::{proposed, proposed_changed, proposed_telling};
 use crate::traction::circuits::{CircuitState, CircuitView, alternator::AlternatorState};
 use crate::traction::gauges::show_current;
 use crate::types::Scope;
@@ -273,17 +274,189 @@ fn started_from_rest_alone_it_gets_away_and_reaches_its_top_speed() {
     assert!(!train.engine().traction.fuse_blown);
 }
 
+/// Held at the speed \[km/h\] with the lever of the rheostatic brake at the share given of its way, long enough for the time relay
+/// and the effort to settle.
+fn brake_held(train: &mut Train, speed: f64, lever: f64) {
+    train.hold(speed, 5.0);
+    assert!(train.command(C::DynamicBrakeLevelSet { position: lever }));
+    train.hold(speed, 10.0);
+}
+
+fn dynamic_brake(train: &Train) -> f64 {
+    train.engine().diesel.dynamic_brake.force
+}
+
 #[test]
 #[ignore = "needs the C++ sources"]
-fn the_rheostatic_brake_gives_the_force_of_the_model() {
-    // the speed [km/h] and the force of the model at full effort [kN]
-    for (speed, model) in [(50.0, 122.0), (100.0, 64.0)] {
-        let Some(mut train) = locomotive() else { return };
-        train.hold(speed, 5.0);
-        assert!(train.command(C::DynamicBrakeLevelSet { position: 1.0 }));
-        train.hold(speed, 10.0);
-        approx(0.001 * train.engine().diesel.dynamic_brake.force, model, 0.03);
+fn the_rheostatic_brake_gives_the_force_and_the_currents_of_the_model() {
+    // the model (HamulecED): the lever, the speed [km/h], the force [kN], the current of a resistor [A] and that of the
+    // fields [A]; the windings at the resistance the model has them at
+    for (lever, speed, force, current, field) in [
+        (1.0, 30.0, 94.9, 560.0, 820.0),
+        (1.0, 50.0, 122.3, 820.0, 584.0),
+        (1.0, 100.0, 63.8, 820.0, 208.0),
+        (0.5, 30.0, 50.9, 407.0, 410.0),
+        (0.5, 80.0, 78.3, 820.0, 273.0),
+        (0.125, 60.0, 12.0, 255.0, 102.0),
+    ] {
+        let Some(definition) = warm() else { return };
+        let mut train = ready(&definition);
+        brake_held(&mut train, speed, lever);
+        let brake = &circuit(train.engine()).brake;
+        assert!(brake.closed);
+        // within 4 %, or the 1.5 kN the losses of the motors differ by: the model has them by the square of the current
+        // whatever the speed, the motor here by its cube and with the speed
+        let braked = 0.001 * dynamic_brake(&train);
+        assert!(
+            (braked - force).abs() <= f64::max(0.04 * force, 1.5),
+            "{braked}, {force}"
+        );
+        approx(brake.currents[0], current, 0.03);
+        approx(brake.currents[1], brake.currents[0], 0.001);
+        approx(brake.field_current, field, 0.04);
+        assert!(brake.currents[0] <= 820.5);
+        assert!(train.force() < 0.0);
+        assert!(train.engine().air.brakes.electrodynamic.on);
     }
+}
+
+#[test]
+#[ignore = "needs the C++ sources"]
+fn braking_the_alternator_feeds_the_fields_and_the_ammeters_show_the_resistors() {
+    let Some(mut train) = locomotive() else { return };
+    brake_held(&mut train, 60.0, 1.0);
+    let state = train.engine();
+    let (brake, last) = (&circuit(state).brake, &groups(state).last);
+    assert!(brake.closed);
+    // the fields of the four motors in series on the alternator: a few volts a motor, the engine idling under their load
+    approx(last.current, brake.field_current, 1e-5);
+    assert!((5.0..60.0).contains(&last.voltage), "{}", last.voltage);
+    let config = config(&train);
+    approx(
+        groups(state).shaft_power,
+        last.voltage * last.current / config.alternator.efficiency,
+        1e-5,
+    );
+    approx(train.rpm(), 750.0, 0.03);
+    let view = CircuitView::in_charge(train.definition(), state).expect("the circuit");
+    approx(view.ammeter_current(1), 820.0, 0.01);
+    approx(view.ammeter_current(2), 820.0, 0.01);
+    approx(view.ammeter_current(0), brake.field_current, 1e-5);
+    approx(state.traction.motor_current, 820.0, 0.01);
+    // 820 A in the 1.159 ohm of a resistor are the 950 V its fans have their rated speed at
+    approx(view.brake_fan_speed(), 1.0, 0.01);
+    approx(
+        brake.resistor_power(&config.brake),
+        2.0 * 820.0 * 820.0 * 1.159,
+        0.02,
+    );
+    // the lever back, the effort gone after it (EDBrakeRate): no current, no fans
+    assert!(train.command(C::DynamicBrakeLevelSet { position: 0.0 }));
+    train.hold(60.0, 3.0);
+    let state = train.engine();
+    let brake = &circuit(state).brake;
+    assert!(!brake.closed);
+    assert_eq!(brake.currents[0], 0.0);
+    let view = CircuitView::in_charge(train.definition(), state).expect("the circuit");
+    assert_eq!(view.brake_fan_speed(), 0.0);
+    assert_eq!(dynamic_brake(&train), 0.0);
+    assert!(!state.air.brakes.electrodynamic.on);
+}
+
+#[test]
+#[ignore = "needs the C++ sources"]
+fn the_rheostatic_brake_works_with_the_reverser_against_the_travel_as_the_manual_sets_it() {
+    // the manual (p. 139) wants the reverser against the direction of travel for this brake: the motors work against the
+    // turning all the same, and the vehicle gives the force and the brake as on
+    let (Some(mut with), Some(mut against)) = (locomotive(), locomotive()) else {
+        return;
+    };
+    brake_held(&mut with, 60.0, 1.0);
+    brake_held(&mut against, -60.0, 1.0);
+    assert!(circuit(against.engine()).brake.closed);
+    assert!(dynamic_brake(&with) > 50_000.0);
+    approx(dynamic_brake(&against), dynamic_brake(&with), 0.001);
+    assert!(against.engine().air.brakes.electrodynamic.on);
+    // the force brakes: with the reverser forward and the vehicle running back it pushes forward
+    approx(against.force(), -with.force(), 0.001);
+    assert!(against.force() > 0.0);
+}
+
+#[test]
+#[ignore = "needs the C++ sources"]
+fn the_time_relays_hold_the_change_between_driving_and_braking_either_way() {
+    let Some(mut train) = locomotive() else { return };
+    train.hold(60.0, 5.0);
+    assert_eq!(config(&train).brake.switch_delay, 2.0);
+    assert!(train.command(C::DynamicBrakeLevelSet { position: 1.0 }));
+    train.hold(60.0, 1.5);
+    assert!(!circuit(train.engine()).brake.closed);
+    assert_eq!(dynamic_brake(&train), 0.0);
+    train.hold(60.0, 1.0);
+    assert!(circuit(train.engine()).brake.closed);
+    assert!(dynamic_brake(&train) > 50_000.0);
+    // the lever back and the controller on its first position at once: the line contactors wait for the relay
+    assert!(train.command(C::DynamicBrakeLevelSet { position: 0.0 }));
+    train.notch_up_held(1, 60.0);
+    approx(groups(train.engine()).last.current, 0.0, 1e-5);
+    train.hold(60.0, 1.0);
+    approx(groups(train.engine()).last.current, 0.0, 1e-5);
+    train.hold(60.0, 3.0);
+    let current = groups(train.engine()).last.current;
+    assert!(current > 10.0, "{current}");
+    assert!(!circuit(train.engine()).brake.holds_traction());
+}
+
+#[test]
+#[ignore = "needs the C++ sources"]
+fn without_its_section_the_lever_brakes_by_the_force_of_the_engine_line() {
+    // the speed [km/h] and the force at full effort [kN]: 138 kN up to 44 km/h, 1730 kW over it
+    for (speed, force) in [(50.0, 124.6), (100.0, 62.3)] {
+        let Some(definition) = proposed_changed("sp32_v1", "sp32", &[("\nRheostaticBrake: ", "\n// ")])
+        else {
+            return;
+        };
+        let mut train = ready(&definition);
+        brake_held(&mut train, speed, 1.0);
+        assert!(!circuit_brakes(&train));
+        approx(0.001 * dynamic_brake(&train), force, 0.01);
+    }
+    // a section without a resistor is told and left out, and nothing is said of the file as it is
+    for (changes, brakes) in [(&[("Resistance=1.159 ", "")][..], false), (&[], true)] {
+        let faults = Diagnostics::default();
+        let Some(definition) = proposed_telling("sp32_v1", "sp32", changes, &faults) else {
+            return;
+        };
+        assert_eq!(circuit_brakes(&Train::alone(&definition)), brakes);
+        let told: Vec<String> = faults.list().iter().map(ToString::to_string).collect();
+        let told = |what: &str| told.iter().any(|fault| fault.contains(what));
+        assert_eq!(
+            told("RheostaticBrake: needs Resistance and FieldCurrent"),
+            !brakes
+        );
+        assert_eq!(told("RheostaticBrake"), !brakes);
+    }
+}
+
+fn circuit_brakes(train: &Train) -> bool {
+    crate::diesel::circuit_brakes(train.definition(), train.engine())
+}
+
+#[test]
+#[ignore = "needs the C++ sources"]
+fn the_state_keeps_the_time_relays_of_the_rheostatic_brake() {
+    let Some(definition) = proposed("sp32_v1", "sp32") else {
+        return;
+    };
+    let mut train = ready(&definition);
+    train.hold(60.0, 5.0);
+    assert!(train.command(C::DynamicBrakeLevelSet { position: 1.0 }));
+    train.hold(60.0, 1.0);
+    let brake = &circuit(train.engine()).brake;
+    assert!(!brake.closed && brake.waited > 0.5, "{brake:?}");
+    goes_on_alike(&mut train, &definition, 60.0);
+    train.hold(60.0, 3.0);
+    assert!(circuit(train.engine()).brake.closed);
 }
 
 #[test]

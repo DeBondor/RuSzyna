@@ -69,6 +69,10 @@ What the caller has to do with it:
 - **The report** is carried out in its order: `effects` of the tracks (events by their ids, insulated sections, switches run
   through), then `events` of the vehicles and `notices`. `Notice::names` gives the names an event or a memory cell of the scenery
   may have for it (`<vehicle>:derailed`, `<track>:bufferstop`, `__simulation.derailment`), `Notice::content` what the cell gets.
+  `tidings` say what no event of the scenery does and a player or an author may want to know: a switch run forked, run through or split,
+  a derailment which would have happened, two road vehicles which touch no longer (`world::Tiding`). The test mode puts them into its log.
+- Vehicles **placed** by a scenery launch the events of the insulated sections they stand in, as those running in do: the first report
+  has them.
 - **At the start** the events of the tracks under standing vehicles are launched for each of `world.on_tracks()`, with the most
   delay of -1 (`Events::launch_of_track(.., Some(-1.0))`).
 - **Protection**: `Surroundings::points` has the `TrackPoints` of the scenery, `Surroundings::signs` what its signs and signals show.
@@ -87,7 +91,9 @@ What the caller has to do with it:
 The current of overhead lines made by types is in `rsz_track::catenary::Supply`: lend it in `Surroundings::supply` and call its `update`
 before the frame. It is asked first; the older wires answer for the rest.
 
-Trains far from all `observers` go without their forces with `Settings::kinematic_radius`, on whichever machine moves them.
+Trains farther than `Settings::kinematic_radius` from all `observers`, 5 km unless it is set, go without their forces, on whichever
+machine moves them. A train runs so only with its power: `VehicleWorld::set_engine_running` tells that the engine of a driver doesn't
+work, and the wires over its raised pantographs are looked at once a second. After 10 s without a voltage it goes by its forces again.
 
 A train another machine moves:
 

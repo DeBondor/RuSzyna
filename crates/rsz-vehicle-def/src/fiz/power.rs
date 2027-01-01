@@ -124,6 +124,9 @@ data! {
         pub battery_voltage: f64,
         /// The genset of a vehicle which runs from a line and without it.
         pub genset: Option<Genset>,
+        /// The voltage the line breaker of induction motors opens over [V]; 0, 200 V over the most voltage. In the newer original
+        /// only.
+        pub trip_voltage: f64,
     }
 
     /// The diesel generator of a vehicle which runs from a line and without it.
@@ -146,6 +149,8 @@ data! {
         pub fuel_rate: f64 = 250.0,
         /// Its tank [l]; 0, it never runs dry.
         pub fuel_capacity: f64,
+        /// It feeds the heating and the cars of the high voltage line beside the traction. In the newer original only.
+        pub feeds_heating: bool,
     }
 
     /// The heating of the train.
@@ -302,8 +307,21 @@ pub(super) fn climate(def: &mut FizDef, line: &Line) {
 
 /// `Power:`
 pub(super) fn power(def: &mut FizDef, line: &Line) {
+    line.set(&mut def.induction.traction_cut.genset_speed, "GensetVmax");
     let power = &mut def.power;
     power.engine.read(line, "EnginePower", "");
+    line.positive(&mut power.trip_voltage, "TripVoltage");
+    let most = power
+        .engine
+        .collector()
+        .map_or(0.0, |collector| collector.max_voltage);
+    if power.trip_voltage > 0.0 && power.trip_voltage < most {
+        line.at().warning(format!(
+            "Power: TripVoltage={} ignored: it's under MaxVoltage={most}",
+            power.trip_voltage
+        ));
+        power.trip_voltage = 0.0;
+    }
     if def.body.power == 0.0 {
         // a car with a cab but no engine, whose lines were copied from the motor car
         power.engine.kind = SourceKind::NotDefined;
@@ -324,6 +342,7 @@ const GENSET_KEYS: &[&str] = &[
     "GensetPmaxRatio",
     "GensetNomFuelConsRate",
     "GensetFuelCapacity",
+    "GensetHeating",
 ];
 
 fn genset(power: &mut Power, line: &Line) {
@@ -353,5 +372,6 @@ fn genset(power: &mut Power, line: &Line) {
     genset.traction_share = line.or("GensetPmaxRatio", 1.0_f64).clamp(0.0, 1.0);
     genset.fuel_rate = line.or("GensetNomFuelConsRate", 250.0_f64).max(0.0);
     genset.fuel_capacity = line.or("GensetFuelCapacity", 0.0_f64).max(0.0);
+    line.set(&mut genset.feeds_heating, "GensetHeating");
     power.genset = Some(genset);
 }

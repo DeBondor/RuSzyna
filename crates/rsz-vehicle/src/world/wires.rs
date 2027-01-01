@@ -7,7 +7,7 @@ use rsz_core::glam::DVec3;
 use rsz_core::{ByEnd, End, Rng, VehicleId};
 use rsz_dynamics::weather;
 use rsz_physics::electrics;
-use rsz_physics::{VehicleDefinition, VehicleState};
+use rsz_physics::{Vehicle, VehicleDefinition, VehicleState};
 use rsz_scenery::Surroundings as Around;
 use rsz_track::{Slide, Wire, Wires};
 
@@ -20,6 +20,11 @@ use crate::animation::pantograph::{Arms, Drive, HEIGHT_FOR_POWER, HORN, Measures
 const FAKE_LINE: f64 = 0.95;
 /// The least pressure which raises the pantographs, of a multiple unit and of others \[bar\].
 const LEAST_PRESSURE: [f64; 2] = [2.45, 3.45];
+
+/// How often the wires over a train which goes without its forces are looked at \[s\].
+const WATCH_INTERVAL: f64 = 1.0;
+/// The place along a span at which its voltage is asked then.
+const MIDDLE: f64 = 0.5;
 
 /// The end whose switch and whose circuit a pantograph is on.
 fn end_of(pantograph: usize) -> End {
@@ -36,6 +41,16 @@ fn driving_pressure(definition: &VehicleDefinition, state: &VehicleState) -> Opt
     let least = LEAST_PRESSURE[usize::from(!definition.is_multiple_unit())];
     let pressure = state.electrics.pantograph_air.pressure;
     (pressure > least && state.electrics.low_voltage.is_available()).then_some(pressure)
+}
+
+/// The most voltage of a vehicle \[V\], by the supply system it is set to.
+fn most_voltage(body: &Vehicle) -> f64 {
+    let definition = body.definition();
+    definition
+        .supply_system(body.state.traction.supply_system)
+        .map_or(definition.fiz.power.engine.max_voltage, |system| {
+            system.max_voltage
+        })
 }
 
 /// What the ice on the wire goes by in a step.
@@ -165,7 +180,85 @@ impl WorldVehicle {
     }
 }
 
+impl WorldVehicle {
+    /// Whether a pantograph is raised and whole (`pantographUp`).
+    fn is_raised(&self, body: &Vehicle, pantograph: usize) -> bool {
+        body.state.electrics.pantographs[end_of(pantograph)].active
+            && (self.state.moves.pantographs.get(pantograph)).is_some_and(|arms| !arms.is_broken())
+    }
+
+    /// Whether it takes its power from a wire with at least one pantograph raised (`wirePowered`).
+    pub(super) fn is_wire_powered(&self, body: &Vehicle) -> bool {
+        let definition = body.definition();
+        definition.has_collectors()
+            && !(definition.fiz.power.engine.collector()).is_some_and(|collector| collector.fake_power)
+            && !electrics::sources::genset_selected(&body.state)
+            && (0..self.stock.parts.pantographs.len()).any(|index| self.is_raised(body, index))
+    }
+}
+
 impl VehicleWorld {
+    /// The voltage of the wires over the raised pantographs of a vehicle which goes without its forces \[V\]: the arms stay where
+    /// they were, and a lower wire doesn't break them (`wireVoltage`).
+    fn voltage_over(&self, id: VehicleId, around: &mut Surroundings<'_>) -> f64 {
+        let (Some(vehicle), Some(body)) = (self.vehicle(id), self.fleet.vehicle(id)) else {
+            return 0.0;
+        };
+        let supply = body.state.electrics.pantograph_circuit.supply_voltage;
+        let mut voltage = 0.0_f64;
+        for (index, measures) in vehicle.stock.parts.pantographs.iter().enumerate() {
+            if !vehicle.is_raised(body, index) {
+                continue;
+            }
+            let mut slide = vehicle.slide(measures, 0.0);
+            (slide.half_width, slide.horn) = (slide.half_width + slide.horn, 0.0);
+            let over = around.wires.touch(&slide, None, false, around.sway).wire;
+            let now = match over {
+                Some((wire, _)) => {
+                    let by_type = around.supply.as_deref_mut();
+                    by_type
+                        .and_then(|lines| lines.voltage(wire, MIDDLE, 0.0))
+                        .unwrap_or_else(|| around.wires.voltage(wire, supply, 0.0))
+                }
+                None if !self.settings.live_wires => FAKE_LINE * most_voltage(body),
+                None => 0.0,
+            };
+            voltage = voltage.max(now);
+        }
+        voltage
+    }
+
+    /// Looks now and then whether the wires over a train which goes without its forces have a voltage (`WatchKinematicSupply`,
+    /// pull request 657).
+    pub(super) fn watch_supply(&mut self, id: VehicleId, around: &mut Surroundings<'_>) {
+        let (Some(vehicle), Some(body)) = (self.vehicle(id), self.fleet.vehicle(id)) else {
+            return;
+        };
+        let now = vehicle.state.kinematics;
+        if !now.active {
+            // its last tick
+            return;
+        }
+        let unwatched = now.unwatched + now.time;
+        let looks = now.dead_time.is_none() || unwatched >= WATCH_INTERVAL;
+        let dead_time = if !looks {
+            now.dead_time
+        } else if !vehicle.is_wire_powered(body) {
+            None
+        } else if self.voltage_over(id, around)
+            >= electrics::sources::collector_min_voltage(body.definition(), &body.state)
+        {
+            Some(0.0)
+        } else {
+            Some(now.dead_time.unwrap_or(0.0) + unwatched)
+        };
+        if let Some(vehicle) = self.vehicle_mut(id) {
+            let kinematics = &mut vehicle.state.kinematics;
+            kinematics.dead_time = dead_time;
+            kinematics.unwatched = if looks { 0.0 } else { unwatched };
+        }
+    }
+
     /// Looks for the wires over the pantographs of a vehicle which takes its power from them.
     pub(super) fn touch_wires(&mut self, id: VehicleId, wires: &Wires, sway: &dyn Fn(&Wire, f64) -> DVec3) {
         let settings = (self.settings.live_wires, self.settings.wires_break);
@@ -203,7 +296,7 @@ impl VehicleWorld {
             return;
         };
         let state = &body.state;
-        let most = collector.map_or(0.0, |_| stock.definition.fiz.power.engine.max_voltage);
+        let most = collector.map_or(0.0, |_| most_voltage(body));
         let circuit = &state.electrics.pantograph_circuit;
         let (supply, mut voltage) = (circuit.supply_voltage, circuit.voltage);
         let pantographs = &state.electrics.pantographs;

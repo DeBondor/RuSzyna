@@ -92,7 +92,9 @@ A scenery writes its result into the memory cell `__test.result`: 1 for a pass, 
 
 A case file is read by `Case::parse`. `Case::scenery` makes its scenery from one of the game: it gives texts, which have to go into a layer
 over the game and never into its folder. `Case::judge` says what became of the run, from its end, `<vehicle>.dat`, the log and the
-black box. All keys and checks of `tests/scenarios/README.md` of the original are known; a key which isn't is an error.
+black box. All keys and checks of `tests/scenarios/README.md` of the original are known, those of its newer runner too (`script`, the
+`changes`, `ini`, `load_ini` and `refused` of a snapshot, `security_light`, `no_jumps`, a `max_speed` between two places); a key which isn't
+is an error.
 
 ## Tests
 

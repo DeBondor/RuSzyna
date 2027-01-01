@@ -2,7 +2,15 @@
 //! The whole state of a simulation: to be saved, to be sent to who joins, and to go on from.
 //!
 //! What a simulation goes on from is the same, to the bit, as the simulation it was taken from. The scenery isn't in it: it has to be
-//! read again, from the same files.
+//! read again. Where its files have changed since, everything the state needs is looked for by its name and by where it stood
+//! (eu07/maszyna, `simulationsnapshotworld.cpp`; the reference refuses such a state), and where that isn't there the state is refused with
+//! the reasons.
+
+mod matching;
+mod places;
+mod renumber;
+#[cfg(test)]
+mod tests;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -29,25 +37,20 @@ use crate::objects::Objects;
 use crate::people::PersonState;
 use crate::people::doors::Doors;
 use crate::rules::Rules;
+use crate::save::matching::{Kept, Moved};
 use crate::script::Work;
 use crate::signals::Dispatch;
 use crate::sim::Simulation;
 use crate::sim::conducting::Closing;
 use crate::sim::desks::DeskState;
+use crate::sim::placing;
 use crate::sim::wildlife::WildlifeState;
 
 /// The first bytes of a saved state.
 const MAGIC: [u8; 8] = *b"RUSZYNA\0";
-/// Raised with every change of what a state has.
-const VERSION: u32 = 6;
-/// The one before, which ended before the routes and the obstacles and what the scripts wait for: a number and two lists, which are three
-/// zeros where there is nothing, and one more for no scripts.
-const WITHOUT_ROUTES: u32 = 5;
-/// The one before that, which ended before the conductors and the doors about to shut: the last two lists of a state, and an empty list
-/// is a zero.
-const WITHOUT_CONDUCTORS: u32 = 4;
-/// And the one before that, which ended before the duties, the list ahead of those two.
-const WITHOUT_DUTIES: u32 = 3;
+/// Raised with every change of what a state has. Only its own version is read: 8 has more values of the vehicles in the middle of
+/// a state (the physics of MaSzyna a53a875), which those of 7 and before would be read wrong without.
+const VERSION: u32 = 8;
 /// A saved state isn't larger than this.
 const MOST_BYTES: usize = 512 << 20;
 
@@ -87,7 +90,7 @@ pub struct Saved {
     pub(crate) ladders: LaddersState,
     /// The clips and the channels of the models of the scenery.
     pub(crate) movements: BTreeMap<InstanceId, Movement>,
-    /// What persons who got up from the desks left to the next driver. From here on the order counts, see [`WITHOUT_DUTIES`].
+    /// What persons who got up from the desks left to the next driver.
     pub(crate) duties: BTreeMap<VehicleId, Duty>,
     /// The persons who serve trains, whose signal those wait for. Empty for who joins: they are told of them beside the state.
     pub(crate) conductors: Vec<Conductor>,
@@ -97,6 +100,9 @@ pub struct Saved {
     pub(crate) dispatch: Dispatch,
     /// What the scripts wait for and what they moved. None for who joins: the scripts run on the machine which leads.
     pub(crate) script_work: Option<Work>,
+    /// What the things of the scenery the state names by their numbers are known by, for a scenery which has changed since. None for who
+    /// joins, who has the same scenery.
+    pub(crate) places: Option<Kept>,
 }
 
 /// Why a state can't be gone on from.
@@ -122,6 +128,14 @@ pub enum RestoreError {
         /// The one which is loaded.
         here: String,
     },
+    /// It is of an earlier version of this scenery, and not everything it needs is there.
+    #[error("the scenery {scenery} has changed since the drive was saved: {}", reasons.join("; "))]
+    Changed {
+        /// The scenery.
+        scenery: String,
+        /// What is missing, was moved or can't be told from another.
+        reasons: Vec<String>,
+    },
     /// The vehicles can't be put back.
     #[error(transparent)]
     Vehicles(#[from] rsz_vehicle::world::RestoreError),
@@ -139,17 +153,6 @@ pub enum SaveError {
     /// It can't be written.
     #[error("the drive can't be written down: {0}")]
     Write(String),
-}
-
-/// How many zeros stand for what a version doesn't have at the end of a state, none for a version which can't be read.
-fn missing_zeros(version: u32) -> Option<usize> {
-    match version {
-        VERSION => Some(0),
-        WITHOUT_ROUTES => Some(4),
-        WITHOUT_CONDUCTORS => Some(6),
-        WITHOUT_DUTIES => Some(7),
-        _ => None,
-    }
 }
 
 impl Saved {
@@ -198,21 +201,9 @@ impl Saved {
 
     /// As bytes, for a file or for who joins. They aren't packed: whoever stores or sends them does that.
     pub fn to_bytes(&self) -> Result<Vec<u8>, SaveError> {
-        // who joins may have the version of the game before this one, and nothing for them is in the lists it doesn't know
-        let is_as_before = self.for_joining
-            && self.conductors.is_empty()
-            && self.closing.is_empty()
-            && self.dispatch == Dispatch::default()
-            && self.script_work.is_none();
-        let version = if is_as_before { WITHOUT_CONDUCTORS } else { VERSION };
         let mut bytes = MAGIC.to_vec();
-        bytes.extend(version.to_le_bytes());
-        let mut bytes =
-            postcard::to_extend(self, bytes).map_err(|error| SaveError::Write(error.to_string()))?;
-        if is_as_before {
-            bytes.truncate(bytes.len() - missing_zeros(version).unwrap_or(0));
-        }
-        Ok(bytes)
+        bytes.extend(VERSION.to_le_bytes());
+        postcard::to_extend(self, bytes).map_err(|error| SaveError::Write(error.to_string()))
     }
 
     /// From bytes, wherever they are from.
@@ -220,19 +211,13 @@ impl Saved {
         let rest = bytes.strip_prefix(&MAGIC).ok_or(RestoreError::NotASave)?;
         let (version, rest) = rest.split_first_chunk().ok_or(RestoreError::NotASave)?;
         let found = u32::from_le_bytes(*version);
-        let missing = missing_zeros(found).ok_or(RestoreError::Version { found })?;
+        if found != VERSION {
+            return Err(RestoreError::Version { found });
+        }
         if rest.len() > MOST_BYTES {
             return Err(RestoreError::Damaged("it is too large".into()));
         }
         let damaged = |error: &dyn std::fmt::Display| RestoreError::Damaged(error.to_string());
-        let mut older = Vec::new();
-        let rest = if missing > 0 {
-            older.extend_from_slice(rest);
-            older.resize(rest.len() + missing, 0);
-            &older
-        } else {
-            rest
-        };
         let saved: Self = postcard::from_bytes(rest).map_err(|error| damaged(&error))?;
         check(&saved.duties, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.conductors, &Limits::STATE).map_err(|error| damaged(&error))?;
@@ -242,6 +227,9 @@ impl Saved {
         check(&saved.drivers, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.desks, &Limits::STATE).map_err(|error| damaged(&error))?;
         check(&saved.animals, &Limits::STATE).map_err(|error| damaged(&error))?;
+        if saved.places.as_ref().is_some_and(|places| !places.is_sound()) {
+            return Err(damaged(&"a place in the scenery makes no sense"));
+        }
         Ok(saved)
     }
 }
@@ -255,7 +243,7 @@ impl Simulation {
     /// The state for who joins a session. Nothing of it changes here; the desks aren't in it, for they belong to the machines of those
     /// who sit there.
     pub(crate) fn state(&self, with_desks: bool) -> Result<Saved, SaveError> {
-        Ok(Saved {
+        let mut saved = Saved {
             scenery: self.content.scenery.clone(),
             fingerprint: self.content.program.fingerprint(),
             seed: self.content.seed,
@@ -301,7 +289,14 @@ impl Simulation {
                 .as_ref()
                 .filter(|_| with_desks)
                 .map(|scripts| scripts.save_work(&self.events)),
-        })
+            places: None,
+        };
+        if with_desks {
+            let (network, vehicles) = (&self.rail.network, &self.rail.vehicles);
+            let places = Kept::of(&self.content, network, vehicles, &saved);
+            saved.places = Some(places.map_err(|error| SaveError::Write(error.to_string()))?);
+        }
+        Ok(saved)
     }
 
     /// The animals, the desks and the people as they were.
@@ -337,14 +332,69 @@ impl Simulation {
         }
     }
 
-    /// Goes on from a state. The scenery has to be the one it was saved in, read with the same seed.
+    /// What a scenery which has changed has beside the state: its new vehicles where it puts them, and the axles on the insulated sections,
+    /// whose tracks may be other ones now.
+    fn put_new(&mut self, moved: &Moved) -> Result<(), RestoreError> {
+        let content = Arc::clone(&self.content);
+        let rail = &mut self.rail;
+        let taken = matching::taken(&rail.network, &rail.vehicles);
+        let mut tracks = moved.state.tracks.clone();
+        tracks.axles = moved.axles(&rail.network, &rail.vehicles);
+        rail.network.restore(&tracks);
+        // what they set off as they are put down belongs to the start of the scenery, which is over
+        let mut start = Events::new(Arc::clone(&content.program), content.seed);
+        let new = placing::put_all(&content, rail, &mut start, &moved.new, &Diagnostics::default());
+        rail.launched.clear();
+        let reasons = matching::in_the_way(&rail.vehicles, &new, &taken);
+        if !reasons.is_empty() {
+            return Err(RestoreError::Changed {
+                scenery: content.scenery.clone(),
+                reasons,
+            });
+        }
+        for (index, section) in rail.network.sections().iter().enumerate() {
+            let busy = rail.network.is_busy(rsz_track::SectionId(index as u32));
+            let cell = section
+                .cell
+                .and_then(|cell| Some((cell, self.events.cell(cell)?.values[1] as i32)));
+            if let Some((cell, value)) = cell.filter(|(_, value)| (value & 1 != 0) != busy) {
+                let value = if busy { value | 1 } else { value & !0xff };
+                self.events.write_cell(cell, None, [None, Some(f64::from(value))]);
+            }
+        }
+        Ok(())
+    }
+
+    /// Goes on from a state. The scenery has to be the one it was saved in, read with the same seed, or a later version of it which still
+    /// has everything the state needs.
     pub fn restore(content: &Arc<Content>, saved: &Saved) -> Result<Self, RestoreError> {
-        if saved.fingerprint != content.program.fingerprint() || saved.seed != content.seed {
+        let (simulation, remarks) = Self::restore_told(content, saved)?;
+        for remark in remarks {
+            tracing::warn!("{remark}");
+        }
+        Ok(simulation)
+    }
+
+    /// The same, with what is to be told the player: that the scenery has changed since, and what of the state has nothing in it to go to.
+    /// Nothing for a scenery which is as it was.
+    pub fn restore_told(content: &Arc<Content>, saved: &Saved) -> Result<(Self, Vec<String>), RestoreError> {
+        let is_later_version = saved.places.is_some() && saved.scenery.eq_ignore_ascii_case(&content.scenery);
+        let has_changed = saved.fingerprint != content.program.fingerprint();
+        if saved.seed != content.seed || (has_changed && !is_later_version) {
             return Err(RestoreError::OtherScenery {
                 found: saved.scenery.clone(),
                 here: content.scenery.clone(),
             });
         }
+        let moved = match &saved.places {
+            Some(places) => places.put_over(content, saved),
+            None => Ok(None),
+        };
+        let moved = moved.map_err(|reasons| RestoreError::Changed {
+            scenery: content.scenery.clone(),
+            reasons,
+        })?;
+        let saved = moved.as_ref().map_or(saved, |moved| &moved.state);
         let damaged = |error: &dyn std::fmt::Display| RestoreError::Damaged(error.to_string());
         let mut simulation = Self::bare(content, saved.rules.clone());
         simulation.frame = saved.frame;
@@ -381,6 +431,9 @@ impl Simulation {
             .sound(&rail.network, &content.program)
             .ok_or_else(|| damaged(&"a route makes no sense"))?;
         rail.traffic = saved.traffic.clone();
+        if let Some(moved) = &moved {
+            simulation.put_new(moved)?;
+        }
         if let Some(scripts) = &saved.scripts {
             let mut scripts = crate::sim::Scripts::restore(content, scripts)?;
             if let Some(work) = &saved.script_work {
@@ -422,12 +475,12 @@ impl Simulation {
             ground,
         );
         simulation.rail.out.clear();
-        Ok(simulation)
+        Ok((simulation, moved.map(|moved| moved.remarks).unwrap_or_default()))
     }
 }
 
 #[cfg(test)]
-mod tests {
+mod format_tests {
     use super::*;
     use proptest::prelude::*;
 

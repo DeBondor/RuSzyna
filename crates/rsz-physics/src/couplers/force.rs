@@ -14,6 +14,7 @@ use crate::event::{CouplerSound, Event};
 use crate::fleet::Turn;
 use crate::numbers::safe_clamp;
 use crate::settings::CollisionModel;
+use crate::state::VehicleState;
 use crate::types::{CouplingSet, facing_sign, pull_sign};
 
 /// The strength of the damping of the linear model (`CouplerTune`).
@@ -44,6 +45,77 @@ fn linear(definition: &crate::VehicleDefinition, coupler: &CouplerState, end: En
         draw_force: made.draw_force,
         beta: made.beta,
         adapter: coupler.adapter.is_some(),
+    }
+}
+
+/// How much of the springs and of the damping of a coupling a step of the physics can follow, 1 all of it (`CouplingShare`).
+#[derive(Clone, Copy)]
+struct CouplingShare {
+    draw_gear: f64,
+    buffers: f64,
+    damping: f64,
+}
+
+impl CouplingShare {
+    const ALL: Self = Self {
+        draw_gear: 1.0,
+        buffers: 1.0,
+        damping: 1.0,
+    };
+
+    fn is_all(self) -> bool {
+        self.draw_gear >= 1.0 && self.buffers >= 1.0 && self.damping >= 1.0
+    }
+}
+
+/// How the force of a coupling is damped: of this coupler alone without a coupling, otherwise the mean of the two
+/// (`couplingDamping`).
+fn coupling_damping(this: &Linear, other: &Linear, coupled: bool) -> (f64, f64) {
+    if coupled {
+        let scale = this.draw_force + this.buffer_force + other.draw_force + other.buffer_force;
+        (0.5 * (this.beta + other.beta), 0.5 * scale * COUPLER_TUNE)
+    } else {
+        (this.beta, (this.draw_force + this.buffer_force) * COUPLER_TUNE)
+    }
+}
+
+/// The mass of a vehicle which answers to one of its couplings: one coupled at both ends shares it between them
+/// (`massOnCoupling`) \[kg\].
+fn mass_on_coupling(state: &VehicleState) -> f64 {
+    let coupled = End::BOTH
+        .iter()
+        .filter(|&&end| !state.couplers[end].couplings.is_none())
+        .count();
+    state.body.mass.total / coupled.max(1) as f64
+}
+
+/// What a step of `dt` can follow of the coupling of two rail vehicles (`couplingShare`). The springs and the damping come from
+/// the definition of the heavier vehicle as well: next to a light one, or with long steps, they are so stiff that the force of
+/// a step turns the motion of the pair round faster than it was, and the speeds grow without an end. The original does so since
+/// a53a875; an ordinary pair gets all of its force with the steps of the game.
+fn coupling_share(
+    own: (&Linear, f64),
+    other: (&Linear, f64),
+    (beta, strength): (f64, f64),
+    dt: f64,
+) -> CouplingShare {
+    /// The share of the relative motion of the pair the springs may stop in a step.
+    const SPRING_LIMIT: f64 = 0.25;
+    /// And the damping.
+    const DAMPING_LIMIT: f64 = 0.5;
+    let reduced = own.1 * other.1 / (own.1 + other.1);
+    let share = |stopped: f64, limit: f64| {
+        if stopped > limit * reduced {
+            limit * reduced / stopped
+        } else {
+            1.0
+        }
+    };
+    let spring = |own: f64, other: f64| share((own + other) / 2.0 * beta * dt * dt, SPRING_LIMIT);
+    CouplingShare {
+        draw_gear: spring(own.0.draw_stiffness, other.0.draw_stiffness),
+        buffers: spring(own.0.buffer_stiffness, other.0.buffer_stiffness),
+        damping: share(strength * beta * dt, DAMPING_LIMIT),
     }
 }
 
@@ -88,7 +160,18 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     };
     // the ends crushed for good let the buffers meet that much closer
     let crushed = own.couplers[end].crush + shown.coupler().crush;
-    let raw_gap = f64::from(neighbour.distance) + 10.0 * opened;
+    let coupled = !own.couplers[end].couplings.is_none();
+    let (beta, scale) = coupling_damping(&this, &other, coupled);
+    let on_rails = turn.definition().is_rail() && shown.definition.is_rail();
+    // a pair as light as that is held by its mass below, which holds it with any number of steps in a frame
+    let share = if on_rails && light_pair(turn, end).is_none() {
+        let masses = (mass_on_coupling(own), mass_on_coupling(shown.state));
+        coupling_share((&this, masses.0), (&other, masses.1), (beta, scale), dt)
+    } else {
+        CouplingShare::ALL
+    };
+    // the moves within a frame count ten times, but for a pair too light for its springs, which they throw about
+    let raw_gap = f64::from(neighbour.distance) + if share.is_all() { 10.0 } else { 1.0 } * opened;
     let gap = if raw_gap < 0.0 {
         (raw_gap + crushed).min(0.0)
     } else {
@@ -98,7 +181,6 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     let speed = own.body.speed;
 
     let coupler = &mut turn.state_mut().couplers[end];
-    let coupled = !coupler.couplings.is_none();
     let faster = difference.abs();
     // with an adapter the buffers don't clash
     let sound = if gap < 0.0 && coupler.deflection > gap && difference < -0.1 && !this.adapter {
@@ -120,31 +202,25 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
     if coupled || neighbour.distance < 0.0 {
         let most_in = if this.adapter { 0.0 } else { -this.buffer_travel };
         coupler.deflection = safe_clamp(gap, most_in, this.draw_travel);
-        // the damping: of this coupler alone without a coupling, otherwise the mean of the two
-        let (beta, scale) = if coupled {
-            let scale = this.draw_force + this.buffer_force + other.draw_force + other.buffer_force;
-            (0.5 * (this.beta + other.beta), 0.5 * scale * COUPLER_TUNE)
-        } else {
-            (this.beta, (this.draw_force + this.buffer_force) * COUPLER_TUNE)
-        };
         let past_travel = gap.abs() - coupler.deflection.abs();
         let deflection = coupler.deflection;
-        let spring = |stiffness: f64| {
+        let damped = scale * difference * beta * share.damping;
+        let spring = |stiffness: f64, share: f64| {
             let elastic = -stiffness * deflection / 2.0 * pull_sign(end);
             let elastic = if past_travel > 0.0 {
-                elastic
+                elastic * share
             } else {
-                elastic * beta
+                elastic * beta * share
             };
-            elastic - scale * difference * beta
+            elastic - damped
         };
         if gap > 0.0 {
-            force = spring(this.draw_stiffness + other.draw_stiffness);
+            force = spring(this.draw_stiffness + other.draw_stiffness, share.draw_gear);
             coupler.collides |= gap > this.draw_travel + other.draw_travel;
             stretched = true;
         }
         if gap < 0.0 {
-            force = spring(this.buffer_stiffness + other.buffer_stiffness);
+            force = spring(this.buffer_stiffness + other.buffer_stiffness, share.buffers);
             let travel = buffer_travel(&this, &other);
             coupler.collides |= -gap > travel;
             pressed = -gap >= travel.min(TOUCHING);
@@ -170,6 +246,10 @@ fn by_springs(turn: &mut Turn<'_, '_>, end: End, dt: f64) -> f64 {
 /// than it was deflected, and back the farther, until both go at a million km/h; so do the hits of its buffers. The forces and
 /// the hits of a pair as light as that are held within what a step can take. All other pairs keep those they have, and so do
 /// road vehicles which run into each other, for cars are light and their hits are over in a step.
+///
+/// Since a53a875 the original holds the springs of the linear model itself ([`coupling_share`]), by the length of a step alone.
+/// But it knows the distance of a pair by where both were before the last frame: with three steps in a frame a trolley swings on
+/// without an end, and with five ever faster. So these pairs keep what they had here.
 pub(crate) fn light_pair(turn: &Turn<'_, '_>, end: End) -> Option<f64> {
     /// Pairs from this on never need it: two wagons of 5 t, and none is lighter than 6 t. A loaded trolley is.
     const LIGHT: f64 = 2500.0;

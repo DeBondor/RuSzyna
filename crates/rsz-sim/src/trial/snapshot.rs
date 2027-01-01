@@ -4,28 +4,33 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use rsz_record::trial::{
     Case, CaseReport, Evidence, Expected, Finding, SnapshotPlan, Status, TestOptions, TestResult,
 };
-use rsz_vfs::Vfs;
+use rsz_vfs::{Layer, LayerSource, Vfs};
 
 use super::run::{TrialConfig, TrialOutcome, run_scenery};
-use super::runner::CaseRunOptions;
+use super::runner::{CaseRunOptions, decode_latin1, encode_latin1};
+use super::words;
+use crate::load::Content;
 use crate::save::Saved;
+use crate::sim::Simulation;
 
 /// How far the simulation which went on from a snapshot may be from the one which ran through, unless the case says otherwise
-/// (`SNAPSHOT_TOLERANCES` of `tests/scenarios/run.py`).
+/// (`SNAPSHOT_TOLERANCES` of `tests/scenarios/run.py`, the newer and narrower ones).
 const TOLERANCES: [(&str, f64, &str); 4] = [
-    ("position", 1.0, "m"),
-    ("speed", 1.0, "km/h"),
-    ("pipe", 0.1, "bar"),
-    ("cylinder", 0.1, "bar"),
+    ("position", 0.01, "m"),
+    ("speed", 0.01, "km/h"),
+    ("pipe", 0.001, "bar"),
+    ("cylinder", 0.001, "bar"),
 ];
 
 /// Runs a case that has a `snapshot` plan.
 pub(crate) fn run_snapshot_case(
     files: Vfs,
+    name: &str,
     scenery: &str,
     case: &Case,
     plan: &SnapshotPlan,
@@ -38,6 +43,8 @@ pub(crate) fn run_snapshot_case(
         exit_when_stuck,
         ..
     } = options.clone();
+    let vehicle = case.vehicle_name(name);
+    let settings = |own: &[String]| [&case.ini[..], own].concat();
     let temp;
     let dir = match out_dir {
         Some(dir) => dir,
@@ -76,9 +83,10 @@ pub(crate) fn run_snapshot_case(
                 enabled: true,
                 timeout: Some(plan.until + 1.0),
                 wall_timeout: Some(case.timeout),
+                // as in the original: a snapshot is always of the whole scenery
                 no_assets: false,
             },
-            ini: case.ini.clone(),
+            ini: settings(&plan.ini),
             seed: seed.clone(),
             physics_log: false,
             black_box: false,
@@ -106,6 +114,27 @@ pub(crate) fn run_snapshot_case(
         return (finalize(case, findings), wall_total);
     }
 
+    // somebody changed the scenery in between
+    let _changed;
+    let files = if plan.changes.is_empty() {
+        files
+    } else {
+        match change_scenery(&files, scenery, plan, &vehicle) {
+            Ok((files, folder)) => {
+                _changed = folder;
+                files
+            }
+            Err(detail) => {
+                findings.push(Finding {
+                    check: "changes",
+                    passed: false,
+                    detail,
+                });
+                return (finalize(case, findings), wall_total);
+            }
+        }
+    };
+
     // Run 2: restore `first` at `at`, immediately resave at `at`, run to `until`, save `continued`.
     let run2 = run_scenery(
         files,
@@ -117,7 +146,7 @@ pub(crate) fn run_snapshot_case(
                 wall_timeout: Some(case.timeout),
                 no_assets: false,
             },
-            ini: case.ini.clone(),
+            ini: settings(&plan.load_ini),
             seed,
             physics_log: false,
             black_box: false,
@@ -132,6 +161,15 @@ pub(crate) fn run_snapshot_case(
         },
     );
     wall_total += run2.wall_seconds;
+    if let Some(refused) = &plan.refused {
+        // nothing was loaded, so there is nothing to compare
+        findings.push(Finding {
+            check: "snapshot_refused",
+            passed: run2.exit_code == TestResult::Error.exit_code() && refused.0.is_match(&run2.log),
+            detail: format!("wanted /{}/: {}", refused.0.as_str(), run2.line),
+        });
+        return (finalize(case, findings), wall_total);
+    }
     let run2_ok = run2.exit_code == expected_code && !ran_out(&run2, expect);
     findings.push(Finding {
         check: "run_from_snapshot",
@@ -173,6 +211,24 @@ pub(crate) fn run_snapshot_case(
         }
     };
 
+    // in a scenery which has changed the same things have other numbers: what was saved there is taken back to the scenery as it was
+    let before = run1.content.as_ref().filter(|_| !plan.changes.is_empty());
+    let back = |saved: Saved| match before {
+        Some(content) => taken_over(content, &saved),
+        None => Ok(saved),
+    };
+    let (resaved, continued) = match (back(resaved), back(continued)) {
+        (Ok(resaved), Ok(continued)) => (resaved, continued),
+        (Err(detail), _) | (_, Err(detail)) => {
+            findings.push(Finding {
+                check: "snapshot_back",
+                passed: false,
+                detail,
+            });
+            return (finalize(case, findings), wall_total);
+        }
+    };
+
     // 1. Round-trip check: `first` vs `resaved`.
     let rt_diffs = first.differences(&resaved);
     let rt_ok = rt_diffs.len() <= plan.round_trip_differences as usize;
@@ -190,7 +246,6 @@ pub(crate) fn run_snapshot_case(
     findings.push(compare_continued(&reference, &continued, plan));
 
     // 3. Log checks on run 2.
-    let vehicle = case.vehicle_name("snapshot");
     let evidence = Evidence {
         rows: &[],
         log: &run2.log,
@@ -201,6 +256,38 @@ pub(crate) fn run_snapshot_case(
     }
 
     (finalize(case, findings), wall_total)
+}
+
+/// A saved state as another version of its scenery gives it once it has been loaded there.
+fn taken_over(content: &Arc<Content>, saved: &Saved) -> Result<Saved, String> {
+    let (simulation, _) =
+        Simulation::restore_told(content, saved).map_err(|error| words::of_snapshot(&error.to_string()))?;
+    simulation.save().map_err(|error| error.to_string())
+}
+
+/// The files of the game with the scenery of the case as somebody changed it after the snapshot was taken. They are there for as long as
+/// the folder is.
+fn change_scenery(
+    files: &Vfs,
+    scenery: &str,
+    plan: &SnapshotPlan,
+    vehicle: &str,
+) -> Result<(Vfs, tempfile::TempDir), String> {
+    let path = format!("scenery/{scenery}");
+    let file = files.find(&path).ok_or_else(|| format!("{path} isn't there"))?;
+    let bytes = file.read().map_err(|error| error.to_string())?;
+    let text = decode_latin1(&bytes).replace("\r\n", "\n");
+    let text = plan.changed(text, vehicle).map_err(|error| error.to_string())?;
+    let folder = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let target = folder.path().join("scenery");
+    fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+    fs::write(target.join(scenery), encode_latin1(&text)).map_err(|error| error.to_string())?;
+    let source = LayerSource::addon(format!("changed-{scenery}"), folder.path());
+    let layer = Layer::scan(source).map_err(|error| error.to_string())?;
+    let mut layers = files.layers().to_vec();
+    layers.push(Arc::new(layer));
+    let files = Vfs::new(layers).map_err(|error| error.to_string())?;
+    Ok((files, folder))
 }
 
 /// Ended by the limit in real time, which has the exit code of a timeout, though the case didn't expect that.

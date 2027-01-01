@@ -67,7 +67,7 @@ impl Driver {
     /// Whether a step is done. None for one which nobody has to wait for.
     pub(crate) fn is_done(&self, scene: &Scene<'_, '_>, hint: Hint, parameter: f32) -> Option<bool> {
         use Hint::*;
-        if !hint.has_cue() || matches!(hint, BrakeLap | HornOff) {
+        if !hint.has_cue() || matches!(hint, HornOff) {
             return None;
         }
         let (Some(own), Some(motors), Some(roof)) = (
@@ -315,8 +315,27 @@ impl Driver {
             LampsOff => self.are_lit(scene, &own, LampSet::NONE, LampSet::NONE),
             ReleaserOn => brakes.distributor.base().releaser(),
             ReleaserOff => !brakes.distributor.base().releaser(),
-            BrakeLap | HornOff | PantographsValveOff | FrontBlowersOff | RearBlowersOff => return None,
+            BrakeLap => self.holds_ep_brake(&own),
+            HornOff | PantographsValveOff | FrontBlowersOff | RearBlowersOff => return None,
         })
+    }
+
+    /// Whether the force of the electropneumatic brake is kept as it is, by the handle in the position which holds it (`isEpBrakeHeld`,
+    /// pull request 1398). It is asked for in ordinary driving as well, where there is nothing to hold.
+    fn holds_ep_brake(&self, own: &Body<'_>) -> bool {
+        let brakes = &own.state.air.brakes;
+        let at = |position| brakes.handle.position(position);
+        let hold = at(HandlePosition::EpHold);
+        if !brakes.handle.base().timed_ep || (at(HandlePosition::EpRelease) - hold).abs() < 0.1 {
+            // the force is set by the angle of the handle, or held with a button
+            return true;
+        }
+        if brakes.levers.handle_smooth >= at(HandlePosition::FirstStep) - 0.5 {
+            // the train is braked with the pipe: the position which holds that brake would fill it and let the brake go
+            return true;
+        }
+        let brakes_now = self.train.braked || brakes.ep_force > 0.0;
+        !brakes_now || (brakes.levers.handle_smooth - hold).abs() < 0.2
     }
 
     /// Whether the ends of the train show these lamps (`hasSignalsOn`).

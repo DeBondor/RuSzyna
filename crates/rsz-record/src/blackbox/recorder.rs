@@ -743,7 +743,12 @@ fn cause_of(reason: Reason, overturned: bool) -> DerailCause {
         Reason::Buckle if overturned => DerailCause::Overturned,
         Reason::EndOfTrack => DerailCause::EndOfTrack,
         Reason::PulledOff => DerailCause::PulledOff,
-        Reason::Collision | Reason::Overriding | Reason::PushedOff => DerailCause::Collision,
+        // the last two since MaSzyna-EU07/maszyna#1352
+        Reason::Collision
+        | Reason::Overriding
+        | Reason::PushedOff
+        | Reason::FlankCollision
+        | Reason::RoadCollision => DerailCause::Collision,
         _ => DerailCause::FlangeClimbed,
     }
 }
