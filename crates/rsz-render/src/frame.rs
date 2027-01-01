@@ -394,6 +394,20 @@ pub struct Wire {
     pub colour: Vec3,
     /// It is drawn from this distance on, metres: for rails, which are models closer than that.
     pub nearest: f32,
+    /// Whether it casts a shadow of the sun. Only the wires of a frame do, near the camera.
+    pub casts: WireCasts,
+}
+
+/// Whether a [`Wire`] casts a shadow of the sun.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WireCasts {
+    /// It casts none.
+    #[default]
+    Nothing,
+    /// It is seen, and so is its shadow.
+    Shadow,
+    /// Its shadow alone is seen: the wire itself is a model there.
+    ShadowAlone,
 }
 
 impl Default for Wire {
@@ -404,6 +418,7 @@ impl Default for Wire {
             thickness: 0.012,
             colour: Vec3::new(0.03, 0.025, 0.02),
             nearest: 0.0,
+            casts: WireCasts::Nothing,
         }
     }
 }

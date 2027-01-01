@@ -429,6 +429,7 @@ impl Far {
                         buffers: &buffers,
                         samples: self.shape.samples,
                         cull: true,
+                        lines: false,
                         shadows: false,
                         switches: self.shape.switches,
                     },

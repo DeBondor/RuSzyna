@@ -198,6 +198,8 @@ pub(crate) struct Pipelines {
     pub sky_map: wgpu::RenderPipeline,
     pub star: wgpu::RenderPipeline,
     pub wire: wgpu::RenderPipeline,
+    /// Their shadows.
+    pub wire_cast: wgpu::RenderPipeline,
     early: Option<Early>,
 }
 
@@ -478,6 +480,7 @@ impl Pipelines {
                     samples: 1,
                     // models are often open at their back, so both sides cast shadows
                     cull: false,
+                    lines: false,
                     shadows: true,
                     switches: shape.switches,
                 },
@@ -495,6 +498,7 @@ impl Pipelines {
                     buffers,
                     samples: shape.samples,
                     cull,
+                    lines: false,
                     shadows: false,
                     switches: shape.switches,
                 },
@@ -550,6 +554,22 @@ impl Pipelines {
                 writes_depth: true,
                 ..Kind::sprite("wire", &of_wire, &lines, Mix::Over)
             }),
+            wire_cast: deep(
+                device,
+                &Deep {
+                    label: "wire cast",
+                    layout: &of_wire,
+                    module: &lines,
+                    vertex: "vs_wire_cast",
+                    fragment: None,
+                    buffers: &wires,
+                    samples: 1,
+                    cull: false,
+                    lines: true,
+                    shadows: true,
+                    switches: shape.switches,
+                },
+            ),
             models,
         }
     }
@@ -603,6 +623,8 @@ pub(crate) struct Deep<'a> {
     pub buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
     pub samples: u32,
     pub cull: bool,
+    /// Lines of two corners each, not triangles.
+    pub lines: bool,
     /// Into a map of the shadows, where the depth is not reversed. Otherwise into the early depth of the scene.
     pub shadows: bool,
     pub switches: Switches,
@@ -615,7 +637,10 @@ pub(crate) fn deep(device: &wgpu::Device, deep: &Deep<'_>) -> wgpu::RenderPipeli
     if !deep.shadows && deep.samples > 1 {
         fragment_constants.push(("EDGE_SAMPLES", 1.0));
     }
-    let (compare, bias) = if deep.shadows {
+    let (compare, bias) = if deep.shadows && deep.lines {
+        // a card pushes only triangles away
+        (wgpu::CompareFunction::LessEqual, wgpu::DepthBiasState::default())
+    } else if deep.shadows {
         let bias = wgpu::DepthBiasState {
             constant: 2,
             slope_scale: 1.5,
@@ -641,6 +666,11 @@ pub(crate) fn deep(device: &wgpu::Device, deep: &Deep<'_>) -> wgpu::RenderPipeli
             buffers: deep.buffers,
         },
         primitive: wgpu::PrimitiveState {
+            topology: if deep.lines {
+                wgpu::PrimitiveTopology::LineList
+            } else {
+                wgpu::PrimitiveTopology::TriangleList
+            },
             cull_mode: deep.cull.then_some(wgpu::Face::Back),
             ..wgpu::PrimitiveState::default()
         },

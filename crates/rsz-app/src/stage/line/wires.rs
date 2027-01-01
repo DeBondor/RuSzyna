@@ -10,7 +10,7 @@ use std::sync::Arc;
 use rsz_core::WireId;
 use rsz_core::glam::{DMat4, DQuat, DVec3, Vec3, Vec4};
 use rsz_dynamics::weather::{Settings as WeatherPhysics, sway_profile, wire_sway};
-use rsz_render::frame::{Instance, Wire};
+use rsz_render::frame::{Instance, Wire, WireCasts};
 use rsz_render::material::{Features, MaterialDesc};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::{ModelId, PreparedModel, Resources};
@@ -170,6 +170,7 @@ impl Strand {
             thickness: piece.thickness,
             colour: linear(piece.colour),
             nearest: STILL_FROM,
+            casts: WireCasts::Nothing,
         }));
     }
 
@@ -393,7 +394,21 @@ impl Wires {
                 let Some(mut from) = points.next() else { break };
                 for to in points {
                     place += 1;
-                    if is_round([from, to], eye) {
+                    let round = is_round([from, to], eye);
+                    self.lines.push(Wire {
+                        from,
+                        to,
+                        thickness,
+                        colour: cut.shown,
+                        nearest: 0.0,
+                        // the model of a round one is thinner than a texel, and its shadow would be full of gaps
+                        casts: if round {
+                            WireCasts::ShadowAlone
+                        } else {
+                            WireCasts::Shadow
+                        },
+                    });
+                    if round {
                         let way = to - from;
                         let turn = DQuat::from_rotation_arc(DVec3::Z, way.normalize_or(DVec3::Z));
                         let half = f64::from(thickness) * 0.5;
@@ -407,14 +422,6 @@ impl Wires {
                                 model,
                                 DMat4::from_scale_rotation_translation(shape, turn, from),
                             )
-                        });
-                    } else {
-                        self.lines.push(Wire {
-                            from,
-                            to,
-                            thickness,
-                            colour: cut.shown,
-                            nearest: 0.0,
                         });
                     }
                     from = to;

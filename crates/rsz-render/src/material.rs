@@ -99,6 +99,8 @@ impl Features {
     pub const CUT_OUT: Self = Self(1 << 19);
     /// A part of an overhead line, on which dust and snow lie ([`dust`](crate::dust)). In the place of `u` is its height over the rails.
     pub const LINE_PART: Self = Self(1 << 20);
+    /// A plane of a clump of grass, which gives way to blades near the camera: [`MaterialDesc::beyond_blades`].
+    pub const BEYOND_BLADES: Self = Self(1 << 21);
 
     /// Whether all of `other` are here.
     pub fn has(self, other: Self) -> bool {

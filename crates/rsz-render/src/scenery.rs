@@ -31,7 +31,7 @@ impl WireData {
         sound.then(|| Self {
             from_thickness: from.extend(wire.thickness.max(0.0)).to_array(),
             to_nearest: to.extend(wire.nearest.max(0.0)).to_array(),
-            colour: wire.colour.extend(1.0).to_array(),
+            colour: wire.colour.extend(wire.casts as u8 as f32).to_array(),
         })
     }
 }

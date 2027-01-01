@@ -129,6 +129,10 @@ impl Simulation {
     /// Begins a scenery: the trains are on their tracks, their drivers have their orders, and no time has passed.
     pub fn new(content: &Arc<Content>, rules: Rules) -> Self {
         let mut simulation = Self::bare(content, content.rules_over(rules));
+        if simulation.rules.animals {
+            // their models are read now and not in the middle of the drive
+            content.platforms();
+        }
         simulation.begin();
         simulation.begin_regions();
         simulation

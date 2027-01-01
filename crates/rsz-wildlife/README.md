@@ -86,7 +86,7 @@ step of the host does only when it decides something.
 
 - Drawing, and joining it with the game: `rsz-render`, `rsz-sim` and `rsz-app` have to do it. That includes the shader `vat`, and
   the pictures of the marks on the glass (each has a number 0 to 3, a kind and a tone).
-- People animated by textures (the rest of P46) and the snow cloud behind trains (the rest of L10).
+- People animated by textures (the rest of P46).
 - Sounds: hooves, birds, a horn answered.
 - A scenery on a curved body: the ground is a plane.
 - A train which runs an animal over does nothing to it: a boar without a way off is gone just before, as in the original, and a deer

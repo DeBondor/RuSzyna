@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use common::*;
 use glam::{DMat4, DVec3, Vec2, Vec3};
-use rsz_render::frame::{Fog, Instance, Lamp, LampShape, SubmodelState, Wire};
+use rsz_render::frame::{Fog, Instance, Lamp, LampShape, SubmodelState, Wire, WireCasts};
 use rsz_render::mesh::PrepareOptions;
 use rsz_render::*;
 
@@ -136,6 +136,59 @@ fn shadow_scene(settings: Settings) -> Option<Picture> {
         instances: &instances,
         ..Frame::default()
     }))
+}
+
+/// A wire over the middle of the ground casts a thin line of shadow along it, and one which is drawn as a model its shadow alone.
+#[test]
+fn a_wire_casts_a_shadow() {
+    let sunny = Settings {
+        anti_aliasing: AntiAliasing::None,
+        ..plain_settings()
+    };
+    let shoot = |wire_shadows: bool, casts: Option<WireCasts>| {
+        let mut stage = Stage::new(
+            (96, 96),
+            Settings {
+                wire_shadows,
+                ..sunny.clone()
+            },
+        )?;
+        let grey = stage.colour([110, 110, 110, 255]);
+        let ground = stage.model("ground", floor(60.0), grey);
+        let wires = casts.map(|casts| Wire {
+            from: DVec3::new(-30.0, 5.0, 0.0),
+            to: DVec3::new(30.0, 5.0, 0.0),
+            casts,
+            ..Wire::default()
+        });
+        Some(stage.shoot(&Frame {
+            // straight down, from under the wire, so that the wire itself is not before the ground
+            camera: Camera::looking_at(DVec3::new(0.0, 4.5, 2.0), DVec3::new(0.0, 0.0, 2.1)),
+            sky: noon(),
+            instances: &[thing(1, ground, DMat4::IDENTITY)],
+            wires: wires.as_slice(),
+            ..Frame::default()
+        }))
+    };
+    let Some(empty) = shoot(true, None) else {
+        return;
+    };
+    let darker = |on: bool, casts: WireCasts| {
+        let picture = shoot(on, Some(casts)).expect("there is a card");
+        picture.save(&format!("wire_shadow_{on}_{casts:?}"));
+        (0..96 * 96)
+            .filter(|index| {
+                let (x, y) = (index % 96, index / 96);
+                empty.brightness(x, y) > picture.brightness(x, y) + 8
+            })
+            .count()
+    };
+    for casts in [WireCasts::Shadow, WireCasts::ShadowAlone] {
+        let count = darker(true, casts);
+        assert!((90..1200).contains(&count), "{casts:?}: {count} pixels");
+    }
+    assert_eq!(darker(true, WireCasts::Nothing), 0);
+    assert_eq!(darker(false, WireCasts::Shadow), 0, "switched off");
 }
 
 #[test]

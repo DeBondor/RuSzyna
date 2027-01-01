@@ -120,6 +120,7 @@ impl Yard {
                     passing: &passing,
                     arcs: &arcs,
                     temperature: 8.0,
+                    ..ParticleInput::default()
                 },
                 ..*frame
             });
@@ -289,6 +290,7 @@ fn pictures_to_look_at() {
             position: DVec3::new(0.2, 5.6, way + 4.0),
             velocity: Vec3::Z * 20.0,
             strength: 0.9,
+            sparks: None,
         };
         let wheel = |id: u64, z: f64| Emitter {
             axis: Vec3::new(0.15, 0.1, -1.0).normalize(),
@@ -419,6 +421,7 @@ fn what_it_costs() {
             position: DVec3::new(0.0, 5.6, way),
             velocity: Vec3::Z * 30.0,
             strength: 1.0,
+            sparks: None,
         }];
         (vec![], passing, arcs)
     };

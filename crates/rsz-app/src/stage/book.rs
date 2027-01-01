@@ -24,6 +24,8 @@ pub enum Use {
     Whole,
     /// Cut out of its texture: a wire fence, a painted figure.
     CutOut,
+    /// A plane of a clump of grass, where blades stand in its place near the camera: [`Book::set_blades`].
+    Clump,
     /// The glass of a cab, on which rain, snow and dirt lie.
     Glass,
     /// Among the opaque things whatever its textures say, as the original draws tracks and roads.
@@ -44,19 +46,38 @@ pub enum Use {
     Grown(Look),
 }
 
+/// The distances of [`Book::set_blades`] with which all of a clump is seen.
+const NO_BLADES: (f32, f32) = (-2.0, -1.0);
+
+fn address(spec: &Arc<MaterialSpec>) -> usize {
+    Arc::as_ptr(spec) as usize
+}
+
 /// The most looks of a material. A file with more names is wrong.
 const MOST_LOOKS: usize = 256;
+
+/// A material which was made.
+struct Made {
+    of: Arc<MaterialSpec>,
+    /// Its looks. The first is the material itself.
+    looks: Vec<MaterialId>,
+}
 
 /// The materials made so far.
 #[derive(Default)]
 pub struct Book {
     /// By the addresses of what they were made of, which is kept for as long as they are.
-    known: HashMap<(usize, Use), (Arc<MaterialSpec>, MaterialId)>,
+    known: HashMap<(usize, Use), Made>,
+    /// What became of those which the season or the weather changed, by the addresses of what they were. Things read before still ask
+    /// for that.
+    became: HashMap<usize, (Arc<MaterialSpec>, Arc<MaterialSpec>)>,
     /// The pictures of the fields of the wipers of the materials of wet glass.
     fields: HashMap<MaterialId, TextureId>,
     /// Those which have several looks.
     varied: HashSet<MaterialId>,
     colours: HashMap<[u32; 3], MaterialId>,
+    /// See [`Book::set_blades`].
+    blades: Option<(f32, f32)>,
     unknown_shaders: HashSet<String>,
 }
 
@@ -106,32 +127,98 @@ impl Book {
 
     /// The same for what it is needed for.
     pub fn make(&mut self, resources: &mut Resources, spec: &Arc<MaterialSpec>, needed: Use) -> MaterialId {
-        let address = (Arc::as_ptr(spec) as usize, needed);
-        if let Some((_, id)) = self.known.get(&address) {
-            return *id;
+        let spec = self.became.get(&address(spec)).map_or(spec, |(_, now)| now);
+        let key = (address(spec), needed);
+        if let Some(made) = self.known.get(&key) {
+            return made.looks[0];
         }
+        let spec = Arc::clone(spec);
+        self.put(resources, key, spec, Vec::new())
+    }
+
+    /// Makes the looks of a material, in the place of those there are.
+    fn put(
+        &mut self,
+        resources: &mut Resources,
+        key: (usize, Use),
+        spec: Arc<MaterialSpec>,
+        mut looks: Vec<MaterialId>,
+    ) -> MaterialId {
         // a file may have several textures for one place, for things which are not to look all alike
-        let looks = spec.material.variants().clamp(1, MOST_LOOKS) as u32;
-        let looks: Vec<MaterialId> = (0..looks)
-            .map(|variant| self.look(resources, spec, needed, variant))
-            .collect();
+        let count = spec.material.variants().clamp(1, MOST_LOOKS);
+        for variant in 0..count {
+            let desc = self.look(resources, &spec, key.1, variant as u32);
+            let field = desc.textures[Role::Mask as usize].filter(|_| key.1 == Use::Glass);
+            let id = match looks.get(variant) {
+                Some(id) => {
+                    resources.alter(*id, desc);
+                    *id
+                }
+                None => {
+                    looks.push(resources.material(desc));
+                    looks[variant]
+                }
+            };
+            self.fields.extend(field.map(|field| (id, field)));
+        }
         let id = looks[0];
-        if looks.len() > 1 {
-            resources.vary(id, looks);
+        // it may have had more before
+        resources.vary(id, looks[..count].to_vec());
+        if count > 1 {
             self.varied.insert(id);
         }
-        self.known.insert(address, (Arc::clone(spec), id));
+        self.known.insert(key, Made { of: spec, looks });
         id
     }
 
-    /// One of the looks of a material.
+    /// The season or the weather made others of these, each before and after: all which has them looks so from now on.
+    pub fn change(
+        &mut self,
+        resources: &mut Resources,
+        changed: Vec<(Arc<MaterialSpec>, Arc<MaterialSpec>)>,
+    ) {
+        for (old, new) in changed {
+            let uses: Vec<(usize, Use)> = self
+                .known
+                .iter()
+                .filter(|(_, made)| Arc::ptr_eq(&made.of, &old))
+                .map(|(key, _)| *key)
+                .collect();
+            for key in uses {
+                if let Some(made) = self.known.remove(&key) {
+                    self.put(resources, (address(&new), key.1), Arc::clone(&new), made.looks);
+                }
+            }
+            for (_, now) in self.became.values_mut() {
+                if Arc::ptr_eq(now, &old) {
+                    *now = Arc::clone(&new);
+                }
+            }
+            self.became.insert(address(&old), (old, new));
+        }
+    }
+
+    /// Where the blades which stand in the place of the planes of clumps begin to thin out and where they end, for all of these. Nothing
+    /// for no blades.
+    pub fn set_blades(&mut self, resources: &mut Resources, blades: Option<(f32, f32)>) {
+        self.blades = blades;
+        let clumps = self.known.iter().filter(|((_, needed), _)| *needed == Use::Clump);
+        for id in clumps.flat_map(|(_, made)| &made.looks) {
+            if let Some(desc) = resources.description(*id).cloned() {
+                let (from, to) = blades.unwrap_or(NO_BLADES);
+                resources.alter(*id, desc.beyond_blades(from, to));
+            }
+        }
+    }
+
+    /// What one of the looks of a material is.
     fn look(
         &mut self,
         resources: &mut Resources,
         spec: &Arc<MaterialSpec>,
         needed: Use,
         variant: u32,
-    ) -> MaterialId {
+    ) -> MaterialDesc {
         let colour = match needed {
             Use::Ballast { stones: true, .. } => spec.colour_texture(),
             _ => None,
@@ -159,6 +246,11 @@ impl Book {
             Use::Plain => {}
             Use::Whole => desc.features = desc.features | Features::WHOLE,
             Use::CutOut => desc.features = desc.features | Features::CUT_OUT,
+            Use::Clump => {
+                let (from, to) = self.blades.unwrap_or(NO_BLADES);
+                desc.features = desc.features | Features::CUT_OUT;
+                desc = desc.beyond_blades(from, to);
+            }
             Use::Glass => desc = desc.with_weather(),
             Use::Tree { leaves } => {
                 // the same height for all, so that a skin fits to any tree
@@ -190,10 +282,7 @@ impl Book {
         {
             desc = desc.passing(number);
         }
-        let field = desc.textures[Role::Mask as usize].filter(|_| needed == Use::Glass);
-        let id = resources.material(desc);
-        self.fields.extend(field.map(|field| (id, field)));
-        id
+        desc
     }
 
     /// A material of one colour, 0 to 1 as authored.
@@ -307,6 +396,48 @@ mod tests {
             Some((true, "textures/a.dds", "textures/b.dds:st"))
         );
         assert_eq!(read_stones_name("textures/b.dds"), None);
+    }
+
+    #[test]
+    fn a_material_becomes_another_one_in_its_place() {
+        let Ok(gpu) = rsz_render::Gpu::headless(&rsz_render::GpuOptions::default()) else {
+            println!("SKIPPED, there is no graphics card");
+            return;
+        };
+        let mut renderer =
+            rsz_render::Renderer::new(&gpu, rsz_render::Settings::of(rsz_render::Quality::Low));
+        let resources = &mut renderer.resources;
+        let spec = |name: &str| {
+            Arc::new(MaterialSpec {
+                name: name.into(),
+                material: rsz_model::Material::of_texture(name.to_owned()),
+                textures: [(name.to_owned(), Some(format!("{name}.dds")))].into(),
+            })
+        };
+        let (summer, autumn, winter) = (spec("green"), spec("yellow"), spec("white"));
+        let mut book = Book::default();
+        let plain = book.material(resources, &summer);
+        let track = book.opaque(resources, &summer);
+        let texture = |resources: &Resources, id: MaterialId| {
+            resources.description(id).expect("it is there").textures[Role::Diffuse as usize]
+        };
+        for (old, new) in [(&summer, &autumn), (&autumn, &winter)] {
+            book.change(resources, vec![(Arc::clone(old), Arc::clone(new))]);
+            let wanted = resources.texture(&format!("{}.dds", new.name), Role::Diffuse);
+            assert_eq!(texture(resources, plain), Some(wanted), "the same material");
+            assert_eq!(texture(resources, track), Some(wanted));
+            // what was read in summer asks for that of the summer
+            for spec in [&summer, old, new] {
+                assert_eq!(book.material(resources, spec), plain);
+                assert_eq!(book.opaque(resources, spec), track);
+            }
+        }
+        let late = book.make(resources, &summer, Use::CutOut);
+        assert_eq!(
+            texture(resources, late),
+            texture(resources, plain),
+            "made in winter"
+        );
     }
 
     #[test]

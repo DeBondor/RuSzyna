@@ -54,6 +54,8 @@ pub struct Settings {
     /// Materials with a higher rank than this, 1 to 3, cast no shadow of the sun or a lamp
     /// ([`MaterialDesc::shadow_rank`](crate::material::MaterialDesc::shadow_rank)).
     pub shadow_rank: i32,
+    /// The wires near the camera cast shadows of the sun.
+    pub wire_shadows: bool,
     /// Headlights and lamps which cast shadows at a time, 0 to 8: the strongest ones near the camera.
     pub lamp_shadows: u32,
     /// The most lamps lit at a time, the rest being the weakest and the farthest.
@@ -147,6 +149,7 @@ impl Settings {
             shadow_size: 2048,
             shadow_distance: 600.0,
             shadow_rank: 3,
+            wire_shadows: true,
             lamp_shadows: 2,
             lamps: 512,
             lamp_distance: 400.0,

@@ -13,6 +13,7 @@ use crate::uniforms::FrameData;
 
 use super::data::{AirData, Task};
 use super::kernels::{Doing, INJECT, INTEGRATE, Tasked, Use, light};
+use super::snow_map::SnowMap;
 use super::{Dark, SkyVolumeSettings};
 
 /// The first slice begins here, metres.
@@ -104,6 +105,10 @@ pub(super) struct Now<'n> {
     pub shade: Option<&'n wgpu::TextureView>,
     /// The pictures of the dark places with their numbers.
     pub dark: Option<&'n Dark>,
+    /// The snow trains threw up, with the box which is clear of it.
+    pub snow: Option<(&'n SnowMap, Option<Mat4>)>,
+    /// Where the camera is.
+    pub camera: DVec3,
     /// Width of the picture the scene is drawn into.
     pub width: u32,
 }
@@ -113,7 +118,13 @@ impl Fog {
         let (gpu, layouts) = (setup.gpu, setup.layouts);
         let settings = &setup.settings.sky_volume;
         let cells = settings.fog_cells;
-        let own = [Use::Flat, Use::Solid, Use::WriteSolid(COLOUR), Use::Layers];
+        let own = [
+            Use::Flat,
+            Use::Solid,
+            Use::WriteSolid(COLOUR),
+            Use::Layers,
+            Use::Flat,
+        ];
         Self {
             cells,
             distance: settings.fog_distance,
@@ -196,6 +207,11 @@ impl Fog {
             Vec4::ONE
         };
         task.dark = now.dark.map_or([Vec4::ZERO; 2], |dark| dark.numbers);
+        if let Some((map, clear)) = now.snow {
+            [task.snow_place, task.snow_more] = map.numbers(now.camera);
+            task.snow_more.z = f32::from(u8::from(clear.is_some()));
+            task.snow_clear = clear.unwrap_or_default();
+        }
         task.indoors = indoors(now.data, now.lamps, now.beams);
         // the squares of the pyramid reach as far as the cells a pixel takes its fog from
         let reach = 3.5 * now.width as f32 / x as f32;
@@ -214,6 +230,8 @@ impl Fog {
                 &self.made[self.current],
                 &self.made[next],
                 now.dark.map_or(&self.open, |dark| &dark.maps),
+                // never read without the numbers
+                now.snow.map_or(&to.noise.cover, |(map, _)| &map.view),
             ],
             [x.div_ceil(4), y.div_ceil(4), z.div_ceil(4)],
         );

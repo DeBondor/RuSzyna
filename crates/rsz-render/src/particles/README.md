@@ -16,7 +16,7 @@ let emitters = [
 ];
 let passing = [Passing { snow: wake.strength, leaves: 0.4, ..Passing::new(id, middle, front, speed, size) }];
 let struck = arcing.step(&strips, weather.icing(), dt);                                                  // for the sounds
-let particles = ParticleInput { emitters: &emitters, passing: &passing, arcs: arcing.arcs(), temperature };
+let particles = ParticleInput { emitters: &emitters, passing: &passing, arcs: arcing.arcs(), arcing: arcing.settings(), temperature };
 renderer.render(&Frame { particles, ..frame }, &target);
 ```
 
@@ -79,12 +79,11 @@ Looking at it: `RSZ_RENDER_PICTURES=<folder> cargo test -p rsz-render --test par
 - Sources are not given places of their own: all share one store.
 - The share of the wind a puff takes up ends at the whole wind. In the original it grows without an end.
 - `opacity_change` does not depend on the fidelity: a finer smoke lives as long as a coarse one, as it does there too.
-- The haze of the snow behind a train is made of large faint puffs, not of fog.
+- The powder of the snow near a train is puffs; the haze it leaves over the track is in the fog in depth (`sky_volume::SnowHaze`), where that is on.
 - Trains push the smoke; there nothing does.
 
 ## Missing
 
-- `data/traction_arcing.txt`, the file with other numbers for the arcs. No installation seen has it.
 - Smoke casts no shadow, neither on the ground nor on itself.
 - The shadows of lamps beyond those of the renderer (`WITH_LAMP_SHADOWS`) don't reach the puffs, and what is behind the glass of a cab is
   drawn after the glass, like all other transparent things.

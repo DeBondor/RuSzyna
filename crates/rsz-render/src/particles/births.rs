@@ -58,7 +58,7 @@ pub(crate) struct StyleData {
     pub opacity: [f32; 4],
     /// Terminal velocity, drag, 1 if it has them, kind: 0 a puff, 1 a leaf, 2 a spark.
     pub motion: [f32; 4],
-    /// Brightness, how much passing trains push it, nothing, nothing.
+    /// Brightness, how much passing trains push it, 1 for the sparks of an arc, nothing.
     pub more: [f32; 4],
 }
 
@@ -261,10 +261,14 @@ impl Stock {
         if share <= 0.0 {
             return;
         }
-        let Some(style) = self.style(
-            StyleData::of(emitter.template),
-            self.now + f64::from(LONGEST) + 1.0,
-        ) else {
+        let mut look = StyleData::of(emitter.template);
+        if let Some((_, arcing)) = wish.arc {
+            // the drag against the gravity
+            let drag = arcing.sparks_drag.max(0.01);
+            (look.motion[0], look.motion[1]) = (-9.81 / drag, drag);
+            look.more[2] = 1.0;
+        }
+        let Some(style) = self.style(look, self.now + f64::from(LONGEST) + 1.0) else {
             return;
         };
         let mut start = Start {
@@ -433,17 +437,18 @@ impl Start<'_> {
         let mut velocity = way * (draw(template.velocity) * emitter.speed) + emitter.carried;
         let mut opacity = draw(template.opacity) * emitter.opacity;
         let mut life = template.life(opacity);
-        if let Some(strength) = wish.arc {
+        if let Some((strength, arcing)) = wish.arc {
             // drops of molten copper: with the vehicle, and to all sides, a little more upwards
-            let spray = 2.0 + 8.0 * strength;
-            velocity = emitter.carried * draw([0.6, 1.0])
+            let spray = (arcing.sparks_spray[0] + arcing.sparks_spray[1] * strength).max(0.0);
+            velocity = emitter.carried * draw(arcing.sparks_carry)
                 + Vec3::new(
                     draw([-spray, spray]),
                     draw([-0.3 * spray, 0.8 * spray]),
                     draw([-spray, spray]),
                 );
             place = Vec3::new(draw([-0.05, 0.05]), draw([-0.02, 0.02]), draw([-0.05, 0.05]));
-            life = draw([0.2, 0.5 + 0.7 * strength]);
+            let [least, most, more] = arcing.sparks_life;
+            life = draw([least, (most + more * strength).max(least)]).clamp(0.01, 30.0);
             opacity = draw([0.7, 1.0]);
         }
         let mut colour = emitter
@@ -501,6 +506,7 @@ pub(crate) const DRIFT: f32 = 0.1;
 
 #[cfg(test)]
 mod tests {
+    use super::super::arc_settings::ArcSettings;
     use super::super::emitters::Emitter;
     use super::*;
 
@@ -626,7 +632,7 @@ mod tests {
             .collect();
         for index in 0..50 {
             wishes.push(Wish {
-                arc: Some(1.0),
+                arc: Some((1.0, &ArcSettings::USUAL)),
                 part: 1,
                 ..wish(&EmitterTemplate::WHEEL_SPARKS)
             });

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The animals beside the line: the machine which leads the scenery decides about them, the others are told.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use rayon::prelude::*;
 use rsz_core::glam::{DVec2, DVec3};
 use rsz_core::{End, VehicleId};
 use rsz_vehicle_def::fiz::Couplings;
@@ -23,8 +24,6 @@ use crate::rules::Rules;
 const EVERY: u64 = 5;
 /// How far from a point the triangles of the ground are looked at \[m\].
 const LOOK: f64 = 0.05;
-/// How near a platform is one, seen from its model \[m\].
-const PLATFORM: f64 = 60.0;
 /// How far lights dazzle an animal \[m\].
 const FULL_LIGHTS: f64 = 300.0;
 const DIMMED_LIGHTS: f64 = 150.0;
@@ -52,18 +51,37 @@ pub(crate) enum WildlifeState {
 
 struct Fields<'a> {
     content: &'a Content,
-    platforms: &'a [DVec3],
+    platforms: &'a [(DVec3, f64)],
 }
 
 impl Content {
-    /// Where the platforms of the scenery stand.
-    pub(crate) fn platforms(&self) -> &[DVec3] {
+    /// Where the platforms of the scenery stand, and how far each goes from there.
+    pub(crate) fn platforms(&self) -> &[(DVec3, f64)] {
         self.platforms.get_or_init(|| {
             self.with_models(|models| {
-                let platforms = models.iter();
-                let platforms =
-                    platforms.filter(|model| model.path.as_deref().is_some_and(is_platform_model));
-                platforms.map(ModelPlace::position).collect()
+                let platforms: Vec<(&ModelPlace, &str)> = models
+                    .iter()
+                    .filter_map(|model| Some((model, model.path.as_deref()?)))
+                    .filter(|(_, path)| is_platform_model(path))
+                    .collect();
+                // a platform of 400 m stands by its middle, and few models make all of them
+                let mut paths: Vec<&str> = platforms.iter().map(|(_, path)| *path).collect();
+                paths.sort_unstable();
+                paths.dedup();
+                let radii: BTreeMap<&str, f32> = paths
+                    .into_par_iter()
+                    .map(|path| (path, self.footing.radius_of(path).unwrap_or(0.0)))
+                    .collect();
+                let reach = |(model, path): (&ModelPlace, &str)| {
+                    let transform = &model.transform;
+                    let axes = [transform.x_axis, transform.y_axis, transform.z_axis];
+                    let scale = axes
+                        .map(|axis| axis.truncate().length())
+                        .into_iter()
+                        .fold(0.0, f64::max);
+                    (model.position(), f64::from(radii[path]) * scale)
+                };
+                platforms.into_iter().map(reach).collect()
             })
         })
     }
@@ -96,7 +114,7 @@ impl Land for Fields<'_> {
     fn platform(&self, point: DVec3) -> bool {
         self.platforms
             .iter()
-            .any(|platform| platform_is_near(point, *platform, PLATFORM))
+            .any(|(platform, reach)| platform_is_near(point, *platform, *reach))
     }
 }
 
@@ -365,7 +383,50 @@ fn notice(rail: &Railway, desks: &Desks, horns: &BTreeSet<VehicleId>) -> Vec<Not
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use rsz_vfs::{Layer, LayerSource, Vfs};
+
     use super::*;
+    use crate::load::{Watch, Wish};
+
+    #[test]
+    fn a_long_platform_keeps_the_animals_off_all_of_it() {
+        let folder = tempfile::tempdir().expect("a folder for a test");
+        let write = |path: &str, text: &str| {
+            let path = folder.path().join(path);
+            std::fs::create_dir_all(path.parent().expect("it is in a folder")).expect("a folder");
+            std::fs::write(path, text).expect("a file");
+        };
+        // it stands by its middle; the second one is twice as large
+        let platform = "parent: none type: mesh name: slab anim: false ambient: 255 255 255 diffuse: 255 255 255 \
+            specular: 0 0 0 selfillum: false wire: false wiresize: 1 opacity: 100 map: none maxdistance: -1 \
+            mindistance: 0 transform: 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 numverts: 3 0 \
+            0 200 1 0 0  2 200 1 0 0  0 -200 1 0 0\n";
+        write("models/peronowe/peron400.t3d", platform);
+        write(
+            "scenery/perony.scn",
+            "node -1 0 tor track normal 1000 1.435 0.25 25 20 0 flat vis none 4 none 0.2 0.5 1.1 \
+             0 0 0 0  0 0 0  0 0 0  0 0 1000 0  0 endtrack\n\
+             node -1 0 a model 5 0 500 0 peronowe/peron400.t3d none endmodel\n\
+             node -1 0 b model 5 0 5000 0 peronowe/peron400.t3d none scale 2 2 2 endmodel\n",
+        );
+        let layer = Layer::scan(LayerSource::installation(folder.path())).expect("it was just written");
+        let files = Vfs::new(vec![Arc::new(layer)]).expect("one layer");
+        let wish = Wish {
+            scenery: "perony.scn".into(),
+            ..Wish::default()
+        };
+        let content = Content::load(files, &wish, &Watch::new()).expect("it can be read");
+        let fields = Fields {
+            content: &content,
+            platforms: content.platforms(),
+        };
+        // 100 m from the end of the platform, which reaches 200 m from its place
+        let beside = |z: f64| fields.platform(DVec3::new(5.0, 0.0, z));
+        assert!(beside(790.0) && !beside(810.0), "{:?}", content.platforms());
+        assert!(beside(5490.0) && !beside(5510.0), "{:?}", content.platforms());
+    }
 
     #[test]
     fn the_height_of_a_slope() {

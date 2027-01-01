@@ -15,17 +15,22 @@ mod kernels;
 mod layers;
 mod made;
 mod noise;
+mod snow_haze;
+mod snow_map;
 
 use glam::{DVec2, Vec2, Vec3, Vec4};
 
 use crate::effects::slots::{Slot, Uniform, uniform_buffer};
 use crate::effects::{Effect, Look, Needs, Setup, Slots, Steps, Switches, Work};
+use crate::frame::Shelter;
 use crate::gpu::Gpu;
 use crate::settings::{Quality, Settings};
 use crate::shaders::Program;
+use crate::uniforms::to_box;
 
 pub(crate) use beams::beams;
 pub use layers::{CloudLayer, CloudShape, MOST_LAYERS, layers_of};
+pub use snow_haze::{SnowHaze, Stir};
 
 use beams::Beams;
 use clouds::Clouds;
@@ -35,6 +40,7 @@ use kernels::Doing;
 use layers::{Sky, number};
 use made::Made;
 use noise::Noise;
+use snow_map::SnowMap;
 
 /// The clouds, the fog and the shafts of light in depth.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,6 +80,8 @@ pub struct SkyVolumeSettings {
     pub fog_share: f32,
     /// The fog of a pixel is smoothed over the cells around, against steps in shafts of light.
     pub fog_smooth: bool,
+    /// Side of the map of the snow trains leave in the air, which the fog has in it, texels; 0: none. It is 768 m wide.
+    pub snow_haze: u32,
 }
 
 impl SkyVolumeSettings {
@@ -97,6 +105,7 @@ impl SkyVolumeSettings {
             fog_dark: true,
             fog_share: 0.1,
             fog_smooth: true,
+            snow_haze: 256,
         };
         match quality {
             Quality::Low => Self {
@@ -153,6 +162,11 @@ impl SkyVolumeSettings {
             fog_distance: number(self.fog_distance, 1500.0, 50.0, 10_000.0),
             fog_lamps: number(self.fog_lamps, 1.0, 0.0, 100.0),
             fog_share: number(self.fog_share, 0.1, 0.02, 1.0),
+            snow_haze: if self.snow_haze == 0 {
+                0
+            } else {
+                self.snow_haze.clamp(64, 1024)
+            },
             ..self
         }
     }
@@ -181,6 +195,10 @@ pub struct SkyVolumeInput<'a> {
     /// Dust in the boxes of [`Weather::dry`](crate::frame::Weather::dry), which shows the sun coming in through windows: the share of
     /// the light it sends aside in a metre, 0 to 1. A cab has 0.005, an old hall 0.03.
     pub dust: f32,
+    /// The snow trains threw up.
+    pub snow: Option<&'a SnowHaze>,
+    /// The air in this box is clear of it: the vehicle the camera is in.
+    pub snow_clear: Option<Shelter>,
 }
 
 /// The effects.
@@ -190,6 +208,8 @@ pub(crate) struct SkyVolume {
     noise: Option<Noise>,
     clouds: Option<Clouds>,
     fog: Option<Fog>,
+    /// Made when the first snow flies.
+    snow: Option<SnowMap>,
     buffer: Option<wgpu::Buffer>,
     /// Of this frame.
     air: AirData,
@@ -264,10 +284,45 @@ impl SkyVolume {
         };
         // beams fill `clouds.w`
         sees < least
+            || self.snow_there().is_some()
             || frame.fog.ground.is_some()
             || frame.weather.rain.max(frame.weather.snow) > 0.0
             || (input.dust > 0.0 && !frame.weather.dry.is_empty())
             || (data.clouds.w > 0.0 && data.key_colour.w < 0.5)
+    }
+
+    /// The map of the snow in the air, if there is any on it.
+    fn snow_there(&self) -> Option<&SnowMap> {
+        self.snow.as_ref().filter(|map| map.is_there())
+    }
+
+    /// Goes on to the snow in the air of a frame.
+    fn follow_snow(&mut self, look: &Look<'_>) {
+        let side = look.settings.sky_volume.snow_haze;
+        let haze = look
+            .frame
+            .sky_volume
+            .snow
+            .filter(|_| side > 0 && self.fog.is_some());
+        let Some(haze) = haze else {
+            self.snow = None;
+            return;
+        };
+        if haze.is_empty() && self.snow_there().is_none() {
+            return;
+        }
+        if self.snow.as_ref().is_some_and(|map| map.side() != side) {
+            self.snow = None;
+        }
+        // where the fog leaves 2 % of the light nothing is seen
+        let fog = look.frame.fog.visibility;
+        let sight = f64::from(look.settings.sky_volume.fog_distance.min(if fog > 0.0 {
+            2.0 * fog
+        } else {
+            f32::MAX
+        }));
+        let map = self.snow.get_or_insert_with(|| SnowMap::new(look.gpu, side));
+        map.update(look.gpu, haze, look.camera.position, sight);
     }
 
     /// What the shaders get to know in this frame, but for the place of the map of the shade.
@@ -424,6 +479,7 @@ impl Effect for SkyVolume {
     fn prepare(&mut self, work: &mut Work<'_, '_>) {
         let look = work.scene.look;
         self.bound = Bound::Around;
+        self.follow_snow(look);
         self.thick = self.is_thick(look, work.scene.data);
         self.air = self.describe(look, work.scene.data.sun_disc.w);
         self.keep_made(look);
@@ -544,6 +600,11 @@ impl Effect for SkyVolume {
                     .filter(|_| shaded)
                     .map(|clouds| clouds.shade.map()),
                 dark: self.dark.as_ref().filter(|_| settings.fog_dark),
+                snow: self.snow.as_ref().filter(|map| map.is_there()).map(|map| {
+                    let clear = look.frame.sky_volume.snow_clear;
+                    (map, clear.map(|clear| to_box(&clear, look.camera.position)))
+                }),
+                camera: look.camera.position,
                 width: look.drawn.0,
             };
             let mark = work.timers.start(work.encoder, "fog in depth");

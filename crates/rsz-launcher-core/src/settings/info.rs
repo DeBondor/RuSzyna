@@ -145,6 +145,7 @@ pub(super) const SETTINGS: &[Entry] = &[
         "graphics.line_dust",
         Kind::Choice(&["off", "dust", "dust_and_snow"]),
     ),
+    advanced("graphics.wire_shadows", Kind::Switch),
     advanced("graphics.grass_everywhere", Kind::Switch),
     advanced("graphics.fireworks", Kind::Switch),
     advanced("graphics.trees_for_flat", Kind::Switch),

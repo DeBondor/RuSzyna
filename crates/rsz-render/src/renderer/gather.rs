@@ -6,7 +6,7 @@ use glam::DVec3;
 use crate::buffers::Growing;
 use crate::collect::{Collector, Eye};
 use crate::effects::{Effects, Look};
-use crate::frame::Frame;
+use crate::frame::{Frame, WireCasts};
 use crate::globe::on_globe;
 use crate::gpu::Gpu;
 use crate::laps::Laps;
@@ -292,6 +292,7 @@ impl Buffers {
                 wires.push(Wires {
                     buffer: buffer.clone(),
                     count: section.wire_count,
+                    casts: false,
                     place,
                     away: (centre.length() - section.ball(), centre.length() + section.ball()),
                 });
@@ -309,6 +310,12 @@ impl Buffers {
             wires.push(Wires {
                 buffer: self.wires.buffer.clone(),
                 count: moving.len() as u32,
+                casts: look.settings.wire_shadows
+                    && look
+                        .frame
+                        .wires
+                        .iter()
+                        .any(|wire| wire.casts != WireCasts::Nothing),
                 place,
                 away: (0.0, f32::INFINITY),
             });

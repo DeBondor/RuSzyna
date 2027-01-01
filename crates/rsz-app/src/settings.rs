@@ -157,6 +157,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     if let Some(memory) = own.memory {
         made.memory_budget = u64::from(memory) << 20;
     }
+    made.wire_shadows = own.wire_shadows;
     made.line_dust = rsz_render::dust::LineDustSettings {
         on: own.line_dust != LineDust::Off,
         snow: own.line_dust == LineDust::DustAndSnow,

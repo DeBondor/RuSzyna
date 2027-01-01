@@ -61,6 +61,7 @@ pub fn input<'a>(weather: &WeatherScene, layers: &'a [CloudLayer]) -> SkyVolumeI
         seed: air.seed,
         patchiness: air.patchiness.clamp(0.0, 1.0),
         dust: DUST,
+        ..SkyVolumeInput::default()
     }
 }
 

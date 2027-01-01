@@ -79,6 +79,8 @@ pub(crate) struct MaterialLook {
 #[derive(Debug)]
 pub(crate) struct MaterialSlot {
     pub desc: MaterialDesc,
+    /// What it becomes as soon as the textures of that are there: [`Resources::alter`].
+    next: Option<Box<MaterialDesc>>,
     /// That of its description.
     pub colour: Option<Tint>,
     pub look: MaterialLook,
@@ -311,6 +313,7 @@ impl Resources {
         self.materials.push(MaterialSlot {
             colour: desc.colour.map(|colour| Tint::new(colour.truncate())),
             desc,
+            next: None,
             look: MaterialLook::default(),
             looks: None,
             group: None,
@@ -319,6 +322,19 @@ impl Resources {
             checked: 0,
         });
         MaterialId(self.materials.len() as u32 - 1)
+    }
+
+    /// Makes another thing of a material, for all which have it. What is seen keeps its old look until the new textures are there.
+    pub fn alter(&mut self, material: MaterialId, desc: MaterialDesc) {
+        if let Some(slot) = self.materials.get_mut(material.index()) {
+            slot.next = (slot.desc != desc).then(|| Box::new(desc));
+        }
+    }
+
+    /// What a material is, or is about to be.
+    pub fn description(&self, material: MaterialId) -> Option<&MaterialDesc> {
+        let slot = self.materials.get(material.index())?;
+        Some(slot.next.as_deref().unwrap_or(&slot.desc))
     }
 
     /// Gives a material its other looks: an instance has one of `looks`, by [`Instance::variant`](crate::frame::Instance::variant).
@@ -532,6 +548,18 @@ impl Resources {
         }
         if slot.checked != frame {
             slot.checked = frame;
+            if let Some(next) = slot.next.take() {
+                for texture in next.textures.into_iter().flatten() {
+                    self.textures.see(texture, frame, distance);
+                }
+                if look_of(&next, &self.textures).ready {
+                    slot.colour = next.colour.map(|colour| Tint::new(colour.truncate()));
+                    slot.desc = *next;
+                    (slot.group, slot.generations) = (None, None);
+                } else {
+                    slot.next = Some(next);
+                }
+            }
             slot.look = look_of(&slot.desc, &self.textures);
             if slot.look.ready {
                 self.bind(id);
@@ -738,9 +766,11 @@ fn look_of(desc: &MaterialDesc, textures: &Textures) -> MaterialLook {
         translucent: opacity == 0.0 || wiped || water,
         // with an opacity of nothing in its file all of it would be solid
         cut_out: desc.opacity.is_none() && has_alpha && desc.features.has(Features::CUT_OUT),
-        holes: desc.opacity.is_none_or(|given| given > 0.0)
-            && !desc.features.has(Features::WHOLE)
-            && texture.is_none_or(|texture| texture.holes),
+        // what gives way to blades of grass is left out pixel by pixel, which only things with holes are
+        holes: desc.features.has(Features::BEYOND_BLADES)
+            || desc.opacity.is_none_or(|given| given > 0.0)
+                && !desc.features.has(Features::WHOLE)
+                && texture.is_none_or(|texture| texture.holes),
         two_sided,
         moves,
         shadow_rank: desc.shadow_rank,

@@ -65,7 +65,8 @@ What the processor spends was not measured.
 
 ## Missing
 
-- Insects on the glass. Materials with `bugs_windscreen` get the water like the others.
+- Insects are a mesh of the application before the glass (`rsz-app`, `stage/effects/glass.rs`), not a part of the shader: the grease of one does
+  not blur what is behind it. Materials with `bugs_windscreen` get the water like the others.
 - Only one cab at a time has water that runs.
 - Water doesn't go from one pane to the next, and a bent pane is as flat as its plane for the weight and the air.
 - Drops show the opaque things behind them, not wires, smoke or rain.

@@ -234,6 +234,7 @@ impl Made {
                         buffers: &buffers,
                         samples: setup.shape.samples,
                         cull: true,
+                        lines: false,
                         shadows: false,
                         switches: setup.shape.switches,
                     },

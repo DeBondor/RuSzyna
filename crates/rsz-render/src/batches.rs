@@ -207,9 +207,9 @@ impl Draw {
 }
 
 fn rank(key: u64, known: Known, page: u64) -> u64 {
-    // 21 bits of features, 3 of `Known` and its 2 highest
+    // 22 bits of features, 3 of `Known` and its 2 highest
     let bits = u64::from(known.0);
-    let known = bits & 0x1f_ffff | (bits >> 24 & 7) << 21 | (bits >> 30 & 3) << 24;
+    let known = bits & 0x3f_ffff | (bits >> 24 & 7) << 22 | (bits >> 30 & 3) << 25;
     key >> 61 << 61 | known << 16 | page
 }
 

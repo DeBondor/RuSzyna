@@ -420,6 +420,8 @@ sections! {
         laid_models: Option<LaidModels> = None,
         /// Dust, and snow in winter, on the poles and the fittings of overhead lines.
         line_dust: LineDust = LineDust::Off,
+        /// The wires near the camera cast shadows of the sun.
+        wire_shadows: bool = true,
         /// Grass grows also on sceneries which know nothing of it, by the names of their textures.
         grass_everywhere: bool = false,
         /// Fireworks in the night of the New Year's Eve, from 23:45 to 00:07.

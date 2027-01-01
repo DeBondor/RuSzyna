@@ -9,9 +9,10 @@ use rsz_core::glam::{DVec3, Mat4, Vec2, Vec3};
 use rsz_core::{End, Frame, VehicleId};
 use rsz_model::{Model, Surface};
 use rsz_physics::cab::wipers::mask_channel_wiper;
+use rsz_render::material::{Features, MaterialDesc, Role};
 use rsz_render::mesh::MeshVertex;
 use rsz_render::windscreen::{Blade, Glass as Pane3d, Panes, WetCab};
-use rsz_render::{MaterialId, ModelId, PreparedModel, TextureId};
+use rsz_render::{MaterialId, ModelId, PreparedModel, Resources, TextureId};
 use rsz_texture::Image;
 use rsz_vehicle::own_wipers::has_own;
 use rsz_wildlife::glass::{
@@ -29,6 +30,8 @@ const CELL: f32 = 0.016;
 const MOST_MARKS: usize = 1500;
 /// The marks are made anew at most so often, seconds.
 const ANEW: f32 = 2.0;
+/// The same while the wipers go.
+const WIPED: f32 = 0.15;
 /// Marks lie this far before the glass, metres.
 const BEFORE: f32 = 0.004;
 /// The most blades the renderer takes.
@@ -148,15 +151,50 @@ fn field_at(image: &Image, uv: Vec2) -> [f32; BLADES] {
     })
 }
 
+/// What the marks of insects are drawn with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MarkMaterials {
+    /// The dried drops.
+    pub drops: MaterialId,
+    /// The four pictures of an insect, two by two. Without them it is a blot, too.
+    pub pictures: Option<MaterialId>,
+}
+
+/// The pictures of the insects on glass and how they stand out of it, as an installation has them.
+const PICTURES: [&str; 2] = ["fx/bugs-atlas", "fx/bugs_normalmap"];
+
+impl MarkMaterials {
+    /// Makes them. `file`: where the file of a texture is.
+    pub fn make(resources: &mut Resources, drops: MaterialId, file: impl Fn(&str) -> Option<String>) -> Self {
+        let pictures = file(PICTURES[0]).map(|colour| {
+            let mut desc = MaterialDesc {
+                // one sees through the wings
+                opacity: Some(0.0),
+                specular: Some(0.45),
+                glossiness: 20.0,
+                ..MaterialDesc::default()
+            }
+            .with(Role::Diffuse, resources.texture(&colour, Role::Diffuse));
+            if let Some(relief) = file(PICTURES[1]) {
+                desc.features = desc.features | Features::NORMAL;
+                desc = desc.with(Role::Normal, resources.texture(&relief, Role::Normal));
+            }
+            resources.material(desc)
+        });
+        Self { drops, pictures }
+    }
+}
+
 /// The marks of the insects on all panes as one model.
 pub fn marks_of(
     glass: &GlassOfCab,
     insects: &GlassInsects,
     cab: End,
     mask: Option<&Image>,
-    material: MaterialId,
+    materials: MarkMaterials,
 ) -> PreparedModel {
-    let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+    // the blots, and the pictures
+    let mut made = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
     for (number, pane) in glass.panes.list().iter().enumerate() {
         let field = |x: f32, y: f32| {
             let uv = glass.at(number, Vec2::new(x, y));
@@ -180,22 +218,54 @@ pub fn marks_of(
             };
             let flat = (centre * 2.0 - 1.0) * pane.half;
             let place = pane.centre + pane.right * flat.x + pane.up * flat.y + pane.out * (BEFORE + out);
-            let half = splat.size * pane.half.x * splat.fresh.sqrt();
-            blot(
-                &splat,
-                place,
-                [pane.right, pane.up, pane.out],
-                half,
-                &mut vertices,
-                &mut indices,
-            );
+            let half = splat.size * pane.half.x;
+            let axes = [pane.right, pane.up, pane.out];
+            let [(blots, blot_corners), (pictures, picture_corners)] = &mut made;
+            if splat.kind == MarkKind::Speck || materials.pictures.is_none() {
+                let half = half * splat.fresh.sqrt();
+                blot(&splat, place, axes, half, blots, blot_corners);
+            } else {
+                picture(&splat, place, axes, half, pictures, picture_corners);
+            }
         }
     }
     let mut model = PreparedModel::default();
-    if !indices.is_empty() {
-        model.add_mesh(&vertices, &indices, material);
+    let materials = [Some(materials.drops), materials.pictures];
+    for ((vertices, indices), material) in made.iter().zip(materials) {
+        if let Some(material) = material.filter(|_| !indices.is_empty()) {
+            model.add_mesh(vertices, indices, material);
+        }
     }
     model
+}
+
+/// An insect as one of the four pictures.
+fn picture(
+    splat: &Splat,
+    place: Vec3,
+    [right, up, out]: [Vec3; 3],
+    half: f32,
+    vertices: &mut Vec<MeshVertex>,
+    indices: &mut Vec<u32>,
+) {
+    let half = half * (0.7 + 0.3 * splat.fresh.clamp(0.0, 1.0));
+    let tile = Vec2::new(f32::from(splat.picture & 1), f32::from(splat.picture >> 1 & 1)) * 0.5;
+    let turn = Vec2::from_angle(splat.angle);
+    let first = vertices.len() as u32;
+    for corner in [Vec2::ZERO, Vec2::X, Vec2::ONE, Vec2::Y] {
+        let mut at = (corner * 2.0 - 1.0) * half * Vec2::new(1.0, splat.shape.clamp(0.3, 3.0));
+        if splat.mirrored {
+            at.x = -at.x;
+        }
+        let at = turn.rotate(at);
+        vertices.push(MeshVertex {
+            position: place + right * at.x + up * at.y,
+            normal: out,
+            uv: tile + corner * 0.5,
+        });
+    }
+    // seen from both sides
+    indices.extend([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2].map(|corner| first + corner));
 }
 
 /// A blot with a ragged edge, a little different for each of the four pictures of a mark.
@@ -344,7 +414,8 @@ impl Glass {
         let met = self.insects.met()[end];
         let changed = (met - self.made_of).abs() > (self.made_of * 0.02).max(1.0) || met < self.made_of;
         let wiped = met > 0.0 && wipers.iter().any(|wiper| wiper.place > 0.0);
-        if self.since < ANEW || !(changed || wiped) {
+        // what a blade goes over is gone at once
+        if self.since < if wiped { WIPED } else { ANEW } || !(changed || wiped) {
             return false;
         }
         (self.since, self.made_of) = (0.0, met);
@@ -544,6 +615,45 @@ mod tests {
                 .iter()
                 .all(|vertex| vertex.position.distance(Vec3::Z) < 0.02)
         );
+    }
+
+    #[test]
+    fn an_insect_has_its_own_quarter_of_the_pictures() {
+        let splat = |picture: u8, mirrored: bool| Splat {
+            kind: MarkKind::Insect,
+            center: [0.5; 2],
+            size: 0.02,
+            shape: 1.0,
+            angle: 0.7,
+            mirrored,
+            picture,
+            tone: 1.0,
+            fresh: 1.0,
+        };
+        for (number, low) in [(0, [0.0, 0.0]), (1, [0.5, 0.0]), (2, [0.0, 0.5]), (3, [0.5, 0.5])] {
+            for mirrored in [false, true] {
+                let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+                let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+                picture(
+                    &splat(number, mirrored),
+                    Vec3::Z,
+                    axes,
+                    0.01,
+                    &mut vertices,
+                    &mut indices,
+                );
+                assert_eq!((vertices.len(), indices.len()), (4, 12));
+                let uv = |index: usize| vertices[index].uv;
+                assert_eq!((uv(0), uv(2)), (Vec2::from(low), Vec2::from(low) + 0.5));
+                // as wide as it is told to be, and turned over when it is mirrored
+                let (along, across) = (
+                    vertices[1].position - vertices[0].position,
+                    vertices[3].position - vertices[0].position,
+                );
+                assert!((along.length() - 0.02).abs() < 1e-6, "{along}");
+                assert_eq!(along.cross(across).z < 0.0, mirrored);
+            }
+        }
     }
 
     #[test]

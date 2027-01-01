@@ -13,6 +13,7 @@ use glam::{DVec2, DVec3, Vec3};
 
 use super::kinds::GrassKind;
 use super::tiles::{Ground, MOST_KINDS, Strip};
+use crate::material::{Features, MaterialDesc};
 
 /// The side of the squares old ground is cut into for its grass, metres.
 pub const CLASSIC_SIDE: f64 = 64.0;
@@ -335,6 +336,17 @@ pub fn clump_of(points: [DVec3; 3]) -> Option<DVec3> {
     // a little over 3 m: high above the zero the corners are rounded
     ((0.3..=3.05).contains(&height) && across <= 4.05)
         .then(|| DVec3::new((low.x + high.x) * 0.5, low.y, (low.z + high.z) * 0.5))
+}
+
+impl MaterialDesc {
+    /// On the crossed planes of a clump of grass where blades grow in their place: they come in between the distance the blades begin to
+    /// thin out at and the one they end at, metres.
+    #[must_use]
+    pub fn beyond_blades(mut self, from: f32, to: f32) -> Self {
+        self.features = self.features | Features::BEYOND_BLADES;
+        self.effects = Vec3::new(from, to.max(from + 0.1), 0.0);
+        self
+    }
 }
 
 /// The clumps of grass of an old scenery, crossed pictures, to be drawn as blades near the camera and as they are beyond.

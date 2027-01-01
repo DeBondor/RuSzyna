@@ -64,6 +64,8 @@ struct Step {
     // of what is seen: a place is inside when dot(xyz, place) + w >= 0. The last one looks along the view
     planes: array<vec4f, 5>,
     trains: array<Train, 16>,
+    // of the sparks of an arc from hot to dying
+    glow: array<vec4f, 4>,
 }
 
 // what is drawn of a particle, as attributes of an instance
@@ -307,11 +309,11 @@ fn cs_sort(@builtin(global_invocation_id) id: vec3u) {
 }
 
 // the light of glowing copper or steel, from white over yellow to red
-fn glow(heat: f32) -> vec3f {
-    let hot = vec3f(3.7, 3.3, 2.5);
-    let warm = vec3f(2.7, 1.27, 0.28);
-    let cool = vec3f(1.57, 0.34, 0.036);
-    let dying = vec3f(0.6, 0.06, 0.004);
+fn glow(heat: f32, of_arc: bool) -> vec3f {
+    let hot = select(vec3f(3.7, 3.3, 2.5), now.glow[0].rgb, of_arc);
+    let warm = select(vec3f(2.7, 1.27, 0.28), now.glow[1].rgb, of_arc);
+    let cool = select(vec3f(1.57, 0.34, 0.036), now.glow[2].rgb, of_arc);
+    let dying = select(vec3f(0.6, 0.06, 0.004), now.glow[3].rgb, of_arc);
     let x = clamp(1.0 - heat, 0.0, 1.0) * 3.0;
     return mix(mix(hot, warm, min(x, 1.0)), mix(cool, dying, clamp(x - 2.0, 0.0, 1.0)), clamp(x - 1.0, 0.0, 1.0));
 }
@@ -334,7 +336,7 @@ fn cs_order(@builtin(global_invocation_id) id: vec3u) {
         let heat = it.opacity * (1.0 - part);
         out.place = vec4f(place, it.size);
         out.shape = vec4f(-it.velocity * now.origin.w, 0.0);
-        out.colour = vec4f(glow(heat), 1.0);
+        out.colour = vec4f(glow(heat, style.more.z > 0.5), 1.0);
         shown[now.counts.z + id.x - draws[1]] = out;
         return;
     }

@@ -87,7 +87,8 @@ let kind = GrassKind { ground: Some(material), ..ClassicGrass::Green.kind() };
 ```
 
 In winter, when the textures show snow, the application leaves the squares out. `clump_of` finds the crossed pictures of grass among
-triangles and `Clumps` makes grass of them; the application then draws the pictures only from the reach of the blades on.
+triangles and `Clumps` makes grass of them; the application then draws the pictures only from the reach of the blades on (`MaterialDesc::beyond_blades`: each triangle fades in by its distance;
+the original cuts them into shapes of 16 m).
 
 ## Trees
 

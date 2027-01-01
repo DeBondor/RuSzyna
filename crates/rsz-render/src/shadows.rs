@@ -54,7 +54,7 @@ impl Casts {
 
 /// The maps of the sun from this one on are drawn in every second frame, and of fast frames in fewer still, for most of what they show is far
 /// away.
-const FAR_MAPS: usize = 2;
+pub(crate) const FAR_MAPS: usize = 2;
 /// But only while the frames follow each other as fast as that, seconds: else the shadow of a fast train would tremble.
 const FAST: f32 = 1.0 / 50.0;
 /// How much the way to the sun and the way the camera looks may change until a map comes again.

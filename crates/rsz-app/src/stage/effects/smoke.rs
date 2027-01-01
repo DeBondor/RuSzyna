@@ -5,11 +5,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use rsz_core::Frame;
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_render::ModelId;
+use rsz_render::frame::Shelter;
 use rsz_render::particles::{
-    Arcing, ElectricArc, Emitter, EmitterTemplate, Passing, Strip, Struck, WireWeather,
+    ARC_FILE, ArcSettings, Arcing, ElectricArc, Emitter, EmitterTemplate, Passing, Strip, Struck, WireWeather,
 };
+use rsz_render::sky_volume::{SnowHaze, Stir};
 use rsz_text::Diagnostics;
 use rsz_vehicle::snow_wake;
 use rsz_vehicle_def::fiz::EngineKind;
@@ -18,6 +21,7 @@ use rsz_vfs::Vfs;
 use super::Round;
 use super::known::Known;
 use crate::stage::ids;
+use crate::stage::trains::shelter;
 use crate::world::scene::{VehicleModel, VehicleScene, WeatherScene};
 
 /// Vehicles nearer than this stir the air, metres.
@@ -28,6 +32,8 @@ const ARCS: f64 = 1500.0;
 const LOOK: f32 = 1.0;
 /// Snow thinner than this doesn't fly, metres.
 const THIN: f32 = 0.01;
+/// From the camera to the corners of the map of the snow in the air, metres.
+const HAZE_SIGHT: f64 = 543.0;
 
 /// A source of smoke as it is now.
 #[derive(Clone, Debug)]
@@ -53,20 +59,37 @@ pub struct Smoke {
     arcing: Arcing,
     struck: Vec<Struck>,
     look_in: f32,
+    /// The snow in the air over the tracks, and where the camera was.
+    snow: SnowHaze,
+    eye: DVec3,
+    /// The vehicle the player is in, whose air is clear of it.
+    ridden: Option<Shelter>,
 }
 
-impl Default for Smoke {
-    fn default() -> Self {
+impl Smoke {
+    /// With the arcs as the installation wants them.
+    pub fn new(files: &Vfs, diagnostics: &Diagnostics) -> Self {
         Self {
             templates: HashMap::new(),
             chimneys: Vec::new(),
             engines: Vec::new(),
             passing: Vec::new(),
-            arcing: Arcing::new(0),
+            arcing: Arcing::new(0).with_settings(arcs_of(files, diagnostics)),
             struck: Vec::new(),
             look_in: 0.0,
+            snow: SnowHaze::default(),
+            eye: DVec3::ZERO,
+            ridden: None,
         }
     }
+}
+
+/// The numbers of the arcs, out of the file of the installation if it has one.
+fn arcs_of(files: &Vfs, diagnostics: &Diagnostics) -> ArcSettings {
+    let bytes = files.find(ARC_FILE).and_then(|file| file.read().ok());
+    bytes.map_or(ArcSettings::USUAL, |bytes| {
+        ArcSettings::parse(&String::from_utf8_lossy(&bytes), diagnostics)
+    })
 }
 
 /// The colour of what comes out of the chimney of a steam locomotive, from white steam to the smoke of coal.
@@ -117,6 +140,57 @@ impl Smoke {
             }
         }
         self.step_arcs(round);
+        self.step_snow(round);
+    }
+
+    /// The snow in the air goes on: where there is none to fly there is nothing to do.
+    fn step_snow(&mut self, round: &Round<'_>) {
+        if !round.draws_snow_haze {
+            self.snow.clear();
+            return;
+        }
+        let weather = &round.scene.weather;
+        let went = round.eye.distance(std::mem::replace(&mut self.eye, round.eye));
+        let flies =
+            weather.air.snow.depth >= THIN || round.scene.vehicles.iter().any(|it| it.works.snow > 0.0);
+        if (!flies && self.snow.is_empty()) || round.dt <= 0.0 {
+            return;
+        }
+        let reach = SnowHaze::reach(
+            HAZE_SIGHT.min(2.0 * f64::from(weather.visibility)),
+            went / f64::from(round.dt),
+        );
+        let stirs = |vehicle: &VehicleScene| {
+            let away = vehicle.motion.pose.position.distance(round.eye) - 0.5 * vehicle.kind.length();
+            if away >= reach {
+                return None;
+            }
+            let by = passing(vehicle, weather);
+            (by.snow > 0.0).then_some(Stir {
+                middle: by.middle,
+                front: by.front,
+                speed: by.speed,
+                size: by.size,
+                strength: by.snow,
+            })
+        };
+        let stirs: Vec<Stir> = round.scene.vehicles.iter().filter_map(stirs).collect();
+        self.snow.step(&stirs, weather.wind, round.dt);
+        self.ridden = match round.scene.player.map(|player| player.frame) {
+            Some(Frame::Vehicle(id)) => round.scene.vehicle(id),
+            _ => None,
+        }
+        .map(|vehicle| shelter(&vehicle.kind, &vehicle.motion.pose));
+    }
+
+    /// The snow in the air over the tracks, if there is any.
+    pub fn snow_haze(&self) -> Option<&SnowHaze> {
+        (!self.snow.is_empty()).then_some(&self.snow)
+    }
+
+    /// The box of the vehicle the player is in.
+    pub fn ridden(&self) -> Option<Shelter> {
+        self.ridden
     }
 
     fn look_for_chimneys(&mut self, round: &Round<'_>) {
@@ -211,7 +285,7 @@ impl Smoke {
                 overcast: weather.overcast,
                 ice: Some(weather.air.snow.wire_ice_total()),
             }
-            .icing()
+            .icing(self.arcing.settings())
         };
         self.struck = self.arcing.step(&strips, icing, round.dt);
     }
@@ -233,6 +307,11 @@ impl Smoke {
     /// The arcs which burn.
     pub fn arcs(&self) -> &[ElectricArc] {
         self.arcing.arcs()
+    }
+
+    /// How they look.
+    pub fn arcing(&self) -> &ArcSettings {
+        self.arcing.settings()
     }
 
     /// The arcs which struck in the last picture, by the number of the vehicle times 16 and that of the pantograph, for their sounds.

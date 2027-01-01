@@ -10,6 +10,9 @@ use rsz_track::look::{ChunkId, Level};
 
 use super::*;
 use crate::stage::book::Use;
+use rsz_render::Resources;
+
+use crate::stage::line::growth::clump_kind;
 use crate::stage::line::rails::{self, Round};
 
 impl Stage {
@@ -52,6 +55,48 @@ impl Stage {
         }
         self.ahead = ahead;
         self.drop_models(renderer, gone, None);
+    }
+
+    /// The materials of the clumps of grass where blades stand in their place, or none, and the ground made anew with them.
+    pub(super) fn want_clumps(&mut self, resources: &mut Resources) {
+        let blades = self.reach.grass.map(|reach| (reach as f32 * 0.6, reach as f32));
+        self.book.set_blades(resources, blades);
+        let had = !self.clump_materials.is_empty();
+        let clumps: Vec<Option<MaterialId>> = match blades {
+            Some(_) => (self.content.ground.surfaces.iter())
+                .zip(&self.content.ground_materials)
+                .map(|(surface, spec)| {
+                    clump_kind(surface)?;
+                    Some(self.book.make(resources, spec.as_ref()?, Use::Clump))
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let has = clumps.iter().any(Option::is_some);
+        self.clump_materials = Arc::new(if has { clumps } else { Vec::new() });
+        if has != had {
+            let plots: Vec<Plot> = self.ground.keys().copied().collect();
+            plots.into_iter().for_each(|plot| self.ask_ground(plot, 0.0));
+        }
+    }
+
+    /// Has the materials read again which have something for another season or weather than it was, and the grass made for the season.
+    pub(super) fn follow_season(&mut self, scene: &Scene) {
+        let now = self.content.conditions_in(&scene.weather);
+        if now == self.conditions || self.changing_materials {
+            return;
+        }
+        if now.season != self.conditions.season {
+            self.growth.set_season(now.season);
+            // the squares of the grass are looked for again
+            self.looked_from = None;
+        }
+        self.conditions = now;
+        self.changing_materials = true;
+        let content = Arc::clone(&self.content);
+        self.jobs.give(0.0, move || {
+            Some(Answer::Materials(content.materials.change(now)))
+        });
     }
 
     pub(super) fn take_ground(&mut self, renderer: &mut Renderer, plot: Plot, parts: Vec<GroundPart>) {

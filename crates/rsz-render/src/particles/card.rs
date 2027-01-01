@@ -5,6 +5,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3, Vec4, Vec4Swizzles};
 
+use super::arc_settings::ArcSettings;
 use super::arcing::ElectricArc;
 use super::births::{Air, Budget, STYLES, Sight, Stock, StyleData};
 use super::emitters::{Passing, wishes};
@@ -61,6 +62,7 @@ struct StepData {
     origin: Vec4,
     planes: [Vec4; 5],
     trains: [TrainData; TRAINS],
+    glow: [[f32; 4]; 4],
 }
 
 /// What is drawn of a particle: `Shown` of the shaders.
@@ -364,7 +366,7 @@ impl Smoke {
         wishes(
             input.emitters,
             input.passing,
-            input.arcs,
+            (input.arcs, input.arcing),
             camera,
             settings.wake_distance,
             &mut all,
@@ -384,7 +386,10 @@ impl Smoke {
         };
         let budget = Budget {
             puffs: settings.puffs,
-            sparks: settings.sparks,
+            // the file of an installation can only ask for fewer than usual: the card has no room for more
+            sparks: (settings.sparks as f32
+                * (input.arcing.sparks_max / ArcSettings::USUAL.sparks_max).clamp(0.0, 1.0))
+                as u32,
             layers: settings.layers,
             density: settings.density,
         };
@@ -424,6 +429,7 @@ impl Smoke {
             origin: origin.extend(STREAK),
             planes: planes(&look.view.clip),
             trains: [TrainData::default(); TRAINS],
+            glow: look.frame.particles.arcing.glow(),
         };
         data.trains[..trains.len()].copy_from_slice(&trains);
         gpu.queue.write_buffer(&self.step, 0, bytemuck::bytes_of(&data));
@@ -533,7 +539,7 @@ impl Smoke {
         let (time, camera) = (look.frame.time, look.camera.position);
         let mut streaks = Vec::new();
         for arc in arcs(look.frame.particles.arcs, camera) {
-            arc_streaks(arc, time, camera, &mut streaks);
+            arc_streaks(arc, look.frame.particles.arcing, time, camera, &mut streaks);
         }
         self.streaks.write(look.gpu, &streaks);
         streaks.len() as u32
@@ -548,14 +554,27 @@ fn arcs(arcs: &[ElectricArc], camera: DVec3) -> impl Iterator<Item = &ElectricAr
 }
 
 /// Five short zigzags from the contact, others with each flicker, and the glow around them.
-fn arc_streaks(arc: &ElectricArc, time: f64, camera: DVec3, streaks: &mut Vec<ShownData>) {
+fn arc_streaks(
+    arc: &ElectricArc,
+    settings: &ArcSettings,
+    time: f64,
+    camera: DVec3,
+    streaks: &mut Vec<ShownData>,
+) {
     let centre = (arc.position - camera).as_vec3();
-    let bright = arc.brightness(time);
+    let bright = arc.brightness(time, settings);
     let mut dice = rsz_core::Rng::named(arc.id ^ (time * 30.0) as u64, "arc");
     let mut draw = || dice.range(-1.0, 1.0) as f32;
     // brighter than white, so that the glow of the picture takes it further
-    let core = Vec3::new(1.2, 2.4, 9.5) * (0.4 + bright);
-    let reach = 0.05 + 0.25 * bright;
+    let core = settings
+        .core_color
+        .truncate()
+        .max(Vec3::ZERO)
+        .powf(2.2)
+        .min(Vec3::splat(1000.0));
+    let core =
+        core * (settings.core_color.w / ArcSettings::USUAL.core_color.w).clamp(0.0, 1.2) * (0.4 + bright);
+    let reach = (settings.arc_core_size[0] + settings.arc_core_size[1] * bright).clamp(0.0, 10.0);
     for _ in 0..5 {
         let mut point = centre;
         for _ in 0..4 {
@@ -571,7 +590,7 @@ fn arc_streaks(arc: &ElectricArc, time: f64, camera: DVec3, streaks: &mut Vec<Sh
     streaks.push(ShownData {
         place: centre.extend(0.6 + 0.9 * bright).to_array(),
         shape: [0.0, 0.0, 0.0, 1.0],
-        colour: (arc.colour(time) * 7.0 * bright).extend(1.0).to_array(),
+        colour: (arc.colour(time, settings) * 7.0 * bright).extend(1.0).to_array(),
     });
 }
 

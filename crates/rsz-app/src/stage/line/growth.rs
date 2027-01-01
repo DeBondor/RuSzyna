@@ -6,17 +6,18 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::{DQuat, DVec2, DVec3, Vec3};
+use rsz_model::Season;
 use rsz_render::MaterialId;
 use rsz_render::nature::{
-    CLASSIC_SIDE, ClassicGrass, ClassicSquare, ClassicTriangle, GrassKind, Ground, GroundLayer, GroundTile,
-    Plant, Pusher, Strip,
+    CLASSIC_SIDE, ClassicGrass, ClassicSquare, ClassicTriangle, Clumps, GrassKind, Ground, GroundLayer,
+    GroundTile, Plant, Pusher, Strip, clump_of,
 };
 use rsz_scenery::heightmap::{TILE, TileKey};
 use rsz_scenery::{CELL, Way};
 
 use crate::content::Content;
 use crate::content::footing::{ModelGrid, scenery_model};
-use crate::content::ground::Square;
+use crate::content::ground::{GroundSurface, Square};
 use crate::content::models::solid_triangles;
 use crate::stage::land::distance_to;
 use crate::world::scene::Scene;
@@ -47,6 +48,8 @@ pub enum Piece {
     Large(u8, Square),
     /// The grass on a square of plain triangles.
     Classic(ClassicSquare),
+    /// The blades in the place of the clumps of grass on one.
+    Clumps(ClassicSquare),
 }
 
 impl Piece {
@@ -65,6 +68,7 @@ impl Piece {
                 CELL,
             ),
             Self::Classic(square) => (square.id(), square.corner(), CLASSIC_SIDE),
+            Self::Clumps(square) => (1 << 62 | square.id(), square.corner(), CLASSIC_SIDE),
         };
         GroundTile {
             id,
@@ -89,6 +93,38 @@ pub struct Soil {
     terrains: Vec<(Vec<GroundLayer>, u16)>,
     /// The kind of grass on each surface of the ground, and on materials of models by their names.
     surfaces: Vec<Option<u16>>,
+    /// The kind of the blades in the place of the upright planes painted with each surface.
+    clumps: Vec<Option<u16>>,
+    /// The season the surfaces are for.
+    season: Season,
+}
+
+impl Soil {
+    /// The season it is for.
+    pub fn season(&self) -> Season {
+        self.season
+    }
+
+    fn has_grass(&self) -> bool {
+        // the grass shows its snow in winter, and the blades would stand on it
+        self.season != Season::Winter && self.surfaces.iter().any(Option::is_some)
+    }
+
+    fn has_clumps(&self) -> bool {
+        self.clumps.iter().any(Option::is_some)
+    }
+}
+
+/// What grows on each surface in a season: a field is ploughed in autumn.
+fn surfaces_in(season: Season, grown: &[Option<(ClassicGrass, u16)>]) -> Vec<Option<u16>> {
+    let is_ploughed = |grass| grass == ClassicGrass::Field && season == Season::Autumn;
+    grown
+        .iter()
+        .map(|own| {
+            own.filter(|(grass, _)| !is_ploughed(*grass))
+                .map(|(_, kind)| kind)
+        })
+        .collect()
 }
 
 /// The ground of heights and the grass.
@@ -99,7 +135,8 @@ pub struct Growth {
     held: HashMap<Piece, Held>,
     tiles: Vec<GroundTile>,
     pushers: Vec<Pusher>,
-    can_grow: bool,
+    /// What grows on each surface of the ground, and the number of its kind.
+    grown: Vec<Option<(ClassicGrass, u16)>>,
 }
 
 fn kind_of(own: &rsz_scenery::heightmap::GrassKind) -> GrassKind {
@@ -154,7 +191,7 @@ impl Growth {
             });
             terrains.push((layers.collect(), first as u16));
         }
-        let mut surfaces = Vec::new();
+        let mut grown = Vec::new();
         // each texture has a kind of its own, which takes the colour of the texture
         for (surface, material) in content.ground.surfaces.iter().zip(materials) {
             let grass = surface
@@ -163,23 +200,35 @@ impl Growth {
                 .and_then(ClassicGrass::of_material)
                 .filter(|_| surface.nearest <= 0.0);
             let known = kinds.iter().position(|kind| kind.ground == Some(*material));
-            surfaces.push(match (grass, known) {
+            grown.push(match (grass, known) {
                 (None, _) => None,
-                (Some(_), Some(known)) => Some(known as u16),
+                (Some(grass), Some(known)) => Some((grass, known as u16)),
                 (Some(_), None) if kinds.len() >= MOST_KINDS => None,
                 (Some(grass), None) => {
                     kinds.push(GrassKind {
                         ground: Some(*material),
                         ..grass.kind()
                     });
-                    Some(kinds.len() as u16 - 1)
+                    Some((grass, kinds.len() as u16 - 1))
                 }
             });
         }
-        let can_grow =
-            surfaces.iter().any(Option::is_some) && content.conditions.season != rsz_model::Season::Winter;
+        let named = content.ground.surfaces.iter().map(clump_kind);
+        let mut clumps: Vec<Option<u16>> = vec![None; content.ground.surfaces.len()];
+        if kinds.len() + 2 <= MOST_KINDS && named.clone().any(|kind| kind.is_some()) {
+            let first = kinds.len() as u16;
+            kinds.extend(Clumps::kinds());
+            clumps = named.map(|kind| Some(first + kind?)).collect();
+        }
+        let season = content.conditions.season;
         Self {
-            soil: Arc::new(Soil { terrains, surfaces }),
+            soil: Arc::new(Soil {
+                terrains,
+                surfaces: surfaces_in(season, &grown),
+                clumps,
+                season,
+            }),
+            grown,
             kinds,
             squares: content
                 .ground
@@ -190,8 +239,22 @@ impl Growth {
             held: HashMap::new(),
             tiles: Vec::new(),
             pushers: Vec::new(),
-            can_grow,
         }
+    }
+
+    /// Another season: what grows on plain triangles is made anew, or goes.
+    pub fn set_season(&mut self, season: Season) {
+        if self.soil.season == season {
+            return;
+        }
+        self.soil = Arc::new(Soil {
+            terrains: self.soil.terrains.clone(),
+            surfaces: surfaces_in(season, &self.grown),
+            clumps: self.soil.clumps.clone(),
+            season,
+        });
+        self.held.retain(|piece, _| !matches!(piece, Piece::Classic(_)));
+        self.gather();
     }
 
     /// What the other threads need.
@@ -252,12 +315,24 @@ impl Growth {
                 }
             }
         }
-        if self.can_grow && grass > 0.0 {
+        for blades in [false, true] {
+            let grows = if blades {
+                self.soil.has_clumps()
+            } else {
+                self.soil.has_grass()
+            };
+            if !grows || grass <= 0.0 {
+                continue;
+            }
             let place = DVec2::new(eye.x, eye.z);
             for square in ClassicSquare::near(place, grass * SLACK) {
                 let corner = square.corner();
                 let away = distance_to((corner.x, corner.y), CLASSIC_SIDE, eye);
-                let piece = Piece::Classic(square);
+                let piece = if blades {
+                    Piece::Clumps(square)
+                } else {
+                    Piece::Classic(square)
+                };
                 if away < grass || self.held.contains_key(&piece) {
                     wanted.insert(piece, away);
                 }
@@ -277,8 +352,11 @@ impl Growth {
         build
     }
 
-    /// A piece was made.
-    pub fn put(&mut self, piece: Piece, ground: Option<Arc<Ground>>) {
+    /// A piece was made, of the soil of a season.
+    pub fn put(&mut self, piece: Piece, season: Season, ground: Option<Arc<Ground>>) {
+        if matches!(piece, Piece::Classic(_)) && season != self.soil.season {
+            return;
+        }
         let Some(held) = self.held.get_mut(&piece) else {
             return;
         };
@@ -314,7 +392,7 @@ impl Growth {
             let Held::There(tile) = held else { continue };
             // a large square and the small ones in its place are never seen together
             let shown = match piece {
-                Piece::Classic(_) => true,
+                Piece::Classic(_) | Piece::Clumps(_) => true,
                 Piece::Large(map, square) => {
                     let tiles = self
                         .squares
@@ -409,7 +487,32 @@ pub fn make(content: &Content, soil: &Soil, grid: &ModelGrid, piece: Piece) -> O
             heights.large(square, &keys, layers)
         }
         Piece::Classic(square) => classic(content, soil, grid, square),
+        Piece::Clumps(square) => clumps(content, soil, square),
     }
+}
+
+/// The kind of the clumps of grass painted with a surface, if it is one they are painted with: grass 0, reeds 1.
+pub fn clump_kind(surface: &GroundSurface) -> Option<u16> {
+    let growth = rsz_wildlife::insects::names::of_material(surface.material.as_deref()?)?;
+    Some(u16::from(growth == rsz_wildlife::insects::names::Growth::Water))
+}
+
+/// The blades in the place of the clumps of a square.
+fn clumps(content: &Content, soil: &Soil, square: ClassicSquare) -> Option<Ground> {
+    // one beside the square reaches into it
+    const BESIDE: f64 = 6.0;
+    let corner = square.corner();
+    let (low, high) = (corner - BESIDE, corner + CLASSIC_SIDE + BESIDE);
+    let mut found = Clumps::default();
+    let (low, high) = (DVec3::new(low.x, 0.0, low.y), DVec3::new(high.x, 0.0, high.y));
+    content.ground.near(low, high, |surface, points| {
+        if let Some(kind) = soil.clumps.get(surface as usize).copied().flatten()
+            && let Some(foot) = clump_of(points)
+        {
+            found.add(foot, kind);
+        }
+    });
+    found.ground(square)
 }
 
 fn classic(content: &Content, soil: &Soil, grid: &ModelGrid, square: ClassicSquare) -> Option<Ground> {
@@ -420,7 +523,7 @@ fn classic(content: &Content, soil: &Soil, grid: &ModelGrid, square: ClassicSqua
     );
     let mut triangles: Vec<ClassicTriangle> = Vec::new();
     content.ground.near(low, high, |surface, points| {
-        let is_near = |surface: &crate::content::ground::GroundSurface| surface.nearest <= 0.0;
+        let is_near = |surface: &GroundSurface| surface.nearest <= 0.0;
         if content.ground.surfaces.get(surface as usize).is_some_and(is_near) {
             let grass = soil.surfaces.get(surface as usize).copied().flatten();
             triangles.push(ClassicTriangle { points, grass });
@@ -506,4 +609,27 @@ fn strips(content: &Content, low: DVec3, high: DVec3) -> Vec<Strip> {
         }
     }
     strips
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_is_ploughed_in_autumn_and_nothing_grows_in_snow() {
+        let grown = [
+            Some((ClassicGrass::Green, 0)),
+            None,
+            Some((ClassicGrass::Field, 1)),
+        ];
+        assert_eq!(surfaces_in(Season::Summer, &grown), [Some(0), None, Some(1)]);
+        assert_eq!(surfaces_in(Season::Autumn, &grown), [Some(0), None, None]);
+        let soil = |season| Soil {
+            terrains: Vec::new(),
+            surfaces: surfaces_in(season, &grown),
+            clumps: vec![None; 3],
+            season,
+        };
+        assert!(soil(Season::Autumn).has_grass() && !soil(Season::Winter).has_grass());
+    }
 }

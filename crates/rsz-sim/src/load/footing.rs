@@ -293,6 +293,11 @@ impl Footing {
         }
     }
 
+    /// How far a model of the scenery goes from its origin \[m\], read anew. Nothing when it can't be read.
+    pub(crate) fn radius_of(&self, path: &str) -> Option<f32> {
+        self.read(path).map(|model| model.radius())
+    }
+
     fn model_of(&self, path: &Arc<str>) -> Option<Arc<Model>> {
         if let Some(known) = lock(&self.models).get(path) {
             return known.clone();

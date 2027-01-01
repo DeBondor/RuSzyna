@@ -10,6 +10,7 @@
 @group(3) @binding(9) var air_last: texture_3d<f32>;
 @group(3) @binding(10) var air_out: texture_storage_3d<rgba16float, write>;
 @group(3) @binding(11) var dark_maps: texture_2d_array<f32>;
+@group(3) @binding(12) var snow_map: texture_2d<f32>;
 
 // how strongly the air glows against the sun, by eye
 const AGAINST_SUN = 0.5;
@@ -96,6 +97,39 @@ fn in_dry_box(place: vec3f) -> bool {
         }
     }
     return false;
+}
+
+// extinction of the snow trains threw up, in a metre: the map has it at the ground with the heights of its top and of the rails, which
+// are kept times the share of the texel that is covered, so that they do not sink where the cloud ends
+fn snow_density(place: vec3f) -> f32 {
+    if (task.snow_place.w <= 0.0) {
+        return 0.0;
+    }
+    let uv = (place.xz - task.snow_place.xy) * task.snow_place.w + 0.5;
+    let edge = min(uv, 1.0 - uv);
+    let inside = min(edge.x, edge.y);
+    if (inside <= 0.0) {
+        return 0.0;
+    }
+    let field = textureSampleLevel(snow_map, clamp_sampler, uv, 0.0);
+    if (field.r <= 0.0 || field.a <= 0.0) {
+        return 0.0;
+    }
+    if (task.snow_more.z > 0.5 && all(abs((task.snow_clear * vec4f(place, 1.0)).xyz) < vec3f(1.0))) {
+        return 0.0;
+    }
+    let heights = field.gb / field.a;
+    // a tile of about 14 m, a whole number of them in a patch of the fog, so that nothing jumps where the place wraps. The cells of
+    // this noise keep to a narrower band than those of the original, as in `fog_patch`
+    let tiles = max(round(1.0 / (task.air.fog_more.z * 14.0)), 1.0);
+    let noise = textureSampleLevel(shape_noise, tile_sampler, (place + task.air.fog_place.xyz) * (task.air.fog_more.z * tiles), 0.0);
+    let billows = task.snow_more.y;
+    let thick = mix(1.0, clamp((noise.g - 0.3) * 5.1 + 0.52, 0.15, 2.0), billows);
+    let top = max(heights.x, 0.5) * mix(1.0, 0.7 + 0.6 * noise.r, billows);
+    let above = place.y - (task.snow_place.z + heights.y);
+    // even up to a third of its height, then thinner; none under the ground
+    let profile = (1.0 - smoothstep(0.35, 1.0, above / top)) * smoothstep(-0.8, -0.2, above);
+    return field.r * thick * profile * smoothstep(0.0, task.snow_more.x, inside);
 }
 
 fn beam_open(map: i32, place: vec3f) -> f32 {
@@ -220,7 +254,8 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
     if (task.air.camera.w > 0.5) {
         clouds = clouds_density(place, back - front);
     }
-    let extinction = haze + ground + clouds;
+    let snow = snow_density(place);
+    let extinction = haze + ground + clouds + snow;
     let start = ray * front;
     let span = (back - front) * stretch;
     // two points, one in each half: a shaft of light does not come and go with the one looked at
@@ -231,7 +266,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
         open *= 0.5 * (sun_open(start + direction * (span * 0.5 * point.z)) + sun_open(start + direction * (span * 0.5 * (point.z + 1.0))));
     }
     let share = sun_part(direction);
-    var light = fog_light(direction, (ground + clouds) / max(extinction, 1e-9), extinction) * ((1.0 - share) * dark.x + share * min(open, 3.0)) * extinction;
+    var light = fog_light(direction, (ground + clouds + snow) / max(extinction, 1e-9), extinction) * ((1.0 - share) * dark.x + share * min(open, 3.0)) * extinction;
 
     light += against_sun(direction, height) * (extinction * min(open, 3.0));
     // dust in halls and cabs is seen only where the sun falls on it
@@ -264,7 +299,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
                 }
                 let lamp = lamps[number];
                 lit += lamp.colour_radius.rgb * (part_span / span
-                    * lamp_along(lamp, ray * from_depth, direction, part_span, cell_width, point.z, haze + ground));
+                    * lamp_along(lamp, ray * from_depth, direction, part_span, cell_width, point.z, haze + ground + snow));
             }
         }
         // the light of lamps is given as what a white wall shows, that is over pi, and the lobe is 1 on average. Drops and flakes send it

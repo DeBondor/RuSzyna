@@ -10,7 +10,7 @@ let frame = Frame {
     sky: Sky { overcast: 0.4, ..sky },          // the light of the scene goes by this number: it should fit the layers
     fog: Fog { visibility: 8000.0, ground: Some(GroundFog { visibility: 80.0, thickness: 5.0 }), level: ground },
     weather: Weather { dry: &boxes, ..weather }, // the air in these is clear: lamps in them light no fog
-    sky_volume: SkyVolumeInput { clouds: &layers, wind, carried, seed: 7, patchiness: 0.3, dust: 0.005 },
+    sky_volume: SkyVolumeInput { clouds: &layers, wind, carried, seed: 7, patchiness: 0.3, dust: 0.005, snow: Some(&haze), snow_clear: None },
     ..frame
 };
 ```
@@ -32,6 +32,9 @@ flat clouds, and what is switched off costs nothing.
 
 The fog in tunnels, in halls and under bridges gets as little light of the sky and of the sun as the things there (`fog_dark`), by the pictures
 of the dark places of `lamps`.
+
+`SnowHaze` is the snow trains leave in the air over the track: the application calls `step` with what each vehicle throws up, and the cells read
+it from a map of 768 m around the camera (`snow_haze` texels wide, 0: none), which is filled on the processor while snow hangs there.
 
 If some effect asks for the pyramid of the depth, clouds and cells behind the scene are left out.
 
@@ -64,7 +67,8 @@ halos, fog on glass, the same brightness as the formula in the open, that a stil
 
 ## Missing
 
-- The snow cloud behind trains (L10 of the plan) and smoke as a part of the fog.
+- Smoke as a part of the fog.
+- The snow of trains is not in views without the fog in depth (the formula, low quality): there are only its puffs.
 - Lightning: there is none in the original either.
 - Lamps with shadows of other effects (`lamp_shade`) cast none into the fog; the maps of the renderer itself do.
 - Clouds give the upscaler the movement of the sky, not of the wind.

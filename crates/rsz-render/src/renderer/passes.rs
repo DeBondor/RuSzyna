@@ -10,7 +10,7 @@ use crate::kept::Kept;
 use crate::overlay::OverlayPainter;
 use crate::post::{ExposureRules, Post};
 use crate::resolve::Resolve;
-use crate::shadows::{Casts, ShadowMap};
+use crate::shadows::{Casts, FAR_MAPS, ShadowMap};
 use crate::skyview::SkyPictures;
 use crate::targets::{
     Layers, ShadowTexture, colour_attachment, depth_attachment, kept_attachment, kept_depth,
@@ -29,6 +29,8 @@ pub(super) const WORTH_HALVING: usize = 200;
 pub(super) struct Wires {
     pub buffer: wgpu::Buffer,
     pub count: u32,
+    /// Whether some of them cast shadows. They are counted from the camera then.
+    pub casts: bool,
     /// Number of the place of the section in the group `VIEW`.
     pub place: u32,
     /// How far away the nearest and the farthest of them may be, metres.
@@ -223,8 +225,8 @@ impl<'a> Recorder<'_, 'a> {
         self.bind(Bound::Buffers);
     }
 
-    /// The maps of the shadows of the sun and the first lamps.
-    pub fn shadows(&mut self, texture: &ShadowTexture, maps: &[ShadowMap]) {
+    /// The maps of the shadows of the sun, the first `of_sun`, and the first lamps.
+    pub fn shadows(&mut self, texture: &ShadowTexture, maps: &[ShadowMap], of_sun: usize, wires: &[Wires]) {
         if maps.is_empty() {
             return;
         }
@@ -238,6 +240,14 @@ impl<'a> Recorder<'_, 'a> {
             });
             self.scene.bind(&mut pass);
             self.scene.painter.casters(&mut pass, index);
+            // in the farther maps a wire would be as wide as a hand
+            if index < of_sun.min(FAR_MAPS) {
+                for near in wires.iter().filter(|wires| wires.casts) {
+                    pass.set_pipeline(&self.scene.painter.pipelines.wire_cast);
+                    pass.set_vertex_buffer(0, near.buffer.slice(..));
+                    pass.draw(0..2, 0..near.count);
+                }
+            }
             for (effect, _) in self.effects.each().zip(&self.on).filter(|(_, on)| **on) {
                 effect.cast(&self.scene, index, &mut pass);
             }

@@ -3,6 +3,7 @@
 //! pass with a word. `RSZ_APP_PICTURES` names a folder the pictures are written to.
 
 mod dust;
+mod growth;
 mod hidden;
 mod laid;
 mod levers;

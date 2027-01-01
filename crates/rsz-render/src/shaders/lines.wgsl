@@ -12,6 +12,7 @@ struct Section {
 struct Wire {
     @location(0) from_thickness: vec4f,
     @location(1) to_nearest: vec4f,
+    // and whether it casts a shadow: 0 no, 1 yes, 2 its shadow alone is seen
     @location(2) colour: vec4f,
 }
 
@@ -40,7 +41,7 @@ fn vs_wire(wire: Wire, @builtin(vertex_index) number: u32) -> WireShown {
     let band = min(number >> 2u, 5u);
     let away = length(mix(a, b, 0.5));
     var bands = BANDS;
-    if (away >= bands[band] || away < bands[band + 1u]) {
+    if (away >= bands[band] || away < bands[band + 1u] || wire.colour.w > 1.5) {
         return out;
     }
     let last_row = vec3f(frame.steady_clip[0].w, frame.steady_clip[1].w, frame.steady_clip[2].w);
@@ -83,6 +84,25 @@ fn vs_wire(wire: Wire, @builtin(vertex_index) number: u32) -> WireShown {
     let way = normalize(b - a);
     out.up = sqrt(max(1.0 - way.y * way.y, 0.0));
     return out;
+}
+
+// the map of a shadow, in the place of the section
+struct Map {
+    clip: mat4x4f,
+}
+
+@group(2) @binding(0) var<uniform> map: Map;
+
+// into a map of the sun as a line, a texel wide. Only the wires of the frame, which are counted from the camera
+@vertex
+fn vs_wire_cast(wire: Wire, @builtin(vertex_index) end: u32) -> @builtin(position) vec4f {
+    if (wire.colour.w < 0.5) {
+        return vec4f(2.0, 2.0, 2.0, 1.0);
+    }
+    let place = select(wire.from_thickness.xyz, wire.to_nearest.xyz, end == 1u);
+    let clip = map.clip * vec4f(on_globe(place), 1.0);
+    // as for everything else: what is before the map casts its shadow from its front
+    return vec4f(clip.xy, max(clip.z, 0.0), clip.w);
 }
 
 struct LineDrawn {

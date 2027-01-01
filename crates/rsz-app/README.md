@@ -424,9 +424,9 @@ rest from the `Scene`; `Effects::put_into` lends all of it to the frame.
 | file | what |
 | --- | --- |
 | `air` | the four heaviest layers of clouds of `rsz-weather`, the wind up there, patchy fog |
-| `smoke` | the sources of smoke in the models, by the templates of `data/`: chimneys always, engines as `Works::exhaust` says; what trains whirl up (snow, leaves, dust and water as they lie on the tracks); arcs at the pantographs |
+| `smoke` | the sources of smoke in the models, by the templates of `data/`: chimneys always, engines as `Works::exhaust` says; what trains whirl up (snow, leaves, dust and water as they lie on the tracks); arcs at the pantographs, as `data/traction_arcing.txt` says; the snow trains leave in the air |
 | `ground` | snow, water, ice; puddles which fill in a rain and dry in some hours; the roads around, which are kept clear, and the tracks with what came onto them since a train (`ways`, from `Scene::swept`); marks of feet, tyres and flanges |
-| `glass` | the panes of the cab, or of the body where the cab has none; wipers, rain, frost, breath; insects, as spots of their own before the glass |
+| `glass` | the panes of the cab, or of the body where the cab has none; wipers, rain, frost, breath; insects, by the pictures of the installation (`textures/fx/bugs-atlas`) where it has them and as spots of their own where not, before the glass |
 | `wipers` | the wipers which are in the model of a vehicle whose definition names none: found by their shape, taken out of what they are a part of, and moved |
 | `lights` | the lamp of the cab, the fire of a steam locomotive through its open door, lit compartments, the cab light goes from wall to wall in, the light at the vehicles; a stop-gap for tunnels on cards which don't work it out |
 | `shelter` | the four nearest of the vehicles, halls and roofs it doesn't rain in |
@@ -547,8 +547,7 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
   installation has, so there they are silent as well.
   Nobody has listened to any of it: it was checked by numbers. A window of a cab is open where
   the vehicle has one as a control (`universalN: okno...`), and while the driver has the head out of it.
-- Of the line: the clamps on the wires of a line by types stand still while the wires sway; the crossed pictures of
-  grass of old sceneries aren't turned into blades; barriers of concrete and those on both sides of a post are kept, not drawn (nor does
+- Of the line: the clamps on the wires of a line by types stand still while the wires sway; barriers of concrete and those on both sides of a post are kept, not drawn (nor does
   the original); a trackbed of a switch cut out of its texture. Wires farther than 110 m show no ice.
 - A screen of a Python script marked to be drawn once doesn't follow the vehicle, as in the original. The picture of a cab which isn't the
   player's own shows no universal buttons, and of a session only what the own machine knows.

@@ -832,6 +832,16 @@ pub(super) const TEXTS: super::Table = &[
         "Kurz, a zimą śnieg",
     ),
     (
+        "setting.graphics.wire_shadows",
+        "Shadows of wires",
+        "Cienie przewodów",
+    ),
+    (
+        "setting.graphics.wire_shadows.help",
+        "The wires over the tracks near the camera cast thin shadows on the track, the ground and the vehicles.",
+        "Przewody nad torami w pobliżu kamery rzucają cienkie cienie na tor, ziemię i pojazdy.",
+    ),
+    (
         "setting.graphics.grass_everywhere",
         "Grass in every scenery",
         "Trawa w każdej scenerii",

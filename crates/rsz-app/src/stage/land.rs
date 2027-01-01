@@ -8,6 +8,7 @@ use rsz_core::TrackId;
 use rsz_core::glam::{DMat4, DVec3, Vec3};
 use rsz_render::frame::{Instance, Wire};
 use rsz_render::mesh::MeshVertex;
+use rsz_render::nature::clump_of;
 use rsz_render::{MaterialId, ModelId, PreparedModel};
 use rsz_scenery::{Name, TrackKind, Way};
 use rsz_sim::objects::Shown;
@@ -65,8 +66,14 @@ pub struct GroundPart {
 /// A square of the ground of a kilometre.
 pub type Plot = Square;
 
-/// Makes the models of a square of the ground: one for each range it is seen in.
-pub fn ground_parts(content: &Content, materials: &[MaterialId], plot: Plot) -> Vec<GroundPart> {
+/// Makes the models of a square of the ground: one for each range it is seen in. `clumps`: the materials of the upright planes of clumps of
+/// grass painted with each surface, none if no blades stand in their place.
+pub fn ground_parts(
+    content: &Content,
+    materials: &[MaterialId],
+    clumps: &[Option<MaterialId>],
+    plot: Plot,
+) -> Vec<GroundPart> {
     let mut parts: BTreeMap<(u32, u32), GroundPart> = BTreeMap::new();
     for mesh in content.ground.read(plot) {
         let (Some(surface), Some(material)) = (
@@ -83,7 +90,23 @@ pub fn ground_parts(content: &Content, materials: &[MaterialId], plot: Plot) -> 
                 nearest: surface.nearest,
                 farthest: surface.farthest,
             });
-        part.model.add_mesh(&mesh.vertices, &mesh.indices, *material);
+        match clumps.get(mesh.surface as usize).copied().flatten() {
+            Some(planes) => {
+                let corner = |index: u32| mesh.vertices[index as usize].position.as_dvec3();
+                let is_plane = |corners: &&[u32; 3]| clump_of(corners.map(corner)).is_some();
+                let (upright, level): (Vec<&[u32; 3]>, Vec<_>) =
+                    mesh.indices.as_chunks::<3>().0.iter().partition(is_plane);
+                for (triangles, material) in [(level, *material), (upright, planes)] {
+                    if !triangles.is_empty() {
+                        let indices: Vec<u32> = triangles.into_iter().flatten().copied().collect();
+                        part.model.add_mesh(&mesh.vertices, &indices, material);
+                    }
+                }
+            }
+            None => {
+                part.model.add_mesh(&mesh.vertices, &mesh.indices, *material);
+            }
+        }
     }
     parts.into_values().collect()
 }
@@ -368,6 +391,7 @@ fn rail_lines(content: &Content, id: TrackId, wires: &mut Vec<Wire>) {
                     thickness: 0.07,
                     colour: Vec3::new(0.085, 0.075, 0.065),
                     nearest: LINES_FROM,
+                    ..Wire::default()
                 });
             }
             last = next;

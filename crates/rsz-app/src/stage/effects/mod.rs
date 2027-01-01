@@ -21,7 +21,7 @@ use rsz_render::frame::{Frame as Picture, Instance, Lamp, Shelter};
 use rsz_render::lamps::{DarkPlaces, LampEffectInput};
 use rsz_render::particles::{Emitter, ParticleInput};
 use rsz_render::picture::{Carried, PictureInput};
-use rsz_render::sky_volume::CloudLayer;
+use rsz_render::sky_volume::{CloudLayer, SkyVolumeInput};
 use rsz_render::upscaling::UpscalingInput;
 use rsz_render::windscreen::WindscreenInput;
 use rsz_render::{ModelId, Renderer};
@@ -57,12 +57,16 @@ pub(super) struct Round<'r> {
     pub time: f64,
     /// Brightness of the scene, about 1.25 at noon.
     pub luminance: f32,
+    /// How the tracks are now, where that isn't as the scenery has them.
+    pub tracks: Option<&'r rsz_track::State>,
     pub objects: &'r Objects,
     pub trains: &'r Trains,
     pub infos: &'r HashMap<ModelId, Arc<ModelInfo>>,
     pub known: &'r HashMap<ModelId, Arc<Known>>,
     /// The renderer works out by itself where it is dark.
     pub finds_dark_places: bool,
+    /// The fog in depth has the snow of the trains in it.
+    pub draws_snow_haze: bool,
     /// What the floor under a place is made of, and its height.
     pub floor: &'r dyn Fn(DVec3) -> Option<Floor>,
     pub height: &'r dyn Fn(DVec3) -> Option<f64>,
@@ -93,14 +97,14 @@ pub struct Effects {
 
 impl Effects {
     /// Nothing of it yet.
-    pub fn new(seed: u64, animals: &rsz_wildlife::Budget) -> Self {
+    pub fn new(content: &Content, animals: &rsz_wildlife::Budget) -> Self {
         Self {
             ground: Ground::default(),
             glass: Glass::default(),
-            smoke: Smoke::default(),
+            smoke: Smoke::new(&content.files, &content.diagnostics),
             lights: Lights::default(),
             shelters: Shelters::default(),
-            beasts: Beasts::new(seed, animals),
+            beasts: Beasts::new(content.seed, animals),
             layers: Vec::new(),
             carried: Vec::new(),
             still: 0,
@@ -218,11 +222,16 @@ impl Effects {
             picture: PictureInput {
                 carried: &self.carried,
             },
-            sky_volume: air::input(weather, &self.layers),
+            sky_volume: SkyVolumeInput {
+                snow: self.smoke.snow_haze(),
+                snow_clear: self.smoke.ridden(),
+                ..air::input(weather, &self.layers)
+            },
             particles: ParticleInput {
                 emitters,
                 passing: self.smoke.passing(),
                 arcs: self.smoke.arcs(),
+                arcing: self.smoke.arcing(),
                 temperature: weather.temperature,
             },
             ground: self.ground.input(weather),
@@ -242,6 +251,12 @@ impl Effects {
             ..picture
         }
     }
+}
+
+/// Whether the renderer draws the snow trains leave in the air.
+pub(super) fn draws_snow_haze(renderer: &Renderer) -> bool {
+    let volume = &renderer.settings().sky_volume;
+    renderer.gpu.takes_effects() && volume.fog && volume.snow_haze > 0
 }
 
 /// Whether the renderer finds dark places by itself.

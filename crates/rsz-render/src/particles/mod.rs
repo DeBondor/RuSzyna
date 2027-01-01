@@ -6,6 +6,7 @@
 //! has to share a fixed number of particles, so a scenery with a thousand chimneys costs no more than one with ten. Rain and snow
 //! follow the [`Weather`](crate::frame::Weather). The README of the folder tells the rest.
 
+mod arc_settings;
 mod arcing;
 mod births;
 mod card;
@@ -15,6 +16,7 @@ mod places;
 mod puff;
 mod template;
 
+pub use arc_settings::{ARC_FILE, ArcSettings, USUAL_ARCS};
 pub use arcing::{Arcing, ElectricArc, Strip, Struck, WireWeather, flicker};
 pub use emitters::{Emitter, Passing};
 pub use template::{Change, EmitterTemplate, Shape};
@@ -158,6 +160,8 @@ pub struct ParticleInput<'a> {
     pub passing: &'a [Passing],
     /// Arcs which burn now. They light what is around by themselves.
     pub arcs: &'a [ElectricArc],
+    /// How they look.
+    pub arcing: &'a ArcSettings,
     /// Of the air, degrees Celsius: smoke rises less in the cold.
     pub temperature: f32,
 }
@@ -168,6 +172,7 @@ impl Default for ParticleInput<'_> {
             emitters: &[],
             passing: &[],
             arcs: &[],
+            arcing: &USUAL_ARCS,
             temperature: 15.0,
         }
     }
@@ -187,7 +192,9 @@ impl Particles {
             return Vec::new();
         }
         let arcs = frame.particles.arcs.iter().filter(|arc| arc.is_sound());
-        arcs.take(64).map(|arc| arc.lamp(frame.time)).collect()
+        arcs.take(64)
+            .map(|arc| arc.lamp(frame.time, frame.particles.arcing))
+            .collect()
     }
 }
 

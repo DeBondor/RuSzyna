@@ -23,6 +23,12 @@ struct Task {
     dark: array<vec4f, 2>,
     // bits of the lamps which light no fog: they shine in cabs and coaches
     indoors: array<vec4u, 32>,
+    // the map of the snow in the air: x and z of its middle and the height its heights are from, all from the camera; 1 / its side, 0: none
+    snow_place: vec4f,
+    // share of the map it fades out over at the edge, how much it billows, 1 where a box is clear of it
+    snow_more: vec4f,
+    // from the world around the camera to that box, -1 to 1
+    snow_clear: mat4x4f,
 }
 
 @group(3) @binding(0) var<uniform> task: Task;

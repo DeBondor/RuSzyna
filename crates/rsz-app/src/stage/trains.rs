@@ -725,7 +725,7 @@ fn headlights(own: &[SceneLamp], kind: &VehicleKind, pose: &Pose, lamps: &mut Ve
     }
 }
 
-fn shelter(kind: &VehicleKind, pose: &Pose) -> Shelter {
+pub(super) fn shelter(kind: &VehicleKind, pose: &Pose) -> Shelter {
     let (width, height) = kind.cross();
     // the roof and the walls themselves get wet
     let half = Vec3::new(

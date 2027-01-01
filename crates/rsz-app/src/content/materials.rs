@@ -2,9 +2,9 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/materialdata.cpp, model/material.cpp in where files are looked for
 //! What the names of materials stand for: `.mat` files and bare textures, found on any thread and each read once.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use rsz_core::Rng;
 use rsz_core::glam::Vec2;
@@ -108,11 +108,13 @@ impl Opacity {
 /// Finds materials. Shared by all threads which load.
 pub struct Materials {
     files: Vfs,
-    conditions: Conditions,
+    conditions: RwLock<Conditions>,
     /// What the sets in brackets in the files are drawn by.
     seed: u64,
     diagnostics: Arc<Diagnostics>,
     known: Mutex<HashMap<(String, String), Found>>,
+    /// Those of them whose files have something for a season or a weather.
+    changing: Mutex<HashSet<(String, String)>>,
     /// Whether the texture of a file has holes one sees through.
     holes: Mutex<HashMap<String, bool>>,
     opacities: Mutex<HashMap<String, Option<Arc<Opacity>>>>,
@@ -154,10 +156,11 @@ impl Materials {
     pub fn new(files: Vfs, conditions: Conditions, diagnostics: Arc<Diagnostics>) -> Self {
         Self {
             files,
-            conditions,
+            conditions: RwLock::new(conditions),
             seed: 0,
             diagnostics,
             known: Mutex::default(),
+            changing: Mutex::default(),
             holes: Mutex::default(),
             opacities: Mutex::default(),
             missing: Mutex::default(),
@@ -181,15 +184,54 @@ impl Materials {
             return found.clone();
         }
         // two threads may read the same file at once, which does no harm
-        let found = self.read(folder, name).map(Arc::new);
-        if found.is_none() && !needs_no_file(name) {
-            self.miss(name);
+        loop {
+            let conditions = self.conditions();
+            let found = self.read(folder, name, &conditions).map(Arc::new);
+            let mut known = lock(&self.known);
+            // the season may have changed in between
+            if self.conditions() != conditions {
+                continue;
+            }
+            known.insert(key, found.clone());
+            drop(known);
+            if found.is_none() && !needs_no_file(name) {
+                self.miss(name);
+            }
+            return found;
         }
-        lock(&self.known).insert(key, found.clone());
-        found
     }
 
-    fn read(&self, folder: &str, name: &str) -> Option<MaterialSpec> {
+    /// The season and the weather materials are taken for.
+    pub fn conditions(&self) -> Conditions {
+        *self.conditions.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes them for another season or weather from now on. Gives those found already which are others now, each before and after; the
+    /// files which have nothing for a season or a weather aren't read again.
+    pub fn change(&self, conditions: Conditions) -> Vec<(Arc<MaterialSpec>, Arc<MaterialSpec>)> {
+        {
+            // nobody puts anything in meanwhile
+            let _known = lock(&self.known);
+            *self.conditions.write().unwrap_or_else(PoisonError::into_inner) = conditions;
+        }
+        let keys: Vec<(String, String)> = lock(&self.changing).iter().cloned().collect();
+        let mut changed = Vec::new();
+        for key in keys {
+            let Some(new) = self.read(&key.0, &key.1, &conditions) else {
+                continue;
+            };
+            let mut known = lock(&self.known);
+            if let Some(Some(found)) = known.get_mut(&key)
+                && **found != new
+            {
+                let new = Arc::new(new);
+                changed.push((std::mem::replace(found, Arc::clone(&new)), new));
+            }
+        }
+        changed
+    }
+
+    fn read(&self, folder: &str, name: &str, conditions: &Conditions) -> Option<MaterialSpec> {
         if name.starts_with("make:") {
             return Some(crate::displays::made::material(name));
         }
@@ -203,7 +245,10 @@ impl Materials {
         let (path, material) = match MaterialFile::find(&self.files, folder, &name, &self.diagnostics).ok()? {
             Some((path, file)) => {
                 let mut dice = Rng::named(self.seed, &path.to_ascii_lowercase());
-                let material = file.resolve(&self.conditions, Some(&mut dice));
+                let material = file.resolve(conditions, Some(&mut dice));
+                if file.depends_on_season() || file.depends_on_weather() {
+                    lock(&self.changing).insert((folder.to_owned(), whole.to_owned()));
+                }
                 (path, material)
             }
             None => {
@@ -333,6 +378,60 @@ mod tests {
             assert_eq!(taken.traits, wanted.traits, "{name}");
         }
         assert_eq!(materials.take_missing(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_material_changes_with_the_season_and_the_weather() {
+        use rsz_model::{Season, Weather};
+        let folder = tempfile::tempdir().expect("a folder");
+        let textures = folder.path().join("textures");
+        std::fs::create_dir_all(&textures).expect("a folder in it");
+        for name in ["green", "yellow", "white", "wet"] {
+            std::fs::write(textures.join(format!("{name}.dds")), "").expect("a texture");
+        }
+        let file =
+            "texture1: green autumn: { texture1: yellow } rain: { texture1: wet } snow: { texture1: white }";
+        std::fs::write(textures.join("leaves.mat"), file).expect("a material");
+        std::fs::write(textures.join("wall.mat"), "texture1: green").expect("a material");
+        let layer = Layer::scan(LayerSource::installation(folder.path())).expect("a layer");
+        let files = Vfs::new(vec![layer.into()]).expect("one layer");
+        let summer = Conditions {
+            season: Season::Summer,
+            weather: Weather::Clear,
+            snow_textures: true,
+        };
+        let materials = Materials::new(files, summer, Arc::default());
+        let (leaves, wall) = (materials.find("", "leaves"), materials.find("", "wall"));
+        let mut was = leaves.expect("it is there");
+        assert_eq!(was.colour_texture(), Some("textures/green.dds"));
+        for (season, weather, snow_textures, file) in [
+            (Season::Autumn, Weather::Clear, true, "yellow"),
+            (Season::Autumn, Weather::Rain, true, "wet"),
+            (Season::Winter, Weather::Snow, true, "white"),
+            (Season::Winter, Weather::Snow, false, "green"),
+        ] {
+            let changed = materials.change(Conditions {
+                season,
+                weather,
+                snow_textures,
+            });
+            let [(old, new)] = &changed[..] else {
+                panic!("{} changed", changed.len());
+            };
+            assert!(Arc::ptr_eq(old, &was), "what was found before");
+            assert_eq!(new.colour_texture(), Some(&*format!("textures/{file}.dds")));
+            let found = materials.find("", "leaves").expect("it is there");
+            assert!(Arc::ptr_eq(new, &found), "and who asks now gets the new one");
+            was = found;
+        }
+        let same = materials.change(Conditions {
+            season: Season::Summer,
+            weather: Weather::Snow,
+            snow_textures: false,
+        });
+        assert!(same.is_empty(), "nothing is another one: {same:?}");
+        let other = materials.find("", "wall").expect("it is there");
+        assert!(Arc::ptr_eq(&wall.expect("it is there"), &other));
     }
 
     #[test]

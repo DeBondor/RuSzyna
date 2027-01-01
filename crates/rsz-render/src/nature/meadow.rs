@@ -283,6 +283,7 @@ impl Meadow {
                 device,
                 &Deep {
                     label: "depth of the grass",
+                    lines: false,
                     layout: if shadows { &self.of_casts } else { &self.of_scene },
                     module: &program,
                     vertex: if shadows { "vs_blade_cast" } else { "vs_blade" },

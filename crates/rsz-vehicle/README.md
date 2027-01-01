@@ -188,7 +188,6 @@ The cars go farther than their speed in sharp curves of the roads, whose length 
 - **The sounds of vehicles** (`vehicle/dynamic/sounds.cpp`, P14). What sets them off is there: `Report::events` and `Report::signs`,
   the clatter of each wheel over each joint among them.
 - **Roads with lanes in a real scenery**: no scenery of the installation has any, so they were tried on small layouts only.
-- **The haze of the snow** a train throws up (L10): `snow_wake` gives how much and where, drawing it is for `rsz-render`.
 - Of the parsing of `.mmd` files nothing is here, it is in `rsz-vehicle-def`; the cab (`Train.h`) is for `rsz-cab`, the driver
   for `rsz-ai`, with the speed limits and the obstacles he sees.
 - The text of the destination isn't among the numbers of the network: whoever sends the state sends the arguments of

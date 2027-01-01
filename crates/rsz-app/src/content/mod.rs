@@ -261,7 +261,7 @@ pub struct Content {
     pub begins_paused: bool,
     /// The kinds of scripts whose screens the scenery does without.
     pub without: Vec<Runtime>,
-    /// The season the materials are for.
+    /// The season the materials are for at first.
     pub conditions: Conditions,
     /// As in [`Wish::no_winter`].
     pub no_winter: bool,
@@ -309,7 +309,35 @@ fn season_of(season: Season) -> rsz_model::Season {
     }
 }
 
+/// What the materials are taken for in a weather: the word for it goes by the cover of the clouds.
+fn conditions_of(season: Season, overcast: f32, snowing: bool, no_winter: bool) -> Conditions {
+    use rsz_model::Weather;
+    Conditions {
+        season: season_of(season),
+        weather: match overcast {
+            ..=0.1 => Weather::Clear,
+            ..=0.5 => Weather::Scattered,
+            ..=0.9 => Weather::Broken,
+            ..=1.0 => Weather::Overcast,
+            _ if snowing => Weather::Snow,
+            _ => Weather::Rain,
+        },
+        // without the textures of winter the snow lies as the weather has it
+        snow_textures: !no_winter,
+    }
+}
+
 impl Content {
+    /// What the materials are taken for in a weather.
+    pub fn conditions_in(&self, weather: &crate::world::scene::WeatherScene) -> Conditions {
+        conditions_of(
+            weather.season,
+            weather.overcast,
+            weather.snow > 0.0,
+            self.no_winter,
+        )
+    }
+
     /// The season the things of the scenery are seen in on a day.
     pub fn season(&self, date: Date) -> Season {
         season_on(date, self.no_winter)
@@ -418,11 +446,13 @@ impl Content {
         stop(watch)?;
 
         watch.at(Stage::Materials, 0.0);
-        let conditions = Conditions {
-            season: season_of(season_on(weather.date, wish.no_winter)),
-            weather: rsz_model::Weather::Clear,
-            snow_textures: false,
-        };
+        // the rest of the weather is only known when it begins
+        let conditions = conditions_of(
+            season_on(weather.date, wish.no_winter),
+            0.0,
+            false,
+            wish.no_winter,
+        );
         let materials =
             Materials::new(files.clone(), conditions, Arc::clone(&diagnostics)).with_seed(wish.seed);
         let ground_materials: Vec<Option<Arc<MaterialSpec>>> = ground

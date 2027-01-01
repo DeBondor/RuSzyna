@@ -33,6 +33,14 @@ fn integrate(@builtin(global_invocation_id) id: vec3u) {
     let ray = ray_of(uv);
     let stretch = length(ray);
     let cloudy = task.air.camera.w > 0.5;
+    // with snow of trains in the air all of what is below the clouds belongs to the fog, else the sky behind it would show through
+    var clouds_from = -1e9;
+    if (cloudy && task.snow_place.w > 0.0) {
+        clouds_from = 1e9;
+        for (var index = 0u; index < u32(task.air.camera.y); index++) {
+            clouds_from = min(clouds_from, bounds_of(task.air.layers[index]).x);
+        }
+    }
     var light = vec3f(0.0);
     var through = 1.0;
     var clear_light = vec3f(0.0);
@@ -62,7 +70,10 @@ fn integrate(@builtin(global_invocation_id) id: vec3u) {
             if (ground > 0.0 && task.air.fog_more.y > 0.0) {
                 ground *= fog_patch(place);
             }
-            let clear = min(frame.fog.x * exp(-frame.fog.y * max(height, 0.0)) + ground, extinction);
+            var clear = min(frame.fog.x * exp(-frame.fog.y * max(height, 0.0)) + ground, extinction);
+            if (cloud_height(place) < clouds_from) {
+                clear = extinction;
+            }
             clear_light += source * (clear_through * taken(clear, span));
             clear_through *= exp(-clear * span);
         }

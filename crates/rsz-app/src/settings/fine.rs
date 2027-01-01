@@ -186,12 +186,16 @@ fn set(made: &mut Rendered, key: &str, words: &[&str]) {
             ground.drifts = word == "drifts";
             if word == "no" {
                 ground.marks_size = 0;
+                air.snow_haze = 0;
             } else {
                 ground.cover = true;
             }
         }
-        "gfx.snow.wake" if word == "no" => particles.wake_distance = 0.0,
-        "gfx.snow.wake" if word == "max" => particles.wake_distance *= 2.0,
+        "gfx.snow.wake" if word == "no" => (particles.wake_distance, air.snow_haze) = (0.0, 0),
+        "gfx.snow.wake" if word == "max" => {
+            particles.wake_distance *= 2.0;
+            air.snow_haze *= 2;
+        }
         "gfx.ssr" => picture.reflection_steps = [0, 16, 32, 64][place.min(3)],
         "gfx.ssr.range" => picture.reflection_range = number,
         "gfx.ssr.roughness" => picture.reflection_roughness = number,

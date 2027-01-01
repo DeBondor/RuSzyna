@@ -429,6 +429,7 @@ fn an_arc_lights_the_night_and_sparks_fall() {
         position: DVec3::new(0.0, 2.0, 12.0),
         velocity: Vec3::ZERO,
         strength: 1.0,
+        sparks: None,
     }];
     let burning = run(
         &mut stage,

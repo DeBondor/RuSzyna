@@ -2,6 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): simulation/simulationstateserializer.cpp and world/animals.cpp in what the animals are told of
 //! The animals as they are drawn: deer and boars of the world, and the birds and insects each computer has of its own.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use rsz_core::Frame;
@@ -9,10 +10,12 @@ use rsz_core::glam::DVec3;
 use rsz_render::animals::Animals;
 use rsz_render::frame::Instance as Drawn;
 use rsz_render::{ModelId, Renderer};
+use rsz_track::{Network, State};
 use rsz_wildlife::insects::names::{Growth, of_model};
 use rsz_wildlife::insects::{Cover, Lamp, Soil, Tuft};
 use rsz_wildlife::{
-    Ambient, Budget, Clip, Falling, Instance, Kind, Nearby, Points, Season, Sky, Train, Wire,
+    Ambient, Budget, Clip, Falling, Instance, Kind, Nearby, Place, Season, Sky, Switches, TrackWay, Train,
+    Way, Wire,
 };
 
 use super::Round;
@@ -44,6 +47,23 @@ pub struct Beasts {
     lamps: Vec<Lamp>,
     wires: Vec<Wire>,
     look_in: f32,
+}
+
+/// The line ahead of the player's train. It is looked for only when a flock asks for it, which is seldom.
+struct Line<'a> {
+    network: &'a Network,
+    state: Option<&'a State>,
+    /// Where the first axle is, and the way it goes.
+    axle: DVec3,
+    way: DVec3,
+    found: OnceCell<Option<TrackWay<'a>>>,
+}
+
+impl Way for Line<'_> {
+    fn place(&self, distance: f64, switches: Switches) -> Option<Place> {
+        let find = || TrackWay::from_place(self.network, self.state, self.axle, self.way);
+        self.found.get_or_init(find).as_ref()?.place(distance, switches)
+    }
 }
 
 impl Beasts {
@@ -175,7 +195,10 @@ impl Beasts {
             }
         }
         self.wires.clear();
-        for wire in round.content.wires.iter().filter(|wire| wire.visible) {
+        let old = round.content.wires.iter().filter(|wire| wire.visible);
+        let typed = round.content.structures.line.iter();
+        let typed = typed.flat_map(|line| line.catenary.spans.iter().map(|span| &span.traction));
+        for wire in old.chain(typed) {
             let [start, end] = wire.contact;
             if start.distance(round.eye).min(end.distance(round.eye)) < WIRES {
                 self.wires.push(Wire { start, end });
@@ -188,23 +211,23 @@ impl Beasts {
             Some(Frame::Vehicle(id)) => round.scene.vehicle(id),
             _ => None,
         };
-        let mut ahead = Vec::new();
         let train = riding.map(|vehicle| {
             let pose = vehicle.motion.pose;
             let front = pose.rotation * DVec3::Z;
             let along = vehicle.motion.velocity.dot(front);
             let way = if along < 0.0 { -front } else { front };
-            ahead.extend((0..=20).map(|step| pose.position + way * (f64::from(step) * 50.0)));
-            (vehicle, pose.position, way, along.abs())
+            let line = Line {
+                network: &round.content.network,
+                state: round.tracks,
+                axle: pose.position + way * (vehicle.kind.axle_distance() * 0.5),
+                way,
+                found: OnceCell::new(),
+            };
+            (vehicle, pose.position, along.abs(), line)
         });
-        let points = Points {
-            points: &ahead,
-            step: 50.0,
-            plain: 1000.0,
-        };
-        let train = train.map(|(vehicle, position, way, speed)| Train {
+        let train = train.as_ref().map(|(vehicle, position, speed, line)| Train {
             horn: vehicle.works.horn,
-            ..Train::new(vehicle.id.0, position, way, speed, &points)
+            ..Train::new(vehicle.id.0, *position, line.way, *speed, line)
         });
         let soil = |x: f64, z: f64| {
             let place = DVec3::new(x, round.eye.y + 3.0, z);

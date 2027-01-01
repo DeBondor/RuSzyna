@@ -255,6 +255,7 @@ const NEW_HERE: &[&str] = &[
     "graphics.laid_models",
     "graphics.grass_everywhere",
     "graphics.headset_height",
+    "graphics.wire_shadows",
     // the original has names for them, and here they have numbers: the player is told
     "graphics.monitor",
     "sound.voice",

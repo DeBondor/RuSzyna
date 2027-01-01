@@ -868,7 +868,7 @@ impl Renderer {
         // one for all pictures
         let map = turn.first && settings.reflections && (look.cut || look.number.is_multiple_of(8));
         recorder.prepare(&self.sky, map);
-        recorder.shadows(&self.shadow_texture, &maps.all[..maps.own()]);
+        recorder.shadows(&self.shadow_texture, &maps.all[..maps.own()], maps.of_sun, &wires);
         recorder.cut();
         recorder.scene.group = group;
         let stars = if data.sky_more.z > 0.0 {

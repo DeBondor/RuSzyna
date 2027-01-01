@@ -7,7 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat3, Mat4, Vec3, Vec4};
 
 use crate::camera::View;
-use crate::frame::{Fog, Frame, Weather};
+use crate::frame::{Fog, Frame, Shelter, Weather};
 use crate::shadows::ShadowMap;
 use crate::sky::atmosphere::ClearSky;
 use crate::sky::bodies::Bodies;
@@ -72,6 +72,22 @@ const HAZE_HEIGHT: f32 = 800.0;
 const SKY_HAZE: f32 = 3.0 / 30_000.0;
 /// Radius of the sun as it is seen, radians.
 const SUN_RADIUS: f32 = 0.004_653;
+
+/// From the world around the camera to a box, whose sides are at -1 and 1.
+pub(crate) fn to_box(shelter: &Shelter, camera: DVec3) -> Mat4 {
+    let half = shelter.half.max(Vec3::splat(0.01));
+    let turn = Mat3::from_quat(shelter.rotation.normalize().as_quat()).transpose();
+    let rows = |row: usize| turn.row(row) / half[row];
+    let centre = (shelter.centre - camera).as_vec3();
+    Mat4::from_cols_array_2d(&[0, 1, 2, 3].map(|row| {
+        if row == 3 {
+            [0.0, 0.0, 0.0, 1.0]
+        } else {
+            rows(row).extend(-rows(row).dot(centre)).to_array()
+        }
+    }))
+    .transpose()
+}
 
 impl FrameData {
     /// The view, now and in the last picture.
@@ -139,18 +155,7 @@ impl FrameData {
             let Some(place) = self.shelters.get_mut(count) else {
                 break;
             };
-            let half = shelter.half.max(Vec3::splat(0.01));
-            let turn = Mat3::from_quat(shelter.rotation.normalize().as_quat()).transpose();
-            let rows = |row: usize| turn.row(row) / half[row];
-            let centre = (shelter.centre - camera).as_vec3();
-            *place = Mat4::from_cols_array_2d(&[0, 1, 2, 3].map(|row| {
-                if row == 3 {
-                    [0.0, 0.0, 0.0, 1.0]
-                } else {
-                    rows(row).extend(-rows(row).dot(centre)).to_array()
-                }
-            }))
-            .transpose();
+            *place = to_box(shelter, camera);
             count += 1;
         }
         self.flags[2] = count as u32;

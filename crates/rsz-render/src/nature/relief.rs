@@ -291,6 +291,7 @@ impl Relief {
                 &gpu.device,
                 &Deep {
                     label: "depth of the ground",
+                    lines: false,
                     layout: if shadows { &self.of_casts } else { &self.of_scene },
                     module: &program,
                     vertex,

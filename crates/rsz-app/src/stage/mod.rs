@@ -48,7 +48,7 @@ use rsz_walk::ground::GroundChunk;
 
 use crate::content::Content;
 use crate::content::footing::{self, Footing, ModelGrid, WalkPiece};
-use crate::content::materials::MaterialSpec;
+use crate::content::materials::{MaterialSpec, texture_file};
 use crate::content::models::{LoadedModel, ModelInfo, Purpose, load, prepare};
 use crate::content::stones;
 use crate::content::vehicle::VehicleKind;
@@ -58,7 +58,7 @@ use crate::world::scene::{ModelChange, Scene, VehicleModel};
 use book::Book;
 use controls::Controls;
 use effects::Effects;
-use effects::glass::{GlassOfCab, marks_of};
+use effects::glass::{GlassOfCab, MarkMaterials, marks_of};
 use effects::known::{Known, dress_glass, is_wet, mark_whole};
 use effects::wipers::WiperShelf;
 use figures::{Figures, Look as PersonLook};
@@ -201,7 +201,10 @@ enum Answer {
     /// What lies along curves was made, and a square of it for the card.
     LaidAll(Box<laid::Made>),
     Laid(usize, Detail, u32, Box<PreparedModel>),
-    Growth(Piece, Option<Arc<Ground>>),
+    /// With the season its grass is for.
+    Growth(Piece, rsz_model::Season, Option<Arc<Ground>>),
+    /// The season or the weather changed: the materials which are others now, before and after.
+    Materials(Vec<(Arc<MaterialSpec>, Arc<MaterialSpec>)>),
     /// A tile of the far ground.
     Far(Box<far::Made>),
     /// The tracks were bent: how they look now, and which chunks are others.
@@ -297,6 +300,14 @@ pub struct Stage {
     /// The dust and the snow on the lines, if the player wants them.
     line_dust: Option<LineDust>,
     growth: Growth,
+    /// The season and the weather the materials were asked for last.
+    conditions: rsz_model::Conditions,
+    /// Made when the first insect meets a glass.
+    mark_materials: Option<MarkMaterials>,
+    /// They are on their way.
+    changing_materials: bool,
+    /// The materials of the planes of the clumps of grass painted with each surface. Empty if no blades stand in their place.
+    clump_materials: Arc<Vec<Option<MaterialId>>>,
     far: far::Far,
     /// Where the player's train goes.
     ahead: Ahead,
@@ -389,7 +400,7 @@ impl Stage {
             glass: HashMap::new(),
             wipers: Arc::default(),
             fields: HashMap::new(),
-            effects: Effects::new(content.seed, &reach.animals),
+            effects: Effects::new(&content, &reach.animals),
             marks: 0,
             ground: HashMap::new(),
             ground_squares: content.ground.squares().collect(),
@@ -404,6 +415,10 @@ impl Stage {
             line_dust: None,
             levers: Levers::new(content.structures.line.as_ref().map(|line| &line.catenary)),
             growth,
+            conditions: content.conditions,
+            mark_materials: None,
+            changing_materials: false,
+            clump_materials: Arc::default(),
             far: far::Far::default(),
             ahead: Ahead::default(),
             passings: Vec::new(),
@@ -443,6 +458,7 @@ impl Stage {
             content,
         };
         stage.want_far();
+        stage.want_clumps(&mut renderer.resources);
         stage
     }
 
@@ -469,6 +485,7 @@ impl Stage {
             self.objects.leave_out_parts(reach.rails.is_some());
         }
         self.reach = reach;
+        self.want_clumps(&mut renderer.resources);
         self.want_far();
         self.looked_from = None;
     }
@@ -582,6 +599,7 @@ impl Stage {
             .and_then(|player| Some(scene.pose(player.frame)?.to_parent(player.feet)))
             .unwrap_or(eye);
         self.keep_walkable(scene, feet);
+        self.follow_season(scene);
         if self.looked_from.is_none_or(|last| last.distance(eye) > 20.0) {
             self.looked_from = Some(eye);
             self.ahead = Ahead::of(&self.content.network, self.track_state.as_deref(), scene);
@@ -686,11 +704,13 @@ impl Stage {
             dt,
             time: around.time,
             luminance: around.luminance,
+            tracks: self.track_state.as_deref(),
             objects: &self.objects,
             trains: &self.trains,
             infos: &self.infos,
             known: &self.known,
             finds_dark_places: effects::finds_dark_places(renderer),
+            draws_snow_haze: effects::draws_snow_haze(renderer),
             floor: &floor,
             height: &height,
         };
@@ -713,9 +733,14 @@ impl Stage {
         {
             let (glass, field) = (Arc::clone(glass), self.fields.get(&model).cloned());
             let (insects, end) = self.effects.glass.insects();
-            let dark = self.book.colour(&mut renderer.resources, [0.30, 0.27, 0.16]);
+            let resources = &mut renderer.resources;
+            let drops = self.book.colour(resources, [0.30, 0.27, 0.16]);
+            let files = &self.content.files;
+            let materials = *self.mark_materials.get_or_insert_with(|| {
+                MarkMaterials::make(resources, drops, |name| texture_file(files, "textures/", name))
+            });
             self.jobs.give(-3.0, move || {
-                let marks = marks_of(&glass, &insects, end, field.as_deref(), dark);
+                let marks = marks_of(&glass, &insects, end, field.as_deref(), materials);
                 Some(Answer::Marks(marks))
             });
         }
@@ -907,8 +932,9 @@ impl Stage {
 
     fn ask_ground(&mut self, plot: Plot, rank: f32) {
         let (content, materials) = (Arc::clone(&self.content), Arc::clone(&self.ground_materials));
+        let clumps = Arc::clone(&self.clump_materials);
         self.jobs.give(rank, move || {
-            let parts = land::ground_parts(&content, &materials, plot);
+            let parts = land::ground_parts(&content, &materials, &clumps, plot);
             Some(Answer::Ground(plot, parts))
         });
     }
@@ -988,7 +1014,7 @@ impl Stage {
         let grid = Arc::clone(&self.grid);
         self.jobs.give(rank, move || {
             let ground = growth::make(&content, &soil, &grid, piece);
-            Some(Answer::Growth(piece, ground.map(Arc::new)))
+            Some(Answer::Growth(piece, soil.season(), ground.map(Arc::new)))
         });
     }
 
@@ -1130,7 +1156,11 @@ impl Stage {
                     table.model = Some(id);
                 }
             }
-            Answer::Growth(piece, ground) => self.growth.put(piece, ground),
+            Answer::Growth(piece, season, ground) => self.growth.put(piece, season, ground),
+            Answer::Materials(changed) => {
+                self.changing_materials = false;
+                self.book.change(resources, changed);
+            }
             Answer::Far(made) => self.far.put(*made),
             Answer::Person(id, look, Some(made)) => {
                 let (figure, loaded) = *made;
@@ -1498,6 +1528,7 @@ pub(crate) fn scenery_wires(lines: &SceneryLines, wires: &mut Vec<rsz_render::fr
             thickness: 0.015 * lines.look.width.clamp(1.0, 10.0),
             colour,
             nearest: lines.look.range_min,
+            ..Default::default()
         });
     }
 }

@@ -207,8 +207,8 @@ pub struct Content {
     pub script_data: Option<PathBuf>,
     /// The signals, looked for as somebody asks for them first.
     pub(crate) signals: OnceLock<Signals>,
-    /// Where the platforms stand, looked for as the animals ask for them first.
-    pub(crate) platforms: OnceLock<Vec<DVec3>>,
+    /// Where the platforms stand and how far each goes from there \[m\], looked for as the animals ask for them first.
+    pub(crate) platforms: OnceLock<Vec<(DVec3, f64)>>,
     /// The number all chance follows from.
     pub seed: u64,
     /// The faults of files read later on.

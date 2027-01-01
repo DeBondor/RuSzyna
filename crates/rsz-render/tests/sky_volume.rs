@@ -7,7 +7,9 @@ use common::*;
 use glam::{DMat4, DQuat, DVec2, DVec3, Vec2, Vec3};
 use rsz_render::frame::{Fog, GroundFog, Lamp, Shelter, Weather};
 use rsz_render::sky::Sky;
-use rsz_render::sky_volume::{CloudLayer, CloudShape, SkyVolumeInput, SkyVolumeSettings, layers_of};
+use rsz_render::sky_volume::{
+    CloudLayer, CloudShape, SkyVolumeInput, SkyVolumeSettings, SnowHaze, Stir, layers_of,
+};
 use rsz_render::*;
 
 const SIZE: (u32, u32) = (160, 90);
@@ -829,6 +831,131 @@ fn fast_frames_show_the_clouds_and_the_fog_where_slow_ones_do() {
             slow.save(&format!("{name} slow {number}"));
             let changed = fast.changed(slow, least);
             assert!(changed <= most, "{name} {number}: {changed} pixels");
+        }
+    }
+}
+
+/// What hangs over a track along x, so many metres before the camera, when a train of ten cars just went by on it.
+fn after_a_train(away: f64) -> SnowHaze {
+    let mut haze = SnowHaze::default();
+    for frame in 0..90 {
+        let train: Vec<Stir> = (0..10)
+            .map(|number| Stir {
+                middle: DVec3::new(f64::from(frame) - 65.0 + f64::from(number) * 20.0, 0.0, away),
+                front: Vec3::X,
+                speed: 30.0,
+                size: Vec3::new(20.0, 3.0, 4.0),
+                strength: 1.0,
+            })
+            .collect();
+        haze.step(&train, Vec2::ZERO, 1.0 / 30.0);
+    }
+    haze
+}
+
+#[test]
+fn a_train_leaves_its_snow_in_the_air() {
+    let (haze, behind) = (after_a_train(40.0), after_a_train(-60.0));
+    let shoot = |on: bool, haze: &SnowHaze, clear: Option<Shelter>| {
+        let mut stage = Stage::new(SIZE, with(|it| it.snow_haze = if on { 256 } else { 0 }))?;
+        let ground = stage.colour([110, 120, 90, 255]);
+        let ground = stage.model("ground", floor(2000.0), ground);
+        let instances = [thing(1, ground, DMat4::IDENTITY)];
+        let frame = Frame {
+            camera: Camera::looking_at(DVec3::new(0.0, 2.0, 0.0), DVec3::new(0.0, 2.0, 40.0)),
+            sky: noon(),
+            instances: &instances,
+            sky_volume: SkyVolumeInput {
+                snow: Some(haze),
+                snow_clear: clear,
+                ..SkyVolumeInput::default()
+            },
+            ..Frame::default()
+        };
+        Some(settle(&mut stage, &frame, 40))
+    };
+    let Some(formula) = shoot(false, &haze, None) else {
+        return;
+    };
+    // the air is worked out cell by cell here too, but the snow is behind the camera
+    let without = shoot(true, &behind, None).expect("there is a card");
+    let seen = shoot(true, &haze, None).expect("there is a card");
+    let around = Shelter {
+        centre: DVec3::new(0.0, 0.0, 40.0),
+        rotation: DQuat::IDENTITY,
+        half: Vec3::new(300.0, 30.0, 30.0),
+    };
+    let clear = shoot(true, &haze, Some(around)).expect("there is a card");
+    without.save("snow of a train, none");
+    seen.save("snow of a train");
+    let (low, high) = (40..120, 45..49);
+    let changed =
+        (seen.average(low.clone(), high.clone()) - without.average(low.clone(), high.clone())).abs();
+    assert!(changed > 8.0, "{changed}");
+    // high above the train nothing hangs
+    let above = (seen.average(40..120, 0..8) - without.average(40..120, 0..8)).abs();
+    assert!(above < 3.0, "{above}");
+    // the sky doesn't jump when a train comes by
+    let (sky, before) = (without.average(0..160, 0..30), formula.average(0..160, 0..30));
+    assert!((sky / before - 1.0).abs() < 0.05, "{sky} {before}");
+    let inside = (clear.average(low.clone(), high.clone()) - without.average(low, high)).abs();
+    assert!(inside < 0.35 * changed, "{inside} {changed}");
+}
+
+#[test]
+#[ignore = "measures for some seconds"]
+fn what_the_snow_of_a_train_costs() {
+    let mut haze = after_a_train(40.0);
+    let layers = layers_of(0.9);
+    for quality in [Quality::Medium, Quality::High, Quality::Ultra] {
+        for side in [0, 256, 512] {
+            let mut settings = Settings::of(quality);
+            settings.render_scale = 1.0;
+            settings.sky_volume.snow_haze = side;
+            let Some(mut stage) = Stage::new((1920, 1080), settings) else {
+                return;
+            };
+            if !stage.renderer.measure(true) {
+                return println!("SKIPPED, the card has no clock");
+            }
+            let (mut fog, mut own) = (Vec::new(), Vec::new());
+            for number in 0..120 {
+                // so that it is another one in every frame
+                haze.step(&[], Vec2::ZERO, 0.001);
+                let start = std::time::Instant::now();
+                stage.draw(&Frame {
+                    camera: Camera::looking_at(DVec3::new(0.0, 2.0, 0.0), DVec3::new(0.0, 2.0, 40.0)),
+                    sky: covered(0.9),
+                    cut: number == 0,
+                    fog: Fog {
+                        visibility: 3000.0,
+                        ..Fog::default()
+                    },
+                    sky_volume: SkyVolumeInput {
+                        clouds: &layers,
+                        snow: Some(&haze),
+                        ..SkyVolumeInput::default()
+                    },
+                    ..Frame::default()
+                });
+                own.push(start.elapsed().as_secs_f32() * 1000.0);
+                let device = &stage.renderer.gpu.device;
+                device
+                    .poll(wgpu::PollType::wait_indefinitely())
+                    .expect("the card goes on");
+                if let Some(measured) = stage.renderer.times().filter(|_| number > 20) {
+                    let passes = measured.passes.iter().filter(|pass| pass.name == "fog in depth");
+                    fog.push(passes.map(|pass| pass.milliseconds).sum::<f32>());
+                }
+            }
+            for times in [&mut fog, &mut own] {
+                times.sort_by(f32::total_cmp);
+            }
+            println!(
+                "{quality:?}, map of {side}: fog {:.3} ms, processor {:.3} ms",
+                fog[fog.len() / 2],
+                own[own.len() / 2]
+            );
         }
     }
 }

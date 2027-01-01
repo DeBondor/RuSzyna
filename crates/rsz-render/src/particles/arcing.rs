@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use glam::{DVec3, Vec3};
 use rsz_core::Rng;
 
+use super::arc_settings::ArcSettings;
 use crate::frame::{Lamp, LampShape};
 
 /// An arc burning now.
@@ -24,6 +25,8 @@ pub struct ElectricArc {
     pub velocity: Vec3,
     /// 0 nothing, 1 the strongest. The renderer makes it flicker by itself.
     pub strength: f32,
+    /// The sparks it throws in a second. `None`: by its strength.
+    pub sparks: Option<f32>,
 }
 
 /// How many times a second an arc flickers to another brightness.
@@ -42,11 +45,14 @@ pub fn flicker(id: u64, time: f64) -> f32 {
     0.55 + 0.45 * ((value >> 40) as f32 / (1_u32 << 24) as f32)
 }
 
-/// Colours an arc changes between: blue and bluish white, linear.
-const COLOURS: [Vec3; 2] = [Vec3::new(0.25, 0.4, 1.0), Vec3::new(0.5, 0.62, 1.0)];
-/// Strength of the light of the strongest arc, and how far it reaches at most, metres.
+/// Strength of the light of the strongest arc, and how far it reaches at most, metres, with the usual settings.
 const LIGHT: f32 = 60.0;
 const LIGHT_RANGE: f32 = 60.0;
+
+/// Of a flicker, 0 to 1.
+fn part(flicker: f32) -> f32 {
+    (flicker - 0.55) / 0.45
+}
 
 impl ElectricArc {
     pub(crate) fn is_sound(&self) -> bool {
@@ -54,23 +60,28 @@ impl ElectricArc {
     }
 
     /// How bright it is now, 0 to 1.
-    pub(crate) fn brightness(&self, time: f64) -> f32 {
-        self.strength.clamp(0.0, 1.0) * flicker(self.id, time)
+    pub(crate) fn brightness(&self, time: f64, settings: &ArcSettings) -> f32 {
+        let least = settings.arc_flicker.clamp(0.0, 1.0);
+        self.strength.clamp(0.0, 1.0) * (least + (1.0 - least) * part(flicker(self.id, time)))
     }
 
     /// Its colour now, linear.
-    pub(crate) fn colour(&self, time: f64) -> Vec3 {
-        COLOURS[0].lerp(COLOURS[1], (flicker(!self.id, time) - 0.55) / 0.45)
+    pub(crate) fn colour(&self, time: f64, settings: &ArcSettings) -> Vec3 {
+        let [one, other] = settings.arc_color;
+        one.lerp(other, part(flicker(!self.id, time)))
     }
 
     /// Its light. The renderer lights it by itself.
-    pub(crate) fn lamp(&self, time: f64) -> Lamp {
-        let colour = self.colour(time) * (LIGHT * self.brightness(time));
+    pub(crate) fn lamp(&self, time: f64, settings: &ArcSettings) -> Lamp {
+        let usual = &ArcSettings::USUAL;
+        let light = LIGHT * (settings.arc_light / usual.arc_light).clamp(0.0, 1000.0);
+        let most = LIGHT_RANGE * (settings.arc_light_range / usual.arc_light_range).clamp(0.0, 100.0);
+        let colour = self.colour(time, settings) * (light * self.brightness(time, settings));
         Lamp {
             position: self.position,
             colour,
             radius: 0.05,
-            range: (colour.max_element() / 0.01).sqrt().min(LIGHT_RANGE),
+            range: (colour.max_element() / 0.01).sqrt().min(most),
             shape: LampShape::Point,
             shadows: false,
             beam: 0.0,
@@ -119,24 +130,22 @@ pub struct WireWeather {
 
 impl WireWeather {
     /// How icy the wires are, 0 to 1. Rime and glaze grow from +1 degree down, the most at -3; in a hard frost the air is dry.
-    pub fn icing(&self) -> f32 {
-        const START: f32 = 1.0;
-        const PEAK: f32 = -3.0;
-        const COLD_SPAN: f32 = 20.0;
-        const COLD_FLOOR: f32 = 0.25;
-        const DRY: f32 = 0.25;
+    pub fn icing(&self, settings: &ArcSettings) -> f32 {
         const FULL: f32 = 0.004;
+        let (start, peak) = (settings.icing_start, settings.icing_peak);
+        let [fog_from, fog_full] = settings.icing_fog;
         let icing = if let Some(ice) = self.ice {
             ice / FULL
-        } else if self.temperature < START {
-            let frost = if self.temperature > PEAK {
-                (START - self.temperature) / (START - PEAK)
+        } else if self.temperature < start {
+            let frost = if self.temperature > peak {
+                (start - self.temperature) / (start - peak).max(0.1)
             } else {
-                COLD_FLOOR.max(1.0 - (PEAK - self.temperature) / COLD_SPAN)
+                let below = (peak - self.temperature) / settings.icing_cold_span.max(0.1);
+                settings.icing_cold_floor.max(1.0 - below)
             };
-            let fog = ((2000.0 - self.visibility) / 1700.0).clamp(0.0, 1.0);
+            let fog = ((fog_from - self.visibility) / (fog_from - fog_full).max(1.0)).clamp(0.0, 1.0);
             let falling = (self.overcast - 1.0).clamp(0.0, 1.0);
-            frost * (DRY + (1.0 - DRY) * fog.max(falling))
+            frost * (settings.icing_dry + (1.0 - settings.icing_dry) * fog.max(falling)).clamp(0.0, 1.0)
         } else {
             0.0
         };
@@ -192,6 +201,7 @@ pub struct Arcing {
     states: BTreeMap<u64, State>,
     dice: Rng,
     arcs: Vec<ElectricArc>,
+    settings: ArcSettings,
     /// What the number of arcs from ice is multiplied by, 0 to 10.
     pub scale: f32,
 }
@@ -203,8 +213,21 @@ impl Arcing {
             states: BTreeMap::new(),
             dice: Rng::named(seed, "arcing"),
             arcs: Vec::new(),
+            settings: ArcSettings::USUAL,
             scale: 1.0,
         }
+    }
+
+    /// With the numbers of an installation.
+    #[must_use]
+    pub fn with_settings(mut self, settings: ArcSettings) -> Self {
+        self.settings = settings;
+        self
+    }
+
+    /// The numbers it goes by, for [`ParticleInput::arcing`](super::ParticleInput::arcing).
+    pub fn settings(&self) -> &ArcSettings {
+        &self.settings
     }
 
     /// The arcs burning since the last step, for [`ParticleInput::arcs`](super::ParticleInput::arcs).
@@ -221,10 +244,11 @@ impl Arcing {
             return struck;
         }
         let (scale, icing) = (self.scale.clamp(0.0, 10.0), icing.clamp(0.0, 1.0));
+        let (settings, dice) = (&self.settings, &mut self.dice);
         for strip in strips.iter().filter(|strip| strip.position.is_finite()) {
             let state = self.states.entry(strip.id).or_default();
             let ice = if strip.sheltered { 0.0 } else { icing };
-            let strength = follow(state, strip, ice, scale, &mut self.dice, dt);
+            let strength = follow(state, strip, ice, scale, settings, dice, dt);
             if strength > 0.0 {
                 struck.push(Struck {
                     id: strip.id,
@@ -235,17 +259,26 @@ impl Arcing {
         for (&id, state) in &mut self.states {
             // on thick ice the arc is weak and flickers more than the flashes
             let lasting = if state.seen {
-                state.lasting * LASTING_LEVEL * uniform(&mut self.dice, 0.2, 1.0)
+                state.lasting * settings.sustain_level.clamp(0.0, 1.0) * uniform(dice, 0.2, 1.0)
             } else {
                 0.0
             };
-            let strength = if state.time > 0.0 { state.strength } else { 0.0 }.max(lasting);
+            let flash = if state.time > 0.0 { state.strength } else { 0.0 };
+            let [always, more] = settings.sparks_rate;
+            let flying = if flash > 0.0 { always + more * flash } else { 0.0 };
+            let lasting_sparks = if state.seen {
+                settings.sustain_sparks * state.lasting
+            } else {
+                0.0
+            };
+            let strength = flash.max(lasting);
             if strength > 0.0 {
                 self.arcs.push(ElectricArc {
                     id,
                     position: state.position,
                     velocity: state.velocity.as_vec3(),
                     strength,
+                    sparks: Some(((flying + lasting_sparks) * scale).max(0.0)),
                 });
             }
             state.time -= dt;
@@ -259,14 +292,20 @@ impl Arcing {
     }
 }
 
-const LASTING_LEVEL: f32 = 0.3;
-
 fn uniform(dice: &mut Rng, low: f32, high: f32) -> f32 {
-    dice.range(f64::from(low), f64::from(high)) as f32
+    dice.range(f64::from(low), f64::from(high.max(low))) as f32
 }
 
 /// A strip in a step: the first touch, the slide along the wire, the loss of it. Gives the strength of an arc which struck.
-fn follow(state: &mut State, strip: &Strip, icing: f32, scale: f32, dice: &mut Rng, dt: f32) -> f32 {
+fn follow(
+    state: &mut State,
+    strip: &Strip,
+    icing: f32,
+    scale: f32,
+    settings: &ArcSettings,
+    dice: &mut Rng,
+    dt: f32,
+) -> f32 {
     let moved = (strip.position - state.position) / f64::from(dt);
     // a strip put elsewhere hasn't gone there
     state.velocity = if state.placed && moved.length() < 150.0 {
@@ -287,20 +326,32 @@ fn follow(state: &mut State, strip: &Strip, icing: f32, scale: f32, dice: &mut R
     if on {
         if !state.contact && !strip.joined && state.known {
             // the wire charges what is behind the pantograph: hardly seen with the breaker open, clearly with a filter
-            let filter = if strip.filter { 0.35 } else { 0.0 };
-            let strength = 0.08 + filter + 0.45 * icing + (current as f32 / 1500.0).min(0.4);
+            let filter = if strip.filter { settings.touch_filter } else { 0.0 };
+            let load = (current as f32 / settings.touch_current.max(1.0)).min(0.4);
+            let strength = settings.touch_base + filter + settings.touch_ice * icing + load;
             let strength = strength.clamp(0.0, 1.0);
-            let time = uniform(dice, 0.03, 0.06) + 0.08 * strength;
+            let time =
+                uniform(dice, settings.touch_duration[0], settings.touch_duration[1]) + 0.08 * strength;
             struck = struck.max(state.ignite(strength, time));
         }
-        struck = struck.max(slide(state, strip, icing, current as f32, scale, dice, dt));
+        struck = struck.max(slide(
+            state,
+            strip,
+            icing,
+            current as f32,
+            scale,
+            settings,
+            dice,
+            dt,
+        ));
         state.current = current;
     } else if state.contact {
         // drawn off under load the arc follows the strip until it breaks
         let current = current.max(state.current) as f32;
-        if !strip.joined && current >= 15.0 {
-            let strength = (current / 800.0).clamp(0.25, 1.0);
-            struck = struck.max(state.ignite(strength, 0.12 + 0.35 * strength));
+        if !strip.joined && current >= settings.release_current {
+            let strength = (current / settings.release_reference.max(1.0)).clamp(0.25, 1.0);
+            let [always, more] = settings.release_duration;
+            struck = struck.max(state.ignite(strength, always + more * strength));
         }
         (state.wire, state.supply, state.current) = (None, None, 0.0);
     }
@@ -310,12 +361,14 @@ fn follow(state: &mut State, strip: &Strip, icing: f32, scale: f32, dice: &mut R
     struck
 }
 
+#[expect(clippy::too_many_arguments, reason = "all of a step of a strip")]
 fn slide(
     state: &mut State,
     strip: &Strip,
     icing: f32,
     current: f32,
     scale: f32,
+    settings: &ArcSettings,
     dice: &mut Rng,
     dt: f32,
 ) -> f32 {
@@ -323,31 +376,37 @@ fn slide(
     if state.wire != Some(strip.wire) {
         // from one section to another: the strip joins them or parts them
         let other = matches!((state.supply, strip.supply), (Some(a), Some(b)) if a != b);
-        if state.wire.is_some() && other && current > 20.0 {
-            let strength = (current / 1500.0).clamp(0.2, 1.0);
-            struck = state.ignite(strength, uniform(dice, 0.05, 0.15));
+        if state.wire.is_some() && other && current > settings.section_current {
+            let strength = (current / settings.section_reference.max(1.0)).clamp(0.2, 1.0);
+            let [least, most] = settings.section_duration;
+            struck = state.ignite(strength, uniform(dice, least, most));
         }
         (state.wire, state.supply) = (Some(strip.wire), strip.supply);
     }
     // ice makes the strip jump, the more often the faster it goes and the more current flows; standing it doesn't. Each piece of
     // the wire has its own share of ice: in a cutting, over water, behind trees
     let share = (strip.wire.wrapping_mul(2_654_435_761) >> 8) as f32 / 0xff_ffff as f32;
-    let ice = (icing * (0.4 + 1.2 * share)).clamp(0.0, 1.0);
+    let [least, most] = settings.icing_spread;
+    let ice = (icing * (least + (most - least) * share)).clamp(0.0, 1.0);
     let speed = state.velocity.length() as f32;
-    if speed <= 1.0 {
+    if speed <= settings.ice_min_speed {
         return struck;
     }
-    if ice > 0.45 && current > 5.0 {
-        let level = (ice - 0.45) / 0.55;
-        let (load, pace) = ((current / 1000.0).clamp(0.1, 1.0), (speed / 25.0).clamp(0.2, 1.0));
+    let (load, pace) = (
+        current / settings.ice_current.max(1.0),
+        speed / settings.ice_speed.max(1.0),
+    );
+    if ice > settings.sustain_from && current > 5.0 {
+        let level = (ice - settings.sustain_from) / (1.0 - settings.sustain_from).max(0.01);
+        let (load, pace) = (load.clamp(0.1, 1.0), pace.clamp(0.2, 1.0));
         state.lasting = (level * (load * pace).sqrt()).clamp(0.0, 1.0);
     }
     if ice > 0.0 {
-        let (load, pace) = ((current / 1000.0).clamp(0.05, 1.5), (speed / 25.0).min(1.6));
-        let rate = 10.0 * ice * pace * load.sqrt() * scale;
+        let (load, pace) = (load.clamp(0.05, 1.5), pace.min(1.6));
+        let rate = settings.ice_rate * ice * pace * load.sqrt() * scale;
         if uniform(dice, 0.0, 1.0) < 1.0 - (-rate * dt).exp() {
             let strength = (uniform(dice, 0.2, 1.0) * load.sqrt() * (0.5 + 0.5 * ice)).clamp(0.05, 1.0);
-            let time = uniform(dice, 0.02, 0.12) * (0.5 + strength);
+            let time = uniform(dice, settings.ice_duration[0], settings.ice_duration[1]) * (0.5 + strength);
             struck = struck.max(state.ignite(strength, time));
         }
     }
@@ -464,7 +523,7 @@ mod tests {
                 overcast,
                 ice: None,
             }
-            .icing()
+            .icing(&ArcSettings::USUAL)
         };
         assert_eq!(icing(5.0, 100.0, 1.5), 0.0);
         assert_eq!(icing(-3.0, 200.0, 0.0), 1.0);
@@ -476,7 +535,44 @@ mod tests {
             overcast: 0.0,
             ice: Some(0.002),
         };
-        assert_eq!(known.icing(), 0.5);
+        assert_eq!(known.icing(&ArcSettings::USUAL), 0.5);
+    }
+
+    #[test]
+    fn the_numbers_of_an_installation_count() {
+        let counted = |settings: ArcSettings| {
+            let mut arcing = Arcing::new(1).with_settings(settings);
+            (0..2000)
+                .map(|step| arcing.step(&[on_wire(step, 30.0)], 0.2, DT).len())
+                .sum::<usize>()
+        };
+        let usual = counted(ArcSettings::USUAL);
+        let more = counted(ArcSettings {
+            ice_rate: 40.0,
+            ..ArcSettings::USUAL
+        });
+        assert!(more > 2 * usual, "{usual} {more}");
+        let none = counted(ArcSettings {
+            ice_min_speed: 50.0,
+            ..ArcSettings::USUAL
+        });
+        assert_eq!(none, 0);
+        let red = ArcSettings {
+            arc_color: [Vec3::X; 2],
+            arc_light: 20.0,
+            arc_light_range: 4.0,
+            arc_flicker: 1.0,
+            ..ArcSettings::USUAL
+        };
+        let arc = ElectricArc {
+            id: 5,
+            position: DVec3::X,
+            velocity: Vec3::ZERO,
+            strength: 1.0,
+            sparks: None,
+        };
+        let lamp = arc.lamp(1.0, &red);
+        assert_eq!((lamp.colour, lamp.range), (Vec3::X * 120.0, 6.0));
     }
 
     #[test]
@@ -495,8 +591,9 @@ mod tests {
             position: DVec3::X,
             velocity: Vec3::ZERO,
             strength: 1.0,
+            sparks: None,
         };
-        let lamp = arc.lamp(1.0);
+        let lamp = arc.lamp(1.0, &ArcSettings::USUAL);
         assert!(lamp.colour.z > lamp.colour.x && lamp.colour.z > 30.0 && lamp.range > 40.0);
     }
 }

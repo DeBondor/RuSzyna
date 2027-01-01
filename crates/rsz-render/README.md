@@ -59,7 +59,8 @@ The documentation of the crate begins with a whole example which runs.
 - **Sky.** Scattering in the air, sun, moon with its phase and 9000 stars by time and place, clouds, haze, fog on the ground. The
   tables for a time are worked out on another thread; only a frame with `cut` waits for them.
 - **Weather.** Rain and snow in the air, wet and snowy surfaces, dry boxes (`Shelter`) for cabs and halls.
-- **Wires and points of light** are never thinner than a pixel; they fade instead, so they don't flicker.
+- **Wires and points of light** are never thinner than a pixel; they fade instead, so they don't flicker. `Wire::casts` and `wire_shadows`:
+  near wires cast a line a texel wide into the two nearest maps of the sun.
 - **People.** 19 bones, with walking and running after measured angles of the joints, stairs, turning on the spot, sitting, crouching, ladders,
   climbing, falling and waving. `avatar::Figure` finds the bones of a person who is there as two still models, one standing and one sitting,
   as the people of MaSzyna are, and gives the skin its weights; `examples/view-person.rs` draws them. One simple person made in code in several
@@ -355,6 +356,6 @@ Two builds are compared by drawing their frames in turn in one program: single r
   `rsz-xr`.
 - The guard against crashes of drivers can't catch the fault itself, as the original does with the compiler of Microsoft: the game goes down
   once, and is told the next time. The pipelines for the format of a window are not guarded.
-- Insects smeared on the windscreen (`rsz_wildlife::glass`); components of EU07M models but the lamps (springs, variants).
+- Components of EU07M models but the lamps (springs, variants).
 - Animals have no number of their own, so when one of several comes or goes, the others may get a wrong movement for a frame.
 - Far terrain, macOS (the tests write the shaders for Metal, but there was no Apple computer to run them).

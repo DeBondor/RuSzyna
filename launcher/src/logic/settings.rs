@@ -104,6 +104,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.shadow_distance",
                     "graphics.shadows",
                     "graphics.lamp_shadows",
+                    "graphics.wire_shadows",
                     "graphics.lamp_light",
                     "graphics.picture",
                     "graphics.reflections",

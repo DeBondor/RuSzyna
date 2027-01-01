@@ -4,6 +4,7 @@
 
 use glam::{DVec3, Vec3};
 
+use super::arc_settings::ArcSettings;
 use super::arcing::ElectricArc;
 use super::template::EmitterTemplate;
 
@@ -129,7 +130,7 @@ pub(crate) struct Wish<'a> {
     /// How far beside the middle of the span they are born, metres.
     pub beside: [f32; 2],
     /// It is an arc of this strength: its sparks fly to all sides.
-    pub arc: Option<f32>,
+    pub arc: Option<(f32, &'a ArcSettings)>,
 }
 
 fn smoothstep(from: f32, to: f32, value: f32) -> f32 {
@@ -161,7 +162,7 @@ fn detail(distance: f32, reach: f32) -> f32 {
 pub(crate) fn wishes<'a>(
     emitters: &[Emitter<'a>],
     passing: &[Passing],
-    arcs: &[ElectricArc],
+    (arcs, arcing): (&[ElectricArc], &'a ArcSettings),
     camera: DVec3,
     reach: f32,
     wishes: &mut Vec<Wish<'a>>,
@@ -183,11 +184,13 @@ pub(crate) fn wishes<'a>(
     for arc in arcs.iter().filter(|arc| arc.is_sound()) {
         let strength = arc.strength.min(1.0);
         wishes.push(Wish {
-            arc: Some(strength),
+            arc: Some((strength, arcing)),
             part: 1,
             ..plain(Emitter {
-                // 40 a second and 400 more at the full strength
-                rate: 40.0 + 400.0 * strength,
+                rate: arc
+                    .sparks
+                    .unwrap_or(arcing.sparks_rate[0] + arcing.sparks_rate[1] * strength)
+                    .clamp(0.0, 1e5),
                 carried: arc.velocity,
                 ..Emitter::new(arc.id, &EmitterTemplate::WHEEL_SPARKS, arc.position)
             })
@@ -284,7 +287,14 @@ mod tests {
 
     fn whirled(vehicle: Passing, camera: DVec3) -> Vec<(u8, f32)> {
         let mut all = Vec::new();
-        wishes(&[], &[vehicle], &[], camera, 110.0, &mut all);
+        wishes(
+            &[],
+            &[vehicle],
+            (&[], &ArcSettings::USUAL),
+            camera,
+            110.0,
+            &mut all,
+        );
         all.iter().map(|wish| (wish.part, wish.emitter.rate)).collect()
     }
 
@@ -354,9 +364,16 @@ mod tests {
             },
         ];
         let mut all = Vec::new();
-        wishes(&bad, &[], &[], DVec3::ZERO, 1.0, &mut all);
+        wishes(&bad, &[], (&[], &ArcSettings::USUAL), DVec3::ZERO, 1.0, &mut all);
         assert!(all.is_empty());
-        wishes(&[good], &[], &[], DVec3::ZERO, 1.0, &mut all);
+        wishes(
+            &[good],
+            &[],
+            (&[], &ArcSettings::USUAL),
+            DVec3::ZERO,
+            1.0,
+            &mut all,
+        );
         assert_eq!(all.len(), 1);
     }
 }

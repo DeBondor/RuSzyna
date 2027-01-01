@@ -125,6 +125,18 @@ fn corner_of(corner: Corner, instance: Instance) -> Moved {
     return at;
 }
 
+// Features::BEYOND_BLADES
+const BEYOND_BLADES = 2097152u;
+
+// how much is there of a thing: of the planes of a clump of grass nothing where blades stand in their place. All of a triangle has the
+// number of its first corner
+fn beyond_blades(place: vec3f, there: f32) -> f32 {
+    if ((features_of() & BEYOND_BLADES) == 0u) {
+        return there;
+    }
+    return there * smoothstep(material.effect_a, material.effect_b, length(place));
+}
+
 @vertex
 fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     let instance = instances[order[index]];
@@ -142,7 +154,7 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     }
     out.last = (frame.last_clip * vec4f(on_globe(move_point(instance.last, at.last)), 1.0)).xyw;
     out.colour = instance.colour;
-    out.fade_emission = vec2f(instance.fade, instance.emission);
+    out.fade_emission = vec2f(beyond_blades(place, instance.fade), instance.emission);
     out.flags = instance.flags;
     return out;
 }
@@ -224,9 +236,10 @@ fn pressed(clip: vec4f) -> vec4f {
 fn vs_cast(corner: Corner, @builtin(instance_index) index: u32) -> Cast {
     let instance = instances[order[index]];
     var out: Cast;
-    out.clip = pressed(pass_view.clip * vec4f(on_globe(move_point(instance.now, corner_of(corner, instance).position)), 1.0));
+    let place = on_globe(move_point(instance.now, corner_of(corner, instance).position));
+    out.clip = pressed(pass_view.clip * vec4f(place, 1.0));
     out.uv = corner.uv;
-    out.fade = instance.fade;
+    out.fade = beyond_blades(place, instance.fade);
     return out;
 }
 
