@@ -437,6 +437,7 @@ impl Renderer {
             format,
             size,
             true,
+            None,
         );
         self.hand_in(encoder);
         self.resources.textures.stale.push(canvas);
@@ -521,7 +522,7 @@ impl Renderer {
         }
         self.post.of_view = None;
         if !self.finisher.overlaps() {
-            self.timers.sent();
+            self.timers.sent(&self.gpu.queue);
         }
         let number = self.number;
         self.views.retain(|_, state| state.seen + KEPT > number);
@@ -914,6 +915,7 @@ impl Renderer {
                 near: camera.near,
                 half: Vec2::new(half * aspect, half),
                 cut: look.cut,
+                timers: &self.timers,
             };
             let mark = recorder.timers.start(&mut recorder.encoder, "between");
             self.pairs.made = between.take(&gpu, &mut recorder.encoder, &moment, wanted);

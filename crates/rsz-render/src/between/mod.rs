@@ -16,6 +16,7 @@ use wgpu::util::DeviceExt;
 use crate::gpu::Gpu;
 use crate::shaders::{Base, Program, wgsl};
 use crate::targets::{COLOUR, TEXTURE, picture};
+use crate::timers::Timers;
 use crate::upscale::smooth;
 use crate::upscaling::compute::{Bound, Squares};
 
@@ -208,6 +209,7 @@ pub(crate) struct Moment<'a> {
     pub half: Vec2,
     /// It has nothing to do with the last one.
     pub cut: bool,
+    pub timers: &'a Timers,
 }
 
 /// Makes the pictures between.
@@ -342,7 +344,7 @@ impl Between {
         let clean = &shown.clean[side];
         let Some((last_side, age)) = made else {
             let uniform = self.uniform(gpu, moment, 0);
-            self.pages.lay(gpu, encoder, &uniform, clean, None);
+            self.pages.lay(gpu, encoder, &uniform, clean, None, moment.timers);
             return false;
         };
         let uniform = self.uniform(gpu, moment, age);
@@ -442,8 +444,14 @@ impl Between {
         );
         coarsen(gpu, pass, &self.next_colours, &numbers, levels);
         drop(whole_pass);
-        self.pages
-            .lay(gpu, encoder, &uniform, clean, Some((&shown.made, &levels.whole)));
+        self.pages.lay(
+            gpu,
+            encoder,
+            &uniform,
+            clean,
+            Some((&shown.made, &levels.whole)),
+            moment.timers,
+        );
         true
     }
 

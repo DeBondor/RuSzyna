@@ -418,6 +418,72 @@ fn sharpness_sets_off_edges_and_leaves_planes_alone() {
     }
 }
 
+/// On a card of Apple a pass which only reads the clock is over long before the picture is.
+#[test]
+fn the_clock_of_the_card_goes_as_long_as_it_works() {
+    for size in [(1280, 720), (2560, 1440)] {
+        let mut settings = temporal(Method::Fsr, 0.67, 0.5);
+        settings.upscaling.frame_time = Some(1000.0);
+        let Some(mut stage) = Stage::new(size, settings) else {
+            return;
+        };
+        if !stage.renderer.gpu.has(wgpu::Features::TIMESTAMP_QUERY) {
+            println!("SKIPPED, the card has no clock");
+            return;
+        }
+        let world = World::new(&mut stage, Subject::Train);
+        // what else the card does makes it wait longer, and never shorter: the quickest quarter is the one to go by
+        let (mut told, mut waited) = (Vec::new(), Vec::new());
+        for number in 0..90 {
+            let idle = |stage: &Stage| {
+                let done = stage
+                    .renderer
+                    .gpu
+                    .device
+                    .poll(wgpu::PollType::wait_indefinitely());
+                done.expect("the card answers");
+            };
+            world.with(moment(number), number == 0, |frame| draw(&mut stage, frame));
+            let begun = std::time::Instant::now();
+            idle(&stage);
+            if number >= 30 {
+                waited.push(begun.elapsed().as_secs_f32() * 1000.0);
+                told.extend(stage.renderer.times().map(|times| times.whole));
+            }
+        }
+        let middle = |times: &mut Vec<f32>| {
+            times.sort_by(f32::total_cmp);
+            times[times.len() / 2]
+        };
+        let quick = |times: &mut Vec<f32>| {
+            times.sort_by(f32::total_cmp);
+            times[times.len() / 4]
+        };
+        let (told, waited) = (quick(&mut told), quick(&mut waited));
+        println!("{size:?}: the clock says {told:.2} ms, waited for {waited:.2} ms");
+        assert!(
+            told > 0.25 * waited && told < 1.2 * waited,
+            "{size:?}: {told} against {waited}"
+        );
+        // one after the other without a pause: the card begins each beside the last one, and the time of that is not its own
+        let mut told = Vec::new();
+        let mut begun = std::time::Instant::now();
+        for number in 90..210 {
+            if number == 150 {
+                begun = std::time::Instant::now();
+            }
+            world.with(moment(number), false, |frame| draw(&mut stage, frame));
+            if number >= 150 {
+                told.extend(stage.renderer.times().map(|times| times.whole));
+            }
+        }
+        let each = begun.elapsed().as_secs_f32() * 1000.0 / 60.0;
+        let told = middle(&mut told);
+        println!("{size:?}: the clock says {told:.2} ms, one each {each:.2} ms");
+        assert!(told < 1.2 * each, "{size:?}: {told} against {each}");
+    }
+}
+
 #[test]
 fn the_size_follows_the_load() {
     let shoot = |frame_time, scale| {

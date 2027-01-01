@@ -3,9 +3,21 @@
 //! Notches of the wheel, also from a trackpad which scrolls by many small steps.
 
 /// Gathers the scrolling of one direction until it makes a notch.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct ScrollSteps {
     gathered: f64,
+    /// What is over after a step counts for the next one. On a Mac, where fingers scroll by nothing but parts of notches: they would have to go
+    /// further for a step the faster they are.
+    keeps_rest: bool,
+}
+
+impl Default for ScrollSteps {
+    fn default() -> Self {
+        Self {
+            gathered: 0.0,
+            keeps_rest: cfg!(target_os = "macos"),
+        }
+    }
 }
 
 impl ScrollSteps {
@@ -23,7 +35,11 @@ impl ScrollSteps {
         if self.gathered.abs() < 1.0 {
             return 0;
         }
-        self.gathered = 0.0;
+        self.gathered = if self.keeps_rest {
+            self.gathered.fract()
+        } else {
+            0.0
+        };
         if offset > 0.0 { 1 } else { -1 }
     }
 }
@@ -33,9 +49,33 @@ impl ScrollSteps {
 mod tests {
     use super::*;
 
-    fn steps(offsets: &[f64]) -> Vec<i8> {
-        let mut scroll = ScrollSteps::default();
+    fn steps_with(keeps_rest: bool, offsets: &[f64]) -> Vec<i8> {
+        let mut scroll = ScrollSteps {
+            gathered: 0.0,
+            keeps_rest,
+        };
         offsets.iter().map(|offset| scroll.step(*offset)).collect()
+    }
+
+    /// The same on each system.
+    fn steps(offsets: &[f64]) -> Vec<i8> {
+        let steps = steps_with(false, offsets);
+        assert_eq!(steps, steps_with(true, offsets));
+        steps
+    }
+
+    #[test]
+    fn fast_fingers_make_as_many_steps_as_slow_ones_on_a_mac() {
+        let count = |keeps_rest, part: f64, parts| {
+            let all = steps_with(keeps_rest, &vec![part; parts]);
+            all.iter().map(|step| i32::from(*step)).sum::<i32>()
+        };
+        // twelve notches, slowly and fast
+        assert_eq!((count(true, 0.125, 96), count(true, 0.75, 16)), (12, 12));
+        assert_eq!((count(false, 0.125, 96), count(false, 0.75, 16)), (12, 8));
+        assert_eq!(count(true, -0.75, 16), -12);
+        // and still no more than one at a time
+        assert_eq!(steps_with(true, &[7.5, 0.25, 0.25]), [1, 0, 1]);
     }
 
     #[test]

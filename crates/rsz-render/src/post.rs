@@ -9,7 +9,7 @@ use crate::layouts::{EXACT, SMOOTH, picture_entry, sampler_entry, uniform_entry}
 use crate::pipelines::{ADDED, module, whole};
 use crate::shaders;
 use crate::targets::{COLOUR, TEXTURE, encodes, picture};
-use crate::upscale::{Filter, fill};
+use crate::upscale::{Filter, fill, fill_timed};
 
 /// Share of the blurred picture in the result.
 pub(crate) const BLOOM_SHARE: f32 = 0.04;
@@ -377,13 +377,17 @@ impl Post {
             .is_some_and(|bloom| bloom.size == size && bloom.view == self.of_view)
     }
 
-    /// The picture as it is shown.
+    /// The picture as it is shown. Its last pass can read the clock of the card.
     pub fn tone(
         &mut self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         source: &wgpu::TextureView,
-        target: (&wgpu::TextureView, wgpu::TextureFormat),
+        target: (
+            &wgpu::TextureView,
+            wgpu::TextureFormat,
+            Option<wgpu::RenderPassTimestampWrites<'_>>,
+        ),
         bloom: bool,
         frame: u64,
     ) {
@@ -433,12 +437,13 @@ impl Post {
                 self.tones.push((format, pipeline));
                 self.tones.len() - 1
             });
-        fill(
+        fill_timed(
             encoder,
             &self.tones[place].1,
             &group,
             target.0,
             wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            target.2,
         );
     }
 }

@@ -650,7 +650,7 @@ impl<'a> Recorder<'_, 'a> {
             self.timers.stop(&mut self.encoder, mark);
         }
         let mark = self.timers.start(&mut self.encoder, "tone");
-        let output = (target.view, target.format);
+        let output = (target.view, target.format, self.timers.ends());
         self.post
             .tone(gpu, &mut self.encoder, &source, output, bloom, look.number);
         self.timers.stop(&mut self.encoder, mark);
@@ -680,6 +680,7 @@ impl<'a> Recorder<'_, 'a> {
                 target.format,
                 target.size,
                 false,
+                self.timers.ends(),
             );
             self.timers.stop(&mut self.encoder, mark);
         }

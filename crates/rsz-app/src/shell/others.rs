@@ -9,7 +9,7 @@ use rsz_core::glam::Vec2;
 use rsz_launcher_core::text::Message;
 use rsz_render::{Gpu, Renderer, Target};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Fullscreen, Window, WindowId, WindowLevel};
 
@@ -17,6 +17,7 @@ use super::presenter::{Pictures, Presenter, Taken};
 use crate::apart::monitors::Monitor;
 use crate::apart::{Area, Happened, Place, Wanted, What};
 use crate::game::{Event, Game};
+use crate::shell::mac;
 use crate::text::plain;
 use crate::ui::paint::is_srgb;
 
@@ -202,6 +203,8 @@ pub struct System<'a> {
 pub struct Apart {
     window: Arc<Window>,
     presenter: Presenter<wgpu::SurfaceTexture>,
+    /// What it fills once it is shown.
+    unfilled: Option<Fullscreen>,
     is_shown: bool,
     /// The keyboard is here.
     pub has_focus: bool,
@@ -297,7 +300,7 @@ impl Desktop for System<'_> {
             .map_err(|error| wrong(error.to_string()))?;
         if whole.is_some() {
             // one which fills its monitor from the start takes the keyboard away from the game on Windows
-            window.set_fullscreen(whole);
+            whole = mac::fill_hidden(&window, whole);
         }
         let window = Arc::new(window);
         let surface = self
@@ -325,6 +328,7 @@ impl Desktop for System<'_> {
         Ok(Apart {
             window,
             presenter,
+            unfilled: whole,
             is_shown: false,
             has_focus: false,
         })
@@ -366,6 +370,7 @@ impl Apart {
         renderer.after(move || back.show(picture));
         if !std::mem::replace(&mut self.is_shown, true) {
             self.window.set_visible(true);
+            mac::fill_shown(&self.window, self.unfilled.take());
         }
     }
 }
@@ -529,10 +534,9 @@ impl Beside {
                 button: MouseButton::Left,
                 ..
             } => Happened::Button(state == ElementState::Pressed),
-            WindowEvent::MouseWheel { delta, .. } => Happened::Wheel(match delta {
-                MouseScrollDelta::LineDelta(_, y) => y,
-                MouseScrollDelta::PixelDelta(at) => at.y as f32 / 100.0,
-            }),
+            WindowEvent::MouseWheel { delta, .. } => {
+                Happened::Wheel(mac::notches(delta, window.window.scale_factor()))
+            }
             _ => return None,
         };
         if matches!(happened, Happened::Moved(_) | Happened::Resized(_)) {

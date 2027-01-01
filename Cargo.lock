@@ -4645,6 +4645,7 @@ dependencies = [
  "image",
  "miniz_oxide 0.9.1",
  "netdev",
+ "objc2 0.6.5",
  "postcard",
  "proptest",
  "qrcodegen",

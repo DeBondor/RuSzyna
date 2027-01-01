@@ -6,7 +6,8 @@ use crate::layouts::{EXACT, picture_entry, uniform_entry};
 use crate::pipelines::{module, whole};
 use crate::shaders::Program;
 use crate::targets::{encodes, picture};
-use crate::upscale::fill;
+use crate::timers::Timers;
+use crate::upscale::{fill, fill_timed};
 
 /// The format of the pictures a picture is made of: as they are for the screen, whatever a window has.
 pub(crate) const PLAIN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -169,16 +170,17 @@ impl Pages {
         uniform: &wgpu::Buffer,
         drawn: &wgpu::TextureView,
         made: Option<(&wgpu::TextureView, &wgpu::TextureView)>,
+        timers: &Timers,
     ) {
         let (Some(pair), Some(ways)) = (&self.pair, &self.ways) else {
             return;
         };
         let black = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
         let group = self.group(gpu, uniform, drawn, &self.nothing);
-        fill(encoder, &ways.lay, &group, &pair.drawn, black);
+        fill_timed(encoder, &ways.lay, &group, &pair.drawn, black, timers.ends());
         if let Some((made, levels)) = made {
             let group = self.group(gpu, uniform, made, levels);
-            fill(encoder, &ways.mend, &group, &pair.made, black);
+            fill_timed(encoder, &ways.mend, &group, &pair.made, black, timers.ends());
         }
     }
 

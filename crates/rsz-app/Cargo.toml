@@ -90,6 +90,10 @@ winit.workspace = true
 # the language of the keyboard and the lamps of its lock keys, which winit has no way to; the end of the console
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# the wish of the system to end the game, which winit does not tell of
+objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true

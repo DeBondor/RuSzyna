@@ -463,6 +463,7 @@ impl OverlayPainter {
         format: wgpu::TextureFormat,
         size: (u32, u32),
         upside_down: bool,
+        clock: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) {
         let device = &gpu.device;
         let pipeline = self.pipeline(device, format);
@@ -534,6 +535,7 @@ impl OverlayPainter {
                     store: wgpu::StoreOp::Store,
                 },
             })],
+            timestamp_writes: clock,
             ..wgpu::RenderPassDescriptor::default()
         });
         let Some(quads) = quads else { return };

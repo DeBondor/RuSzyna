@@ -29,7 +29,7 @@ impl Renderer {
     pub fn settle(&mut self) {
         self.join();
         if self.finisher.overlaps() {
-            self.timers.sent();
+            self.timers.sent(&self.gpu.queue);
         }
     }
 

@@ -4,6 +4,12 @@
 //! The times of a frame are collected at the beginning of the next one. In the commands of the same frame Vulkan on a Radeon gave
 //! older times, without an error: wrong whenever two frames have not the same passes. Commands of their own between the frames
 //! gave the right ones, but made a frame of 5.5 ms last 9 ms.
+//!
+//! Cards of Apple read the clock at the edges of a pass alone, and passes which need nothing of each other run side by side. So a pass made
+//! only to read the clock is over long before the picture is. There the passes at the end of a picture, which wait for all it is made of, read the
+//! clock themselves ([`Timers::ends`]), and a picture begins no sooner than the one before it has ended: the card begins one early, beside the
+//! last work on the other. Nothing holds back the collecting of the times there until the last pass has written its own, so they are collected
+//! only from a picture the card is done with.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -61,6 +67,8 @@ const SPANS: usize = 256;
 const FRAME: &str = "";
 /// Frames on their way through the card at a time, with the one being recorded and the one not collected yet.
 const FRAMES: usize = 5;
+/// The same where a frame is collected only when the card is done with it, which is some frames later.
+const FRAMES_DONE: usize = 8;
 /// Bytes of a time.
 const TIME: u64 = 8;
 const BYTES: u64 = SPANS as u64 * 2 * TIME;
@@ -87,12 +95,16 @@ const COLLECTED: u8 = 2;
 const WAITING: u8 = 3;
 const READY: u8 = 4;
 const LOST: u8 = 5;
+/// The frame has gone to the card, and its times can't be collected before that is done with it. [`SENT`] follows.
+const DRAWING: u8 = 6;
 
 /// The times of a frame on their way back.
 #[derive(Debug)]
 struct Reading {
-    /// Its own, so that no other frame writes there before the times are collected.
+    /// Its own, or a part of one for all, so that no other frame writes there before the times are collected.
     set: wgpu::QuerySet,
+    /// Where its part begins.
+    from: u32,
     buffer: wgpu::Buffer,
     state: Arc<AtomicU8>,
     frame: u64,
@@ -118,6 +130,8 @@ pub(crate) struct Timers {
     detail: Detail,
     /// The passes of the frame being recorded; `None` when it is not measured.
     spans: RefCell<Option<Vec<Span>>>,
+    /// When the last measured picture ended by the clock of the card, where the next one begins before that.
+    ended: u64,
     /// Which of the readings the frame goes to.
     reading: usize,
     times: Option<Times>,
@@ -126,6 +140,7 @@ pub(crate) struct Timers {
 impl Timers {
     /// Switches it on or off. Returns whether it is on.
     pub fn switch(&mut self, gpu: &Gpu, detail: Detail) -> bool {
+        let between = gpu.has(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
         if detail == Detail::Nothing || !gpu.has(wgpu::Features::TIMESTAMP_QUERY) {
             *self = Self::default();
             return false;
@@ -140,18 +155,25 @@ impl Timers {
                     mapped_at_creation: false,
                 })
             };
+            let set = |count| {
+                gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
+                    label: Some("times"),
+                    ty: wgpu::QueryType::Timestamp,
+                    count,
+                })
+            };
+            let each = SPANS as u32 * 2;
+            // a program has some thirty of them at most on a card of Apple, however small they are, and its device is lost with one more
+            let one = (!between).then(|| set(each * FRAMES_DONE as u32));
             self.clock = Some(Clock {
                 resolved: buffer(
                     "times",
                     wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
                 ),
-                readings: (0..FRAMES)
-                    .map(|_| Reading {
-                        set: gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
-                            label: Some("times"),
-                            ty: wgpu::QueryType::Timestamp,
-                            count: SPANS as u32 * 2,
-                        }),
+                readings: (0..if between { FRAMES } else { FRAMES_DONE })
+                    .map(|number| Reading {
+                        set: one.clone().unwrap_or_else(|| set(each)),
+                        from: one.as_ref().map_or(0, |_| number as u32 * each),
                         buffer: buffer(
                             "times read back",
                             wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
@@ -162,7 +184,7 @@ impl Timers {
                     })
                     .collect(),
                 period: gpu.queue.get_timestamp_period(),
-                empty: (!gpu.has(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)).then(|| nothing(gpu)),
+                empty: (!between).then(|| nothing(gpu)),
                 within: gpu.has(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES),
             });
         }
@@ -179,6 +201,7 @@ impl Timers {
         let spans = self.spans.get_mut();
         *spans = None;
         let Some(clock) = &mut self.clock else { return };
+        clock.readings.sort_by_key(|reading| reading.frame);
         for reading in &mut clock.readings {
             match reading.state.load(Ordering::Acquire) {
                 READY => {
@@ -194,7 +217,12 @@ impl Timers {
                             .iter()
                             .map(|bytes| u64::from_le_bytes(*bytes))
                             .collect();
-                        self.times = Some(add_up(reading.frame, &reading.spans, &steps, clock.period));
+                        let (times, ended) =
+                            add_up(reading.frame, &reading.spans, &steps, clock.period, self.ended);
+                        self.times = Some(times);
+                        if clock.empty.is_some() {
+                            self.ended = ended;
+                        }
                     }
                     reading.buffer.unmap();
                     reading.state.store(FREE, Ordering::Release);
@@ -251,7 +279,12 @@ impl Timers {
             if reading.state.load(Ordering::Acquire) == SENT {
                 let written = reading.spans.len() as u32 * 2;
                 let bytes = u64::from(written) * TIME;
-                encoder.resolve_query_set(&reading.set, 0..written, &clock.resolved, 0);
+                encoder.resolve_query_set(
+                    &reading.set,
+                    reading.from..reading.from + written,
+                    &clock.resolved,
+                    0,
+                );
                 encoder.copy_buffer_to_buffer(&clock.resolved, 0, &reading.buffer, 0, bytes);
                 reading.state.store(COLLECTED, Ordering::Release);
             }
@@ -267,15 +300,35 @@ impl Timers {
         let Some((span, query)) = self.open(name) else {
             return Mark(None);
         };
-        clock.read(encoder, &clock.readings[self.reading].set, query);
+        clock.read(encoder, &clock.readings[self.reading], query);
         Mark(Some(span))
     }
 
     /// Ends it.
     pub fn stop(&self, encoder: &mut wgpu::CommandEncoder, mark: Mark) {
         if let (Some(clock), Some(query)) = (&self.clock, self.close(mark)) {
-            clock.read(encoder, &clock.readings[self.reading].set, query);
+            clock.read(encoder, &clock.readings[self.reading], query);
         }
+    }
+
+    /// For a pass at the end of a picture, or what may be one: where it has to read the clock itself for the time of the whole picture.
+    pub fn ends(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let clock = self.clock.as_ref().filter(|clock| clock.empty.is_some())?;
+        let mut spans = self.spans.borrow_mut();
+        let spans = spans.as_mut().filter(|spans| spans.len() < SPANS)?;
+        let first = spans.len() as u32 * 2;
+        spans.push(Span {
+            name: FRAME,
+            first,
+            last: Some(first + 1),
+            within: false,
+        });
+        let reading = &clock.readings[self.reading];
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set: &reading.set,
+            beginning_of_pass_write_index: Some(reading.from + first),
+            end_of_pass_write_index: Some(reading.from + first + 1),
+        })
     }
 
     /// Begins to measure what is drawn from here on in a pass, if the card can.
@@ -286,19 +339,21 @@ impl Timers {
         let Some((span, query)) = self.open(name) else {
             return Mark(None);
         };
-        pass.write_timestamp(&clock.readings[self.reading].set, query);
+        let reading = &clock.readings[self.reading];
+        pass.write_timestamp(&reading.set, reading.from + query);
         Mark(Some(span))
     }
 
     /// Ends it.
     pub fn stop_within(&self, pass: &mut wgpu::RenderPass<'_>, mark: Mark) {
         if let (Some(clock), Some(query)) = (&self.clock, self.close(mark)) {
-            pass.write_timestamp(&clock.readings[self.reading].set, query);
+            let reading = &clock.readings[self.reading];
+            pass.write_timestamp(&reading.set, reading.from + query);
         }
     }
 
     /// The commands of the frame have gone to the card.
-    pub fn sent(&mut self) {
+    pub fn sent(&mut self, queue: &wgpu::Queue) {
         let Some(clock) = &mut self.clock else { return };
         for reading in &clock.readings {
             if reading.state.load(Ordering::Acquire) == COLLECTED {
@@ -319,13 +374,20 @@ impl Timers {
         {
             let reading = &mut clock.readings[self.reading];
             reading.spans = spans;
-            reading.state.store(SENT, Ordering::Release);
+            if clock.empty.is_some() {
+                reading.state.store(DRAWING, Ordering::Release);
+                let state = Arc::clone(&reading.state);
+                queue.on_submitted_work_done(move || state.store(SENT, Ordering::Release));
+            } else {
+                reading.state.store(SENT, Ordering::Release);
+            }
         }
     }
 }
 
 impl Clock {
-    fn read(&self, encoder: &mut wgpu::CommandEncoder, set: &wgpu::QuerySet, query: u32) {
+    fn read(&self, encoder: &mut wgpu::CommandEncoder, reading: &Reading, query: u32) {
+        let (set, query) = (&reading.set, reading.from + query);
         if let Some(empty) = &self.empty {
             // some cards read the clock at the beginning of a pass only. Apple's leave out one without any work, and its time with it
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -361,7 +423,8 @@ fn nothing(gpu: &Gpu) -> wgpu::ComputePipeline {
         })
 }
 
-fn add_up(frame: u64, spans: &[Span], steps: &[u64], period: f32) -> Times {
+/// The times of a frame, and when it ended. It began no sooner than `before`.
+fn add_up(frame: u64, spans: &[Span], steps: &[u64], period: f32, before: u64) -> (Times, u64) {
     let time = |query: u32| steps.get(query as usize).copied().unwrap_or(0);
     let long = |from: u64, to: u64| (to.saturating_sub(from) as f64 * f64::from(period) / 1e6) as f32;
     let mut times = Times {
@@ -386,8 +449,8 @@ fn add_up(frame: u64, spans: &[Span], steps: &[u64], period: f32) -> Times {
             }),
         }
     }
-    times.whole = long(begin, end);
-    times
+    times.whole = long(begin.max(before), end);
+    (times, end.max(before))
 }
 
 #[cfg(test)]
@@ -412,7 +475,8 @@ mod tests {
         let steps = [
             1000, 101_000, 101_000, 151_000, 200_000, 500_000, 300_000, 310_000,
         ];
-        let times = add_up(7, &spans, &steps, 10.0);
+        let (times, ended) = add_up(7, &spans, &steps, 10.0, 0);
+        assert_eq!(ended, 500_000);
         assert_eq!(times.frame, 7);
         assert!((times.whole - 4.99).abs() < 1e-4, "{}", times.whole);
         assert!((times.of("shadows") - 1.5).abs() < 1e-4);
@@ -423,13 +487,32 @@ mod tests {
         );
         assert_eq!(times.of("nothing"), 0.0);
         // the frame is no pass
-        let times = add_up(8, &[span(FRAME, 0, false)], &steps, 10.0);
+        let (times, _) = add_up(8, &[span(FRAME, 0, false)], &steps, 10.0, 0);
         assert!(
             (times.whole - 1.0).abs() < 1e-4 && times.passes.is_empty(),
             "{times:?}"
         );
         // a clock that jumped back gives no time below zero
-        assert_eq!(add_up(1, &spans[..1], &[500, 100], 1.0).whole, 0.0);
-        assert_eq!(add_up(1, &[], &[], 1.0).whole, 0.0);
+        assert_eq!(add_up(1, &spans[..1], &[500, 100], 1.0, 0).0.whole, 0.0);
+        assert_eq!(add_up(1, &[], &[], 1.0, 0).0.whole, 0.0);
+    }
+
+    #[test]
+    fn a_picture_begun_beside_the_last_one_lasts_from_the_end_of_that() {
+        let span = |first: u32| Span {
+            name: FRAME,
+            first,
+            last: Some(first + 1),
+            within: false,
+        };
+        // the clock is read by a pass which was over at once, and by the one which ends the picture
+        let spans = [span(0), span(2)];
+        let steps = [1_000_000, 1_000_100, 4_000_000, 6_000_000];
+        let whole = |before| add_up(2, &spans, &steps, 1.0, before);
+        assert_eq!((whole(0).0.whole, whole(0).1), (5.0, 6_000_000));
+        assert_eq!(whole(500_000).0.whole, 5.0);
+        assert_eq!(whole(3_000_000).0.whole, 3.0);
+        // never below zero, nor back in time
+        assert_eq!((whole(7_000_000).0.whole, whole(7_000_000).1), (0.0, 7_000_000));
     }
 }

@@ -18,7 +18,7 @@ use rsz_render::{CardFaults, DeviceMaker, Gpu, GpuOptions, Target};
 use rsz_xr::Headset;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize, Size};
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
@@ -212,6 +212,8 @@ struct Shell<'a> {
     begun: Instant,
     held: bool,
     full: bool,
+    /// What the window fills once it is shown.
+    unfilled: Option<Fullscreen>,
     focused: bool,
     hidden: bool,
     /// The windows beside this one.
@@ -230,6 +232,7 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
     crate::devices::language::guard(&mut events);
     mac::ask_before_quitting(&mut events);
     let events = events.build().map_err(|error| plain(error.to_string()))?;
+    mac::hear_quitting(&events);
     let now = Instant::now();
     let mut shell = Shell {
         args,
@@ -252,6 +255,7 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
         begun: now,
         held: false,
         full: false,
+        unfilled: None,
         focused: true,
         hidden: false,
         beside: Beside::default(),
@@ -296,7 +300,7 @@ impl Shell<'_> {
             .map_err(|error| plain(error.to_string()))?;
         let window = Arc::new(window);
         self.full = settings.graphics.window != WindowMode::Windowed;
-        window.set_fullscreen(full_screen(&window, &settings, self.full));
+        self.unfilled = mac::fill_hidden(&window, full_screen(&window, &settings, self.full));
         window.set_ime_allowed(false);
         if let Some(mark) = &mut self.mark {
             mark.enter(Phase::Graphics);
@@ -537,14 +541,15 @@ impl Shell<'_> {
             return;
         }
         if wants.toggle_full_screen {
-            self.full = !self.full;
+            self.full = !mac::is_full(window, self.full);
             window.set_fullscreen(full_screen(window, game.settings(), self.full));
         }
         if wants.window {
             let settings = game.settings().clone();
+            let was_full = mac::is_full(window, self.full);
             self.full = settings.graphics.window != WindowMode::Windowed;
             window.set_fullscreen(full_screen(window, &settings, self.full));
-            if !self.full {
+            if !self.full && mac::takes_size(was_full) {
                 // the system may give another size; it is told of as a change
                 let _ = window.request_inner_size(window_size(&settings));
             }
@@ -654,7 +659,7 @@ fn full_screen(window: &Window, settings: &Settings, full: bool) -> Option<Fulls
         .and_then(|number| window.available_monitors().nth(number))
         .or_else(|| window.current_monitor())
         .or_else(|| window.primary_monitor());
-    if settings.graphics.window != WindowMode::Fullscreen {
+    if !mac::captures(settings.graphics.window) {
         return Some(Fullscreen::Borderless(monitor));
     }
     // the size the player wants, or the largest there is, as often a second as can be
@@ -688,6 +693,15 @@ impl ApplicationHandler for Shell<'_> {
             // it is shown with its first picture, so nothing flashes
             window.set_visible(true);
             window.focus_window();
+            mac::fill_shown(window, self.unfilled.take());
+        }
+    }
+
+    /// The system wants the game to end. Nothing else is sent so.
+    fn user_event(&mut self, events: &ActiveEventLoop, (): ()) {
+        match &mut self.game {
+            Some(game) => game.event(Event::Close),
+            None => events.exit(),
         }
     }
 
@@ -764,11 +778,7 @@ impl ApplicationHandler for Shell<'_> {
                 game.event(Event::Key(key, state == ElementState::Pressed));
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let notches = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => y,
-                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 100.0,
-                };
-                game.event(Event::Wheel(notches));
+                game.event(Event::Wheel(mac::notches(delta, window.scale_factor())));
             }
             WindowEvent::CursorMoved { position, .. } => {
                 if !self.held {

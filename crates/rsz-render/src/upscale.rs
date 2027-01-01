@@ -83,6 +83,18 @@ pub(crate) fn fill(
     target: &wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
 ) {
+    fill_timed(encoder, pipeline, group, target, load, None);
+}
+
+/// The same in a pass which reads the clock of the card.
+pub(crate) fn fill_timed(
+    encoder: &mut wgpu::CommandEncoder,
+    pipeline: &wgpu::RenderPipeline,
+    group: &wgpu::BindGroup,
+    target: &wgpu::TextureView,
+    load: wgpu::LoadOp<wgpu::Color>,
+    clock: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) {
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("fill"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -94,6 +106,7 @@ pub(crate) fn fill(
                 store: wgpu::StoreOp::Store,
             },
         })],
+        timestamp_writes: clock,
         ..wgpu::RenderPassDescriptor::default()
     });
     pass.set_pipeline(pipeline);
