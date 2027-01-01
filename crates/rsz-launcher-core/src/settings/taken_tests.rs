@@ -100,6 +100,11 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
         ),
         ("gfx.models.simplify 1.5", "graphics.model_simplify", json!(1.5)),
         ("gfx.models.simplify 40", "graphics.model_simplify", json!(16.0)),
+        (
+            "gfx.catenary.snow yes",
+            "graphics.line_dust",
+            json!("dust_and_snow"),
+        ),
         ("gfx.atmosphere.altitude 1200", "graphics.altitude", json!(1200)),
         (
             "gfx.atmosphere.aerosol Urban",
@@ -215,7 +220,6 @@ const NEW_HERE: &[&str] = &[
     "graphics.picture",
     "graphics.air",
     "graphics.particles",
-    "graphics.line_dust",
     "graphics.nature",
     "graphics.snow_and_water",
     "graphics.lamp_light",

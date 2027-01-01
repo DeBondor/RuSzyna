@@ -16,7 +16,7 @@ const LEFT: &[(&str, &str)] = &[
         "catenary.arcing.scale catenary.solidrange compresstex ddsupperorigin dynamiclights fpsaverage fpsdeviation \
          gfx.ambient.groundalbedo gfx.ambient.sh gfx.ambient.sh.strength gfx.angleplatform gfx.atmosphere gfx.atmosphere.ambient \
          gfx.atmosphere.haze gfx.atmosphere.sky gfx.atmosphere.spectral gfx.atmosphere.sun gfx.bufferstreaming gfx.cabprobe.bounce \
-         gfx.cabprobe.reflections gfx.cabprobe.sun gfx.catenary.profiled_wire gfx.catenary.snow gfx.depthprepass \
+         gfx.cabprobe.reflections gfx.cabprobe.sun gfx.catenary.profiled_wire gfx.depthprepass \
          gfx.depthprepass.replay gfx.depthprepass.scene gfx.dlss.autoexposure gfx.dlss.developer gfx.dlss.lodbias gfx.dlss.preset \
          gfx.drawrange.factor.max gfx.envmap.ggx gfx.fog.temporal gfx.format.color gfx.format.depth gfx.framebuffer.height \
          gfx.framebuffer.width gfx.geometry.compact gfx.geometry.compact.cache gfx.geometry.shared gfx.gldebug gfx.gpucull \

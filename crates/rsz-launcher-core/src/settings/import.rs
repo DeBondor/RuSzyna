@@ -259,6 +259,9 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     take("graphics.rail_joints", switch("gfx.railjoints"));
     take("graphics.far_supports", switch("gfx.catenary.far_supports"));
     take("graphics.model_simplify", number("gfx.models.simplify"));
+    // the dust is always there in the original, which has a switch for the snow alone; off is as we have it without the key
+    let snow = ini.switch("gfx.catenary.snow") == Some(true);
+    take("graphics.line_dust", snow.then(|| json!("dust_and_snow")));
     take("graphics.altitude", number("gfx.atmosphere.altitude"));
     take(
         "graphics.air_kind",
