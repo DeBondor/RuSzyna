@@ -18,7 +18,7 @@ add-ons, starts RuSzyna or the original game, keeps the settings and the driving
 - **Gamepads and desks** (`devices`): what is connected, what it does, and changes of it, over `rsz-input`.
 - **Side views** (`portraits`): sharp pictures of vehicles with their skins, drawn in the background by the program of the game and kept.
 - **RuSzyna itself** (`program`): installed for one player without rights of an administrator, updated from a file, taken back, removed.
-- **Settings and keys** (`settings`), **hardware** (`system`) with a **list of bad graphics drivers** (`system::drivers`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
+- **Settings and keys** (`settings`; `graphics.trees_for_flat` and the `graphics.tree_*` beside it are the generated trees, imported from `treegenx.*`), **hardware** (`system`) with a **list of bad graphics drivers** (`system::drivers`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
 - **Player and driving log** (`profile`): marks by the rules of `rsz-record`, details of a drive, a report as a page or as tables.
   **Recordings** of the black box (`recordings`): listed, read, and pruned to the limits of the settings.
 - **Crashes, safe mode and logs** (`run`): a report of every crash, with an id to quote and without personal data. It is sent nowhere.

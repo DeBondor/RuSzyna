@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use serde::Deserialize;
 
+use crate::macos::{self, NotarizeAuth, SignOptions};
 use crate::notices;
 use crate::package::{self, About, Item, read};
 use crate::workspace::{self, Metadata, Package, Result, Workspace};
@@ -25,6 +26,21 @@ pub struct Args {
     /// Fail when a Cargo.lock would have to change, as CI does.
     #[arg(long)]
     locked: bool,
+    /// On macOS, sign `RuSzyna.app` (and `.dmg` with `--dmg`): `-` for ad-hoc, or a Developer ID Application identity.
+    #[arg(long, value_name = "IDENTITY")]
+    sign: Option<String>,
+    /// On macOS, entitlements plist for hardened runtime signing [default: tools/package/macos/entitlements.plist].
+    #[arg(long, value_name = "FILE")]
+    entitlements: Option<PathBuf>,
+    /// On macOS, create `<out>/<name>.dmg` and its `.sha256` from the bundle.
+    #[arg(long)]
+    dmg: bool,
+    /// On macOS, submit to `xcrun notarytool` with this keychain profile and staple the ticket.
+    #[arg(long, value_name = "PROFILE", conflicts_with = "notarize_env")]
+    notarize_profile: Option<String>,
+    /// On macOS, submit to `xcrun notarytool` with APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD from the environment.
+    #[arg(long, conflicts_with = "notarize_profile")]
+    notarize_env: bool,
 }
 
 /// The programs of a package: the key in the readme for players, the crate, the program. The first is of the workspace of the launcher.
@@ -77,6 +93,7 @@ struct Message {
 
 /// The command.
 pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
+    let macos_post = macos_post_options(workspace, args)?;
     let engine = workspace.metadata(true)?;
     let window = if args.without_launcher {
         None
@@ -153,9 +170,10 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
     }
     if cfg!(target_os = "macos") && !args.without_launcher {
         let plist = read(&workspace.root.join("tools/package/macos/Info.plist"))?;
-        let plist = String::from_utf8_lossy(&plist).replace("{version}", version);
+        let plist = macos::render_plist(&String::from_utf8_lossy(&plist), version)?;
         let icon = read(&workspace.root.join("launcher/assets/icon.icns"))?;
-        files = bundle(files, plist, icon);
+        macos::validate_icns(&icon)?;
+        files = macos::bundle(files, plist, icon);
     }
 
     let (system, processor) = (std::env::consts::OS, std::env::consts::ARCH);
@@ -172,6 +190,17 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         commit: &commit,
     };
     let packed = package::pack(&out, &name, files, &about)?;
+    let dmg = if let Some(post) = &macos_post {
+        macos::finish_macos(
+            &packed.folder,
+            &packed.zip,
+            post.sign.as_ref(),
+            post.dmg,
+            post.notarize.as_ref(),
+        )?
+    } else {
+        None
+    };
     let mega = |bytes: u64| bytes as f64 / 1e6;
     println!(
         "\nfolder  {} ({:.1} MB, {count} files)",
@@ -180,6 +209,11 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
     );
     println!("zip     {} ({:.1} MB)", packed.zip.display(), mega(packed.size));
     println!("sha256  {}", packed.sha256);
+    if let Some((dmg_path, dmg_sha256)) = dmg {
+        let dmg_size = std::fs::metadata(&dmg_path).map(|m| m.len()).unwrap_or(0);
+        println!("dmg     {} ({:.1} MB)", dmg_path.display(), mega(dmg_size));
+        println!("sha256  {dmg_sha256}");
+    }
     for (name, bytes) in &programs {
         println!("        {name:<22} {:>7.1} MB", mega(*bytes as u64));
     }
@@ -208,23 +242,59 @@ fn for_players(text: &str, version: &str) -> String {
     }
 }
 
-/// Puts the programs and the content into `RuSzyna.app`. What a person wants to read stays beside it.
-fn bundle(files: Vec<Item>, plist: String, icon: Vec<u8>) -> Vec<Item> {
-    const CONTENTS: &str = "RuSzyna.app/Contents";
-    let into = |mut item: Item| {
-        if item.program {
-            item.name = format!("{CONTENTS}/MacOS/{}", item.name);
-        } else if item.name.starts_with("content/") {
-            // the game looks for it in the folders above its program
-            item.name = format!("{CONTENTS}/{}", item.name);
-        }
-        item
+struct MacosPostOptions {
+    sign: Option<SignOptions>,
+    dmg: bool,
+    notarize: Option<NotarizeAuth>,
+}
+
+/// Validates macOS signing, DMG and notarisation options before starting a release build.
+fn macos_post_options(workspace: &Workspace, args: &Args) -> Result<Option<MacosPostOptions>> {
+    let notarize = if let Some(profile) = &args.notarize_profile {
+        Some(NotarizeAuth::KeychainProfile(profile.clone()))
+    } else if args.notarize_env {
+        Some(NotarizeAuth::EnvCredentials)
+    } else {
+        None
     };
-    let mut files: Vec<Item> = files.into_iter().map(into).collect();
-    files.push(Item::text(format!("{CONTENTS}/Info.plist"), plist));
-    files.push(Item::text(format!("{CONTENTS}/PkgInfo"), "APPL????"));
-    files.push(Item::text(format!("{CONTENTS}/Resources/RuSzyna.icns"), icon));
-    files
+    let wants_post = args.sign.is_some() || args.entitlements.is_some() || args.dmg || notarize.is_some();
+    if !wants_post {
+        return Ok(None);
+    }
+    if !cfg!(target_os = "macos") {
+        return Err("macOS options (--sign, --entitlements, --dmg, --notarize-*) only work on macOS".into());
+    }
+    if args.without_launcher {
+        return Err("macOS bundle signing and DMG packaging cannot be used with --without-launcher".into());
+    }
+    let entitlements = args
+        .entitlements
+        .clone()
+        .unwrap_or_else(|| workspace.root.join("tools/package/macos/entitlements.plist"));
+    let sign = match (&args.sign, args.dmg, &notarize) {
+        (Some(identity), _, _) => Some(SignOptions {
+            identity: identity.clone(),
+            entitlements,
+        }),
+        (None, true, None) => Some(SignOptions {
+            identity: "-".to_owned(),
+            entitlements,
+        }),
+        (None, _, Some(_)) => {
+            return Err("notarisation requires --sign <Developer ID Application identity>".into());
+        }
+        (None, false, None) => None,
+    };
+    if let (Some(sign), Some(_)) = (&sign, &notarize)
+        && sign.is_ad_hoc()
+    {
+        return Err("notarisation requires a Developer ID signing identity, not ad-hoc '-'".into());
+    }
+    Ok(Some(MacosPostOptions {
+        sign,
+        dmg: args.dmg,
+        notarize,
+    }))
 }
 
 /// Builds the crates and says where the programs are, as cargo tells it: the folder depends on settings.
@@ -495,7 +565,7 @@ mod tests {
         let folder = |item: &Item| Path::new(&item.name).parent().unwrap().to_path_buf();
         assert_eq!(folder(&programs[0]), folder(&programs[1]));
         // on macOS as well, where the programs move into the bundle
-        let bundled = bundle(programs.into(), String::new(), Vec::new());
+        let bundled = macos::bundle(programs.into(), String::new(), Vec::new());
         assert!(bundled[0].name.ends_with("/ruszyna-game") && bundled[1].name.ends_with("/rsz-pyhost"));
         assert_eq!(folder(&bundled[0]), folder(&bundled[1]));
     }
@@ -525,7 +595,7 @@ mod tests {
             Item::text("content/a.toml", "a"),
             Item::text("LICENSE", "l"),
         ];
-        let names: Vec<_> = bundle(files, "plist".into(), vec![1])
+        let names: Vec<_> = macos::bundle(files, "plist".into(), vec![1])
             .into_iter()
             .map(|item| item.name)
             .collect();

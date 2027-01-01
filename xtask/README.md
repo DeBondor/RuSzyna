@@ -42,7 +42,10 @@ Then open a new terminal and run the doctor.
   Polish and English (`tools/package/players`), `LICENSE`, `BUILD.txt` (commit, compiler), `THIRD-PARTY.txt` and `package.json`, the list by which
   the launcher installs and updates. `THIRD-PARTY.txt` has the licences of the libraries of both workspaces, of the letters and the shaders of GPUI,
   and the notices in our own sources which have code of others in them. On Linux there is `install.sh`, on macOS the programs are in
-  `RuSzyna.app`. `--without-launcher` makes a package for a server, `--target-dir` builds elsewhere. The same programs give the same zip. The paths of your computer are
+  `RuSzyna.app` (with `Info.plist`, `RuSzyna.icns`, `ruszyna://` links and `.scn`/`.blackbox` file types). On macOS, `--sign <IDENTITY>`
+  signs the bundle (`-` for ad-hoc, or a Developer ID with hardened runtime and `--entitlements`), `--dmg` creates `<name>.dmg` and its
+  `.sha256`, and `--notarize-profile <PROFILE>` or `--notarize-env` submits and staples via `xcrun notarytool`/`stapler`. `--without-launcher`
+  makes a package for a server, `--target-dir` builds elsewhere. The same programs give the same zip. The paths of your computer are
   kept out of the Rust code of the programs, and on Windows the runtime of C is linked in.
 
 There is no `tests/` folder here, see the top of `src/main.rs`.

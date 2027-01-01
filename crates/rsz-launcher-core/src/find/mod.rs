@@ -207,6 +207,90 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn gog_heroic_and_crossover_bottles_are_found() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join("home");
+        let apps = folder.path().join("Applications");
+
+        // 1. macOS GOG Games folder under /Applications
+        let gog_app = apps.join("GOG Games/MaSzyna");
+        installation(&gog_app);
+
+        // 2. Heroic Games Launcher GOG entry
+        let heroic_game = home.join("Games/Heroic/MaSzyna");
+        installation(&heroic_game);
+        let heroic_json = home.join("Library/Application Support/heroic/gog_store/installed.json");
+        fs::create_dir_all(heroic_json.parent().unwrap()).unwrap();
+        let installed = serde_json::json!({
+            "installed": [
+                { "appName": "1001", "title": "Other Game", "install_path": home.join("Games/Heroic/Other") },
+                { "appName": "1002", "title": "MaSzyna", "install_path": heroic_game }
+            ]
+        });
+        fs::write(&heroic_json, installed.to_string()).unwrap();
+
+        // 3. CrossOver bottle with GOG installation recorded in system.reg (custom path)
+        let bottle_gog = home.join("Library/Application Support/CrossOver/Bottles/Trains");
+        let bottle_gog_game = bottle_gog.join("drive_c/CustomGog/Sim");
+        installation(&bottle_gog_game);
+        fs::write(
+            bottle_gog.join("system.reg"),
+            "[Software\\\\Wow6432Node\\\\GOG.com\\\\Games\\\\99999] 1700000000\n\
+             \"gameName\"=\"MaSzyna\"\n\
+             \"path\"=\"C:\\\\CustomGog\\\\Sim\"\n",
+        )
+        .unwrap();
+
+        // 4. CrossOver bottle with Steam installation inside drive_c
+        let bottle_steam = home.join("Library/Application Support/CrossOver/Bottles/SteamBottle");
+        let steam_root = bottle_steam.join("drive_c/Program Files (x86)/Steam");
+        let steam_game = steam_root.join("steamapps/common/MaSzyna");
+        installation(&steam_game);
+        fs::write(
+            steam_root.join("steamapps/appmanifest_1033030.acf"),
+            "\"AppState\" { \"appid\" \"1033030\" \"installdir\" \"MaSzyna\" \"buildid\" \"28000001\" }",
+        )
+        .unwrap();
+
+        // 5. CrossOver bottle with manual installation under drive_c/MaSzyna
+        let bottle_manual = folder.path().join("custom_bottles/Manual");
+        let manual_game = bottle_manual.join("drive_c/MaSzyna");
+        installation(&manual_game);
+
+        let mut places = Places::default();
+        places.add_unix_shops(&home, Some(&apps), Some(&folder.path().join("custom_bottles")));
+        let found = find(&places);
+
+        let has = |expected_root: &Path, expected_source: Source| {
+            found.iter().any(|item| {
+                real(&item.root) == real(expected_root)
+                    && item.source == expected_source
+                    && item.check.is_usable()
+            })
+        };
+        assert!(
+            has(&gog_app, Source::Gog),
+            "missing /Applications GOG install in {found:#?}"
+        );
+        assert!(
+            has(&heroic_game, Source::Gog),
+            "missing Heroic GOG install in {found:#?}"
+        );
+        assert!(
+            has(&bottle_gog_game, Source::Gog),
+            "missing CrossOver system.reg GOG install in {found:#?}"
+        );
+        assert!(
+            has(&steam_game, Source::Steam),
+            "missing CrossOver Steam install in {found:#?}"
+        );
+        assert!(
+            has(&manual_game, Source::Folder),
+            "missing CrossOver manual install in {found:#?}"
+        );
+    }
+
+    #[test]
     #[ignore = "needs a MaSzyna installation"]
     fn the_real_one() {
         let Some(root) = std::env::var_os("RSZ_MASZYNA_DIR") else {

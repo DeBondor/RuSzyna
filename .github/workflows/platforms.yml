@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Builds and tests RuSzyna (engine + launcher) on Linux, Windows and macOS, and optionally produces release packages.
+# Started only by hand (Actions > Cross-Platform Build and Test > Run workflow) or by pushing a version tag (`v*`).
+#
+# Optional repository secrets for signed/notarised macOS packages (never committed; falls back to ad-hoc signing when unset):
+#   APPLE_CERT_P12_BASE64  - base64-encoded Developer ID Application .p12 certificate
+#   APPLE_CERT_PASSWORD    - password for the .p12 certificate
+#   APPLE_SIGN_IDENTITY    - signing identity name (e.g. "Developer ID Application: ...")
+#   APPLE_ID               - Apple ID for notarytool
+#   APPLE_TEAM_ID          - Apple Developer Team ID for notarytool
+#   APPLE_APP_PASSWORD     - app-specific password for notarytool
+name: Cross-Platform Build and Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Also build and verify release packages (cargo xtask dist)
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Build & Test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+          - name: Windows
+            os: windows-2025
+          - name: macOS
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers \
+            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev desktop-file-utils
+      - name: Validate packaging files (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          desktop-file-validate tools/package/linux/ruszyna.desktop
+          sh -n tools/package/linux/install.sh
+          sh -n tools/package/macos/dmg.sh
+          python3 -m py_compile tools/package/macos/install_gog.py
+      - name: Validate packaging files (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          plutil -lint tools/package/macos/Info.plist
+          plutil -lint tools/package/macos/entitlements.plist
+          sh -n tools/package/macos/dmg.sh
+          python3 -m py_compile tools/package/macos/install_gog.py
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            launcher
+          save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+      - name: Doctor
+        run: cargo run --locked -p xtask -- doctor
+      - name: Check workspace
+        run: cargo run --locked -p xtask -- check --locked
+      - name: Check launcher
+        run: cargo run --locked -p xtask -- check --launcher --locked
+
+  package:
+    name: Package (${{ matrix.name }})
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.package
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-22.04
+          - name: Windows
+            os: windows-2025
+          - name: macOS
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: System packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libudev-dev libfontconfig-dev libfreetype-dev \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev
+      - name: Rust, as rust-toolchain.toml says
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Build package (Linux and Windows)
+        if: runner.os != 'macOS'
+        run: cargo run --locked -p xtask -- dist --locked
+      - name: Verify package (Linux and Windows)
+        if: runner.os != 'macOS'
+        run: |
+          unpacked=$(find dist -maxdepth 1 -mindepth 1 -type d)
+          "$unpacked/ruszyna" --home home program inspect dist/*.zip
+          "$unpacked/ruszyna" --home home program install --to installed
+          installed/ruszyna --home home program
+          installed/ruszyna --home home program remove
+          test ! -e installed
+      - name: Import signing certificate (macOS, optional)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          if [ -n "$APPLE_CERT_P12_BASE64" ]; then
+            keychain="$RUNNER_TEMP/ruszyna-signing.keychain-db"
+            cert="$RUNNER_TEMP/ruszyna-cert.p12"
+            keychain_pw=$(uuidgen)
+            printf '%s' "$APPLE_CERT_P12_BASE64" | base64 --decode > "$cert"
+            security create-keychain -p "$keychain_pw" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$keychain_pw" "$keychain"
+            security import "$cert" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+            security set-key-partition-list -S apple-tool:,apple: -k "$keychain_pw" "$keychain"
+            security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+            rm -f "$cert"
+          fi
+      - name: Build, sign and package DMG (macOS)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          sign_id="${APPLE_SIGN_IDENTITY:--}"
+          extra=()
+          if [ "$sign_id" != "-" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            extra+=(--notarize-env)
+          fi
+          cargo run --locked -p xtask -- dist --locked --sign "$sign_id" --dmg "${extra[@]}"
+          rm -f dist/*.zip dist/*.zip.sha256
+      - name: Verify bundle and DMG (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          unpacked=$(find dist -maxdepth 1 -mindepth 1 -type d)
+          plutil -lint "$unpacked/RuSzyna.app/Contents/Info.plist"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" dist/*.dmg
+          codesign --verify --deep --strict "$RUNNER_TEMP/image/RuSzyna.app"
+          "$RUNNER_TEMP/image/RuSzyna.app/Contents/MacOS/ruszyna" --home home program
+          hdiutil detach "$RUNNER_TEMP/image"
+      - name: Clean temporary keychain (macOS)
+        if: always() && runner.os == 'macOS'
+        run: |
+          rm -f "$RUNNER_TEMP/ruszyna-cert.p12"
+          if [ -f "$RUNNER_TEMP/ruszyna-signing.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/ruszyna-signing.keychain-db" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruszyna-${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+            dist/*.dmg
+            dist/*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

@@ -146,6 +146,20 @@ fn read_portable(bytes: &[u8]) -> Option<Portable> {
     Some(portable)
 }
 
+/// Whether `bytes` start with a Mach-O single-architecture or universal binary header.
+fn is_mach_o(bytes: &[u8]) -> bool {
+    matches!(
+        bytes.get(..4),
+        Some(
+            b"\xCF\xFA\xED\xFE" // 64-bit little-endian (Apple silicon, x86_64)
+            | b"\xFE\xED\xFA\xCF" // 64-bit big-endian
+            | b"\xCE\xFA\xED\xFE" // 32-bit little-endian
+            | b"\xCA\xFE\xBA\xBE" // universal (fat) binary
+            | b"\xBE\xBA\xFE\xCA" // universal (fat) byte-swapped
+        )
+    )
+}
+
 /// The libraries of the Visual C++ runtime, which the installer of Microsoft brings.
 const RUNTIME: [&str; 6] = [
     "msvcp140.dll",
@@ -193,12 +207,18 @@ pub fn preflight(program: &Path) -> Vec<Message> {
             }
         }
         Some(_) => {}
-        None if cfg!(windows) || !bytes.starts_with(b"\x7fELF") => {
+        None if cfg!(windows)
+            || (cfg!(target_os = "macos") && !is_mach_o(&bytes))
+            || (!cfg!(target_os = "macos") && !bytes.starts_with(b"\x7fELF")) =>
+        {
             problems.push(say!("classic.not_a_program", file = &name));
         }
         None => {}
     }
-    if !has_avx2() && !name.to_lowercase().contains(NO_AVX2) {
+    if cfg!(any(target_arch = "x86_64", target_arch = "x86"))
+        && !has_avx2()
+        && !name.to_lowercase().contains(NO_AVX2)
+    {
         problems.push(say!("classic.no_avx2"));
     }
     problems
@@ -305,6 +325,10 @@ mod tests {
         assert!(head.x64);
         assert_eq!(head.imports, ["kernel32.dll", "msvcp140.dll"]);
         assert_eq!(read_portable(b"\x7fELF"), None);
+        assert!(is_mach_o(b"\xCF\xFA\xED\xFE\x0C\x00\x00\x01"));
+        assert!(is_mach_o(b"\xCA\xFE\xBA\xBE\x00\x00\x00\x02"));
+        assert!(!is_mach_o(b"\x7fELF"));
+        assert!(!is_mach_o(b"MZ"));
         // cut anywhere, it is read as far as it goes
         for end in 0..bytes.len() {
             read_portable(&bytes[..end]);

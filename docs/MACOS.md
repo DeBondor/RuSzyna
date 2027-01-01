@@ -1,0 +1,249 @@
+# macOS (and Linux cross-check)
+
+> **Important:** No Apple computer has ever run RuSzyna. Nothing in this document or in the
+> repository may be treated as verified on real macOS hardware. All macOS work so far consists
+> of cross-target compilation checks (`cargo check --target aarch64-apple-darwin` from Windows),
+> Naga WGSL-to-MSL shader translation tests, bundle/plist/icon/signing unit tests, and CI
+> workflow definitions.
+
+## 1. Architecture and differences from C++ MaSzyna
+
+The original C++ MaSzyna (`docs/macos.md` in the C++ repository) runs on Apple silicon through
+Vulkan 1.4 translated to Metal via MoltenVK, bundling `libvulkan`, MoltenVK, OpenAL Soft, and
+Homebrew's Python 3.14 inside `MaSzyna.app`.
+
+RuSzyna is structured differently:
+
+- **Graphics (`rsz-render`)**: uses `wgpu` directly on Metal (`wgpu::Backends::PRIMARY`), so no
+  MoltenVK or Vulkan loader is needed on macOS. Every WGSL shader in `rsz-render` is already
+  checked against Naga's Metal Shading Language backend in unit tests
+  (`rsz-render`: `all_shaders_can_be_written_for_metal`).
+- **Audio (`rsz-audio`)**: uses `cpal` (CoreAudio on macOS) and `symphonia`, with no OpenAL Soft
+  dependency.
+- **Input (`rsz-input`)**: includes a built-in `KeyLayout::Laptop` preset that moves all numpad,
+  Insert/Delete/Home/End/PageUp/PageDown/Pause bindings onto keys present on MacBook keyboards.
+- **Launcher (`launcher`)**: uses GPUI (Metal-backed on macOS) and registers `app.on_open_urls`
+  to receive `ruszyna://` and Discord invitation URLs from macOS Launch Services.
+- **Python cab screens (`rsz-pyhost`)**: currently sandboxed on Windows and Linux only. On macOS,
+  `rsz-pyhost` builds cleanly and reports that Python cab screens are unsupported on macOS
+  (screens remain dark rather than running unsandboxed scripts).
+- **MetalFX upscaling and frame generation**: not implemented in `rsz-render` yet (see section 6).
+  `rsz-render` falls back to its WGSL FSR 3.1 compute upscaler (`Method::Fsr`) or temporal blend
+  (`Method::Blend`).
+
+## 2. Building on macOS
+
+Prerequisites on an Apple silicon Mac (macOS 12 or newer):
+
+1. Xcode Command Line Tools:
+   ```sh
+   xcode-select --install
+   ```
+2. Rust toolchain matching `rust-toolchain.toml` (via `rustup`).
+3. Verify the environment:
+   ```sh
+   cargo xtask doctor
+   cargo xtask check
+   cargo xtask check --launcher
+   ```
+
+## 3. Packaging, signing, DMG, and notarisation
+
+`cargo xtask dist` builds all six binaries (`ruszyna-launcher`, `ruszyna-game`, `ruszyna`,
+`rsz-server`, `rsz-pyhost`, `rsz-check`) and packs them into `RuSzyna.app` when run on macOS:
+
+```text
+ruszyna-<version>-macos-aarch64/
+  RuSzyna.app/
+    Contents/
+      Info.plist                  # rendered from tools/package/macos/Info.plist
+      PkgInfo                     # APPL????
+      MacOS/
+        ruszyna-launcher          # CFBundleExecutable
+        ruszyna-game
+        ruszyna
+        rsz-server
+        rsz-pyhost
+        rsz-check
+      Resources/
+        RuSzyna.icns              # built from launcher/assets/pictures/logo.svg
+      content/
+        discord.toml
+  BUILD.txt
+  CZYTAJ.txt
+  LICENSE
+  README.txt
+  THIRD-PARTY.txt
+  package.json
+```
+
+### Info.plist, links, icon, and file types
+
+- `tools/package/macos/Info.plist`:
+  - `CFBundleIdentifier`: `io.github.debondor.ruszyna`
+  - `CFBundleExecutable`: `ruszyna-launcher`
+  - `CFBundleIconFile`: `RuSzyna` (`Contents/Resources/RuSzyna.icns`, generated from our own
+    `launcher/assets/pictures/logo.svg` via `cargo run -p rsz-launcher-tools --bin icon` in `launcher`)
+  - `LSMinimumSystemVersion`: `12.0`
+  - `NSHighResolutionCapable`: `true`
+  - `NSMicrophoneUsageDescription`: microphone consent for multiplayer voice chat
+  - `CFBundleURLTypes`: `ruszyna://` invitations and Discord launch scheme (`discord-<app-id>://`)
+  - `CFBundleDocumentTypes` / UTI declarations:
+    - `.scn` (`io.github.debondor.ruszyna.scenery`, MaSzyna scenery, `Viewer` / `Alternate`)
+    - `.blackbox` (`io.github.debondor.ruszyna.blackbox`, RuSzyna black box recording, `Viewer` / `Owner`)
+- `tools/package/macos/entitlements.plist`: grants `com.apple.security.device.audio-input` under
+  the macOS Hardened Runtime so microphone access continues to work in signed/notarised builds.
+
+### Signing, DMG creation, and notarisation via `cargo xtask dist`
+
+On a Mac, `cargo xtask dist` supports signing, `.dmg` packaging, and notarisation by arguments:
+
+```sh
+# Ad-hoc signed .app and .dmg (for local testing on the same Mac)
+cargo xtask dist --locked --sign - --dmg
+
+# Signed with a Developer ID Application certificate (hardened runtime + entitlements + timestamp)
+cargo xtask dist --locked \
+  --sign "Developer ID Application: <Your Name> (<TEAMID>)" \
+  --dmg
+
+# Signed, notarised via a notarytool keychain profile, and stapled
+cargo xtask dist --locked \
+  --sign "Developer ID Application: <Your Name> (<TEAMID>)" \
+  --dmg \
+  --notarize-profile "<keychain-profile>"
+
+# Signed and notarised using environment variables (APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD)
+cargo xtask dist --locked \
+  --sign "Developer ID Application: <Your Name> (<TEAMID>)" \
+  --dmg \
+  --notarize-env
+```
+
+`tools/package/macos/dmg.sh` also accepts `SIGN_AS`, `ENTITLEMENTS`, `NOTARIZE_PROFILE`, or
+`APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_PASSWORD` to sign, package, notarise, and staple an
+already-built `dist/ruszyna-...` folder.
+
+Without Apple Developer ID signing and notarisation, Gatekeeper blocks downloaded bundles on
+first launch; players must either allow the app in *System Settings -> Privacy & Security ->
+Open Anyway* or remove the quarantine attribute with `xattr -dr com.apple.quarantine RuSzyna.app`.
+
+## 4. Installing and finding MaSzyna content on macOS
+
+RuSzyna contains no MaSzyna sceneries, vehicles, or sounds of its own; it reads an existing
+MaSzyna installation without modifying it. On macOS, players can obtain the content in three ways:
+
+1. **GOG offline installer (`setup_maszyna_*.exe` + `.bin` parts)** using `innoextract`:
+   ```sh
+   brew install innoextract
+   python3 tools/package/macos/install_gog.py \
+     --installer ~/Downloads/setup_maszyna_<version>.exe \
+     --target ~/Games/MaSzyna
+   ```
+   The script unpacks the installer, merges any `app/` directory into the target, and removes
+   Windows-only binaries, DLLs, and `python64`.
+2. **Steam** (native macOS Steam library under `~/Library/Application Support/Steam` or inside a
+   CrossOver bottle).
+3. **GOG Galaxy / Heroic Games Launcher / CrossOver / Whisky / Wine**.
+
+`rsz-launcher-core` (`crates/rsz-launcher-core/src/find/places.rs`) automatically searches:
+
+- Native Steam: `~/Library/Application Support/Steam`
+- GOG folders: `/Applications/GOG Games`, `~/Applications/GOG Games`, `~/GOG Games`
+- Heroic Games Launcher GOG database: `~/Library/Application Support/heroic/gog_store/installed.json`
+- CrossOver bottles: `~/Library/Application Support/CrossOver/Bottles/<bottle>/` (and `$CX_BOTTLE_PATH`
+  if set), scanning `drive_c` for Steam, GOG Galaxy / `GOG Games`, manual folders, and parsing
+  `system.reg` for `[Software\\Wow6432Node\\GOG.com\\Games\\*]` entries
+- Whisky bottles (`~/Library/Containers/com.isaacmarovitz.Whisky/Bottles/*`) and `~/.wine`
+- Usual user folders: `~/Games`, `~/Gry`, `~/Desktop`, `~/Documents`, `~/Downloads`, `/Applications`,
+  `~/Applications`
+
+## 5. CI workflows
+
+- Existing workflows `.github/workflows/ci.yml` and `.github/workflows/release.yml` remain unchanged.
+- `.github/workflows/platforms.yml` builds and tests both workspaces (engine + launcher) on
+  `ubuntu-24.04`, `windows-2025`, and `macos-15`. It runs only when started manually
+  (`workflow_dispatch`) or when pushing a version tag (`v*`).
+- When run on a tag or with `package=true`, it runs `cargo xtask dist` on all three operating
+  systems. On macOS it uses repository secrets (`APPLE_CERT_P12_BASE64`, `APPLE_CERT_PASSWORD`,
+  `APPLE_SIGN_IDENTITY`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`) when configured,
+  and falls back to ad-hoc signing (`--sign -`) when secrets are absent.
+
+## 6. Cross-compilation check results (from Windows host)
+
+Results below were gathered on a Windows host (`x86_64-pc-windows-gnu`, Rust 1.100.0) using
+`cargo check --target <triple> --target-dir D:/ruszyna-target/port/MACOS -p <crate>`.
+Passing `cargo check` proves Rust type-checking and `cfg` paths for that target, not linking or
+runtime behaviour on macOS or Linux.
+
+Summary (41 workspace crates, including `xtask`, `rsz-panels`, and `rsz-xr`):
+- `aarch64-apple-darwin`: **26 / 41 crates pass** (`cargo check`); **1 / 41 (`rsz-xr`) has a non-Windows compile error** (`crates/rsz-xr/src/openxr_backend.rs:117-118` uses runtime `cfg!(windows)` instead of `#[cfg(windows)]` for `ExtensionSet::khr_d3d12_enable`, patch in handover report); **14 / 41 cannot be checked on Windows** because native C build scripts (`ring`, `blake3` NEON, `hidapi`, `aws-lc-sys`) require an Apple C compiler (`-arch` / `-mmacosx-version-min`) and Apple SDK headers (`CoreServices/CoreServices.h`, IOKit). Note: `rsz-input` compiles for `aarch64-apple-darwin` with `--no-default-features` (without `hidapi`).
+- `x86_64-unknown-linux-gnu`: **29 / 41 crates pass** (`cargo check`); **1 / 41 (`rsz-xr`) has the same `khr_d3d12_enable` compile error**; **11 / 41 cannot be checked on Windows** because native C build scripts or `pkg-config` require `x86_64-linux-gnu-gcc` (`ring`, `mlua-sys`, `aws-lc-sys`) or a Linux `pkg-config` sysroot (`alsa-sys`, `libudev-sys`).
+
+| Crate | `aarch64-apple-darwin` | `x86_64-unknown-linux-gnu` |
+| --- | --- | --- |
+| `rsz-core` | checked, passes | checked, passes |
+| `rsz-text` | checked, passes | checked, passes |
+| `rsz-vfs` | checked, passes | checked, passes |
+| `rsz-vehicle-def` | checked, passes | checked, passes |
+| `rsz-model` | checked, passes | checked, passes |
+| `rsz-scenery` | checked, passes | checked, passes |
+| `rsz-texture` | checked, passes | checked, passes |
+| `rsz-brakes` | checked, passes | checked, passes |
+| `rsz-dynamics` | checked, passes | checked, passes |
+| `rsz-steam` | checked, passes | checked, passes |
+| `rsz-protection` | checked, passes | checked, passes |
+| `rsz-track` | checked, passes | checked, passes |
+| `rsz-events` | checked, passes | checked, passes |
+| `rsz-playtime` | checked, passes | checked, passes |
+| `rsz-record` | checked, passes | checked, passes |
+| `rsz-wildlife` | checked, passes | checked, passes |
+| `rsz-weather` | checked, passes | checked, passes |
+| `rsz-trees` | checked, passes | checked, passes |
+| `rsz-walk` | checked, passes | checked, passes |
+| `rsz-physics` | checked, passes | checked, passes |
+| `rsz-ai` | checked, passes | checked, passes |
+| `rsz-vehicle` | checked, passes | checked, passes |
+| `rsz-diagnostics` | checked, passes | checked, passes |
+| `rsz-discord` | checked, passes | checked, passes |
+| `rsz-render` | checked, passes | checked, passes |
+| `xtask` | checked, passes | checked, passes |
+| `rsz-audio` | checked, passes | can't check here: `alsa-sys v0.4.0` (`pkg-config` cross sysroot not configured) |
+| `rsz-cab` | can't check here: `blake3 v1.8.9` NEON C build (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | checked, passes |
+| `rsz-addon` | can't check here: `blake3 v1.8.9` NEON C build (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | checked, passes |
+| `rsz-pyhost` | can't check here: `blake3 v1.8.9` NEON C build (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | checked, passes |
+| `rsz-script` | can't check here: `blake3 v1.8.9` NEON C build (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `mlua-sys v0.14.0` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-input` | can't check here: `hidapi v2.6.7` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`; needs Apple SDK) | can't check here: `libudev-sys v0.1.4` (`pkg-config` cross sysroot not configured) |
+| `rsz-map` | can't check here: `ring v0.17.14` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `ring v0.17.14` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-check` | can't check here: `ring v0.17.14` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `ring v0.17.14` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-panels` | can't check here: `ring v0.17.14` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `ring v0.17.14` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-net` | can't check here: `ring v0.17.14` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `ring v0.17.14` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-sim` | can't check here: `ring v0.17.14` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `ring v0.17.14` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-server` | can't check here: `ring v0.17.14` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `aws-lc-sys v0.48.0` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-launcher-core` | can't check here: `ring v0.17.14` and `aws-lc-sys v0.48.0` (`cc`: unrecognized `-arch`, missing `CoreServices/CoreServices.h`) | can't check here: `aws-lc-sys v0.48.0` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-app` | can't check here: `aws-lc-sys v0.48.0` (`cc`: unrecognized `-arch`, missing `CoreServices/CoreServices.h`) | can't check here: `aws-lc-sys v0.48.0` (`x86_64-linux-gnu-gcc` not found) |
+| `rsz-xr` | fails compile (sibling crate in progress): `openxr_backend.rs:117-118` (`E0609`: no field `khr_d3d12_enable` on `ExtensionSet`; needs `#[cfg(windows)]`) | fails compile (same `E0609` in `openxr_backend.rs:117-118`) |
+
+Note: `launcher/` is a separate workspace (GPUI) and requires Apple's macOS frameworks (AppKit, Metal, CoreText) to compile for `aarch64-apple-darwin`; it is checked on GitHub's `macos-15` runner in `.github/workflows/platforms.yml` and `.github/workflows/ci.yml`.
+
+## 7. Known limits and open items for `rsz-app` and `rsz-render`
+
+- **Never run on macOS**: window creation, Metal rendering, CoreAudio output, trackpad scrolling,
+  `ruszyna://` launch via Launch Services, and `.dmg` signing/notarisation have not been executed
+  on Apple hardware.
+- **Fullscreen on macOS (`rsz-app`)**: `crates/rsz-app/src/shell/window.rs` (`full_screen`)
+  currently picks `Fullscreen::Exclusive` for `WindowMode::Fullscreen`. On macOS, native Spaces
+  fullscreen (`Fullscreen::Borderless(monitor)`, matching C++ `application/macoswindow.mm`'s
+  `toggleFullScreen:`) is preferred for Game Mode and MacBook notch safe areas.
+- **Retina sizing & scale factor (`rsz-app`)**: `crates/rsz-app/src/shell/window.rs` creates the
+  window with `PhysicalSize` and does not yet handle `WindowEvent::ScaleFactorChanged` or
+  `Cmd+Q` / trackpad pixel-delta scroll accumulation.
+- **Metal GPU memory query (`rsz-render`)**: `crates/rsz-render/src/memory.rs` (`of_card`) handles
+  Vulkan and DX12 only; on Metal it returns `None`.
+- **MetalFX (`rsz-render`)**: `MTLFXTemporalScaler` and macOS 26 `MTLFXFrameInterpolator`
+  (C++ `rendering/vulkan14/vulkan14metalfx.mm`) are not implemented yet; `Method::Fsr` runs via
+  WGSL compute shaders instead.
+- **Python cab screens (`rsz-pyhost`)**: sandboxed on Windows and Linux only; disabled on macOS.
+- **macOS keyboard shortcuts**: by default macOS intercepts `Ctrl+Left/Right` (Spaces),
+  `Ctrl+Up/Down` (Mission Control), `Ctrl+F1..F8` (keyboard focus), and `F1..F12` (media keys
+  unless Fn is held or standard function keys are enabled in System Settings -> Keyboard).

@@ -164,7 +164,7 @@ fn hex(sum: impl IntoIterator<Item = u8>) -> String {
     sum.into_iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn sha256_of(path: &Path) -> Result<String> {
+pub(crate) fn sha256_of(path: &Path) -> Result<String> {
     let fault = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut file = fs::File::open(path).map_err(fault)?;
     let mut hash = Sha256::new();

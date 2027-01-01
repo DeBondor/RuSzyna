@@ -93,9 +93,147 @@ impl Places {
             ] {
                 self.steam.push(home.join(folder));
             }
+            let applications = cfg!(target_os = "macos").then_some(Path::new("/Applications"));
+            let bottles = std::env::var_os("CX_BOTTLE_PATH")
+                .map(PathBuf::from)
+                .filter(|path| !path.as_os_str().is_empty());
+            self.add_unix_shops(home, applications, bottles.as_deref());
         }
         self.folders.push("/opt/maszyna".into());
         self.of_home(home);
+    }
+
+    /// Scans GOG, Heroic, CrossOver, Whisky and Wine locations under `home` (and optional `/Applications` and
+    /// `CX_BOTTLE_PATH`). Exposed so tests on any OS can verify discovery against temporary directories.
+    pub fn add_unix_shops(
+        &mut self,
+        home: &Path,
+        applications: Option<&Path>,
+        crossover_bottles: Option<&Path>,
+    ) {
+        // GOG Galaxy / GOG installer directories on macOS and Unix.
+        let mut gog_roots = vec![home.join("GOG Games"), home.join("Applications/GOG Games")];
+        if let Some(apps) = applications {
+            gog_roots.push(apps.join("GOG Games"));
+            self.add_named_children(apps, false);
+        }
+        self.add_named_children(&home.join("Applications"), false);
+        for root in gog_roots {
+            self.add_named_children(&root, true);
+        }
+
+        // Heroic Games Launcher (GOG store on macOS and Linux).
+        for heroic in [
+            home.join("Library/Application Support/heroic/gog_store/installed.json"),
+            home.join(".config/heroic/gog_store/installed.json"),
+        ] {
+            self.add_heroic_gog(&heroic);
+        }
+
+        // CrossOver bottles (macOS default path and optional CX_BOTTLE_PATH override).
+        let default_crossover = home.join("Library/Application Support/CrossOver/Bottles");
+        for bottles_root in [Some(default_crossover.as_path()), crossover_bottles]
+            .into_iter()
+            .flatten()
+        {
+            self.add_bottle_container(bottles_root);
+        }
+
+        // Whisky bottles on macOS and default Wine prefix.
+        self.add_bottle_container(&home.join("Library/Containers/com.isaacmarovitz.Whisky/Bottles"));
+        self.add_wine_prefix(&home.join(".wine"));
+    }
+
+    /// Scans every CrossOver or Wine bottle inside a container folder.
+    fn add_bottle_container(&mut self, bottles_root: &Path) {
+        let Ok(entries) = std::fs::read_dir(bottles_root) else {
+            return;
+        };
+        for entry in entries.flatten().take(200) {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                self.add_wine_prefix(&entry.path());
+            }
+        }
+    }
+
+    /// Looks inside a single CrossOver / Wine prefix (`<prefix>/drive_c` and `system.reg`) for Steam, GOG or manual MaSzyna installs.
+    pub fn add_wine_prefix(&mut self, prefix: &Path) {
+        let drive_c = prefix.join("drive_c");
+        if !drive_c.is_dir() {
+            return;
+        }
+        for steam in ["Program Files (x86)/Steam", "Program Files/Steam"] {
+            let folder = drive_c.join(steam);
+            if folder.is_dir() {
+                self.steam.push(folder);
+            }
+        }
+        for gog_dir in [
+            "GOG Games",
+            "Program Files (x86)/GOG Galaxy/Games",
+            "Program Files/GOG Galaxy/Games",
+        ] {
+            self.add_named_children(&drive_c.join(gog_dir), true);
+        }
+        if let Some(reg) = read(&prefix.join("system.reg")) {
+            for path in gog_paths_from_wine_reg(&reg, &drive_c) {
+                self.gog.push(path);
+            }
+        }
+        for folder in [
+            "MaSzyna",
+            "EU07",
+            "Games/MaSzyna",
+            "Gry/MaSzyna",
+            "Program Files/MaSzyna",
+            "Program Files (x86)/MaSzyna",
+        ] {
+            let path = drive_c.join(folder);
+            if path.is_dir() {
+                self.folders.push(path);
+            }
+        }
+    }
+
+    /// Adds direct subdirectories of `dir` whose name looks like MaSzyna, as GOG or plain folders.
+    fn add_named_children(&mut self, dir: &Path, as_gog: bool) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let target = if as_gog { &mut self.gog } else { &mut self.folders };
+        for entry in entries.flatten().take(500) {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && is_called_so(&entry.file_name().to_string_lossy())
+            {
+                target.push(entry.path());
+            }
+        }
+    }
+
+    /// Reads Heroic's `gog_store/installed.json` and records MaSzyna entries as GOG installations.
+    fn add_heroic_gog(&mut self, installed_json: &Path) {
+        let Some(text) = read(installed_json) else {
+            return;
+        };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return;
+        };
+        let Some(entries) = value.get("installed").and_then(|v| v.as_array()) else {
+            return;
+        };
+        for entry in entries.iter().take(5_000) {
+            let Some(path) = entry.get("install_path").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let title = entry.get("title").and_then(|v| v.as_str()).unwrap_or_default();
+            let folder_name = Path::new(path)
+                .file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default();
+            if is_called_so(title) || is_called_so(&folder_name) {
+                self.gog.push(PathBuf::from(path));
+            }
+        }
     }
 
     /// The folders of a person which have something called so in them.
@@ -189,6 +327,75 @@ impl Places {
         libraries.retain(|library| seen.insert(super::real(library)));
         libraries
     }
+}
+
+/// Parses GOG game installation paths for MaSzyna from a Wine / CrossOver `system.reg` file, mapping `C:\...` into `drive_c`.
+fn gog_paths_from_wine_reg(reg: &str, drive_c: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut in_gog_game = false;
+    let mut game_name: Option<String> = None;
+    let mut game_path: Option<String> = None;
+
+    let flush = |name: &mut Option<String>, path: &mut Option<String>, out: &mut Vec<PathBuf>| {
+        if let (Some(n), Some(p)) = (name.take(), path.take())
+            && is_called_so(&n)
+            && let Some(mapped) = map_wine_drive_c(&p, drive_c)
+        {
+            out.push(mapped);
+        }
+    };
+
+    for raw in reg.lines().take(200_000) {
+        let line = raw.trim();
+        if line.starts_with('[') {
+            flush(&mut game_name, &mut game_path, &mut found);
+            let lower = line.to_ascii_lowercase();
+            in_gog_game = lower.starts_with(r"[software\\wow6432node\\gog.com\\games\\")
+                || lower.starts_with(r"[software\\gog.com\\games\\");
+            continue;
+        }
+        if !in_gog_game {
+            continue;
+        }
+        let Some((key, val)) = line.split_once('=') else {
+            continue;
+        };
+        let key = unquote_reg(key.trim()).to_ascii_lowercase();
+        let val = unquote_reg(val.trim());
+        match key.as_str() {
+            "gamename" => game_name = Some(val),
+            "path" => game_path = Some(val),
+            _ => {}
+        }
+    }
+    flush(&mut game_name, &mut game_path, &mut found);
+    found
+}
+
+/// Unquotes a Wine registry string value, turning `\\` into `\`.
+fn unquote_reg(text: &str) -> String {
+    let inner = text
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(text);
+    inner.replace(r"\\", r"\")
+}
+
+/// Maps a Windows path on drive `C:` (such as `C:\GOG Games\MaSzyna`) into `drive_c`, rejecting `..` traversal.
+fn map_wine_drive_c(windows_path: &str, drive_c: &Path) -> Option<PathBuf> {
+    let rest = windows_path
+        .strip_prefix("C:\\")
+        .or_else(|| windows_path.strip_prefix("c:\\"))
+        .or_else(|| windows_path.strip_prefix("C:/"))
+        .or_else(|| windows_path.strip_prefix("c:/"))?;
+    let mut mapped = drive_c.to_path_buf();
+    for part in rest.split(['\\', '/']).filter(|part| !part.is_empty()) {
+        if part == ".." || part == "." {
+            return None;
+        }
+        mapped.push(part);
+    }
+    Some(mapped)
 }
 
 /// Whether something is called as the game is.

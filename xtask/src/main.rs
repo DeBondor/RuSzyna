@@ -9,6 +9,7 @@ mod check;
 mod dist;
 mod doctor;
 mod licenses;
+mod macos;
 mod notices;
 mod package;
 mod workspace;
