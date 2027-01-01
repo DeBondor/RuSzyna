@@ -47,7 +47,7 @@ pub fn apply(
 }
 
 /// A camera which looks along `way` with its head up, as `glm::lookAt` has it.
-fn looking(way: DVec3) -> DQuat {
+pub(super) fn looking(way: DVec3) -> DQuat {
     let back = -way.normalize();
     let right = DVec3::Y.cross(back).normalize();
     DQuat::from_mat3(&DMat3::from_cols(right, back.cross(right), back))

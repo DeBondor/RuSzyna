@@ -346,7 +346,8 @@ impl Input {
 
     /// Answers a [`PickRequest`] with the label of the control under the cursor or, without one, in the middle of the picture, as the
     /// cab definition has it, or nothing.
-    /// The answer may come some pictures later.
+    /// The answer may come some pictures later. A left click beside all controls comes out as [`PlayerAction::Use`], with a first value of
+    /// 1 when Shift is held, and a second one of 1 to tell it from the key, which gets one up from the seat: with a camera outside of the cab it is for the things of the scenery.
     pub fn picked(&mut self, request: PickRequest, label: Option<&str>, cab: &CabState) {
         let controls = label.and_then(|label| self.config.cab_control(label));
         let [left, right] = self.clicked;
@@ -355,8 +356,18 @@ impl Input {
             MouseButton::Right => right,
         };
         let shift = self.keyboard.modifiers().shift;
+        let is_beside = label.is_none()
+            && request.button == MouseButton::Left
+            && self.context == Context::Driving
+            && self.mouse.waits_for(request);
         self.mouse
             .picked(request, controls, is_down, shift, cab, &mut self.events);
+        if is_beside {
+            let click = InputEvent::value(PlayerAction::Use, [f64::from(u8::from(shift)), 1.0]);
+            self.events.push(click);
+            self.events
+                .push(InputEvent::new(PlayerAction::Use, Phase::Release));
+        }
     }
 
     /// What the player works with the mouse now, for a hint beside the cursor.

@@ -3,6 +3,7 @@
 //! Where the picture is taken from: the eyes of the player, behind them, free in the air, around a train or from the trackside.
 
 pub mod bound;
+pub mod click;
 pub mod lean;
 pub mod shake;
 pub mod views;
@@ -122,6 +123,11 @@ impl Shot {
     /// Where it looks.
     pub fn ahead(&self) -> DVec3 {
         self.rotation * DVec3::NEG_Z
+    }
+
+    /// The driver has the head out of the window of the cab (`CabWindowOpen`): from the eyes, yet outside of the vehicle they are in.
+    pub fn is_at_window(&self) -> bool {
+        self.view == View::Eyes && self.inside.is_none() && self.follows.is_some()
     }
 }
 

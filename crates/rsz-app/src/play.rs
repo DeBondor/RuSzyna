@@ -12,6 +12,7 @@ use rsz_render::frame::{Frame as Picture, Lamp, Shade};
 use rsz_render::{Camera, Overlay, Renderer, Stats, Target};
 use rsz_vfs::UserDir;
 
+use crate::camera::click::{self, Aim};
 use crate::camera::lean::{Leaning, Steering};
 use crate::camera::{Bookmark, CameraMan, Moves, Shot, View};
 use crate::content::footing::Floor;
@@ -440,6 +441,8 @@ impl Play {
                 PlayerAction::Run => self.controls.run = on,
                 PlayerAction::Jump => self.controls.jump = on,
                 PlayerAction::Crouch => self.controls.crouch = on,
+                // a click beside the controls of a cab says so, and what Shift is
+                PlayerAction::Use if pressed && event.value[1] > 0.0 => self.click_at(event.value[0] > 0.0),
                 PlayerAction::Use | PlayerAction::Sit if pressed => self.use_something(),
                 PlayerAction::ChangeView if pressed => {
                     self.camera.next_view(&Arc::clone(&self.scene));
@@ -468,6 +471,30 @@ impl Play {
     /// A click of somebody on foot: for the door or the thing they look at. A seat is only for the key, or one would sit down with every
     /// click in a cab, and get up with the next.
     pub fn click(&mut self) {
+        self.click_at(self.controls.run);
+    }
+
+    /// A click on what is under the pointer. A camera outside clicks on the models of the scenery, however far they are, and the person stays out
+    /// of it; who looks from their own eyes uses what is near, and who sits at the controls nothing, for the cab has the clicks.
+    fn click_at(&mut self, shift: bool) {
+        match click::aim(self.camera.view(), self.scene.drives) {
+            Aim::Near => return self.click_near(),
+            Aim::Cab => return,
+            Aim::Far => {}
+        }
+        let way = self.aim();
+        let found = click::along(self.shot.position, way, |eye| {
+            self.stage.pick(&self.scene, eye, way, None)
+        });
+        match found.map(|found| found.thing) {
+            Some(Thing::Model(model)) => self.act(click::on_model(model, shift, true)),
+            // whoever is on foot may still reach what is next to the camera
+            _ if !self.scene.drives => self.use_picked(),
+            _ => {}
+        }
+    }
+
+    fn click_near(&mut self) {
         let usable = self.scene.player.and_then(|player| player.usable);
         if matches!(usable, Some(Usable::Door { .. })) {
             self.controls.uses = self.controls.uses.wrapping_add(1);
@@ -496,6 +523,8 @@ impl Play {
             if matches!(thing, Thing::Vehicle(_)) && picked.distance < HAND && self.is_on_ground() {
                 // a vehicle has many things to be done with, so there is a list of them
                 self.told.push(Told::Hands);
+            } else if let Thing::Model(model) = thing {
+                self.act(click::on_model(model, self.controls.run, false));
             } else {
                 self.act(Act::Use(thing));
             }
@@ -652,6 +681,10 @@ impl Play {
     /// camera, where the ears are. Returns the seconds the world went on. [`Play::update`] does it, too.
     pub fn go_on(&mut self, seconds: f64) -> f64 {
         let free = !self.camera.view().walks();
+        if self.leaning.is_out() {
+            // the view out of the window goes by the keys alone, and the head comes back as it was
+            self.turn = DVec2::ZERO;
+        }
         self.controls.forward = if free { 0.0 } else { self.walk[1] as f32 };
         self.controls.right = if free { 0.0 } else { self.walk[0] as f32 };
         let held = |held: bool| if held { 1.0 } else { 0.0 };
@@ -695,7 +728,10 @@ impl Play {
         self.shot = self
             .camera
             .shoot(&scene, &moves, rest, self.zoomed, seconds, &clear);
-        self.leaning.lean(&scene, &mut self.shot, &self.steering, seconds);
+        let shake = self.camera.cab_shake();
+        self.cut |= self
+            .leaning
+            .lean(&scene, &mut self.shot, &self.steering, shake, seconds);
         self.shot.position += self.shot.rotation * self.head.offset;
         self.shot.rotation *= DQuat::from_mat3(&self.head.rotation());
         passed
@@ -784,7 +820,7 @@ impl Play {
                 | View::Trackside
                 | View::Coupling
                 | View::Orbit
-        );
+        ) || self.shot.is_at_window();
         self.picked = if far {
             None
         } else {

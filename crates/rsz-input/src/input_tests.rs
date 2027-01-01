@@ -143,6 +143,38 @@ fn a_click_asks_for_the_control_and_holds_it() {
 }
 
 #[test]
+fn a_click_beside_the_controls_is_for_the_scenery() {
+    let cab = CabState::default();
+    for shift in [false, true] {
+        let mut input = input(Context::Driving);
+        input.key(Key::LeftShift, shift);
+        input.key(Key::MouseLeft, true);
+        let request = input
+            .take_pick_request()
+            .expect("the game is asked what is there");
+        input.key(Key::MouseLeft, false);
+        input.picked(request, None, &cab);
+        let press = InputEvent::value(P::Use, [f64::from(u8::from(shift)), 1.0]);
+        assert_eq!(poll(&mut input), [press, event(P::Use, Release)]);
+        // the same answer once more is none
+        input.picked(request, None, &cab);
+        assert_eq!(poll(&mut input), []);
+    }
+    // the right button turns the view
+    let mut input = input(Context::Driving);
+    input.key(Key::MouseRight, true);
+    let request = input
+        .take_pick_request()
+        .expect("the game is asked what is there");
+    input.picked(request, None, &cab);
+    let events = poll(&mut input);
+    assert!(
+        events.iter().all(|event| event.action != P::Use.into()),
+        "{events:?}"
+    );
+}
+
+#[test]
 fn without_the_cursor_a_click_is_for_the_middle_of_the_picture() {
     let mut input = input(Context::Driving);
     let cab = CabState::default();

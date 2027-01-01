@@ -43,6 +43,8 @@ pub fn listener(scene: &Scene, shot: &Shot) -> Listener {
         (Some(_), _) if open => ListenerPlace::CabWindow,
         (Some(vehicle), _) => cab_at(vehicle, vehicle.motion.pose.to_local(shot.position)),
         (None, _) if shot.inside.is_some() => ListenerPlace::EngineCompartment,
+        // the head is out of the window
+        (None, Some(_)) if shot.is_at_window() => ListenerPlace::CabWindow,
         (None, Some(_)) => ListenerPlace::AttachedCamera,
         (None, None) => ListenerPlace::FreeCamera,
     };

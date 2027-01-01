@@ -249,6 +249,11 @@ impl CabMouse {
         }
     }
 
+    /// Whether the answer to this question is still waited for.
+    pub(crate) fn waits_for(&self, request: PickRequest) -> bool {
+        self.question == Some(request)
+    }
+
     /// The application found out what is under the cursor. `controls` are the commands of the control for the left and the
     /// right button. `is_down` tells whether the button is still held.
     pub(crate) fn picked(

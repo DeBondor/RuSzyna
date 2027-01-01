@@ -102,11 +102,22 @@ between the press and the release of a key.
 
 ## Keys MaSzyna has none for
 
-The 28 commands of a steam locomotive (`steamblowerincrease` and the others after `radiatorfantoggle`) are RuSzyna's own and have no
-key at first: the levers are worked with the mouse, and a player can give them keys. The regulator is the master controller and the
-cut-off the second one, on their usual keys.
+The 28 commands of a steam locomotive (`steamblowerincrease` and the others after `radiatorfantoggle`) are RuSzyna's own. Eight of them
+have keys at first, which are free in both layouts and do nothing in other cabs. The other levers are worked with the mouse, and a player can
+give them keys. The regulator is the master controller and the cut-off the second one, on their usual keys.
 
-Ctrl+C turns the wipers on and faster, Ctrl+Shift+C slower and off, in both layouts. `KeyboardFile` writes them into a file for MaSzyna only when the
+| Keys | |
+| --- | --- |
+| Ctrl+Q, Ctrl+Shift+Q | blower: more, less |
+| Ctrl+; Ctrl+Shift+; | live steam injector: more, less |
+| Shift+U, Ctrl+Shift+U | fire door: open, close |
+| Ctrl+X | cylinder cocks |
+| Ctrl+Shift+S | the fireman takes over, or leaves it to the driver |
+
+A left click at the controls which meets none of them comes out as `PlayerAction::Use`, with a first value of 1 while Shift is held and a second one of 1, which the key has not: in the
+views from outside it is for the scenery.
+
+Ctrl+C turns the wipers on and faster, Ctrl+Shift+C slower and off, in both layouts. `KeyboardFile` writes none of these keys into a file for MaSzyna unless the
 player changed them.
 
 ## The laptop layout

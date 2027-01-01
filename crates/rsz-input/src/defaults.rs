@@ -181,10 +181,19 @@ pub const MASZYNA_KEYS: &[(C, Chord)] = &[
     (C::SnapshotSave, ctrl_shift(K::F9)),
 ];
 
-/// Commands MaSzyna has no key for. C clears the glass.
+/// Commands MaSzyna has no key for. C clears the glass. The rest is what one reaches for again and again in a steam locomotive, on keys
+/// which are free in both layouts, so that no other cab loses one; with Ctrl+Shift it is the other way.
 pub(crate) const MORE_COMMANDS: &[(C, Chord)] = &[
     (C::WiperSwitchIncrease, ctrl(K::C)),
     (C::WiperSwitchDecrease, ctrl_shift(K::C)),
+    (C::SteamBlowerIncrease, ctrl(K::Q)),
+    (C::SteamBlowerDecrease, ctrl_shift(K::Q)),
+    (C::SteamFireDoorIncrease, shift(K::U)),
+    (C::SteamFireDoorDecrease, ctrl_shift(K::U)),
+    (C::SteamLiveInjectorIncrease, ctrl(K::Semicolon)),
+    (C::SteamLiveInjectorDecrease, ctrl_shift(K::Semicolon)),
+    (C::SteamCocksToggle, ctrl(K::X)),
+    (C::SteamFiremanToggle, ctrl_shift(K::S)),
 ];
 
 /// What RuSzyna adds at the controls. None of these keys has a command in MaSzyna, except that F4 leaves the cab, Shift+F4
@@ -406,6 +415,29 @@ mod tests {
                 C::DynamicBrakeControllerIncrease,
                 C::DynamicBrakeControllerDecrease
             ]
+        );
+    }
+
+    #[test]
+    fn a_steam_locomotive_has_keys_which_no_other_cab_loses() {
+        use crate::layout::KeyLayout;
+        let steam = |command: &C| command.name().starts_with("steam");
+        for layout in KeyLayout::ALL {
+            let map = layout.keys(Context::Driving);
+            let with_keys: Vec<C> = C::ALL.iter().copied().filter(steam).collect();
+            let with_keys = with_keys
+                .iter()
+                .filter(|command| !map.chords(**command).is_empty());
+            assert_eq!(with_keys.count(), 8, "{layout:?}");
+            for (command, chord) in MORE_COMMANDS {
+                assert_eq!(map.holders(*chord), [(*command).into()], "{layout:?} {chord}");
+                assert_eq!(map.resolve(chord.key, chord.modifiers), Some((*command).into()));
+            }
+        }
+        assert!(
+            MORE_COMMANDS
+                .iter()
+                .all(|(_, chord)| MASZYNA_KEYS.iter().all(|(_, own)| own != chord))
         );
     }
 
