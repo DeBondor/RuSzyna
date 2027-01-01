@@ -13,26 +13,18 @@ use rsz_render::material::{MaterialDesc, Role};
 use rsz_render::mesh::{MeshVertex, PreparedModel};
 use rsz_render::{Frame, Gpu, GpuOptions, PreparedTexture, Quality, Renderer, Settings};
 use rsz_xr::{
-    Availability, Eye, HapticPulse, Headset, MockHeadset, OpenXrHeadset, PoseScript, SessionState,
-    UnavailableReason, XrError, pointer_ray_mesh, probe_in_dir,
+    Eye, HapticPulse, Headset, HeadsetSystem, MockHeadset, PoseScript, SessionState, UnavailableReason,
+    XrError, pointer_ray_mesh,
 };
 
 #[test]
 fn no_loader_found_in_empty_directory() {
     let empty = tempfile::tempdir().expect("tempdir");
-    let avail = probe_in_dir(empty.path());
+    let found = HeadsetSystem::find_in_dir(empty.path());
     assert!(
-        matches!(
-            avail,
-            Availability::Unavailable(UnavailableReason::LoaderNotFound { .. })
-        ),
-        "expected LoaderNotFound, got {avail:?}"
+        matches!(found, Err(UnavailableReason::LoaderNotFound { .. })),
+        "expected LoaderNotFound, got {found:?}"
     );
-
-    if let Ok(gpu) = Gpu::headless(&GpuOptions::default()) {
-        let opened = OpenXrHeadset::open_from_dir(&gpu, empty.path());
-        assert!(matches!(opened, Err(UnavailableReason::LoaderNotFound { .. })));
-    }
 }
 
 #[test]

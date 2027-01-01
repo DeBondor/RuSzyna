@@ -32,7 +32,7 @@ impl Game {
         let mut input = std::mem::take(&mut self.pending);
         self.pending.held = held;
         let shows_pointer = !self.menus.is_empty() || !matches!(self.state, State::Playing(_));
-        input.pointer = self.pointer.filter(|_| shows_pointer);
+        input.pointer = self.pointed().filter(|_| shows_pointer);
         let interface = &self.settings.interface;
         self.ui.set_look(
             self.settings.language(self.setup.system_language.as_deref()),
@@ -209,7 +209,9 @@ impl Game {
                     } else {
                         tooltip::Tip::default()
                     };
-                    let shown = self.pointer.filter(|_| self.input.is_cursor_shown());
+                    let shown = self
+                        .pointed()
+                        .filter(|_| self.input.is_cursor_shown() || self.is_worn());
                     tooltip::show(&mut self.ui, shown.unwrap_or(whole * 0.5), looked, &tip);
                 }
             }
@@ -448,10 +450,15 @@ impl Game {
         let gpu = self.renderer.gpu.clone();
         let offscreen = Offscreen::new(&gpu, size.0, size.1);
         self.draw_into(&offscreen.target(), seconds, with_interface);
+        self.save_picture(&offscreen);
+    }
+
+    /// Saves a picture, on a thread of its own.
+    pub(super) fn save_picture(&mut self, offscreen: &Offscreen) {
         let Some(dir) = self.setup.pictures.clone() else {
             return;
         };
-        let image = match self.renderer.read(&offscreen) {
+        let image = match self.renderer.read(offscreen) {
             Ok(image) => image,
             Err(error) => {
                 let _ = self.saved.0.send(Err(error.to_string()));
@@ -483,7 +490,7 @@ impl Game {
     }
 
     pub(super) fn heard(&mut self, seconds: f64) {
-        let silent = !self.focused && !self.settings.sound.in_background;
+        let silent = !self.focused && !self.is_worn() && !self.settings.sound.in_background;
         let volumes = crate::settings::volumes(&self.settings);
         let Some(mut sound) = self.sound.take() else {
             return;

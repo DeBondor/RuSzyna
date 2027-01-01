@@ -46,7 +46,7 @@ impl Game {
     /// Another renderer with nothing in it. What was learned of the memory of the card still holds.
     pub(super) fn renew_renderer(&mut self, gpu: &Gpu) {
         let limit = self.renderer.resources.limit();
-        self.renderer = Renderer::new(gpu, made_for(gpu, &self.settings, &self.wishes));
+        self.renderer = Renderer::new(gpu, self.for_eyes(made_for(gpu, &self.settings, &self.wishes)));
         if let Some(limit) = limit {
             self.renderer.resources.keep_within(limit);
         }
@@ -72,7 +72,7 @@ impl Game {
 
     /// Another program is in front, and the player wants the time to stand still then. In a session it belongs to all who are in it.
     pub(super) fn pause_in_background(&mut self) {
-        let wants = self.settings.interface.pause_in_background && !self.focused;
+        let wants = self.settings.interface.pause_in_background && !self.focused && !self.is_worn();
         let stands = self.menus.iter().any(|menu| menu.pauses());
         if wants && !stands && self.play().is_some() && self.session().is_none() {
             self.open(Menu::Pause);

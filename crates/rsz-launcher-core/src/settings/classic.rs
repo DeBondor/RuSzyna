@@ -78,7 +78,7 @@ const LEFT: &[(&str, &str)] = &[
         "settings.left.gone",
         "calibrateoutdebuginfo captureonstart execonexit extcam.cmd extcam.rec extcam.res feedbackport lua.fulllibraries uart2 \
          uart2debug uart2debugframes uart2framesize uart2heartbeat uart2pollinterval uart2ratelimit uart2reconnect uart2timeout \
-         vr.backend vr.enabled zmq.address",
+         vr.backend zmq.address",
     ),
     (
         "settings.left.missing",

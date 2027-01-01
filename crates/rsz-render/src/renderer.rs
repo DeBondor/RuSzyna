@@ -22,6 +22,7 @@ use crate::camera::{View, jitter};
 use crate::collect::{Collector, Counts, Eye};
 use crate::effects::slots::Binder;
 use crate::effects::{Effects, Look, Needs, Scene, Setup};
+use crate::eyes::Eyes;
 use crate::frame::Frame;
 use crate::globe::curve;
 use crate::gpu::Gpu;
@@ -142,6 +143,7 @@ pub struct Renderer {
     resolve: Option<Resolve>,
     post: Post,
     painter: OverlayPainter,
+    eyes: Eyes,
     timers: Timers,
     /// The application wants the times of the passes.
     measuring: bool,
@@ -234,6 +236,7 @@ impl Renderer {
             scenery: Scenery::default(),
             post: Post::new(gpu),
             painter: OverlayPainter::new(gpu),
+            eyes: Eyes::default(),
             timers,
             measuring: false,
             canvases: None,
@@ -499,8 +502,14 @@ impl Renderer {
                 range: turn.range * sound_share(view.range),
                 own_exposure: view.own_exposure,
             };
+            // a second eye has the size of the first one, but not its glow
+            self.post.of_view = match view.target {
+                ViewTarget::Picture(other) if other.size == target.size => Some(view.id),
+                _ => None,
+            };
             self.draw_other(frame, view, turn, &whole);
         }
+        self.post.of_view = None;
         if !self.finisher.overlaps() {
             self.timers.sent();
         }
@@ -576,6 +585,7 @@ impl Renderer {
             camera: view.camera,
             overlay: view.overlay,
             cut: view.cut,
+            eye: view.eye,
             ground: crate::ground::GroundInput {
                 // each mark is made once
                 marks: &[],
@@ -811,6 +821,10 @@ impl Renderer {
         let Some(canvases) = &mut self.canvases else {
             return Stats::default();
         };
+        let reacts = canvases.many.as_ref().unwrap_or(&canvases.one).reactive.is_some();
+        let hidden = self
+            .eyes
+            .hide(&gpu, frame.eye.hidden, (shape.samples, reacts), target.format);
         let mut recorder = Recorder {
             on: self.effects.each().map(|effect| effect.on(&look)).collect(),
             scene: Scene {
@@ -840,6 +854,7 @@ impl Renderer {
             canvases,
             post: &mut self.post,
             resolve: self.resolve.as_ref(),
+            hidden,
         };
         // one for all pictures
         let map = turn.first && settings.reflections && (look.cut || look.number.is_multiple_of(8));
@@ -877,6 +892,7 @@ impl Renderer {
             (turn.own_exposure && !waits).then_some(exposure),
             settings.bloom,
         );
+        recorder.eye(&mut self.eyes, target);
         recorder.interface(&mut self.painter, target);
         let windscreen_crashed = recorder.effects.windscreen.is_crashed();
         let (mut encoder, parts) = (recorder.encoder, recorder.parts);

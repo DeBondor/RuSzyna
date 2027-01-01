@@ -321,6 +321,37 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "This is now the middle of the view.",
         "To jest teraz środek widoku.",
     ),
+    (
+        "say.headset",
+        "The game is in the headset: {name}.",
+        "Gra jest w goglach: {name}.",
+    ),
+    (
+        "say.no_headset",
+        "There is no headset: {reason}. The game stays in the window.",
+        "Nie ma gogli: {reason}. Gra zostaje w oknie.",
+    ),
+    (
+        "headset.no_runtime",
+        "OpenXR isn't installed or doesn't run",
+        "OpenXR nie jest zainstalowany albo nie działa",
+    ),
+    ("headset.none", "none is connected", "żadne nie są podłączone"),
+    (
+        "headset.graphics",
+        "it can't be used with this graphics card",
+        "nie da się ich użyć z tą kartą graficzną",
+    ),
+    (
+        "say.headset_lost",
+        "The headset is gone. The game goes on in the window; the next start looks for the headset again.",
+        "Połączenie z goglami zniknęło. Gra toczy się dalej w oknie; następne uruchomienie poszuka gogli od nowa.",
+    ),
+    (
+        "say.headset_next",
+        "The headset will be used from the next start of the game.",
+        "Gogle zadziałają od następnego uruchomienia gry.",
+    ),
     ("view.eyes", "From your eyes", "Z Twoich oczu"),
     ("view.behind", "From behind you", "Zza pleców"),
     ("view.orbit", "Around the vehicle", "Wokół pojazdu"),

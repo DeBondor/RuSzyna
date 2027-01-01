@@ -6,6 +6,7 @@ mod card;
 mod frames;
 mod friends;
 mod hands;
+mod headset;
 mod hours;
 mod postcard;
 mod show;
@@ -166,6 +167,7 @@ pub struct Game {
     wishes: Wishes,
     input: Input,
     head: HeadTracking,
+    headgear: headset::Headgear,
     devices: Devices,
     devices_state: devices::screen::State,
     /// Another program stopped the time.
@@ -281,6 +283,7 @@ impl Game {
             ui: Ui::default(),
             sound: setup.sound.then(|| Sound::new(None)),
             head: HeadTracking::new(setup.keys.head.clone()),
+            headgear: headset::Headgear::default(),
             devices: Devices::new(&setup.keys, setup.settings_dir.clone()),
             devices_state: devices::screen::State::default(),
             halted: false,
@@ -600,7 +603,7 @@ impl Game {
 
     /// The settings of the renderer, by all the player chose.
     fn of_renderer(&self) -> rsz_render::Settings {
-        made_for(&self.renderer.gpu, &self.settings, &self.wishes)
+        self.for_eyes(made_for(&self.renderer.gpu, &self.settings, &self.wishes))
     }
 
     /// What of the picture is chosen beside the settings.
@@ -632,6 +635,7 @@ impl Game {
         let (scale, ground) = (interface.scale as f32, interface.background as f32);
         self.ui.set_look(self.language(), scale, ground);
         self.renderer.set_settings(self.of_renderer());
+        self.set_seat_height();
         let volumes = crate::settings::volumes(&self.settings);
         let details = Details::of(&self.settings, self.language());
         if let Some(sound) = &mut self.sound {
@@ -695,6 +699,9 @@ impl Game {
             tracing::warn!("the settings can't be saved: {failure}");
         }
         self.take_settings();
+        if before.headset != self.setup.settings.graphics.headset {
+            self.switch_headset(self.settings.graphics.headset);
+        }
         if rules != self.setup.settings.realism {
             self.use_rules();
         }
@@ -729,7 +736,7 @@ impl Game {
             Event::Pointer(at) => self.pointer = Some(at),
             Event::PointerGone => self.pointer = None,
             Event::Wheel(notches) => {
-                if in_menu || window && self.pointer.is_some_and(|at| self.ui.is_covered(at)) {
+                if in_menu || window && self.pointed().is_some_and(|at| self.ui.is_covered(at)) {
                     self.pending.wheel += notches;
                 } else {
                     self.scroll(notches);
@@ -808,7 +815,9 @@ impl Game {
                 continue;
             }
             if event.action == Action::Player(PlayerAction::RecenterHead) {
-                self.recenter_head(event.phase);
+                if !self.recentre_headset(event.phase) {
+                    self.recenter_head(event.phase);
+                }
                 continue;
             }
             if event.action == Action::Player(PlayerAction::Map) {
@@ -823,10 +832,17 @@ impl Game {
                 play.input(&event);
             }
         }
-        let head = self.head.poll(seconds, pads);
+        self.follow_headset(seconds);
+        let mut head = self.head.poll(seconds, pads);
+        let is_worn = self.is_worn();
+        if is_worn {
+            // the head itself is known, and no camera has to guess it
+            head = rsz_input::HeadPose::default();
+        }
         if let State::Playing(play) = &mut self.state {
             let settings = self.head.settings();
-            let window = (settings.enabled && settings.window).then_some(settings.window_distance);
+            let window =
+                (settings.enabled && settings.window && !is_worn).then_some(settings.window_distance);
             play.set_head(head, window);
             play.set_holding(self.input.is_control_held());
         }

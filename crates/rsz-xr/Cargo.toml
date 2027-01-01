@@ -15,18 +15,21 @@ rsz-input = { workspace = true, default-features = false }
 rsz-render.workspace = true
 glam.workspace = true
 wgpu.workspace = true
+pollster.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # Runtime dynamic loading (`loaded`), no C compiler or OpenXR SDK needed at build time; MIT OR Apache-2.0.
 openxr = { version = "0.23.0", default-features = false, features = ["loaded"] }
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
 # Matches wgpu-hal 31.0.1's Vulkan backend for raw handle interop.
-ash = "0.38"
+ash = { version = "0.38", default-features = false, features = ["loaded"] }
 
 [target.'cfg(windows)'.dependencies]
 # Matches wgpu-hal 31.0.1's Direct3D 12 backend for raw handle interop.
-windows = { version = "0.62", default-features = false, features = ["Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi_Common"] }
+windows = { version = "0.62", default-features = false, features = ["Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
 windows-core = { version = "0.62", default-features = false }
 
 [dev-dependencies]

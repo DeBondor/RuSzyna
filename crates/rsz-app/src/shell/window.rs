@@ -12,7 +12,8 @@ use rsz_launcher_core::folders::Folders;
 use rsz_launcher_core::run::Phase;
 use rsz_launcher_core::settings::{Settings, WindowMode};
 use rsz_launcher_core::text::Message;
-use rsz_render::{CardFaults, Gpu, GpuOptions, Target};
+use rsz_render::{CardFaults, DeviceMaker, Gpu, GpuOptions, Target};
+use rsz_xr::Headset;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -31,6 +32,7 @@ use crate::shell::recovery::{Recovery, Turn};
 use crate::shell::start::{self, Mark};
 use crate::text::{plain, say};
 use crate::ui::paint::is_srgb;
+use crate::xr;
 
 /// The timer of the system wakes up late by as much as this: the rest is waited for awake.
 const EARLY: Duration = Duration::from_micros(1200);
@@ -45,15 +47,43 @@ struct Screen {
     config: wgpu::SurfaceConfiguration,
     lost: Arc<AtomicBool>,
     faults: Arc<CardFaults>,
+    /// The headset which was found with it, until the game takes it, or why there is none.
+    headset: Option<Result<Box<dyn Headset>, Message>>,
 }
 
 impl Screen {
+    /// Opens the card, as a headset wants it if the player has one.
     fn open(window: &Arc<Window>, settings: &Settings, folders: Option<&Folders>) -> Result<Self, Message> {
+        let Some(looked) = xr::start::look(settings) else {
+            return Self::open_as(window, settings, folders, None);
+        };
+        let maker = looked.maker();
+        let opened = Self::open_as(window, settings, folders, maker.clone());
+        let mut screen = match opened {
+            Err(message) if maker.is_some() => {
+                // the game is more than the headset
+                tracing::warn!("no graphics card as the headset wants it: {message}");
+                drop(maker);
+                Self::open_as(window, settings, folders, None)?
+            }
+            opened => opened?,
+        };
+        screen.headset = Some(looked.open(&screen.gpu));
+        Ok(screen)
+    }
+
+    fn open_as(
+        window: &Arc<Window>,
+        settings: &Settings,
+        folders: Option<&Folders>,
+        maker: Option<Arc<dyn DeviceMaker>>,
+    ) -> Result<Self, Message> {
         let logs = folders.and_then(|folders| folders.logs().ok());
         let guard = CardGuard::new(logs, start::BUILD);
         let options = GpuOptions {
             guard: Some(Arc::clone(&guard) as Arc<dyn rsz_render::DriverGuard>),
             rays: settings.graphics.ray_tracing,
+            maker,
             ..GpuOptions::default()
         };
         let (gpu, surface) =
@@ -69,7 +99,7 @@ impl Screen {
         if let Some(format) = capabilities.formats.iter().find(|format| is_srgb(**format)) {
             config.format = *format;
         }
-        config.present_mode = present_mode(settings);
+        config.present_mode = present_mode(settings, false);
         config.desired_maximum_frame_latency = 2;
         let lost = Arc::new(AtomicBool::new(false));
         let (told, why) = (Arc::clone(&lost), Arc::clone(&faults));
@@ -89,7 +119,23 @@ impl Screen {
             config,
             lost,
             faults,
+            headset: None,
         })
+    }
+
+    /// Gives the headset to the game, or the word on why there is none.
+    fn hand_over(&mut self, game: &mut Game) {
+        match self.headset.take() {
+            Some(Ok(headset)) => game.put_on(headset),
+            Some(Err(why)) => game.tell_of_headset(why),
+            None => {}
+        }
+    }
+
+    /// How the pictures are shown from now on. The last one has to be shown before.
+    fn present_as(&mut self, mode: wgpu::PresentMode) {
+        self.config.present_mode = mode;
+        self.surface.configure(&self.gpu.device, &self.config);
     }
 
     fn resize(&mut self, size: PhysicalSize<u32>) {
@@ -117,8 +163,9 @@ impl Screen {
     }
 }
 
-fn present_mode(settings: &Settings) -> wgpu::PresentMode {
-    if settings.graphics.vsync {
+/// A headset has a beat of its own, and the window may not hold it up.
+fn present_mode(settings: &Settings, is_worn: bool) -> wgpu::PresentMode {
+    if settings.graphics.vsync && !is_worn {
         wgpu::PresentMode::AutoVsync
     } else {
         wgpu::PresentMode::AutoNoVsync
@@ -222,7 +269,10 @@ impl Shell<'_> {
         if let Some(mark) = &mut self.mark {
             mark.enter(Phase::Graphics);
         }
-        let screen = Screen::open(&window, &settings, self.folders)?;
+        // a window which is only tried leaves the headset alone, too
+        let mut wanted = settings.clone();
+        wanted.graphics.headset &= self.args.quit_after.is_none();
+        let mut screen = Screen::open(&window, &wanted, self.folders)?;
         tracing::info!("drawn by {}", screen.gpu.name());
         if let Some(mark) = &mut self.mark {
             mark.renderer(&screen.gpu.name());
@@ -239,6 +289,7 @@ impl Shell<'_> {
         let mut game = Game::new(&screen.gpu, setup, begin)?;
         game.take_postcards();
         game.set_guard(Arc::clone(&screen.guard));
+        screen.hand_over(&mut game);
         game.set_ways(start::ways(&self.args.game, self.folders));
         // one which is only tried is nobody's business
         if self.args.quit_after.is_none() {
@@ -351,6 +402,11 @@ impl Shell<'_> {
                 tracing::info!("parts: {}", parts.tell());
             }
         }
+        let mode = present_mode(game.settings(), game.is_worn());
+        if screen.config.present_mode != mode {
+            game.renderer().settle();
+            screen.present_as(mode);
+        }
         let size = window.inner_size();
         self.hidden = size.width == 0 || size.height == 0;
         // With VSync the next target comes when the screen has shown another picture: what the player wants is asked after that wait. Else
@@ -442,8 +498,8 @@ impl Shell<'_> {
             if let Some(screen) = &mut self.screen {
                 // no picture may be on its way into a surface which is made anew
                 game.renderer().settle();
-                screen.config.present_mode = present_mode(&settings);
-                screen.surface.configure(&screen.gpu.device, &screen.config);
+                let mode = present_mode(&settings, game.is_worn());
+                screen.present_as(mode);
             }
         }
         self.hold(wants.grab && self.args.quit_after.is_none());
@@ -496,12 +552,15 @@ impl Shell<'_> {
             Turn::Tries => {
                 // the old surface has to be gone before the window gets another one
                 game.renderer().settle();
+                // and so has a headset, which holds the old card
+                game.take_off();
                 self.screen = None;
                 match Screen::open(window, game.settings(), self.folders) {
-                    Ok(screen) => {
+                    Ok(mut screen) => {
                         tracing::info!("the graphics card is back: {}", screen.gpu.name());
                         game.set_guard(Arc::clone(&screen.guard));
                         game.rebuild(&screen.gpu);
+                        screen.hand_over(game);
                         self.screen = Some(screen);
                         true
                     }
@@ -678,7 +737,14 @@ impl ApplicationHandler for Shell<'_> {
             .game
             .as_ref()
             .map_or(0, |game| game.settings().graphics.max_fps);
-        let frame = if self.hidden { HIDDEN } else { frame_time(limit) };
+        let frame = if self.game.as_ref().is_some_and(Game::is_worn) {
+            // each waits for the headset already
+            Duration::ZERO
+        } else if self.hidden {
+            HIDDEN
+        } else {
+            frame_time(limit)
+        };
         self.next = self.pacer.next_frame(Instant::now(), frame);
         events.set_control_flow(match self.next {
             Some(next) => ControlFlow::WaitUntil(next - EARLY),

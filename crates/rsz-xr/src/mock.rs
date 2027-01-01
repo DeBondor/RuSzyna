@@ -7,7 +7,8 @@ use rsz_input::xr::{ControllerState, Hand};
 use rsz_render::Gpu;
 
 use crate::Headset;
-use crate::script::{PoseScript, ScriptError};
+use crate::lifecycle::{Lifecycle, SessionEvent};
+use crate::script::{PoseScript, ScriptError, ScriptFrame};
 use crate::seat::SeatFrame;
 use crate::types::{
     Eye, EyeInfo, EyeTargets, EyeView, FrameInfo, GraphicsApi, HapticPulse, HeadsetInfo, HiddenAreaMesh,
@@ -39,6 +40,8 @@ pub struct MockHeadset {
     next_time_ns: i64,
     state: SessionState,
     forced_state: Option<SessionState>,
+    /// Once something was made to happen, the state comes of that.
+    life: Option<Lifecycle>,
     in_frame: Option<FrameInfo>,
     acquired: bool,
     eye_textures: Option<[wgpu::Texture; 2]>,
@@ -75,6 +78,7 @@ impl MockHeadset {
             next_time_ns: 1_000_000_000,
             state: initial_state,
             forced_state: None,
+            life: None,
             in_frame: None,
             acquired: false,
             eye_textures: None,
@@ -101,6 +105,7 @@ impl MockHeadset {
                 dimension: wgpu::TextureDimension::D2,
                 format: mock.format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
@@ -121,6 +126,25 @@ impl MockHeadset {
         if let Some(state) = state {
             self.state = state;
         }
+    }
+
+    /// Lets something happen to the session, through the same [`Lifecycle`] as with a real runtime. From then on the state comes of what
+    /// has happened, and no longer of the script.
+    pub fn happen(&mut self, event: SessionEvent) {
+        let life = self.life.get_or_insert_default();
+        life.happen(event);
+        self.state = life.state();
+    }
+
+    /// From the next frame on the head, the eyes and the controllers are as `frame` says. A frame which isn't valid changes nothing.
+    pub fn show_frame(&mut self, frame: ScriptFrame) -> Result<(), ScriptError> {
+        let mut script = self.script.clone();
+        script.frames = vec![frame];
+        script.hold_last = true;
+        script.validate("frame")?;
+        self.script = script;
+        self.cursor = 0;
+        Ok(())
     }
 
     /// Simulates a sudden OpenXR session loss.
@@ -195,7 +219,8 @@ impl Headset for MockHeadset {
         let idx = self.current_index();
         self.cursor = self.cursor.saturating_add(1);
         let spec = &self.script.frames[idx];
-        let state = self.forced_state.unwrap_or(spec.state);
+        let happened = self.life.as_ref().map(Lifecycle::state);
+        let state = self.forced_state.or(happened).unwrap_or(spec.state);
         self.state = state;
         if state.is_lost() {
             return Err(XrError::SessionLost("mock headset reported session loss".into()));
@@ -404,6 +429,43 @@ mod tests {
             ),
             Err(XrError::SessionLost(_))
         ));
+    }
+
+    #[test]
+    fn put_on_again_it_draws_again() {
+        use crate::lifecycle::RuntimeState as R;
+        let mut hmd = MockHeadset::new(simple_script());
+        let mut renders = |event| {
+            hmd.happen(event);
+            let frame = hmd.begin_frame().unwrap();
+            hmd.end_frame().unwrap();
+            (frame.should_render, frame.state)
+        };
+        assert_eq!(
+            renders(SessionEvent::State(R::Focused)),
+            (true, SessionState::Focused)
+        );
+        assert_eq!(
+            renders(SessionEvent::Presence(false)),
+            (false, SessionState::TakenOff)
+        );
+        assert_eq!(
+            renders(SessionEvent::Presence(true)),
+            (true, SessionState::Focused)
+        );
+        // longer away, the runtime stops the session and begins it again
+        assert_eq!(
+            renders(SessionEvent::State(R::Stopping)),
+            (false, SessionState::Stopping)
+        );
+        assert_eq!(
+            renders(SessionEvent::State(R::Ready)),
+            (false, SessionState::Ready)
+        );
+        assert_eq!(
+            renders(SessionEvent::State(R::Visible)),
+            (true, SessionState::Visible)
+        );
     }
 
     #[test]

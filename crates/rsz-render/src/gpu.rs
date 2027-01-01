@@ -6,6 +6,20 @@ use thiserror::Error;
 
 use crate::rays::RaySupport;
 
+/// Makes the device its own way, as a headset needs it. Whatever it can't do is done as without it.
+pub trait DeviceMaker: std::fmt::Debug + Send + Sync {
+    /// The entrance to the interface of the system. `None`: the usual one.
+    fn instance(&self, wanted: &wgpu::InstanceDescriptor) -> Option<wgpu::Instance>;
+    /// The card it has to be. `None`: it isn't there.
+    fn adapter(&self, instance: &wgpu::Instance) -> Option<wgpu::Adapter>;
+    /// The device on that card. `None`: any device on it will do.
+    fn device(
+        &self,
+        adapter: &wgpu::Adapter,
+        wanted: &wgpu::DeviceDescriptor<'_>,
+    ) -> Option<(wgpu::Device, wgpu::Queue)>;
+}
+
 /// What is asked of the graphics card.
 #[derive(Clone, Debug)]
 pub struct GpuOptions {
@@ -28,6 +42,8 @@ pub struct GpuOptions {
     pub rays: bool,
     /// Writes down what the driver compiles, so that what it crashes on is left out the next time.
     pub guard: Option<std::sync::Arc<dyn crate::DriverGuard>>,
+    /// Makes the device its own way. It goes before DLSS: a device is made for one of them.
+    pub maker: Option<std::sync::Arc<dyn DeviceMaker>>,
     /// Make the device so that DLSS can work on it, if the card has it. That leaves Vulkan as the only interface, unless there is no
     /// DLSS. [`Method::available`](crate::upscaling::Method::available) tells what came of it.
     #[cfg(feature = "dlss")]
@@ -46,6 +62,7 @@ impl Default for GpuOptions {
             room: None,
             rays: false,
             guard: None,
+            maker: None,
             #[cfg(feature = "dlss")]
             dlss: false,
         }
@@ -98,6 +115,11 @@ pub struct Gpu {
 impl Gpu {
     /// A device which draws into textures only.
     pub fn headless(options: &GpuOptions) -> Result<Self, GpuError> {
+        if let Some(maker) = &options.maker
+            && let Some(instance) = maker.instance(&Self::entrance(options))
+        {
+            return Self::make_by(maker.as_ref(), instance, None, options);
+        }
         #[cfg(feature = "dlss")]
         if let Some(gpu) = Self::for_dlss(options) {
             return Ok(gpu);
@@ -111,6 +133,13 @@ impl Gpu {
         options: &GpuOptions,
     ) -> Result<(Self, wgpu::Surface<'static>), GpuError> {
         let window = window.into();
+        if let Some(maker) = &options.maker
+            && let Some(instance) = maker.instance(&Self::entrance(options))
+        {
+            let surface = instance.create_surface(window)?;
+            let gpu = Self::make_by(maker.as_ref(), instance, Some(&surface), options)?;
+            return Ok((gpu, surface));
+        }
         #[cfg(feature = "dlss")]
         if options.dlss
             && let Some((instance, making)) = crate::upscaling::dlss::instance(&Self::entrance(options))
@@ -123,6 +152,48 @@ impl Gpu {
         let instance = Self::instance(options);
         let surface = instance.create_surface(window)?;
         Ok((Self::make(instance, Some(&surface), options)?, surface))
+    }
+
+    /// The device on the card `maker` wants. If that isn't there, or can't draw into the window, it is the usual one.
+    fn make_by(
+        maker: &dyn DeviceMaker,
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        options: &GpuOptions,
+    ) -> Result<Self, GpuError> {
+        let fits = |card: &wgpu::Adapter| surface.is_none_or(|surface| card.is_surface_supported(surface));
+        let Some(adapter) = maker.adapter(&instance).filter(fits) else {
+            tracing::warn!(
+                "the graphics card which was asked for isn't there, or can't draw into the window"
+            );
+            return Self::make(instance, surface, options);
+        };
+        let descriptor = Self::wishes(&adapter, options)?;
+        let mut made = maker.device(&adapter, &descriptor);
+        if made.is_none() && crate::rays::support::asked(&descriptor) {
+            tracing::warn!("the graphics device is made without ray queries");
+            let plain = GpuOptions {
+                rays: false,
+                ..options.clone()
+            };
+            made = maker.device(&adapter, &Self::wishes(&adapter, &plain)?);
+        }
+        let (device, queue) = match made {
+            Some(made) => made,
+            None => Self::device(&adapter, descriptor, options)?,
+        };
+        let rays = crate::rays::support::of_device(&adapter, &device, options);
+        Ok(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+            guard: options.guard.clone(),
+            room: options.room,
+            rays,
+            #[cfg(feature = "dlss")]
+            dlss: None,
+        })
     }
 
     /// The device made for DLSS, if there is DLSS.
@@ -373,3 +444,73 @@ const ADAPTER_FORMATS: wgpu::Features = wgpu::Features::TEXTURE_ADAPTER_SPECIFIC
 const CLOCK: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY
     .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
     .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_PASSES);
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    /// Wants the card with a number in the list, and counts what it is asked for.
+    #[derive(Debug)]
+    struct Wants(usize, AtomicU32);
+
+    impl DeviceMaker for Wants {
+        fn instance(&self, wanted: &wgpu::InstanceDescriptor) -> Option<wgpu::Instance> {
+            self.1.fetch_add(1, Ordering::Relaxed);
+            let mut own = wgpu::InstanceDescriptor::new_without_display_handle();
+            own.backends = wanted.backends;
+            Some(wgpu::Instance::new(own))
+        }
+
+        fn adapter(&self, instance: &wgpu::Instance) -> Option<wgpu::Adapter> {
+            self.1.fetch_add(10, Ordering::Relaxed);
+            let cards = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+            cards.into_iter().nth(self.0)
+        }
+
+        fn device(
+            &self,
+            _: &wgpu::Adapter,
+            _: &wgpu::DeviceDescriptor<'_>,
+        ) -> Option<(wgpu::Device, wgpu::Queue)> {
+            self.1.fetch_add(100, Ordering::Relaxed);
+            None
+        }
+    }
+
+    fn made(number: usize) -> (Option<Gpu>, u32) {
+        let maker = Arc::new(Wants(number, AtomicU32::new(0)));
+        let options = GpuOptions {
+            maker: Some(Arc::clone(&maker) as Arc<dyn DeviceMaker>),
+            ..GpuOptions::default()
+        };
+        (Gpu::headless(&options).ok(), maker.1.load(Ordering::Relaxed))
+    }
+
+    #[test]
+    fn a_card_which_is_not_there_leaves_the_usual_one() {
+        let Ok(usual) = Gpu::headless(&GpuOptions::default()) else {
+            return;
+        };
+        let (gpu, asked) = made(usize::MAX);
+        assert_eq!(gpu.expect("the usual card").name(), usual.name());
+        assert_eq!(asked, 11, "no device is asked of a card which isn't there");
+    }
+
+    #[test]
+    fn the_card_which_is_asked_for_is_taken() {
+        let instance = Gpu::instance(&GpuOptions::default());
+        let cards = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
+        for (number, card) in cards.iter().enumerate() {
+            // one in software may be too weak, that is no fault of the choice
+            let (Some(gpu), asked) = made(number) else {
+                continue;
+            };
+            assert_eq!(gpu.adapter.get_info().device, card.get_info().device);
+            assert_eq!(gpu.adapter.get_info().backend, card.get_info().backend);
+            assert_eq!(asked, 111);
+        }
+    }
+}

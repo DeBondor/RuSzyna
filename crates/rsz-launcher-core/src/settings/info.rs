@@ -106,6 +106,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("graphics.vsync", Kind::Switch),
     advanced("graphics.max_fps", Kind::Whole(0, 1000, 10)),
     simple("graphics.field_of_view", Kind::Number(10.0, 75.0, 1.0)),
+    simple("graphics.headset", Kind::Switch),
+    advanced("graphics.headset_height", Kind::Number(-0.6, 0.6, 0.01)),
     detail(
         "graphics.anti_aliasing",
         Kind::Choice(&["none", "samples2", "samples4", "samples8", "temporal"]),

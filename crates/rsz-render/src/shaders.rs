@@ -141,13 +141,15 @@ pub(crate) const TONE: Program = Program::new("tone", Base::None, &[wgsl!("agx")
 pub(crate) const TEMPORAL: Program = Program::new("temporal", Base::None, &[wgsl!("temporal")]);
 /// Letters and rectangles.
 pub(crate) const OVERLAY: Program = Program::new("overlay", Base::None, &[wgsl!("overlay")]);
+/// The eyes of a headset.
+pub(crate) const EYES: Program = Program::new("eyes", Base::None, &[wgsl!("eyes")]);
 /// The pyramid of the depth.
 pub(crate) const PYRAMID: Program = Program::new("pyramid", Base::None, &[wgsl!("pyramid")]);
 
 /// All of them: those of the scene, then those of each effect.
 pub(crate) const ALL: &[&[Program]] = &[
     &[
-        SURFACE, SKY, LINES, RESOLVE, FILTER, EXPOSURE, TONE, TEMPORAL, OVERLAY, PYRAMID,
+        SURFACE, SKY, LINES, RESOLVE, FILTER, EXPOSURE, TONE, TEMPORAL, OVERLAY, EYES, PYRAMID,
     ],
     crate::picture::PROGRAMS,
     crate::upscaling::PROGRAMS,

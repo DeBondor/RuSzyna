@@ -1,61 +1,43 @@
 # rsz-xr
 
-Virtual reality headsets and hand controllers for RuSzyna over OpenXR, replacing MaSzyna's
-OpenVR/OpenGL backend (`vr/vr_interface.*`, `vr/openvr_imp.*`, `openvrconfig/*`).
+Headsets for virtual reality and their controllers over OpenXR, in the place of MaSzyna's OpenVR (`vr/vr_interface.*`, `vr/openvr_imp.*`,
+`openvrconfig/*`). The game plays with it since `rsz_app::xr`.
+
+**None of this was ever tried with a headset or with a real runtime of OpenXR.** There was none. All of it was played with the stand-in
+below; the calls into the runtime were only compiled.
 
 ## What there is
 
-- **Dynamic OpenXR loading (`openxr` 0.23.0, feature `loaded`):** the loader shared library
-  (`openxr_loader.dll` / `libopenxr_loader.so.1` / `libopenxr_loader.dylib`) is searched at run
-  time without any OpenXR SDK or C compiler during the build. Missing loaders return
-  `Availability::Unavailable(UnavailableReason::LoaderNotFound { .. })` cleanly.
-- **`Headset` trait:** availability and reason, per-eye render target sizes and asymmetric
-  fields of view (`Fov::apply` feeds `rsz_render::Camera::of_slopes`), predicted-time stereo eye
-  poses, swapchain submission (`acquire_targets` / `submit_textures` / `end_frame`), hidden-area
-  visibility meshes (`XR_KHR_visibility_mask`), seated recentering (cancelling position and
-  horizontal yaw while keeping pitch/roll level), vertical seat-height offset, controller rays
-  and button states, haptics, lost-session detection, and headset taken-off detection
-  (`XR_EXT_user_presence` and `SYNCHRONIZED` fallback).
-- **Graphics interop (`wgpu::hal`):** wraps OpenXR swapchain images into `wgpu::Texture` /
-  `rsz_render::Target` on Vulkan (`XR_KHR_vulkan_enable2` / `XR_KHR_vulkan_enable`) and Direct3D
-  12 on Windows (`XR_KHR_d3d12_enable`).
-- **Stand-in headset (`MockHeadset`):** plays back poses, controller inputs, hidden-area masks,
-  taken-off states, and lost-session events from a JSON [`PoseScript`] file, with optional
-  offscreen `wgpu` eye textures for two-eye `rsz-render` integration tests.
-- **Controller button mapping (`rsz_input::xr`):** re-exported cab control table ported from
-  `vr/openvr_imp.cpp` (`m_buttonbindings`) plus RuSzyna controls, ray picking request flow,
-  touchscreen taps, repeat handling, and haptic cues.
+- **No OpenXR is needed to build or to start the game.** The loader (`openxr_loader.dll`, `libopenxr_loader.so.1`, `.dylib`) is looked for
+  when the player wants a headset (`openxr` with the feature `loaded`). A missing loader, runtime or headset is an `UnavailableReason`.
+- **`HeadsetSystem`**: a runtime with a headset, before there is a graphics device. It is the `rsz_render::DeviceMaker` of
+  `GpuOptions::maker`, because the runtime has a say in it: with Vulkan it makes the instance and the device itself
+  (`XR_KHR_vulkan_enable2`), with Direct3D 12 it names the card by its LUID (`XR_KHR_d3d12_enable`). When the card it wants isn't there the
+  device is made as without a headset, and the session is refused with a reason.
+- **`Headset`**, what the game needs of one: poses and uneven fields of view of both eyes, controllers, targets to draw into or textures to
+  copy from, hidden areas (`XR_KHR_visibility_mask`), the middle of the view, the height of the seat, haptics. `OpenXrHeadset` is a real one.
+- **`Lifecycle`**: what becomes of a session, apart from the calls into the runtime. Taken off and put on again (`XR_EXT_user_presence`, or the
+  state of the session where the runtime lacks it), stopped and begun again, lost for good.
+- **`HiddenAreas`**: what the lenses hide, by the field of view each eye really has. It is made anew when the runtime has another mask or angle.
+- **`MockHeadset`**, the stand-in: poses and buttons of a `PoseScript` (JSON), or one after another by `show_frame`, things that happen to the
+  session by `happen`, and real textures for both eyes.
+- **The table of the controllers** is `rsz_input::xr` (`m_buttonbindings` of `vr/openvr_imp.cpp`).
 
 ## Unsafe code
 
-`src/openxr_backend.rs` uses `#[allow(unsafe_code)]` solely to load the dynamic OpenXR loader
-library (`openxr::Entry::load` / `load_from`) and to bridge raw Vulkan (`VkInstance`,
-`VkPhysicalDevice`, `VkDevice`, `VkImage`) and Direct3D 12 (`ID3D12Device`,
-`ID3D12CommandQueue`, `ID3D12Resource`) handles with `wgpu::hal`. Every other module forbids
-`unsafe`.
+`src/openxr_backend.rs` and its folder allow `unsafe_code` to load the library of the loader and to hand Vulkan and Direct3D 12 handles between
+the runtime and `wgpu::hal`. No other module has any.
 
 ## Tests
 
-Tests never start a real headset runtime or load a system OpenXR loader:
-- "No loader found" is verified by calling `probe_in_dir` on an empty temporary folder.
-- Poses, recentering, seat height, controller cab commands, haptics, taken-off, lost session,
-  and two-eye `rsz-render::Renderer::render_views` rendering are verified with `MockHeadset`.
+They load no loader and start no runtime: "nothing found" is an empty folder. `Lifecycle`, `HiddenAreas` and the choice of the card (by a LUID, in
+a made-up list) are tested without OpenXR. A device of Vulkan which somebody else made is wrapped and drawn with on the card of the computer, with a
+stand-in for the runtime in `vulkan.rs`. The whole game is played with the stand-in in `crates/rsz-app/tests/headset`.
 
 ## Missing
 
-- **Never tried with a real VR headset or OpenXR runtime.** Neither Vulkan nor Direct3D 12
-  OpenXR session creation has been run against real hardware; only compilation, format/error
-  logic, and the no-loader path have been exercised on this machine.
-- **OpenXR device creation hook in `rsz-render::Gpu`:** real Vulkan OpenXR runtimes may require
-  instance/device extensions via `XR_KHR_vulkan_enable2` (`xrCreateVulkanInstanceKHR` /
-  `xrCreateVulkanDeviceKHR`), and D3D12 runtimes require selecting the DXGI adapter matching
-  `GraphicsRequirementsD3D12KHR::adapter_luid`. `rsz-render::Gpu` does not expose a hook for
-  either yet.
-- **Hidden-area mesh pre-pass in `rsz-render`:** `rsz-xr` exposes `HiddenAreaMesh` in NDC, but
-  `rsz-render` does not yet draw a depth-prepass mask before the scene.
-- **Per-view bloom in `rsz-render`:** `Post::blooms` is keyed by image size only, so two eyes
-  of equal resolution share one bloom buffer on frames where bloom is spared.
-- **Not yet wired into `rsz-app`:** camera eye loop, controller ray picking/drawing, desktop
-  mirror blit, and 3D world-space VR UI quad remain to be connected in `rsz-app`.
-- **Vendor controller 3D meshes (`XR_FB_render_model`):** only the procedural 2 m pointer beam
-  from `vr/openvr_imp.cpp` (`pointer_ray_mesh`) is provided.
+- **A try with a real headset**: the session, the swapchains, the actions and their bindings, the masks and the haptics of `OpenXrHeadset`.
+- The loader doesn't come with the game yet. On Windows `openxr_loader.dll` of Khronos should lie beside it, for a runtime need not install it.
+- On macOS there is no headset: no runtime takes Metal.
+- DLSS and a headset with Vulkan exclude each other, since each wants to make the device.
+- Models of the controllers (`XR_FB_render_model`): they are a beam with a dot.

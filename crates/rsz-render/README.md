@@ -78,6 +78,10 @@ The documentation of the crate begins with a whole example which runs.
   the eyes of a headset, `Camera::through_window` for a monitor beside the first or an eye which moves before the screen. They share the
   resources, the maps of the shadows, smoke, rain and the exposure; each keeps its own history. A mirror is drawn on a canvas and seen there
   a frame later.
+- **Eyes of a headset.** `EyeInput` in `Frame::eye` and `ExtraView::eye`: what the lens hides is filled before the scene, so that nothing is
+  drawn there, and is black at the end; panels (the interface, the beam of a controller) stand in the room over all of it. The glow
+  belongs to each eye. `Renderer::show_in` puts a picture into the window, `show_panels` draws the panels alone. `GpuOptions::maker` lets the
+  runtime of a headset make the device. Without a headset none of it is made, and the pictures are the same to the bit.
 - **Pace.** With `UpscalingSettings::frame_time` the scene is drawn smaller when the card is slow, and things less far
   (`least_range`) when that is not enough or the processor is slow, by a step a second as in the original.
 - **Protection from drivers.** `GpuOptions::guard` is told what the driver is about to compile. What it crashed on the last time is left
@@ -346,8 +350,8 @@ Two builds are compared by drawing their frames in turn in one program: single r
 - Finding the thing under the mouse: the application does it with the geometry of `rsz-model`.
 - Several views: all have the same settings and share the maps of the shadows when they are taken within 20 m. A view farther away draws maps
   for the sun and the strongest headlights of its own; dark places and shadows of the other lamps stay those around the first camera.
-  Give a view in each frame: with pauses its moving things have a movement of one frame in a history of several. No OpenXR here: a
-  headset gives the slopes and takes the pictures.
+  Give a view in each frame: with pauses its moving things have a movement of one frame in a history of several. No OpenXR here: that is
+  `rsz-xr`.
 - The guard against crashes of drivers can't catch the fault itself, as the original does with the compiler of Microsoft: the game goes down
   once, and is told the next time. The pipelines for the format of a window are not guarded.
 - Insects smeared on the windscreen (`rsz_wildlife::glass`); components of EU07M models but the lamps (springs, variants).

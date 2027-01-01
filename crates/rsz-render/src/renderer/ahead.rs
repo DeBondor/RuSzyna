@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The way of the frames to the card, while the next one is prepared or not.
 
-use super::Renderer;
+use super::{Renderer, Target};
+use crate::camera::{Camera, View};
 use crate::capture::{CaptureError, Offscreen};
+use crate::eyes::EyeInput;
 
 /// The frames given to the card before it is waited for: a window has two on their way.
 const MOST_AHEAD: usize = 3;
@@ -43,6 +45,44 @@ impl Renderer {
         self.finisher.after(move || {
             queue.submit([commands.finish()]);
         });
+    }
+
+    /// Shows a picture of the size `size` in another one, as large as it has to be to cover it: the left eye of a headset in the window.
+    pub fn show_in(&mut self, from: &wgpu::TextureView, size: (u32, u32), target: &Target<'_>) {
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        self.eyes.show(&self.gpu, &mut encoder, (from, size), target);
+        self.hand_in(encoder);
+    }
+
+    /// Draws nothing but what stands in the room before the eye of a headset, on black: the world isn't there yet.
+    pub fn show_panels(&mut self, camera: &Camera, eye: &EyeInput<'_>, target: &Target<'_>) {
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("empty room"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..wgpu::RenderPassDescriptor::default()
+        }));
+        let camera = camera.checked();
+        let size = (target.size.0.max(1), target.size.1.max(1));
+        let view = View::new(&camera, camera.aspect_in(size), glam::Vec2::ZERO);
+        let from = (camera.position, &view.steady_clip);
+        self.eyes
+            .panels(&self.gpu, &mut encoder, eye.panels, from, target);
+        self.hand_in(encoder);
     }
 
     /// Shows the picture of a window after all which was drawn into it has gone to the card.

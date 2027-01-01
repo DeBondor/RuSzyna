@@ -118,6 +118,7 @@ smaller picture the scale stops growing there, at 1280x720 with 1.33.
 | `stage::line` | the line from near: `rails` (tracks in 3D), `wires`, `built` (lines by types, power lines, new roads), `growth` (ground of heights, grass), `ahead` (what the train comes to). See "The line" below. |
 | `camera` | eyes, behind the person, along the train from its front and its rear, at its wheels, around the train, from above, beside a coupling, at the track, free. |
 | `play`, `game` | one scenery played; the whole program without its window. |
+| `xr` | the game with a headset: see [With a headset](#with-a-headset). |
 | `portrait` | side views of vehicles for the launcher, see [Pictures for the launcher](#pictures-for-the-launcher). |
 | `phone` | local-network HTTP/SSE server and QR panel (`Menu::Phone`) for the live/paper/SKSRJ timetable and interactive cab screens on a phone or tablet (`general.phone_view`, `general.phone_port`, off by default). Splits dual displays sharing one texture (`taps`) and routes taps to overlaid cab buttons (by the mouse bindings of the player) or screen scripts. It listens only while a drive is played, and each has its own code. **Meant for a network one trusts**: data, pictures and taps are encrypted, but the page itself comes over plain HTTP, as no certificate is trusted for a local address, so whoever can change the traffic there (not only record it) can give the phone another page and take the key. |
 | `ui`, `screens` | our own kit, drawn after the picture: text (Instrument Sans, with Sofia Sans for letters it lacks, both SIL OFL), panels, buttons, lists, sliders, fields, focus by keyboard, scale. The screens are functions which give an `Ask`. |
@@ -150,6 +151,24 @@ recordings) and `tests/scenery_events.rs` (what events do to models; `--ignored`
 - **A full card.** A texture or a model which finds no room makes the renderer keep less and take textures in half their size. Anything else
   which finds none makes the game begin on the card anew, as after a loss, with half as much on it. The player is told once
   (`say.card_full`). Unless the player chose `graphics.memory`, textures and models get two thirds of the memory of the card at most.
+
+## With a headset
+
+`graphics.headset` (off at first) lets the game look for a headset with OpenXR when it starts, through `rsz-xr`. **It was never tried with a
+device**, only with the stand-in `MockHeadset` (`tests/headset`).
+
+- **Start.** `xr::start` asks the runtime before the graphics card is opened, for the runtime makes the device or names the card. Without a headset the
+  player reads why, and plays in the window. While the setting is off nothing is loaded.
+- **Eyes.** `game::headset` waits for the headset at the beginning of each frame, and `xr::draw` draws both eyes in the place of the window, which
+  shows the left one. The seat is where the eyes of the player are without a headset, level with the ground and turned by the mouse. Motion
+  blur and fringes are off.
+- **Interface.** It is put together as for a window of 1280x800 and stands on a sheet before the seat; a page opens where the head is turned
+  to. Over a page the trigger presses, the grip goes back and the stick scrolls. The mouse works on it, too.
+- **Hands.** Trigger and grip work what the beam points at in the cab, as `m_buttonbindings` of the original says. On foot the trigger is a click. The
+  button for the middle of the view, or its key, sets it. The stick raises and lowers the seat, which is kept in
+  `graphics.headset_height`.
+- **Taken off** the game goes on in the window, and comes back when it is put on. **Lost**, it stays there until the next start. What a hand held is let
+  go in both cases.
 
 ## The simulation behind the line
 
@@ -487,6 +506,9 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 
 - **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): models with an animation file of
   their own (`.vmd`) stand still, as in the original, which reads the file and does nothing with it; no installed scenery has one.
+- **Of the headset**: a try with a real one. Marks and names over things lie on the sheet of the interface, so near things have them a little beside
+  for each eye. Nobody is turned or moved by a stick: the mouse and the keys do that. There is no way to open a page by a controller.
+  A headset which was lost or switched on comes with the next start only.
 - **Of the effects**: only the player has a torch, for a `PersonScene` doesn't say who else has one. The glass gets no dirt but insects. A
   vehicle whose load changes its kind keeps the old model. Models of the scenery come and go at the ends of their
   ranges at once, those of vehicles fade.

@@ -87,6 +87,7 @@ impl Game {
             0.0
         };
         self.toasts.pass(seconds);
+        self.begin_headset();
         while let Ok(saved) = self.saved.1.try_recv() {
             self.toasts.say(match saved {
                 Ok(path) => {
@@ -112,7 +113,7 @@ impl Game {
             // what lies on the card is gone, the letters of the interface too
             None
         } else {
-            self.interface(size, seconds)
+            self.interface(self.room_size().unwrap_or(size), seconds)
         };
         Step {
             seconds,
@@ -132,7 +133,14 @@ impl Game {
             Seen::In(target) => {
                 self.unseen = 0.0;
                 self.pictures += 1;
-                self.draw(target, seconds);
+                if !self.draw_headset(Some(target), seconds) {
+                    self.draw(target, seconds);
+                }
+            }
+            // the window is folded up, and somebody looks on through a headset
+            Seen::Nowhere if self.draw_headset(None, seconds) => {
+                self.unseen = 0.0;
+                self.pictures += 1;
             }
             Seen::Nowhere => {
                 self.unseen += seconds;
@@ -140,6 +148,7 @@ impl Game {
             }
             Seen::WithoutCard => self.unseen += seconds,
         }
+        self.end_headset();
         if self.renderer.resources.take_full() {
             self.tell_full();
         }

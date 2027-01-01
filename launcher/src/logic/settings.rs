@@ -79,6 +79,8 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.field_of_view",
                     "graphics.vsync",
                     "graphics.max_fps",
+                    "graphics.headset",
+                    "graphics.headset_height",
                 ],
             ),
             (

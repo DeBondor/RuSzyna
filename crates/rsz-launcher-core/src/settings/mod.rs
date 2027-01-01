@@ -349,6 +349,10 @@ sections! {
         max_fps: u32 = 0,
         /// How wide the player sees, degrees from the top to the bottom.
         field_of_view: f64 = 45.0,
+        /// The game is seen through a headset for virtual reality, if there is one.
+        headset: bool = false,
+        /// How much higher the eyes are in it than they would be by themselves, metres.
+        headset_height: f64 = 0.0,
         /// Against the stairs on edges.
         anti_aliasing: Option<AntiAliasing> = None,
         /// How the picture gets from the size it is drawn at to that of the screen, with the temporal smoothing of edges.

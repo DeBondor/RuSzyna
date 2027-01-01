@@ -27,3 +27,4 @@ pub mod stage;
 pub mod text;
 pub mod ui;
 pub mod world;
+pub mod xr;

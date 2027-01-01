@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! A scenery which is played: the world behind the line, what of it is on the card, the camera, and the player's hands.
 
+pub mod eyes;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -35,6 +37,8 @@ use crate::world::scene::{Looked, PlayerScene, Scene, Usable};
 use crate::world::thread::WorldThread;
 use crate::world::walking::Controls;
 use crate::world::{Act, News, Pace, Thing, WorldSound};
+use crate::xr::room::Glass;
+use eyes::BothEyes;
 use rsz_sim::record::Ended;
 
 /// Radians for a pixel of the mouse, as in the original.
@@ -100,6 +104,8 @@ pub struct Play {
     window: Option<f64>,
     /// Where the middle of the picture is then, 1 m from the eyes: to the right and up.
     shift: Vec2,
+    /// How the interface is looked at with a headset, and where the player points then, from the seat.
+    glass: Option<Glass>,
     /// The mouse holds a control, so nothing else is looked for.
     holds: bool,
     /// The stage has made a picture whose arcs weren't heard yet.
@@ -177,6 +183,7 @@ impl Play {
             aspect: 16.0 / 9.0,
             window: None,
             shift: Vec2::ZERO,
+            glass: None,
             holds: false,
             has_arcs: false,
             pace: Pace::default(),
@@ -221,7 +228,11 @@ impl Play {
 
     /// Touches the screen the player points at. False when there is none, or a control lies before it.
     pub fn touch(&mut self) -> bool {
-        let (eye, way) = (self.shot.position, self.aim());
+        let (eye, way) = self.pointing();
+        self.touch_along(eye, way)
+    }
+
+    fn touch_along(&mut self, eye: DVec3, way: DVec3) -> bool {
         let Some(screen) = self.displays.touchable(eye, way).filter(|away| *away < HAND) else {
             return false;
         };
@@ -382,16 +393,17 @@ impl Play {
         let rsz_vehicle_def::cab::Shows::Control(control) = vehicle.kind.control_at(submodel)? else {
             return None;
         };
-        let back = self.shot.rotation.inverse();
-        let scale = self.half.max(1e-6) * Vec2::new(self.aspect, 1.0);
+        let flat = self.flat();
+        let back = flat.rotation.inverse();
+        let scale = flat.half.max(1e-6) * Vec2::new(flat.aspect, 1.0);
         let mut around: Option<[Vec2; 2]> = None;
         for corner in self.stage.control_box(vehicle, submodel)? {
-            let seen = (back * (corner - self.shot.position)).as_vec3();
+            let seen = (back * (corner - flat.eye)).as_vec3();
             if seen.z > -0.02 {
                 // it reaches behind the eyes
                 return None;
             }
-            let point = (seen.truncate() / -seen.z - self.shift) / scale;
+            let point = (seen.truncate() / -seen.z - flat.shift) / scale;
             let [low, high] = around.unwrap_or([point; 2]);
             around = Some([low.min(point), high.max(point)]);
         }
@@ -404,9 +416,14 @@ impl Play {
     }
 
     fn control_within(&self, reach: f64) -> Option<String> {
+        let (eye, way) = self.pointing();
+        self.control_along(eye, way, reach)
+    }
+
+    fn control_along(&self, eye: DVec3, way: DVec3, reach: f64) -> Option<String> {
         let picked = self
             .stage
-            .pick(&self.scene, self.shot.position, self.aim(), self.shot.inside)
+            .pick(&self.scene, eye, way, self.shot.inside)
             .filter(|picked| picked.distance < reach)?;
         let Thing::Control(vehicle, submodel) = &picked.thing else {
             return None;
@@ -490,10 +507,8 @@ impl Play {
             Aim::Cab => return,
             Aim::Far => {}
         }
-        let way = self.aim();
-        let found = click::along(self.shot.position, way, |eye| {
-            self.stage.pick(&self.scene, eye, way, None)
-        });
+        let (from, way) = self.pointing();
+        let found = click::along(from, way, |eye| self.stage.pick(&self.scene, eye, way, None));
         match found.map(|found| found.thing) {
             Some(Thing::Model(model)) => self.act(click::on_model(model, shift, true)),
             Some(Thing::Disconnector(index)) => self.act(Act::Do {
@@ -593,9 +608,14 @@ impl Play {
             return None;
         }
         let pose = self.scene.vehicle(mark.vehicle)?.motion.pose;
-        let place = pose.to_parent(mark.place.as_dvec3()) - self.shot.position;
-        let seen = self.shot.rotation.inverse() * place;
-        Some(seen_at(seen, self.half * Vec2::new(aspect, 1.0)))
+        let flat = self.flat();
+        let place = pose.to_parent(mark.place.as_dvec3()) - flat.eye;
+        let mut seen = flat.rotation.inverse() * place;
+        if self.glass.is_some() {
+            // the middle of the sheet isn't right ahead of the eyes
+            seen += flat.shift.as_dvec2().extend(0.0) * seen.z;
+        }
+        Some(seen_at(seen, flat.half * Vec2::new(aspect, 1.0)))
     }
 
     /// Ends the recording of the drive and gives its log. The world has a second for it; one which hangs keeps nobody from leaving.
@@ -838,8 +858,8 @@ impl Play {
         self.picked = if far {
             None
         } else {
-            self.stage
-                .pick(scene, self.shot.position, self.aim(), self.shot.inside)
+            let (eye, way) = self.pointing();
+            self.stage.pick(scene, eye, way, self.shot.inside)
         };
         let thing = self.picked.as_ref().map(|picked| picked.thing.clone());
         if thing != self.asked {
@@ -885,7 +905,7 @@ impl Play {
         }
         sound.update(
             &self.scene,
-            &self.shot,
+            &self.ears(),
             floor,
             self.world_sound.as_mut(),
             dt,
@@ -901,6 +921,17 @@ impl Play {
         field_of_view: f32,
         overlay: Option<&Overlay>,
         seconds: f64,
+    ) -> Stats {
+        self.draw_as(renderer, target, (field_of_view, overlay), seconds, None)
+    }
+
+    fn draw_as(
+        &mut self,
+        renderer: &mut Renderer,
+        target: &Target<'_>,
+        (field_of_view, overlay): (f32, Option<&Overlay>),
+        seconds: f64,
+        both: Option<&BothEyes<'_>>,
     ) -> Stats {
         let scene = Arc::clone(&self.scene);
         self.people.clear();
@@ -950,11 +981,7 @@ impl Play {
                 rotation: self.shot.rotation,
                 fov: 2.0 * half.atan(),
                 shift: self.shift,
-                near: if self.shot.inside.is_some() {
-                    Self::NEAREST.0
-                } else {
-                    Self::NEAREST.1
-                },
+                near: self.nearest(),
                 ..Camera::default()
             },
             time: self.time,
@@ -984,7 +1011,10 @@ impl Play {
             self.stage.glass(),
         );
         let start = Instant::now();
-        let stats = renderer.render(&picture, target);
+        let stats = match both {
+            Some(both) => both.render(renderer, picture),
+            None => renderer.render(&picture, target),
+        };
         self.costs.1 = start.elapsed().as_secs_f64();
         self.luminance = stats.luminance;
         stats
@@ -1009,7 +1039,11 @@ impl Play {
 
     /// The names of the others over their heads, on a picture of a size seen at an angle from its foot to its top.
     pub fn labels(&self, size: Vec2, field_of_view: f32) -> Vec<Label> {
-        let half = f64::from((field_of_view * 0.5).tan() / self.camera.zoom());
+        let flat = self.flat();
+        let half = match self.glass {
+            Some(_) => f64::from(flat.half),
+            None => f64::from((field_of_view * 0.5).tan() / self.camera.zoom()),
+        };
         let own = self.scene.player.map(|player| player.frame);
         let session = self.scene.session.as_deref();
         let label = |person: &crate::world::scene::PersonScene| {
@@ -1020,8 +1054,11 @@ impl Play {
                 return None;
             }
             let head = person.state.position + DVec3::Y * (person.state.height + 0.22);
-            let at = self.scene.pose(person.state.frame)?.to_parent(head) - self.shot.position;
-            let seen = self.shot.rotation.inverse() * at;
+            let at = self.scene.pose(person.state.frame)?.to_parent(head) - flat.eye;
+            let mut seen = flat.rotation.inverse() * at;
+            if self.glass.is_some() {
+                seen += flat.shift.as_dvec2().extend(0.0) * seen.z;
+            }
             let away = -seen.z;
             if !(0.4..LABELS).contains(&away) {
                 return None;

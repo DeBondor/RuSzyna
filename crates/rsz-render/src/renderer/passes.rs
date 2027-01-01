@@ -5,6 +5,7 @@ use crate::batches::Batch;
 use crate::collect::WIRES_BETWEEN;
 use crate::effects::slots::{Binder, Slot};
 use crate::effects::{Effect, Effects, Needs, Scene, Slots, Steps, Work};
+use crate::eyes::{Eyes, Hidden};
 use crate::kept::Kept;
 use crate::overlay::OverlayPainter;
 use crate::post::{ExposureRules, Post};
@@ -69,6 +70,8 @@ pub(super) struct Recorder<'r, 'a> {
     pub post: &'r mut Post,
     /// Only with several samples a pixel.
     pub resolve: Option<&'r Resolve>,
+    /// What of the picture is never seen, if it is that of an eye.
+    pub hidden: Option<Hidden>,
 }
 
 /// What the group `EFFECTS` holds.
@@ -244,6 +247,7 @@ impl<'a> Recorder<'_, 'a> {
 
     /// The scene, up to a picture with one sample a pixel. `stars` with their number.
     pub fn draw(&mut self, wires: &[Wires], stars: (&wgpu::Buffer, u32)) {
+        self.hide();
         self.early_depth();
         let camera = self.scene.look.camera.position;
         self.effects.sky_volume.dark = self.effects.lamps.dark(camera);
@@ -294,7 +298,7 @@ impl<'a> Recorder<'_, 'a> {
             let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(if split { "opaque" } else { "scene" }),
                 color_attachments: &targets,
-                depth_stencil_attachment: Some(if self.needs.early_depth || begun {
+                depth_stencil_attachment: Some(if self.needs.early_depth || begun || self.hidden.is_some() {
                     kept_depth(&layers.depth)
                 } else {
                     depth_attachment(&layers.depth, 0.0)
@@ -355,7 +359,7 @@ impl<'a> Recorder<'_, 'a> {
         let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("first things"),
             color_attachments: &targets,
-            depth_stencil_attachment: Some(if self.needs.early_depth {
+            depth_stencil_attachment: Some(if self.needs.early_depth || self.hidden.is_some() {
                 kept_depth(&layers.depth)
             } else {
                 depth_attachment(&layers.depth, 0.0)
@@ -384,6 +388,23 @@ impl<'a> Recorder<'_, 'a> {
         }
     }
 
+    /// Closes the part of the picture which is never seen before anything else is drawn. The passes which follow keep the depth.
+    fn hide(&mut self) {
+        let Some(hidden) = &self.hidden else { return };
+        let mark = self.timers.start(&mut self.encoder, "hidden area");
+        let layers = self.canvases.many.as_ref().unwrap_or(&self.canvases.one);
+        let targets: Vec<_> = pictures(layers)
+            .map(|view| view.and_then(kept_attachment))
+            .collect();
+        hidden.draw(&mut self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("hidden area"),
+            color_attachments: &targets,
+            depth_stencil_attachment: Some(depth_attachment(&layers.depth, 0.0)),
+            ..wgpu::RenderPassDescriptor::default()
+        }));
+        self.timers.stop(&mut self.encoder, mark);
+    }
+
     fn early_depth(&mut self) {
         if !self.needs.early_depth {
             return;
@@ -399,7 +420,11 @@ impl<'a> Recorder<'_, 'a> {
             let layers = self.canvases.many.as_ref().unwrap_or(one);
             let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("early depth"),
-                depth_stencil_attachment: Some(depth_attachment(&layers.depth, 0.0)),
+                depth_stencil_attachment: Some(if self.hidden.is_some() {
+                    kept_depth(&layers.depth)
+                } else {
+                    depth_attachment(&layers.depth, 0.0)
+                }),
                 ..wgpu::RenderPassDescriptor::default()
             });
             let scene = &self.scene;
@@ -619,6 +644,16 @@ impl<'a> Recorder<'_, 'a> {
         self.post
             .tone(gpu, &mut self.encoder, &source, output, bloom, look.number);
         self.timers.stop(&mut self.encoder, mark);
+    }
+
+    /// What only the eye of a headset has: panels in the room, and nothing where nothing is seen.
+    pub fn eye(&mut self, eyes: &mut Eyes, target: &Target<'_>) {
+        let look = self.scene.look;
+        let from = (look.camera.position, &look.view.steady_clip);
+        eyes.panels(look.gpu, &mut self.encoder, look.frame.eye.panels, from, target);
+        if let Some(hidden) = &self.hidden {
+            hidden.blacken(&mut self.encoder, target.view);
+        }
     }
 
     /// What is drawn over the picture.

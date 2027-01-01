@@ -10,18 +10,24 @@
 //! Everything outside the OpenXR driver works through the [`Headset`] trait so tests and
 //! machines without VR hardware use [`MockHeadset`], driven by poses from a [`PoseScript`] file.
 //!
-//! **Unsafe code:** `openxr_backend.rs` allows `unsafe_code` strictly for loading the dynamic
+//! The order of the start: [`HeadsetSystem::find`] asks the runtime, [`rsz_render::GpuOptions::maker`] makes the graphics device as the
+//! runtime wants it, and [`OpenXrHeadset::open`] begins the session.
+//!
+//! **Unsafe code:** `openxr_backend.rs` with its folder allows `unsafe_code` strictly for loading the dynamic
 //! OpenXR loader library and bridging raw Vulkan / Direct3D 12 swapchain handles with
 //! `wgpu::hal`. All other modules forbid `unsafe`.
 
+pub mod hidden;
+pub mod lifecycle;
 pub mod mock;
 pub mod openxr_backend;
 pub mod script;
 pub mod seat;
 pub mod types;
 
+pub use lifecycle::{Lifecycle, RuntimeState, SessionCall, SessionEvent};
 pub use mock::{MockHeadset, SubmittedFrame};
-pub use openxr_backend::{OpenXrHeadset, loader_library_name, probe_in_dir, probe_system};
+pub use openxr_backend::{HeadsetSystem, OpenXrHeadset, loader_library_name};
 pub use rsz_input::xr::{
     ControllerRay, ControllerState, Hand, HapticCue, POINTER_LENGTH, XrButton, XrInput, XrPickRequest,
     xr_control, xr_control_names,
@@ -32,8 +38,8 @@ pub use script::{
 };
 pub use seat::{SEAT_HEIGHT_LIMIT, SeatFrame};
 pub use types::{
-    Availability, Eye, EyeInfo, EyeTargets, EyeView, Fov, FrameInfo, GraphicsApi, HapticPulse, HeadsetInfo,
-    HiddenAreaMesh, PointerMesh, SessionState, UnavailableReason, XrError, pointer_ray_mesh,
+    Eye, EyeInfo, EyeTargets, EyeView, Fov, FrameInfo, GraphicsApi, HapticPulse, HeadsetInfo, HiddenAreaMesh,
+    PointerMesh, SessionState, UnavailableReason, XrError, pointer_ray_mesh,
 };
 
 use rsz_render::Gpu;
@@ -49,8 +55,10 @@ use rsz_render::Gpu;
 ///    `rsz_render::Renderer::render_views` followed by `renderer.settle()` and
 ///    [`Headset::end_frame`], OR draw to offscreen textures and call [`Headset::submit_textures`].
 /// 3. If `!frame.should_render`, skip 3D rendering and still call [`Headset::end_frame`] so the
-///    OpenXR frame loop stays alive.
-pub trait Headset {
+///    OpenXR frame loop stays alive. The order of the calls is the same while the runtime takes no frames at all.
+///
+/// It is [`Any`](std::any::Any), so that a test gets at the [`MockHeadset`] it gave to the game.
+pub trait Headset: std::any::Any {
     /// Static runtime, device, and eye metadata.
     fn info(&self) -> &HeadsetInfo;
 

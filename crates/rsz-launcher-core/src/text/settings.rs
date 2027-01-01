@@ -526,6 +526,26 @@ pub(super) const TEXTS: super::Table = &[
         "Obraz się nie rwie, a karta nie pracuje więcej, niż musi.",
     ),
     (
+        "setting.graphics.headset",
+        "Virtual reality headset",
+        "Gogle wirtualnej rzeczywistości",
+    ),
+    (
+        "setting.graphics.headset.help",
+        "The game is seen through a headset with OpenXR, as SteamVR has it. The controllers press what is in the cab. Without a headset the game stays in the window. Works from the next start of the game.",
+        "Grę widać w goglach z OpenXR, na przykład przez SteamVR. Kontrolery naciskają to, co jest w kabinie. Bez gogli gra zostaje w oknie. Działa od następnego uruchomienia gry.",
+    ),
+    (
+        "setting.graphics.headset_height",
+        "Height of the seat in the headset",
+        "Wysokość fotela w goglach",
+    ),
+    (
+        "setting.graphics.headset_height.help",
+        "How much higher the eyes are, in metres. In the game the stick of a controller changes it.",
+        "O ile wyżej są oczy, w metrach. W grze zmienia to gałka kontrolera.",
+    ),
+    (
         "setting.graphics.max_fps",
         "Limit of frames per second",
         "Limit klatek na sekundę",

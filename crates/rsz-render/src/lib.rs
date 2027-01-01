@@ -61,6 +61,7 @@ mod common;
 pub mod contact;
 pub mod dust;
 mod effects;
+mod eyes;
 mod font;
 pub mod frame;
 mod geometry;
@@ -109,8 +110,9 @@ pub mod windscreen;
 
 pub use camera::Camera;
 pub use collect::Counts;
+pub use eyes::{EyeInput, Panel};
 pub use frame::Frame;
-pub use gpu::{Gpu, GpuError, GpuOptions};
+pub use gpu::{DeviceMaker, Gpu, GpuError, GpuOptions};
 pub use guard::DriverGuard;
 pub use ids::{MaterialId, ModelId, SectionId, TextureId};
 pub use laps::Laps;

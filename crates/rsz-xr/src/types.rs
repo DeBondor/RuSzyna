@@ -152,7 +152,7 @@ impl EyeView {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GraphicsApi {
-    /// Vulkan (`XR_KHR_vulkan_enable2` / `XR_KHR_vulkan_enable`).
+    /// Vulkan (`XR_KHR_vulkan_enable2`).
     Vulkan,
     /// Direct3D 12 (`XR_KHR_d3d12_enable`, Windows only).
     D3D12,
@@ -177,22 +177,6 @@ pub struct HeadsetInfo {
     pub has_visibility_mask: bool,
     /// Whether the runtime reports explicit headset proximity (`XR_EXT_user_presence`).
     pub has_user_presence: bool,
-}
-
-/// Whether a headset is ready to use, or the concrete reason it is not.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Availability {
-    /// A runtime and headset system were found.
-    Available(HeadsetInfo),
-    /// No headset can be opened right now.
-    Unavailable(UnavailableReason),
-}
-
-impl Availability {
-    /// Whether a headset is available.
-    pub fn is_available(&self) -> bool {
-        matches!(self, Availability::Available(_))
-    }
 }
 
 /// Why a headset could not be found or opened.
@@ -270,12 +254,10 @@ impl SessionState {
         self == SessionState::Lost
     }
 
-    /// Whether the application should end the VR session.
+    /// Whether the application should let go of the headset for good. A session which is only [`Stopping`](Self::Stopping) may be
+    /// begun again by the runtime, so the headset is kept and asked on.
     pub fn should_exit(self) -> bool {
-        matches!(
-            self,
-            SessionState::Stopping | SessionState::Lost | SessionState::Exiting
-        )
+        matches!(self, SessionState::Lost | SessionState::Exiting)
     }
 }
 
@@ -397,16 +379,18 @@ impl HiddenAreaMesh {
             .iter()
             .map(|&[x, y]| [(x - left) * inv_w - 1.0, (y - down) * inv_h - 1.0])
             .collect();
-        let tri_len = indices.len() - (indices.len() % 3);
-        let valid_indices = indices[..tri_len]
+        // a triangle with a corner which isn't there is left out whole, or those after it would be made of the wrong corners
+        let valid_indices = indices
+            .as_chunks::<3>()
+            .0
             .iter()
+            .filter(|corners| corners.iter().all(|&corner| (corner as usize) < vertices.len()))
+            .flatten()
             .copied()
-            .filter(|&idx| (idx as usize) < vertices.len())
-            .collect::<Vec<_>>();
-        let valid_len = valid_indices.len() - (valid_indices.len() % 3);
+            .collect();
         Self {
             vertices: ndc,
-            indices: valid_indices[..valid_len].to_vec(),
+            indices: valid_indices,
         }
     }
 

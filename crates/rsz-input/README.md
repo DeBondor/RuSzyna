@@ -158,7 +158,7 @@ not in the sources, so its few functions are written out in `surroundings.h`.
 - **No PoKeys55 card was there to try.** The packets were compared with the C++ by reading and tested with a stand-in, and the finding of
   the device on USB has never run. As in MaSzyna the switches of such a desk come as keys, since the card is a keyboard for them.
 - Desks on the printer port (`feedbackmode 3`): they need a driver of their own.
-- Controllers for virtual reality.
+- Controllers for virtual reality were never tried: the table and the picking (`xr`) ran with a stand-in only.
 - The keys and the mouse of the scenery editor, and the keys MaSzyna handles outside its bindings: windows on F1 to F12, camera
   places on Ctrl with a digit, going along the train with `[` and `]`.
 - Writing `eu07_input-mouse.ini`, `-gamepad.ini` and `-uart.ini`.

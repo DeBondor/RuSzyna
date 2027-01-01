@@ -181,6 +181,7 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
         take("graphics.height", number("height"));
     }
     take("graphics.vsync", switch("vsync"));
+    take("graphics.headset", switch("vr.enabled"));
     // the original draws less far to get there, and here the picture gets smaller
     take("graphics.max_fps", number("fpslimit"));
     take("graphics.dynamic_fps", number("targetfps"));

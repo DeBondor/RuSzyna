@@ -533,6 +533,8 @@ mod tests {
             "graphics.vsync",
             "graphics.max_fps",
             "graphics.field_of_view",
+            "graphics.headset",
+            "graphics.headset_height",
             "graphics.monitor",
             "sound.captions",
             "sound.in_background",

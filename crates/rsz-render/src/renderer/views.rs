@@ -42,6 +42,8 @@ pub struct ExtraView<'a> {
     pub own_exposure: bool,
     /// It has nothing to do with its last picture.
     pub cut: bool,
+    /// For the eye of a headset, if it is one.
+    pub eye: crate::EyeInput<'a>,
 }
 
 impl<'a> ExtraView<'a> {
@@ -56,6 +58,7 @@ impl<'a> ExtraView<'a> {
             range: 1.0,
             own_exposure: false,
             cut: false,
+            eye: crate::EyeInput::default(),
         }
     }
 }

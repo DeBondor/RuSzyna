@@ -21,6 +21,8 @@ const BLOOM_SMALLEST: u32 = 8;
 #[derive(Debug)]
 struct Bloom {
     size: (u32, u32),
+    /// [`Post::of_view`]
+    view: Option<u64>,
     levels: Vec<wgpu::TextureView>,
 }
 
@@ -84,6 +86,9 @@ pub(crate) struct Post {
     bloom_up: wgpu::RenderPipeline,
     /// The smaller pictures of the glow, for each size of a picture there was lately: the views of a frame take turns.
     blooms: Vec<Bloom>,
+    /// The number of the picture which is drawn, if it has the size of the first one of the frame and is not that: then it has a glow of its
+    /// own, as the second eye of a headset.
+    pub of_view: Option<u64>,
     exposure_layout: wgpu::BindGroupLayout,
     count: wgpu::ComputePipeline,
     settle: wgpu::ComputePipeline,
@@ -198,6 +203,7 @@ impl Post {
             bloom_down: blurred("fs_bloom_down", COLOUR.into()),
             bloom_up: blurred("fs_bloom_up", ADDED),
             blooms: Vec::new(),
+            of_view: None,
             exposure_layout,
             count: computing("count"),
             settle: computing("settle"),
@@ -321,7 +327,9 @@ impl Post {
         source: &wgpu::TextureView,
         size: (u32, u32),
     ) {
-        let known = self.blooms.iter().position(|bloom| bloom.size == size);
+        let view = self.of_view;
+        let own = |bloom: &Bloom| bloom.size == size && bloom.view == view;
+        let known = self.blooms.iter().position(own);
         let bloom = known.map(|index| self.blooms.remove(index)).unwrap_or_else(|| {
             let mut levels = Vec::new();
             let (mut width, mut height) = (size.0 / 2, size.1 / 2);
@@ -329,7 +337,7 @@ impl Post {
                 levels.push(picture(&gpu.device, "glow", (width, height), COLOUR, 1));
                 (width, height) = (width / 2, height / 2);
             }
-            Bloom { size, levels }
+            Bloom { size, view, levels }
         });
         // the one in use is the first
         self.blooms.insert(0, bloom);
@@ -364,7 +372,9 @@ impl Post {
 
     /// Whether the glow of a picture of that size is still there.
     pub fn has_glow(&self, size: (u32, u32)) -> bool {
-        self.blooms.first().is_some_and(|bloom| bloom.size == size)
+        self.blooms
+            .first()
+            .is_some_and(|bloom| bloom.size == size && bloom.view == self.of_view)
     }
 
     /// The picture as it is shown.

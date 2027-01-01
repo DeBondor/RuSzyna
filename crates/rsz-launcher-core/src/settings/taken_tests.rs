@@ -54,6 +54,7 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
         ("fullscreen no\nwidth 800", "graphics.width", json!(800)),
         ("fullscreen no\nheight 600", "graphics.height", json!(600)),
         ("vsync no", "graphics.vsync", json!(false)),
+        ("vr.enabled yes", "graphics.headset", json!(true)),
         ("fpslimit 90", "graphics.max_fps", json!(90)),
         ("targetfps 50", "graphics.dynamic_fps", json!(50)),
         ("fieldofview 60", "graphics.field_of_view", json!(60.0)),
@@ -233,6 +234,7 @@ const NEW_HERE: &[&str] = &[
     "graphics.track",
     "graphics.laid_models",
     "graphics.grass_everywhere",
+    "graphics.headset_height",
     // the original has names for them, and here they have numbers: the player is told
     "graphics.monitor",
     "sound.voice",

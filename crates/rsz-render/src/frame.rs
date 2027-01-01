@@ -79,6 +79,8 @@ pub struct Frame<'a> {
     pub line_dust: Option<&'a LineDust>,
     /// For reflections followed by rays.
     pub rays: RayInput,
+    /// For the eye of a headset, if the picture is for one.
+    pub eye: crate::EyeInput<'a>,
 }
 
 impl Default for Frame<'_> {
@@ -110,6 +112,7 @@ impl Default for Frame<'_> {
             windscreen: WindscreenInput::default(),
             line_dust: None,
             rays: RayInput::default(),
+            eye: crate::EyeInput::default(),
         }
     }
 }
