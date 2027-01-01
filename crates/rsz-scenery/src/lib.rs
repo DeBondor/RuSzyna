@@ -54,6 +54,7 @@ pub mod planet;
 pub mod powerline;
 mod scene;
 mod settings;
+pub mod signal;
 mod sources;
 mod stretch;
 mod terrain;

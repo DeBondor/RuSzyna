@@ -479,7 +479,7 @@ impl Audio {
             }
         }
         let point = combined_point(source.pitch);
-        for sequence in source.definition_mut(inside).start(point) {
+        for sequence in source.definition_mut(inside).start(point, &mut self.rng) {
             self.start(id, inside, sequence);
         }
     }
@@ -592,6 +592,11 @@ impl Audio {
     pub fn has_bookends(&self, id: SourceId) -> bool {
         self.source(id)
             .is_some_and(|s| s.outer.begin.sample.is_some() && s.outer.end.sample.is_some())
+    }
+
+    /// Whether the source has a closing bookend, as `has_end` of a sound in the original.
+    pub fn has_end(&self, id: SourceId) -> bool {
+        self.source(id).is_some_and(|s| s.outer.end.sample.is_some())
     }
 
     /// The range of the source, metres.

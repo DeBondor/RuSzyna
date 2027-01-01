@@ -121,12 +121,13 @@ impl Place {
         self.rotation
     }
 
-    /// Only moves: tracks, wires and the places of `putvalues` events.
+    /// Only moves: tracks and wires.
     pub fn moved(&self, point: DVec3) -> DVec3 {
         point + self.offset
     }
 
-    /// Turns about the vertical axis, scales and moves: models, memory cells, launchers, sounds, power sources.
+    /// Turns about the vertical axis, scales and moves: models, memory cells, launchers, sounds, power sources,
+    /// and the places of `putvalues` events.
     pub fn point(&self, point: DVec3) -> DVec3 {
         let turned = match &self.turns {
             Some([_, y, _]) => y.about_y(point),
@@ -203,6 +204,16 @@ impl Placement {
         let outer = self.scales.pop();
         self.place.scale = outer.unwrap_or(self.place.scale);
         outer.is_some()
+    }
+
+    /// Whether a point is the place of the include given once more, where one relative to it belongs.
+    pub fn gives_origin_again(&self, point: DVec3) -> bool {
+        /// Metres.
+        const NEAR: f64 = 0.01;
+        let Some(outer) = self.offsets.last().filter(|_| point.length() >= NEAR) else {
+            return false;
+        };
+        point.distance(self.place.offset - *outer) < NEAR
     }
 
     /// How many blocks are open.

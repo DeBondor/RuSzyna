@@ -77,8 +77,8 @@ struct Reading<'a> {
     showers: bool,
     thunder: bool,
     vertical_visibility: Option<f32>,
-    /// `Some(true)`: snow, `Some(false)`: rain.
-    snow: Option<bool>,
+    /// What falls. `None`: nothing does.
+    falls: Option<Precipitation>,
     intensity: f32,
     /// \[hPa\]
     pressure: Option<f32>,
@@ -348,14 +348,22 @@ fn present_weather(token: &str, reading: &mut Reading) {
             b"TS" => (reading.thunder, reading.showers) = (true, true),
             b"FZ" | b"DR" | b"BL" => {}
             b"RA" | b"DZ" | b"UP" => {
-                reading.snow = reading.snow.or(Some(false));
+                if reading.falls != Some(Precipitation::Snow) {
+                    reading.falls = Some(Precipitation::Rain);
+                }
                 reading.intensity = max(
                     reading.intensity,
                     strength * if code == b"DZ" { 0.4 } else { 1.0 },
                 );
             }
-            b"SN" | b"SG" | b"PL" | b"IC" | b"GS" | b"GR" => {
-                reading.snow = Some(true);
+            b"SN" | b"SG" | b"IC" => {
+                reading.falls = Some(Precipitation::Snow);
+                reading.intensity = max(reading.intensity, strength);
+            }
+            // hail and ice pellets fall in a summer storm as well (MaSzyna #1367): with the rain or the snow of the same report they
+            // are that, alone the temperature tells
+            b"GR" | b"GS" | b"PL" => {
+                reading.falls = reading.falls.or(Some(Precipitation::Automatic));
                 reading.intensity = max(reading.intensity, strength);
             }
             b"FG" => {
@@ -401,15 +409,8 @@ fn apply_air(reading: &Reading, conditions: &mut Conditions) {
     } else {
         conditions.haze_height = 800.0;
     }
-    (conditions.precipitation, conditions.precipitation_intensity) = match reading.snow {
-        Some(snow) => (
-            if snow {
-                Precipitation::Snow
-            } else {
-                Precipitation::Rain
-            },
-            clamp(reading.intensity, 0.1, 1.0),
-        ),
+    (conditions.precipitation, conditions.precipitation_intensity) = match reading.falls {
+        Some(falls) => (falls, clamp(reading.intensity, 0.1, 1.0)),
         None => (Precipitation::None, 0.0),
     };
 }
@@ -451,7 +452,7 @@ fn report_genus(layer: &Layer, precipitation: bool, showers: bool) -> Genus {
 }
 
 fn report_clouds(reading: &Reading) -> Vec<CloudLayer> {
-    let precipitating = reading.snow.is_some();
+    let precipitating = reading.falls.is_some();
     let mut clouds = Vec::new();
     for (index, layer) in reading.layers.iter().enumerate() {
         let genus = report_genus(layer, precipitating && index == 0, reading.showers);

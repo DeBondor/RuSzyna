@@ -8,7 +8,7 @@
 
 use std::fmt::Write;
 
-use rsz_text::{decode, encode_1250};
+use rsz_text::{Diagnostics, NoFiles, Reader, decode, encode_1250};
 use serde::{Deserialize, Serialize};
 
 use super::{Car, Coupling};
@@ -125,6 +125,35 @@ pub fn with_train(
     Ok(encode_1250(&changed))
 }
 
+/// The tasks of the driver in the text of a trainset, `assignment ... endassignment`, as they are written.
+fn tasks_of(old: &str) -> String {
+    let diagnostics = Diagnostics::default();
+    // the quotes and the comments are those of the game. The include directives in it are of no use here
+    let mut reader = Reader::from_text(&NoFiles, "", "", old, &diagnostics).keep_includes();
+    let mut tasks = String::new();
+    let mut begin = None;
+    while let Some(token) = reader.token() {
+        // a keyword between quotes counts for the game as well
+        let (is_begin, is_end) = (token.text == "assignment", token.text == "endassignment");
+        if !is_begin && !is_end {
+            continue;
+        }
+        let read = old.len() - reader.rest().map_or(0, |rest| rest.bytes.len());
+        let before = old.get(..read).unwrap_or_default().to_ascii_lowercase();
+        match begin {
+            None if is_begin => begin = before.rfind("assignment"),
+            Some(from) if is_end => {
+                let to = before.rfind("endassignment").map(|at| at + "endassignment".len());
+                tasks.push_str(to.and_then(|to| old.get(from..to)).unwrap_or_default());
+                tasks.push('\n');
+                begin = None;
+            }
+            _ => {}
+        }
+    }
+    tasks
+}
+
 /// Puts a text in the place of a trainset, from the word `trainset` in the first line to `endtrainset` in the last one.
 fn replace_lines(text: &str, (first, last): (u32, u32), train: &str) -> Option<String> {
     let start_of = |line: u32| match line {
@@ -144,14 +173,18 @@ fn replace_lines(text: &str, (first, last): (u32, u32), train: &str) -> Option<S
     if to < from {
         return None;
     }
-    // the marks inside, as the description, stay
     let old = text.get(from..to)?;
+    let tasks = tasks_of(old);
+    // the marks inside, as the description, stay
     let marks: Vec<&str> = old
         .lines()
         .map(str::trim)
-        .filter(|line| line.starts_with("//$"))
+        .filter(|line| line.starts_with("//$") && !tasks.contains(line))
         .collect();
     let mut new = train.to_owned();
+    // the task of the driver stays too, after the vehicles (MaSzyna #1412)
+    let end = new.rfind("endtrainset").unwrap_or(new.len());
+    new.insert_str(end, &tasks);
     if let (false, Some(end)) = (marks.is_empty(), new.find('\n')) {
         new.insert_str(end + 1, &(marks.join("\n") + "\n"));
     }
@@ -203,4 +236,93 @@ fn find_include(text: &str, file: &str) -> Option<(usize, usize)> {
         at += line.len();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use rsz_scenery::{Assignment, read_header};
+    use rsz_text::Diagnostics;
+
+    use super::*;
+
+    /// Of `tests/unit/test_scenario_index.cpp` of MaSzyna: two languages, with a quote mark, more lines than one, and what would be
+    /// a keyword outside of the quotes.
+    const TASK: &str = "assignment\npl \"Zgłoś \\\"gotowy\\\" do endtrainset\n\n1. [D] Kierunek\" // by the player\n\
+                        en \"Report \\\"ready\\\"\"\nendassignment\n";
+
+    fn scenario(before: &str, among: &str, after: &str) -> String {
+        format!(
+            "trainset none Start 1 0\n{before}node -1 0 Loco dynamic pkp/303e loco.dds 303e 0.0 headdriver 3 0 enddynamic\n{among}\
+             node -1 0 Car dynamic pkp/wagon car wagon 0.0 nobody 0 0 enddynamic\n{after}endtrainset\n"
+        )
+    }
+
+    fn tasks(bytes: &[u8]) -> Vec<Vec<Assignment>> {
+        let header = read_header(bytes, "a.scn", &Diagnostics::default());
+        header
+            .trainsets
+            .into_iter()
+            .map(|train| train.assignments)
+            .collect()
+    }
+
+    /// The scenario with other vehicles in its first trainset.
+    fn changed(text: &str) -> Vec<u8> {
+        let bytes = encode_1250(text);
+        let header = read_header(&bytes, "a.scn", &Diagnostics::default());
+        let place = TrainPlace {
+            file: "a.scn".to_owned(),
+            lines: header.trainsets[0].lines,
+        };
+        let train = train_text(&Train::default(), &[Car::default()]);
+        with_train(&bytes, "a.scn", &place, None, &train).unwrap()
+    }
+
+    #[test]
+    fn the_task_of_the_driver_stays_with_a_changed_train() {
+        for text in [
+            scenario(TASK, "", ""),
+            scenario("", TASK, ""),
+            scenario("", "", TASK),
+        ] {
+            // the one after it has none
+            let text = text + &scenario("", "", "");
+            let before = tasks(&encode_1250(&text));
+            assert_eq!((before.len(), before[0].len(), before[1].len()), (2, 2, 0));
+            assert_eq!(before[0][1].text, "Report \"ready\"");
+            let written = changed(&text);
+            assert_eq!(tasks(&written), before);
+            let written = decode(&written).into_owned();
+            assert!(
+                !written
+                    .split("trainset none Start")
+                    .next()
+                    .unwrap()
+                    .contains("Loco"),
+                "{written}"
+            );
+            assert!(written.contains("enddynamic\nassignment\n"), "{written}");
+            assert!(written.contains("endassignment\nendtrainset\n"), "{written}");
+        }
+    }
+
+    #[test]
+    fn a_task_which_never_ends_isnt_kept() {
+        let text = "trainset none Start 1 0\nassignment\npl \"Text\"\nendtrainset";
+        assert_eq!(tasks_of(text), "");
+        // a word alone isn't one, nor is one in a comment
+        assert_eq!(tasks_of("// assignment a b endassignment\n\"assignment\" x"), "");
+        assert_eq!(
+            tasks_of("x ASSIGNMENT pl Text EndAssignment y"),
+            "ASSIGNMENT pl Text EndAssignment\n"
+        );
+    }
+
+    #[test]
+    fn a_mark_in_the_task_isnt_written_twice() {
+        let task = "assignment\npl \"One\n//$o two\"\nendassignment\n";
+        let written = decode(&changed(&scenario(task, "//$o The train\n", ""))).into_owned();
+        assert_eq!(written.matches("//$o two").count(), 1, "{written}");
+        assert_eq!(written.matches("//$o The train").count(), 1, "{written}");
+    }
 }

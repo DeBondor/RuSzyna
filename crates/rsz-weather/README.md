@@ -89,7 +89,7 @@ generator of random numbers is exchanged for ours, so that both draw the same.
 | every kind of weather in every month at 57 stations and the stand-in, with 3 seeds: 25 056 weathers, their weights and draws | the same to the bit |
 | 10 302 places over Poland from the map | at most 3.6e-15 degrees apart |
 | 20 000 made-up answers of Open-Meteo, with missing and absurd numbers | the same reports, the same 1 625 refused |
-| the tests of the original with their generator and hashes: 6 000 airport reports read, 20 000 written, 1 500 changes of the weather | the same hashes |
+| the tests of the original with their generator and hashes: 6 000 airport reports read, 20 000 written, 1 500 changes of the weather | the same hashes (of the reports: since hail is read, MaSzyna #1367) |
 | its 3 000 texts of a weather section | the hash of its code with our generator, which some of the texts draw from |
 
 24 hours of the year are kept in `tests/reference/year.txt` and checked in every run of the tests.

@@ -111,6 +111,8 @@ stations of the receiver are tested with a server within the test itself, on 127
 - A caption without a text in the language of the player is told in Polish; the C++ shows none.
 - The names of the resamplers are those of `Resampler`; the long ones of OpenAL Soft are taken for the nearest of them.
 - Closing bookends, tables and variants behave as in the C++, also where it is surprising: see `source.rs`.
+- As the newer MaSzyna has it: a closing bookend begins at its beginning (#1370), and a sound played once draws a recording of its set
+  each time it is played, of those which are there (#1403).
 
 ## Missing
 

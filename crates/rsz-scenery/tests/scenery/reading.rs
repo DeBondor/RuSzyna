@@ -76,6 +76,17 @@ fn a_word_for_a_number() {
 }
 
 #[test]
+fn a_word_for_the_clouds_leaves_them() {
+    let (scenery, faults) = read_text("atmo 0 0 0 100 2000 0 0 0 cloudy endatmo");
+    let Item::Atmosphere(atmosphere) = &scenery.entries[0].item else {
+        panic!()
+    };
+    assert_eq!((atmosphere.fog, atmosphere.overcast), ([100.0, 2000.0], None));
+    let expected = "expected a number for the overcast of atmo, found \"cloudy\"";
+    assert!(faults.iter().any(|fault| fault.ends_with(expected)), "{faults:?}");
+}
+
+#[test]
 fn settings_of_the_world() {
     let Item::Atmosphere(atmosphere) = item("atmo 0 0 0 100 2000 0 0 0 1.5 endatmo") else {
         panic!()

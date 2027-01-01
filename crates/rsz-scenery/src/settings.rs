@@ -3,7 +3,7 @@
 //! What a scenery sets for the whole world: the time, the fog, the sky, the cameras.
 
 use rsz_core::glam::{DVec3, Vec3};
-use rsz_text::{Case, Severity, leading_f64, leading_i64};
+use rsz_text::{Case, Message, Severity, leading_f64, leading_i64};
 use serde::{Deserialize, Serialize};
 
 use crate::Name;
@@ -25,20 +25,25 @@ impl Atmosphere {
     pub(crate) fn read(input: &mut Input<'_>) -> Self {
         // the words are the colour of the sky, the fog, the colour of the fog, the clouds; the colours have no meaning now
         let words = input.words_until("endatmo", Case::Lower);
-        let number = |index: usize| {
+        let number = |index: usize, what: &str| {
             let word: &String = words.get(index)?;
             let number = leading_f64(word).map(|(number, _)| number);
             if number.is_none() {
-                input.error(format!(
-                    "expected a number in \"atmo\", found \"{}\"",
-                    crate::input::shown(word)
-                ));
+                let message = Message::new(
+                    "text.not-a-value",
+                    "expected {expected} for {what}, found \"{found}\"",
+                )
+                .with("expected", "a number")
+                .with("what", what)
+                .with("found", crate::input::shown(word));
+                input.reader.tell(Severity::Error, message);
             }
             number
         };
+        let fog = [3, 4].map(|index| number(index, "the fog of atmo").unwrap_or_default());
         Self {
-            fog: [number(3).unwrap_or_default(), number(4).unwrap_or_default()],
-            overcast: number(8).map(|overcast| overcast as f32),
+            fog,
+            overcast: number(8, "the overcast of atmo").map(|overcast| overcast as f32),
         }
     }
 }

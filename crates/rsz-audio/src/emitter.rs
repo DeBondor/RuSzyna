@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering::*;
 
 use rsz_core::glam::{DVec3, Vec3};
 
-use crate::bank::{Fetch, SoundBank};
+use crate::bank::{Fetch, SampleId, SoundBank};
 use crate::decode::{Sample, start_sample};
 use crate::mixer::MixerPort;
 use crate::placement::{Placement, VARIANT_CROSSFADE, crossfade_gain};
@@ -47,6 +47,8 @@ pub(crate) struct Emitter {
     /// Which of the parts holds the count.
     current: usize,
     state: State,
+    /// The main sample as this copy began: the next one may play another recording of the set.
+    main: Option<SampleId>,
     /// Made of more parts than one; such sounds are kept farther out, so that they needn't begin anew so often.
     multipart: bool,
     live: bool,
@@ -100,6 +102,7 @@ impl Emitter {
             multipart: parts.len() > 1,
             parts,
             current: 0,
+            main: definition.main.sample,
             state: State::Waiting(0.0),
             live: false,
             position: None,
@@ -113,10 +116,18 @@ impl Emitter {
             inside: false,
             parts: vec![Part::Main],
             current: 0,
+            main: definition.main.sample,
             state: State::Live(input),
             multipart: false,
             live: true,
             position: None,
+        }
+    }
+
+    fn sample(&self, definition: &Definition, part: Part) -> Option<SampleId> {
+        match part {
+            Part::Main => self.main,
+            _ => definition.slot(part).sample,
         }
     }
 
@@ -225,7 +236,7 @@ impl Emitter {
     }
 
     fn caption(&self, definition: &Definition, bank: &SoundBank) -> Option<Arc<str>> {
-        bank.caption(definition.slot(self.counted()).sample?)
+        bank.caption(self.sample(definition, self.counted())?)
     }
 
     /// Starts the voice once the samples are ready.
@@ -240,7 +251,12 @@ impl Emitter {
         rate: f32,
         dt: f64,
     ) -> Outcome {
-        let start = source.start(self.inside);
+        // where in the sample it starts keeps many copies of one sound apart; a closing sample is heard from its beginning
+        // (eu07/maszyna#1370)
+        let start = match self.parts.last() {
+            Some(Part::End) => 0.0,
+            _ => source.start(self.inside),
+        };
         let bus = source.bus(self.inside);
         let speaker = source.speaker;
         let gain = source.gain;
@@ -261,7 +277,7 @@ impl Emitter {
             State::Waiting(waited) => {
                 let mut samples = Vec::with_capacity(self.parts.len());
                 for part in &self.parts {
-                    match definition.slot(*part).sample.map(|id| bank.get(id)) {
+                    match self.sample(definition, *part).map(|id| bank.get(id)) {
                         Some(Fetch::Ready(sample)) => samples.push((*part, sample)),
                         Some(Fetch::Pending) => {
                             if waited > PATIENCE && !definition.flags.looping {

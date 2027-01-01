@@ -109,7 +109,7 @@ fn every_kind_of_a_track() {
     let switch = switch("");
     assert_eq!(
         (switch.kind, switch.paths.len(), switch.joint_distance),
-        (TrackKind::Switch, 2, 10.0)
+        (TrackKind::Switch, 2, 25.0)
     );
     assert_eq!(
         (switch.paths[1].whole.radius, switch.paths[1].whole.roll),
@@ -186,7 +186,15 @@ fn events_and_sections() {
     let named = track_of(item(&named));
     assert_eq!(
         (named.node.name.as_deref(), names(&named.sections)),
-        (Some("track_1"), vec!["sec9".to_owned()])
+        (Some("track_1_"), vec!["sec9".to_owned()])
+    );
+    // the last letter of the name stays
+    let named = plain("normal", "").replace("Track_1", "Track1@Sec9");
+    assert_eq!(track_of(item(&named)).node.name.as_deref(), Some("track1"));
+    let nameless = track_of(item(&plain("normal", "").replace("Track_1", "@Sec9")));
+    assert_eq!(
+        (nameless.node.name, names(&nameless.sections)),
+        (None, vec!["sec9".to_owned()])
     );
 }
 

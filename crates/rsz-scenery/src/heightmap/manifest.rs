@@ -28,7 +28,7 @@ pub struct Layer {
     pub rotation: f32,
 }
 
-/// Water: a level surface.
+/// Water: a level surface, or that of a stream, which goes down.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WaterBody {
     /// Its name.
@@ -41,6 +41,18 @@ pub struct WaterBody {
     pub size: Option<f32>,
     /// Its shore (x, z), three points at least.
     pub outline: Vec<DVec2>,
+    /// Of a stream (MaSzyna #1476): its outline is one bank and then the other the way back, and these are the heights of the pairs of
+    /// its points across the stream: of the first and the last, of the second and the last but one and so on. Empty: level all over.
+    pub levels: Vec<f64>,
+}
+
+impl WaterBody {
+    /// The height of the surface at a point of the outline.
+    pub fn level_at(&self, index: usize) -> f64 {
+        let across = self.outline.len().saturating_sub(1).saturating_sub(index);
+        let level = self.levels.get(index.min(across));
+        level.copied().unwrap_or(self.level)
+    }
 }
 
 /// The shape of the plants of a kind of grass.
@@ -279,14 +291,34 @@ fn read_layer(entry: &Node, teller: &Teller<'_>) -> Option<Layer> {
 }
 
 fn read_water(entry: &Node, teller: &Teller<'_>) -> Option<WaterBody> {
+    let outline = outline(entry, teller);
     let water = WaterBody {
         name: entry.text_of("name").unwrap_or_default(),
         level: entry.number_of("level", teller).unwrap_or(0.0),
         material: entry.text_of("material"),
         size: size(entry, teller),
-        outline: outline(entry, teller),
+        levels: read_levels(entry, outline.len(), teller),
+        outline,
     };
     (water.outline.len() >= 3).then_some(water)
+}
+
+/// The heights of a stream, one for each pair of the points of its outline. None at all if they don't fit: it is level then.
+fn read_levels(entry: &Node, points: usize, teller: &Teller<'_>) -> Vec<f64> {
+    let Some(node) = entry.get("levels") else {
+        return Vec::new();
+    };
+    let levels: Vec<f64> = node
+        .list()
+        .iter()
+        .filter_map(|level| level.number(teller))
+        .collect();
+    if 2 * levels.len() != points || levels.len() != node.list().len() {
+        let message = format!("a water with {points} points needs half as many \"levels\", it is level");
+        teller.warn(node.line, message);
+        return Vec::new();
+    }
+    levels
 }
 
 fn read_corridor(entry: &Node, teller: &Teller<'_>) -> Option<Corridor> {
@@ -400,6 +432,10 @@ water:
     outline: [[0, 0], [10, 0], [10, 10]]
   - name: a line
     outline: [[0, 0], [1, 1]]
+  - name: stream
+    level: 8
+    outline: [[0, 3], [50, 3], [100, 3], [100, -3], [50, -3], [0, -3]]
+    levels: [10, 9, 8]
 patches_file: more.txt
 patches:
   - {name: yard, material: gravel, lift: 0.1, outline: [[0, 0], [4, 0], [4, 4]], grid: [0, 0, 2, 3, 2], heights: [1, 2, 3, 4, 5, 6]}
@@ -446,7 +482,18 @@ grass:
                 rotation: 30.0
             }
         );
-        assert_eq!((manifest.water.len(), manifest.water[0].level), (1, 4.5));
+        let [pond, stream] = manifest.water.as_slice() else {
+            panic!()
+        };
+        assert_eq!((pond.level, pond.level_at(1), pond.levels.len()), (4.5, 4.5, 0));
+        assert_eq!(
+            (stream.level, stream.levels.as_slice()),
+            (8.0, [10.0, 9.0, 8.0].as_slice())
+        );
+        assert_eq!(
+            [0, 5, 1, 4, 3].map(|index| stream.level_at(index)),
+            [10.0, 10.0, 9.0, 9.0, 8.0]
+        );
         let names: Vec<_> = manifest.patches.iter().map(|patch| patch.name.as_str()).collect();
         assert_eq!(names, ["yard", "painted", "lane", "old"]);
         let [yard, painted, lane, old] = manifest.patches.as_slice() else {
@@ -478,6 +525,26 @@ grass:
             (Plant::Awned, [1.0, 0.5, 0.0], 0.5)
         );
         assert_eq!((rye.reach, rye.width), (Some(1000.0), 0.02));
+    }
+
+    #[test]
+    fn a_stream_without_a_level_for_each_pair_of_its_points_is_level() {
+        for levels in ["[10, 9]", "[10, 9, 8, 7]", "[10, high, 8]", "10"] {
+            let text = format!(
+                "water:\n  - level: 8\n    outline: [[0, 3], [50, 3], [100, 3], [100, -3], [50, -3], [0, -3]]\n    levels: {levels}\n"
+            );
+            let mut files = MemoryFiles::default();
+            files.insert("t/terrain.yaml", &text);
+            let diagnostics = Diagnostics::default();
+            let manifest = Manifest::read(&files, "t/", &diagnostics);
+            assert_eq!(
+                (manifest.water.len(), manifest.water[0].levels.len()),
+                (1, 0),
+                "{levels}"
+            );
+            assert_eq!(manifest.water[0].level_at(0), 8.0);
+            assert!(!diagnostics.list().is_empty(), "{levels}");
+        }
     }
 
     #[test]

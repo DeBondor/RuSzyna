@@ -21,6 +21,7 @@ use crate::nodes::{Launcher, MemoryCell, Sound};
 use crate::place::{Place, Placement};
 use crate::scene::{Entry, Error, Item, Node, Options, Summary, Visitor};
 use crate::settings::{Atmosphere, Camera, Time, read_sky};
+use crate::signal::Signal;
 use crate::sources::Sources;
 use crate::terrain::{Terrain, Wish, shape};
 use crate::track::{Section, Track};
@@ -30,10 +31,12 @@ use crate::world::{Around, Plan};
 
 mod ground;
 mod include;
+mod lost;
 mod templates;
 
 use ground::Named;
 use include::{Includer, Position};
+use lost::LostNodes;
 use templates::{MARK, Templates};
 
 /// The folder all names in a scenery start from.
@@ -257,6 +260,7 @@ fn start_loading(
         ways: Ways::default(),
         template: None,
         trainsets: Vec::new(),
+        lost_nodes: LostNodes::default(),
     };
     loader.run()
 }
@@ -293,6 +297,7 @@ struct Loader<'a, 'o, 'v, 'd> {
     ways: Ways,
     template: Option<u32>,
     trainsets: Vec<TrainsetPlace>,
+    lost_nodes: LostNodes,
 }
 
 impl Loader<'_, '_, '_, '_> {
@@ -383,6 +388,7 @@ impl Loader<'_, '_, '_, '_> {
                 "at the end of the scenery {origins} \"origin\" and {scales} \"scale\" blocks are still open"
             ));
         }
+        self.input.report_origins_again();
         self.at = self.input.location();
         self.template = None;
         self.note_way();
@@ -443,7 +449,7 @@ impl Loader<'_, '_, '_, '_> {
         }
         let input = &mut self.input;
         let item = match keyword {
-            "event" => match Event::read(&self.placement.place, input) {
+            "event" => match Event::read(&self.placement, input) {
                 Some(event) => Item::Event(Box::new(event)),
                 None => return true,
             },
@@ -677,6 +683,21 @@ impl Loader<'_, '_, '_, '_> {
             "sound" => Item::Sound(Sound::read(node, &place, input)),
             "memcell" => Item::MemoryCell(MemoryCell::read(node, &place, input)),
             "eventlauncher" => Item::Launcher(Box::new(Launcher::read(node, &place, input))),
+            "signal" => {
+                let name = node.name.clone().unwrap_or_default();
+                let words = input.words_until("endsignal", Case::Kept);
+                // one which isn't closed has been told of
+                if input.at_end() {
+                    return true;
+                }
+                match Signal::read(node, &place, &words) {
+                    Ok(signal) => Item::Signal(Box::new(signal)),
+                    Err(fault) => {
+                        input.error(format!("signal \"{}\": {fault}", shown(&name)));
+                        return true;
+                    }
+                }
+            }
             _ => {
                 let kind = input.name_of_word("the type of a node");
                 if !OTHER_KINDS.contains(&&*kind) {
@@ -696,6 +717,7 @@ impl Loader<'_, '_, '_, '_> {
                 }
             }
         };
+        self.lost_nodes.look_at(&item, &self.input);
         self.give(item);
         true
     }

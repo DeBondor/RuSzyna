@@ -180,6 +180,7 @@ impl Shared {
                 kind.share(self);
                 node.share(self);
             }
+            Item::Signal(signal) => signal.node.share(self),
             Item::CatenarySkin(name)
             | Item::Lua(name)
             | Item::BinaryTerrain(name)

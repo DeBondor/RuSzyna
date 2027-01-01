@@ -62,7 +62,27 @@ fn six_thousand_reports_are_read_as_the_original_does() {
         hash = fnv(&describe(&now), hash);
     }
     assert!((2001..5800).contains(&taken), "{taken}");
-    assert_eq!(hash, 52_668_170_486_986_410);
+    assert_eq!(hash, 11_298_367_638_105_335_101);
+}
+
+/// Of MaSzyna #1367.
+#[test]
+fn hail_doesnt_make_a_storm_a_snowfall() {
+    for (report, expected) in [
+        ("24015KT 3000 +TSRAGR BKN030CB 24/18", Precipitation::Rain),
+        ("24015KT 3000 TSGRRA BKN030CB 24/18", Precipitation::Rain),
+        ("24015KT 3000 SHGS RA BKN030CB 12/08", Precipitation::Rain),
+        // alone: by the temperature
+        ("24015KT 3000 TSGR BKN030CB 24/18", Precipitation::Automatic),
+        ("24015KT 3000 PL BKN030 M02/M03", Precipitation::Automatic),
+        ("24015KT 3000 SNPL BKN030 M02/M03", Precipitation::Snow),
+        ("24015KT 3000 GSSN BKN030 M02/M03", Precipitation::Snow),
+    ] {
+        let mut now = Conditions::default();
+        assert!(read(report, true, &mut now), "{report}");
+        assert!(now.precipitation_intensity > 0.0, "{report}");
+        assert_eq!(now.precipitation, expected, "{report}");
+    }
 }
 
 #[test]

@@ -4,6 +4,7 @@
 //! Models, memory cells, event launchers and sounds.
 
 use rsz_core::glam::{DVec3, Vec3};
+use rsz_scenery::signal::Kind;
 use rsz_scenery::{CellCheck, Item, Launcher, Model, Timing, Trigger};
 
 use crate::{entries, faulty, item, read_text, says};
@@ -388,4 +389,98 @@ fn sounds() {
         panic!()
     };
     assert_eq!(sound.files.len(), 2);
+}
+
+/// Of `tests/world/test_outside_region.cpp`.
+#[test]
+fn what_stands_outside_the_region_is_told_of() {
+    let outside = "outside the region";
+    let track = |name: &str, x: f64| {
+        let path = format!("{x} 0 0 0 0 0 0 0 0 0 {x} 0 30 0 0");
+        format!("node -1 0 {name} track normal 30 1.435 0.25 25 20 0 flat unvis {path} endtrack ")
+    };
+    let model = |range: &str| format!("node -1 {range} tree model 0 0 -300000 0 a.t3d none endmodel");
+    let wire = "node -1 0 wire traction s 3000 1500 0.01 cu 12 0 300000 5 0 300000 5 60 300000 6 0 300000 6 60 \
+                0.8 10 2 0.1 vis endtraction";
+    let sound = |range: &str| format!("node {range} 0 bell sound 300000 0 0 a.wav endsound");
+    for (text, name) in [
+        (track("lost", 2e9), "\"lost\""),
+        (model("0"), "\"tree\""),
+        (wire.to_owned(), "\"wire\""),
+        (sound("100"), "\"bell\""),
+    ] {
+        let (_, faults) = read_text(&text);
+        let told: Vec<_> = faults.iter().filter(|fault| fault.contains(outside)).collect();
+        assert!(told.len() == 1 && told[0].contains(name), "{text}: {faults:?}");
+    }
+    let (_, faults) = read_text(&track("none", 250_000.0));
+    assert!(says(&faults, "a track stands outside the region"), "{faults:?}");
+    for text in [
+        track("there", 249_999.0),
+        // these work wherever they are
+        "node -1 0 helper memcell 2000000000 0 0 a 0 0 none endmemcell".to_owned(),
+        sound("-1"),
+        sound("0"),
+        sound("-20"),
+        // the linker of the events tells of these
+        "node -1 0 none eventlauncher 300000 0 0 50 none -5 first end".to_owned(),
+    ] {
+        let (_, faults) = read_text(&text);
+        assert!(!says(&faults, outside), "{text}: {faults:?}");
+    }
+}
+
+#[test]
+fn a_scenery_full_of_lost_nodes_doesnt_fill_the_log() {
+    let text: String = (0..200)
+        .map(|index| format!("node -1 0 lost_{index} model 2000000000 0 0 0 a.t3d none endmodel "))
+        .collect();
+    let (_, faults) = read_text(&text);
+    assert_eq!(faults.len(), 51);
+    assert!(says(&faults, "\"lost_49\"") && !says(&faults, "\"lost_50\""));
+    assert!(says(&faults, "further ones aren't listed"));
+}
+
+#[test]
+fn a_signal_is_read_up_to_its_end() {
+    let text = "node -1 0 A signal 1 2 3 45 kind main lamps zc endsignal \
+        node -1 0 K memcell 0 0 0 a 1 2 none endmemcell";
+    let kinds: Vec<_> = entries(text)
+        .iter()
+        .map(|entry| entry.item.kind().to_owned())
+        .collect();
+    assert_eq!(kinds, ["signal", "memcell"]);
+}
+
+#[test]
+fn a_signal_stands_where_its_template_is_placed() {
+    let text = "origin 100 0 10 rotate 0 90 0 node -1 0 Sem_A signal 1 2 0 45 kind distant refersto B endsignal \
+        rotate 0 0 0 endorigin";
+    let Item::Signal(signal) = item(text) else {
+        panic!("a signal is read");
+    };
+    assert_eq!(signal.node.name.as_deref(), Some("sem_a"));
+    assert!(
+        signal.position.abs_diff_eq(DVec3::new(100.0, 2.0, 9.0), 1e-5),
+        "{}",
+        signal.position
+    );
+    assert_eq!((signal.heading, signal.kind), (135.0, Kind::Distant));
+    assert_eq!(signal.refers_to.as_deref(), Some("b"));
+}
+
+#[test]
+fn a_signal_with_a_fault_is_left_out_and_what_follows_is_read() {
+    let text =
+        "node -1 0 A signal 1 2 3 45 kind mast endsignal node -1 0 K memcell 0 0 0 a 1 2 none endmemcell";
+    let (scenery, faults) = read_text(text);
+    let kinds: Vec<_> = scenery.entries.iter().map(|entry| entry.item.kind()).collect();
+    assert_eq!(kinds, ["memcell", "firstinit"]);
+    assert!(
+        says(&faults, "signal \"a\": the property kind without its value"),
+        "{faults:?}"
+    );
+    let (scenery, faults) = read_text("node -1 0 A signal 1 2 3 45 kind main");
+    assert_eq!(scenery.entries.len(), 1, "{:?}", scenery.entries);
+    assert!(says(&faults, "endsignal"), "{faults:?}");
 }

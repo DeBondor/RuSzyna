@@ -209,10 +209,8 @@ impl Track {
         let _length: f32 = input.value("the length of the track");
         track.width = input.value("the width of the track");
         track.friction = input.value("the friction of the track");
+        // of a switch too: the older MaSzyna puts 10 m there, the newer one keeps the entry's (world/Track.cpp, TTrack::Load)
         track.joint_distance = input.value("the distance between the joints of the track");
-        if track.kind == TrackKind::Switch {
-            track.joint_distance = 10.0;
-        }
         track.quality = input.value("the quality of the track");
         track.damage = input.value("the damage of the track");
         track.read_surroundings(input);
@@ -469,11 +467,8 @@ impl Track {
             return;
         };
         self.sections.push(section.into());
-        // the character before the "@" goes too, a space or "_" as a rule: other entries know the track by that name
-        let mut before = track.chars();
-        if before.next_back().is_some() {
-            self.node.name = some_name(before.as_str().into());
-        }
+        // the whole of it, as of MaSzyna #1366: the last letter was lost before
+        self.node.name = some_name(track.into());
     }
 
     /// Whether the scenery gives the track a flag which derails what runs on it.

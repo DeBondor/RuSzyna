@@ -97,9 +97,11 @@ pub enum Buckling {
 }
 
 /// The rules of the simulation a scenery may set. What their values mean is up to who runs it.
-pub const RULES: [&str; 16] = [
+pub const RULES: [&str; 18] = [
     "ai.trainman",
     "ai.brakesetting.cw1",
+    "ai.powerlessahead",
+    "ai.signalscope",
     "crashdamage",
     "couplerphysics",
     "controlcoupling.enginecheck",
@@ -257,8 +259,8 @@ fn read_setting(key: &str, value: &str) -> Result<Option<Setting>, Refusal> {
         "scenario.weather.temperature" => Setting::Temperature(number()?.clamp(-15.0, 45.0)),
         "friction" => Setting::Friction(number()?.clamp(0.0, 10.0)),
         "latitude" => Setting::Latitude(number()?.clamp(-90.0, 90.0)),
-        // only "yes" does it, and "no" doesn't take it back
-        "pause" => return Ok((value == "yes").then_some(Setting::Paused)),
+        // "no" doesn't take it back
+        "pause" => return Ok(is_yes(value).then_some(Setting::Paused)),
         "python.enabled" => without(Runtime::Python)?,
         "luascreens.enabled" => without(Runtime::Lua)?,
         "wasm.enabled" => without(Runtime::Wasm)?,
@@ -385,6 +387,8 @@ mod tests {
             ("scenario.weather.temperature -40", Setting::Temperature(-15.0)),
             ("friction 0.5", Setting::Friction(0.5)),
             ("pause yes", Setting::Paused),
+            ("pause true", Setting::Paused),
+            ("pause 1", Setting::Paused),
             ("python.enabled no", Setting::Without(Runtime::Python)),
         ] {
             let config = read(text);

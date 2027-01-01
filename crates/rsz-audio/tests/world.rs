@@ -121,6 +121,87 @@ fn bookends_come_before_and_after() {
     assert!((1..18).all(|i| rms(&second[i * 5 * FRAME..(i * 5 + 1) * FRAME]) > 0.2));
 }
 
+/// The closing sample begins at its own beginning, wherever in the main one the source starts: it is 300 Hz first and 1200 Hz then.
+#[test]
+fn the_closing_sample_begins_at_its_beginning() {
+    let mut closing = tone(300, 0.2);
+    closing.extend(tone(1200, 0.2));
+    let files = Files::default()
+        .with("run", &tone(600, 0.5))
+        .with("end", &closing);
+    let mut audio = world(files);
+    let def = no_spread(define("{ soundmain: run soundend: end range: -1 }"));
+    let source = audio.add(&def, SourceSetup::default());
+    audio.set_start(source, 0.5);
+    ready(&mut audio);
+    let mut tape = Tape::default();
+    tape.run(&mut audio, 50, |audio, _| audio.play(source, Play::LOOPING));
+    audio.stop(source, false);
+    tape.run(&mut audio, 45, |_, _| ());
+    let level = |from: usize, frequency| level_of(&tape.left[from * FRAME..(from + 10) * FRAME], frequency);
+    let full = 0.5 * FRAC_1_SQRT_2;
+    assert!((level(55, 300.0) - full).abs() < 0.02 && level(55, 1200.0) < 0.02);
+    assert!((level(78, 1200.0) - full).abs() < 0.02 && level(78, 300.0) < 0.02);
+}
+
+/// How often each of three recordings, told by their tones, is heard in so many playings of a source.
+fn recordings_heard(text: &str, play: Play, times: usize) -> [usize; 3] {
+    const TONES: [usize; 3] = [300, 600, 1200];
+    let files = Files::default()
+        .with("one", &tone(TONES[0], 0.1))
+        .with("two", &tone(TONES[1], 0.1))
+        .with("three", &tone(TONES[2], 0.1))
+        .with("start", &tone(2400, 0.1));
+    let mut audio = world(files);
+    let source = audio.add(&no_spread(define(text)), SourceSetup::default());
+    audio.bank().wait();
+    let mut heard = [0; 3];
+    for _ in 0..times {
+        let mut tape = Tape::default();
+        audio.play(source, play);
+        tape.run(&mut audio, 20, |_, _| ());
+        audio.stop(source, true);
+        tape.run(&mut audio, 15, |_, _| ());
+        for (count, tone) in heard.iter_mut().zip(TONES) {
+            *count += usize::from(level_of(&tape.left[..20 * FRAME], tone as f32) > 0.1);
+        }
+    }
+    assert_eq!(heard.iter().sum::<usize>(), times, "one of them each time");
+    heard
+}
+
+#[test]
+fn a_sound_played_once_draws_a_recording_of_its_set_each_time() {
+    let set = "{ soundmain: [ one two three ] range: -1 }";
+    let heard = recordings_heard(set, Play::ONCE, 60);
+    assert!(heard.iter().all(|count| (8..=34).contains(count)), "{heard:?}");
+    // an engine or a compressor keeps its voice, and the opening sample goes over into the one drawn with it
+    for (text, play) in [
+        (set, Play::LOOPING),
+        (
+            "{ soundbegin: start soundmain: [ one two three ] range: -1 }",
+            Play::ONCE,
+        ),
+        (
+            "{ soundset: [ one|one|one two|two|two three|three|three ] range: -1 }",
+            Play::ONCE,
+        ),
+    ] {
+        let heard = recordings_heard(text, play, 12);
+        assert!(heard.contains(&12), "{text}: {heard:?}");
+    }
+}
+
+#[test]
+fn a_recording_which_isnt_there_silences_no_playing() {
+    let heard = recordings_heard(
+        "{ soundmain: [ gone one missing two ] range: -1 }",
+        Play::ONCE,
+        40,
+    );
+    assert!(heard[0] > 5 && heard[1] > 5 && heard[2] == 0, "{heard:?}");
+}
+
 #[test]
 fn a_table_crosses_over_without_steps() {
     let files = Files::default()

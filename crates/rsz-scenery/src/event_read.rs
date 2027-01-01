@@ -9,7 +9,7 @@ use crate::event::{
     Action, Animation, CellValues, Child, Command, DisconnectorState, Event, Parts, is_event_keyword,
 };
 use crate::input::{Input, shown, some_name};
-use crate::place::Place;
+use crate::place::Placement;
 use crate::track_attributes::Buckle;
 
 /// Copying takes the text and both numbers unless told otherwise.
@@ -24,7 +24,7 @@ fn next_parameter(input: &mut Input<'_>) -> bool {
 
 impl Event {
     /// Reads what follows `event`, `endevent` included. `None` for an event of an unknown type.
-    pub(crate) fn read(place: &Place, input: &mut Input<'_>) -> Option<Self> {
+    pub(crate) fn read(placement: &Placement, input: &mut Input<'_>) -> Option<Self> {
         let start = input.location();
         let name = input.name("the name of an event");
         input.next();
@@ -53,8 +53,15 @@ impl Event {
             random_delay: 0.0,
             departure_delay: None,
             targets,
-            action: read(place, input),
+            action: read(placement, input),
         };
+        if let Action::Animation(Animation::Digital { submodel, .. }) = &event.action {
+            input.error(format!(
+                "the event \"{}\" uses the digital animation, which isn't supported: the submodel \"{}\" won't move",
+                shown(&event.name),
+                shown(submodel)
+            ));
+        }
         event.read_end(input);
         if input.word.is_empty() {
             input.missing_end(start, "endevent");
@@ -82,7 +89,7 @@ impl Event {
     }
 }
 
-type ReadAction = fn(&Place, &mut Input<'_>) -> Action;
+type ReadAction = fn(&Placement, &mut Input<'_>) -> Action;
 
 /// What reads the parameters of the type. It leaves the word after them as the word read last.
 fn reader_of(kind: &str) -> Option<ReadAction> {
@@ -198,9 +205,17 @@ fn read_who_is(input: &mut Input<'_>) -> Action {
     }
 }
 
-fn read_put_values(place: &Place, input: &mut Input<'_>) -> Action {
-    // moved but never turned: the sceneries were made for that
-    let position = place.moved(input.point("the place of a command"));
+fn read_put_values(placement: &Placement, input: &mut Input<'_>) -> Action {
+    let given = input.point("the place of a command");
+    let position = if placement.gives_origin_again(given) {
+        // a mistake of several includes in use, as pkp/w28.inc: the command is far from where it belongs, and stays where it has
+        // always been
+        input.note_origin_again();
+        placement.place.moved(given)
+    } else {
+        // turned and scaled with the include as the nodes are, as of eu07/maszyna#599
+        placement.place.point(given)
+    };
     input.next_cased();
     let command = Command::from_text(&input.word);
     // what follows a "#" only makes the names of the events differ

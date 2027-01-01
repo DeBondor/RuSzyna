@@ -225,6 +225,10 @@ keeps all of it with `placed` (31 December 2026). Sceneries without much grass t
   the scenarios (26 of the 27 there are) are its caches, and aren't read by themselves.
 - A broken value in `terrain.yaml` keeps its default; the original drops the whole description. Anchors in it are refused.
 - `velocity` and `overhead` of a track are given as written; what they come to is for the tracks to decide.
+- As the newer MaSzyna has it, and its older versions don't: the name of a track before an `@` keeps its last letter (#1366); a command of
+  an event is turned and scaled with its include (eu07/maszyna#599); nodes outside the region are told of (#1193, `load/lost.rs`); water of a
+  terrain of heights may have levels of its own (#1476, `WaterBody::levels`); a switch keeps the joint distance of its entry; a signal may be
+  written as a statement, `node ... signal ... endsignal` (`signal::Signal`), and one with a fault is left out as a whole.
 
 ## Tests
 
@@ -286,6 +290,7 @@ terrain in one package many threads made 18 s out of 43 s, on a machine busy wit
 - The nodes of the newer C++ versions (`road`, `junction`, `crossing`, `sweep` and so on) come as raw words in `Item::Other`; `rsz-track`
   reads those of roads and of the newer overhead line, `powerline` here those of power lines. No scenery of the installation has them.
   `sweep` has no reader anywhere yet.
+- `Item::Signal` is only read: its memory cell, its events and its lamps are for `rsz-events` to make.
 - What the poles of power lines look like (`data/powerline_catalog.txt`) and the files named by `catenary` are read by `rsz-track`
   (`power_lines`, `catenary::Plans`).
 - Of the terrain of heights: changing and saving it.

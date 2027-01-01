@@ -471,13 +471,32 @@ pub fn flat_triangles(
         .collect()
 }
 
+/// The triangles of a water as numbers of the points of its outline, counterclockwise as seen on paper.
+fn water_indices(water: &WaterBody) -> Vec<u32> {
+    let outline = &water.outline;
+    let fits = 2 * water.levels.len() == outline.len();
+    let Some(last) = (outline.len() as u32).checked_sub(1).filter(|_| fits) else {
+        return triangulate(outline);
+    };
+    let turned_right = |[a, b, c]: [u32; 3]| {
+        let [from, one, other] = [a, b, c].map(|index| outline[index as usize]);
+        let is_counterclockwise = (one - from).perp_dot(other - from) >= 0.0;
+        if is_counterclockwise { [a, b, c] } else { [a, c, b] }
+    };
+    // from pair to pair of the banks
+    (1..water.levels.len() as u32)
+        .flat_map(|i| [[i - 1, i, last - i], [i - 1, last - i, last - i + 1]])
+        .flat_map(turned_right)
+        .collect()
+}
+
 /// The surface of a water, facing up: what its vertices are relative to, and three of them for each triangle. `repeat` is the size of
 /// its texture in metres.
 pub fn water_triangles(water: &WaterBody, repeat: f64) -> (DVec3, Vec<Vertex>) {
     let count = water.outline.len().max(1) as f64;
     let middle = water.outline.iter().sum::<DVec2>() / count;
     let repeat = repeat.max(1e-3);
-    let indices = triangulate(&water.outline);
+    let indices = water_indices(water);
     let vertices = indices
         .as_chunks::<3>()
         .0
@@ -486,7 +505,11 @@ pub fn water_triangles(water: &WaterBody, repeat: f64) -> (DVec3, Vec<Vertex>) {
         .map(|index| {
             let local = water.outline[index as usize] - middle;
             Vertex {
-                position: [local.x as f32, 0.0, local.y as f32],
+                position: [
+                    local.x as f32,
+                    (water.level_at(index as usize) - water.level) as f32,
+                    local.y as f32,
+                ],
                 normal: [0.0, 1.0, 0.0],
                 uv: [(local.x / repeat) as f32, (-local.y / repeat) as f32],
             }
@@ -623,5 +646,53 @@ mod tests {
             })
             .collect();
         assert!((area(&triangles) - 64.0).abs() < 1e-6);
+    }
+
+    /// The stream of `tests/unit/test_geo_layers.cpp`.
+    #[test]
+    fn the_water_of_a_stream_goes_down() {
+        let (near, far) = (4.5, -4.5);
+        let water = WaterBody {
+            level: 8.0,
+            levels: vec![10.0, 9.0, 8.0],
+            outline: [
+                (0.0, near),
+                (50.0, near),
+                (100.0, near),
+                (100.0, far),
+                (50.0, far),
+                (0.0, far),
+            ]
+            .map(|(x, z)| DVec2::new(x, z))
+            .to_vec(),
+            ..WaterBody::default()
+        };
+        let (origin, vertices) = water_triangles(&water, 8.0);
+        assert_eq!((origin, vertices.len()), (DVec3::new(50.0, 8.0, 0.0), 12));
+        let mut area = 0.0;
+        for triangle in vertices.as_chunks::<3>().0 {
+            let [a, b, c] = triangle.map(|vertex| rsz_core::glam::Vec3::from(vertex.position).as_dvec3());
+            // all face up
+            let up = (b - a).cross(c - a).y;
+            assert!(up > 0.0);
+            area += 0.5 * up;
+            for corner in [a, b, c] {
+                assert_eq!(corner.y, 2.0 - (corner.x + 50.0) / 50.0);
+            }
+        }
+        assert!((area - 100.0 * 2.0 * (3.0 + 1.5)).abs() < 1e-6);
+        // the banks the other way round face up as well
+        let turned = WaterBody {
+            outline: water
+                .outline
+                .iter()
+                .map(|point| DVec2::new(point.x, -point.y))
+                .collect(),
+            ..water
+        };
+        for triangle in water_triangles(&turned, 8.0).1.as_chunks::<3>().0 {
+            let [a, b, c] = triangle.map(|vertex| rsz_core::glam::Vec3::from(vertex.position));
+            assert!((b - a).cross(c - a).y > 0.0);
+        }
     }
 }

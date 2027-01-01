@@ -42,9 +42,10 @@ fn section_text(drawn: &mut Mersenne) -> String {
     text
 }
 
-/// The hash in the original is 4753276188198761917. A few of the texts have a climate without a seed, whose day the original
-/// draws; this is the hash its code gives (compiled with GCC) with its generator exchanged for ours, begun at 1.
-const TEXTS: u64 = 4_783_760_298_883_226_619;
+/// The hash in the original is 2709220458973627305. A few of the texts have a climate without a seed, whose day the original
+/// draws; this is the hash its code gives (compiled with GCC) with its generator exchanged for ours, begun at 1, and with the hail
+/// of a report read as of MaSzyna #1367. Before that it was 4783760298883226619, where the original had 4753276188198761917.
+const TEXTS: u64 = 10_316_193_285_419_510_441;
 
 #[test]
 fn three_thousand_texts_change_the_weather_as_in_the_original() {

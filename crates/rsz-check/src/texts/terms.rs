@@ -62,6 +62,8 @@ pub(super) const TERMS: &[(&str, &str)] = &[
     ("the name of a model", "nazwa modelu"),
     ("the skin of a model", "tekstura modelu"),
     ("the state of a light", "stan światła"),
+    ("the fog of atmo", "mgła w „atmo”"),
+    ("the overcast of atmo", "zachmurzenie w „atmo”"),
     ("a colour of a material", "kolor materiału"),
     ("the place of a point", "położenie punktu"),
     ("the place of a vertex", "położenie wierzchołka"),

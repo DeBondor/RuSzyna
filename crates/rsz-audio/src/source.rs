@@ -82,6 +82,8 @@ pub(crate) struct Definition {
     pub main: Slot,
     pub end: Slot,
     pub chunks: Vec<Chunk>,
+    /// The main sample was given as a set: all recordings of it which were found. Empty where there is nothing to draw from.
+    pub recordings: Vec<SampleId>,
     pub crossfade: i32,
     pub offset: Option<DVec3>,
     pub placement: Option<Placement>,
@@ -118,6 +120,18 @@ pub(crate) fn default_variation(rng: &mut Rng) -> f32 {
     draw_variation(0.05, rng)
 }
 
+/// Whether a new playing draws its recording from the set anew (`sound_recordings::drawn_anew`). A loop keeps the one drawn when the sound
+/// was made, as an engine or a compressor would change its voice at work, and so does a sound with an opening bookend, which goes over
+/// into the main one. In the reference every playing gets the one of the load; eu07/maszyna#1403 changed that.
+fn drawn_anew(count: usize, looping: bool, has_beginning: bool) -> bool {
+    count > 1 && !looping && !has_beginning
+}
+
+/// The place in a set of so many recordings for a number drawn from 0 to 1, whose upper end can come up as well.
+fn place_of(count: usize, drawn: f64) -> usize {
+    ((drawn * count as f64) as usize).min(count.saturating_sub(1))
+}
+
 impl Definition {
     /// The definition with its samples drawn from the sets and asked for from the bank.
     pub fn new(def: &SoundDef, folder: Option<&str>, bank: &mut SoundBank, rng: &mut Rng) -> Self {
@@ -134,6 +148,19 @@ impl Definition {
             }
         }
         let [begin, main, end] = names.map(|name| bank.fetch(&name, folder));
+        // the recordings of a set belong to the main sample alone; the three parts of a `soundset:` stay together as drawn
+        let mut recordings = Vec::new();
+        if let Some(Choice::Any(choices)) = &def.main {
+            let found = choices
+                .iter()
+                .filter_map(|choice| bank.fetch(choice.pick(rng), folder));
+            recordings.extend(found);
+        }
+        // a file which isn't there would silence the sound it is drawn for
+        let main = main.or_else(|| recordings.first().copied());
+        if recordings.len() < 2 {
+            recordings.clear();
+        }
         // the same sample given as all the parts is a sound of one part
         let bookend = |sample: Option<SampleId>| sample.filter(|s| Some(*s) != main);
         let mut fetch = |choice: &Choice| bank.fetch(choice.pick(rng), folder);
@@ -157,6 +184,7 @@ impl Definition {
             main: slot(main),
             end: slot(bookend(end)),
             chunks,
+            recordings,
             crossfade: def.crossfade,
             offset: def.offset,
             placement: def.placement,
@@ -181,6 +209,7 @@ impl Definition {
             main: Slot { sample, playing: 0 },
             end: Slot::default(),
             chunks: Vec::new(),
+            recordings: Vec::new(),
             crossfade: 0,
             offset: None,
             placement: None,
@@ -278,9 +307,15 @@ impl Definition {
     }
 
     /// The sequences to start now, `point` being the parameter of a table.
-    pub fn start(&mut self, point: f32) -> Vec<Sequence> {
+    pub fn start(&mut self, point: f32, rng: &mut Rng) -> Vec<Sequence> {
         if self.main.sample.is_some() {
-            self.start_basic().into_iter().collect()
+            let started = self.start_basic();
+            let has_beginning = self.begin.sample.is_some();
+            if started.is_some() && drawn_anew(self.recordings.len(), self.flags.looping, has_beginning) {
+                let drawn = place_of(self.recordings.len(), rng.unit());
+                self.main.sample = self.recordings.get(drawn).copied().or(self.main.sample);
+            }
+            started.into_iter().collect()
         } else {
             self.start_combined(point)
         }
@@ -434,7 +469,7 @@ mod tests {
     }
 
     fn sequences(definition: &mut Definition, point: f32) -> Vec<Sequence> {
-        let started = definition.start(point);
+        let started = definition.start(point, &mut Rng::named(2, "test"));
         for sequence in &started {
             definition.take(sequence[0].unwrap());
         }
@@ -546,6 +581,28 @@ mod tests {
         let same = make("{ soundset: a|a|a }");
         assert!(same.begin.sample.is_none() && same.end.sample.is_none());
         assert!(make("{ soundend: a }").is_empty());
+    }
+
+    // the cases of `tests/unit/test_sound_recordings.cpp`
+    #[test]
+    fn only_a_sound_played_once_draws_a_recording_for_each_playing() {
+        assert!(drawn_anew(3, false, false));
+        // an engine or a compressor keeps its voice
+        assert!(!drawn_anew(3, true, false));
+        // the opening bookend goes over into the main sound
+        assert!(!drawn_anew(3, false, true));
+        // nothing to draw from
+        assert!(!drawn_anew(1, false, false) && !drawn_anew(0, false, false));
+    }
+
+    #[test]
+    fn every_recording_of_a_set_comes_up_equally_often() {
+        let mut drawn = [0; 3];
+        for number in 0..300 {
+            drawn[place_of(3, (f64::from(number) + 0.5) / 300.0)] += 1;
+        }
+        assert_eq!(drawn, [100; 3]);
+        assert_eq!((place_of(3, 0.0), place_of(3, 1.0)), (0, 2));
     }
 
     #[test]

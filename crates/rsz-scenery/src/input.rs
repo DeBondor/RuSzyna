@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The reader of tokens with what every entry of a scenery needs on top of it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::DVec3;
@@ -23,6 +23,8 @@ pub(crate) struct Input<'a> {
     /// The end of the text was reported: there is no use in saying so for each value which isn't there.
     ended: bool,
     names: HashSet<Name>,
+    /// The files which give the place of their events once more within their origin: the first such event, and how many there are.
+    origins_again: BTreeMap<Arc<str>, (Location, u32)>,
 }
 
 impl<'a> Input<'a> {
@@ -32,6 +34,7 @@ impl<'a> Input<'a> {
             word: String::new(),
             ended: false,
             names: HashSet::new(),
+            origins_again: BTreeMap::new(),
         }
     }
 
@@ -80,6 +83,27 @@ impl<'a> Input<'a> {
 
     pub fn location(&self) -> Location {
         self.reader.location()
+    }
+
+    /// Counts an event which gives the place of its include once more.
+    pub fn note_origin_again(&mut self) {
+        let at = self.location();
+        let (_, count) = self.origins_again.entry(Arc::clone(&at.file)).or_insert((at, 0));
+        *count = count.saturating_add(1);
+    }
+
+    /// Tells of the files with such events, each once.
+    pub fn report_origins_again(&mut self) {
+        for (at, count) in std::mem::take(&mut self.origins_again).into_values() {
+            self.reader.diagnostics().report(
+                Severity::Warning,
+                at,
+                format!(
+                    "the file gives the place of its include once more within its origin, instead of 0 0 0: {count} \"putvalues\" \
+                     events are far from where they belong"
+                ),
+            );
+        }
     }
 
     /// Says once that the text ended where something was expected.

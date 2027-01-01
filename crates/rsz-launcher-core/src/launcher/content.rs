@@ -24,8 +24,9 @@ const LARGEST_TEXT: u64 = 4 << 20;
 /// Texts the launcher shows itself.
 const TEXTS: [&str; 5] = ["txt", "md", "nfo", "diz", "ini"];
 /// Documents the system may open: none of these is a program.
-const DOCUMENTS: [&str; 13] = [
-    "pdf", "htm", "html", "rtf", "odt", "doc", "docx", "jpg", "jpeg", "png", "gif", "bmp", "webp",
+const DOCUMENTS: [&str; 18] = [
+    "pdf", "htm", "html", "rtf", "odt", "doc", "docx", "jpg", "jpeg", "png", "gif", "bmp", "webp", "csv",
+    "xls", "xlsx", "ods", "djvu",
 ];
 /// The most troubles with names of files which are told.
 const ISSUES: usize = 50;
@@ -177,6 +178,13 @@ impl Launcher {
     }
 
     pub(super) fn document(&self, path: &str, addon: Option<&str>) -> Result<Response> {
+        // a scenario may name a page of the web instead of a file (MaSzyna #1382)
+        if addon.is_none() && is_web_address(path) {
+            return Ok(Response::Document(DocumentView {
+                text: None,
+                file: PathBuf::from(path),
+            }));
+        }
         let none = || say!("library.no_document", file = path);
         let file: PathBuf = match addon {
             Some(id) => {
@@ -315,6 +323,16 @@ impl Launcher {
     }
 }
 
+/// Whether a link is an address of a web page, and nothing else.
+fn is_web_address(link: &str) -> bool {
+    let lower = link.to_ascii_lowercase();
+    let host = lower.strip_prefix("https://").or(lower.strip_prefix("http://"));
+    host.is_some_and(|host| !host.is_empty() && !host.starts_with('/'))
+        && lower
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'"' && byte != b'\\')
+}
+
 /// Whether all words are somewhere in the scenery.
 fn fits(scenery: &Scenery, words: &[String]) -> bool {
     if words.is_empty() {
@@ -372,5 +390,35 @@ fn kind_name(kind: VehicleKind) -> Message {
         K::Human => say!("kind.human"),
         K::Animal => say!("kind.animal"),
         K::Unknown => say!("kind.unknown"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Of `tests/unit/test_scenery_link.cpp` of MaSzyna.
+    #[test]
+    fn an_address_of_a_web_page_is_told_from_anything_else() {
+        for address in ["https://eu07.pl/Opis?a=1&b=2", "HTTP://eu07.pl", "http://a"] {
+            assert!(is_web_address(address), "{address}");
+        }
+        for other in [
+            "",
+            "https://",
+            "http://",
+            "https:///x",
+            "https://eu07.pl/\"x",
+            "https://eu07.pl/a b",
+            "https://eu07.pl/a\\b",
+            "https://eu07.pl/ż",
+            "file:///c:/x.pdf",
+            "mailto:x.pdf",
+            "ftp://eu07.pl/x.pdf",
+            "inne/opis.pdf",
+            "//eu07-unit-test.invalid/share/x.pdf",
+        ] {
+            assert!(!is_web_address(other), "{other}");
+        }
     }
 }

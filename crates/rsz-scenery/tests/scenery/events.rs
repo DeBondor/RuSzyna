@@ -4,11 +4,11 @@
 
 use rsz_core::glam::DVec3;
 use rsz_scenery::{
-    Action, Animation, Command, Comparison, Condition, DisconnectorState, Event, Item, Operator, Parts, Pass,
-    Side,
+    Action, Animation, Command, Comparison, Condition, DisconnectorState, Event, Item, Operator, Options,
+    Parts, Pass, Side,
 };
 
-use crate::{faulty, item, read_text, says};
+use crate::{faulty, item, read_files, read_text, says};
 
 fn event(text: &str) -> Event {
     match item(text) {
@@ -116,10 +116,86 @@ fn values_of_memory_cells() {
     assert_eq!(action("logvalues 0 none"), Action::LogValues);
 }
 
+/// Where a command stands which is given at a place in an include. Also the faults.
+fn command_at(around: &str, place: &str) -> (DVec3, Vec<String>) {
+    let (scenery, faults) = read_text(&format!(
+        "{around} event e putvalues 0 none {place} SetVelocity 40 0 endevent"
+    ));
+    let Item::Event(event) = &scenery.entries[0].item else {
+        panic!()
+    };
+    let Action::PutValues { position, .. } = event.action else {
+        panic!()
+    };
+    (position, faults)
+}
+
+/// The numbers of `tests/world/test_origin_transform.cpp`.
 #[test]
-fn commands_are_moved_but_not_turned() {
-    let text =
-        "origin 100 0 10 rotate 0 90 0 event e putvalues 0 none 1 2 3 SetVelocity 40 none endevent endorigin";
+fn a_command_is_turned_scaled_and_moved_with_its_include() {
+    for (around, expected) in [
+        ("", [0.0, 0.0, -80.0]),
+        ("origin 100 5 200", [100.0, 5.0, 120.0]),
+        ("origin 100 5 200 rotate 0 90 0", [20.0, 5.0, 200.0]),
+        ("origin 100 5 200 rotate 0 180 0", [100.0, 5.0, 280.0]),
+        ("origin 100 5 200 rotate 0 180 0 scale 1 1 2", [100.0, 5.0, 360.0]),
+    ] {
+        let (position, _) = command_at(around, "0 0 -80");
+        assert!(
+            position.distance(DVec3::from(expected)) < 1e-4,
+            "{around}: {position}"
+        );
+    }
+}
+
+/// As `pkp/w28.inc` does: the place of the include once more, where one relative to it belongs.
+#[test]
+fn a_command_which_gives_the_place_of_its_include_again_is_only_moved_and_told_of() {
+    let again = "gives the place of its include once more";
+    let turned = "origin 100 5 200 rotate 0 90 0 scale 1 1 2";
+    let (position, faults) = command_at(turned, "100 5 200");
+    assert_eq!(position, DVec3::new(200.0, 10.0, 400.0));
+    assert!(says(&faults, again), "{faults:?}");
+    for place in ["0 0 0", "0 0 -80", "10 0 -80"] {
+        let (_, faults) = command_at(turned, place);
+        assert!(!says(&faults, again), "{place}: {faults:?}");
+    }
+    // an include within another: its own place, not the sum
+    let inner = "origin 100 5 200 origin 10 0 30 rotate 0 90 0";
+    let (position, faults) = command_at(inner, "10 0 30");
+    assert_eq!(position, DVec3::new(120.0, 5.0, 260.0));
+    assert!(says(&faults, again), "{faults:?}");
+    assert!(!says(&command_at(inner, "110 5 230").1, again));
+    // nothing to tell them by, and nothing wrong
+    assert!(!says(&command_at("origin 0 0 0", "0 0 0").1, again));
+    assert!(!says(&command_at("", "100 5 200").1, again));
+}
+
+#[test]
+fn a_file_which_gives_its_place_again_is_told_of_once_with_the_number_of_its_events() {
+    let sign = "event (p1) putvalues 0 none (p2) 0 (p3) SetVelocity 40 0 endevent ";
+    let include = format!(
+        "origin (p2) 0 (p3) {sign}{} endorigin",
+        sign.replace("(p1)", "(p1)b")
+    );
+    let files = [
+        (
+            "test.scn",
+            "include sign.inc a 10 20 end include sign.inc c 30 40 end",
+        ),
+        ("sign.inc", &include),
+    ];
+    let (_, faults) = read_files(&files, &Options::default());
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert!(
+        says(&faults, "sign.inc") && says(&faults, "4 \"putvalues\""),
+        "{faults:?}"
+    );
+}
+
+#[test]
+fn what_a_command_says() {
+    let text = "origin 100 0 10 event e putvalues 0 none 1 2 3 SetVelocity 40 none endevent endorigin";
     let Action::PutValues {
         position,
         command,
@@ -268,7 +344,14 @@ fn animations() {
         submodel: submodel.clone(),
         values,
     };
-    assert_eq!(animation("animation 0 m digital Arm 0 45 0 20"), digital);
+    // not supported, and its author hears so
+    let (item, faults) = faulty("event e animation 0 m digital Arm 0 45 0 20 endevent");
+    let Item::Event(event) = item else { panic!() };
+    assert_eq!(event.action, Action::Animation(digital));
+    assert!(
+        says(&faults, "\"e\"") && says(&faults, "digital") && says(&faults, "\"arm\""),
+        "{faults:?}"
+    );
     let file = Animation::File {
         file: "dir/wave.vmd".into(),
         submodel,

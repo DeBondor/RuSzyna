@@ -222,11 +222,6 @@ pub(super) const MESSAGES: &[Said] = &[
         "oczekiwano „endmemcell”, a jest „{found}”",
     ),
     said(
-        "scenery.atmo",
-        "expected a number in \"atmo\", found \"{found}\"",
-        "oczekiwano liczby w „atmo”, a jest „{found}”",
-    ),
-    said(
         "scenery.time",
         "expected the time as hour:minute, found \"{found}\"",
         "oczekiwano czasu w postaci godzina:minuta, a jest „{found}”",

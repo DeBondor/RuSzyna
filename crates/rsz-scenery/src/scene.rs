@@ -19,6 +19,7 @@ use crate::model::Model;
 use crate::nodes::{Launcher, MemoryCell, Sound};
 use crate::place::Place;
 use crate::settings::{Atmosphere, Camera, Time};
+use crate::signal::Signal;
 use crate::sources::Sources;
 use crate::track::{Section, Track};
 use crate::traction::{PowerSource, Traction};
@@ -121,6 +122,8 @@ pub enum Item {
         /// What it has up to its end.
         words: Vec<String>,
     },
+    /// `node ... signal` of the newer MaSzyna: a signal without a template.
+    Signal(Box<Signal>),
 }
 
 impl Item {
@@ -152,6 +155,7 @@ impl Item {
             Self::CatenarySkin(_) => "skin",
             Self::FirstInit => "firstinit",
             Self::Other { kind, .. } => kind,
+            Self::Signal(_) => "signal",
         }
     }
 }
