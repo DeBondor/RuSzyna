@@ -79,6 +79,8 @@ The documentation of the crate begins with a whole example which runs.
   the eyes of a headset, `Camera::through_window` for a monitor beside the first or an eye which moves before the screen. They share the
   resources, the maps of the shadows, smoke, rain and the exposure; each keeps its own history. A mirror is drawn on a canvas and seen there
   a frame later.
+- **A texture in a window of its own**: `Renderer::show_texture` draws a part of one into any target, and `Renderer::after` does something once the card has
+  all that was handed in, also when a thread does that.
 - **Eyes of a headset.** `EyeInput` in `Frame::eye` and `ExtraView::eye`: what the lens hides is filled before the scene, so that nothing is
   drawn there, and is black at the end; panels (the interface, the beam of a controller) stand in the room over all of it. The glow
   belongs to each eye. `Renderer::show_in` puts a picture into the window, `show_panels` draws the panels alone. `GpuOptions::maker` lets the
@@ -357,5 +359,6 @@ Two builds are compared by drawing their frames in turn in one program: single r
 - The guard against crashes of drivers can't catch the fault itself, as the original does with the compiler of Microsoft: the game goes down
   once, and is told the next time. The pipelines for the format of a window are not guarded.
 - Components of EU07M models but the lamps (springs, variants).
+- The memory of the card under Metal is what the system recommends (`recommendedMaxWorkingSetSize`): compiled for the Mac, never asked there.
 - Animals have no number of their own, so when one of several comes or goes, the others may get a wrong movement for a frame.
 - Far terrain, macOS (the tests write the shaders for Metal, but there was no Apple computer to run them).

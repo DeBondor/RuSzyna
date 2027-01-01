@@ -86,6 +86,17 @@ const GROUPS: &[(&str, &[Group])] = &[
                 ],
             ),
             (
+                Some("settings.group.windows"),
+                &[
+                    "graphics.extra_monitors",
+                    "graphics.monitor_angle",
+                    "graphics.extra_views",
+                    "graphics.screen_windows",
+                    "graphics.screen_views",
+                    "graphics.panel_windows",
+                ],
+            ),
+            (
                 Some("settings.group.sharpness"),
                 &[
                     "graphics.render_scale",
@@ -321,7 +332,9 @@ pub fn sentence(id: &str) -> Sentence {
 /// number of pixels, the clouds, the reflections and the shade take is most of a picture.
 pub fn costs(id: &str) -> Option<&'static str> {
     match id {
-        "graphics.render_scale" | "graphics.picture" | "graphics.air" => Some("settings.costs.most"),
+        "graphics.render_scale" | "graphics.picture" | "graphics.air" | "graphics.extra_monitors" => {
+            Some("settings.costs.most")
+        }
         "graphics.anti_aliasing"
         | "graphics.shadow_distance"
         | "graphics.nature"
@@ -524,7 +537,7 @@ pub fn number(setting: &Setting) -> f64 {
 /// A number of a setting which is pulled along a bar, as the player reads it.
 pub fn shown_number(setting: &Setting, value: f64, language: Language) -> String {
     let unit = match (setting.id.as_str(), &setting.kind) {
-        ("graphics.field_of_view", _) => Unit::Degrees,
+        ("graphics.field_of_view" | "graphics.monitor_angle", _) => Unit::Degrees,
         ("sound.head_radius", _) => Unit::Millimetres,
         ("interface.brake_speed" | "interface.brake_step", _) => Unit::None,
         (_, SettingKind::Number { least, most, .. }) if *least >= 0.0 && *most <= 3.0 => Unit::Percent,

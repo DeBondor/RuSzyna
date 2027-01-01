@@ -292,6 +292,35 @@ impl Eyes {
         self.stand(gpu, encoder, &corners, &[Some(from)], target, false);
     }
 
+    /// Draws a part of a picture over all of another one: a place there, 0 to 1 from the left upper corner, shows the place
+    /// `(place + offset) / scale` of it. Where that is beside the picture nothing is drawn. It lies on the card as all textures of the scene do,
+    /// the lowest row first.
+    pub fn show_part(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        from: &wgpu::TextureView,
+        (offset, scale): (Vec2, Vec2),
+        target: &Target<'_>,
+    ) {
+        // the places where the picture begins and ends, and of these what is in the target
+        let (low, high) = ((-offset).max(Vec2::ZERO), (scale - offset).min(Vec2::ONE));
+        if !(scale.min_element() > 0.0 && low.cmplt(high).all()) {
+            return;
+        }
+        let corners: [Corner; 4] = std::array::from_fn(|number| {
+            let side = Vec2::new((number % 2) as f32, (number / 2) as f32);
+            let place = low + (high - low) * side;
+            let shown = (place + offset) / scale;
+            Corner {
+                clip: [place.x * 2.0 - 1.0, 1.0 - place.y * 2.0, 0.0, 1.0],
+                uv: [shown.x, 1.0 - shown.y],
+                colour: [1.0; 4],
+            }
+        });
+        self.stand(gpu, encoder, &corners, &[Some(from)], target, false);
+    }
+
     fn stand(
         &mut self,
         gpu: &Gpu,

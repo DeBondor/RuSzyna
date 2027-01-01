@@ -16,9 +16,10 @@ const ASKED: Duration = Duration::from_secs(2);
 /// What a screen shows which doesn't tell.
 const USUAL: f64 = 1.0 / 60.0;
 
-/// Whether there is something between two pictures of the game, and the card can make it. Never with a headset on: it has a beat of its own.
+/// Whether there is something between two pictures of the game, and the card can make it. Never with a headset on: it has a beat of its own. Nor with other windows
+/// beside it, which would stand still for the time of two pictures.
 pub(super) fn can_pair(game: &mut Game) -> bool {
-    !game.is_worn() && game.renderer().has_pairs() && game.goes_on()
+    !game.is_worn() && !game.has_apart() && game.renderer().has_pairs() && game.goes_on()
 }
 
 impl Shell<'_> {
@@ -84,7 +85,7 @@ impl Shell<'_> {
         if !game.renderer().has_pairs() {
             return;
         }
-        if self.hidden || game.is_worn() || !game.goes_on() {
+        if self.hidden || game.is_worn() || game.has_apart() || !game.goes_on() {
             // what comes after a menu is like what was before it
             return;
         }

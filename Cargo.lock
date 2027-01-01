@@ -5050,6 +5050,7 @@ dependencies = [
  "dlss_wgpu",
  "glam",
  "naga",
+ "objc2-metal 0.3.2",
  "pollster",
  "proptest",
  "rayon",

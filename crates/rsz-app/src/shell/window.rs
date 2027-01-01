@@ -17,7 +17,7 @@ use rsz_launcher_core::text::Message;
 use rsz_render::{CardFaults, DeviceMaker, Gpu, GpuOptions, Target};
 use rsz_xr::Headset;
 use winit::application::ApplicationHandler;
-use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::dpi::{PhysicalPosition, PhysicalSize, Size};
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
@@ -30,6 +30,8 @@ use crate::pace::{Count, FramePacer, frame_time};
 use crate::shell::args::Args;
 use crate::shell::card_times::CardTimes;
 use crate::shell::guard::CardGuard;
+use crate::shell::mac;
+use crate::shell::others::{Beside, System};
 use crate::shell::part_times::{PartTimes, Spread};
 use crate::shell::recovery::{Recovery, Turn};
 use crate::shell::start::{self, Mark};
@@ -151,6 +153,11 @@ impl Screen {
         }
     }
 
+    /// Whether the window has another size than its pictures.
+    fn is_other(&self, size: PhysicalSize<u32>) -> bool {
+        (size.width, size.height) != (self.config.width, self.config.height)
+    }
+
     /// What the next picture is drawn into, if there is anything. The last one has to be shown before.
     fn target(&mut self, size: PhysicalSize<u32>, hidden: &mut bool) -> Option<wgpu::SurfaceTexture> {
         use wgpu::CurrentSurfaceTexture as T;
@@ -207,6 +214,10 @@ struct Shell<'a> {
     full: bool,
     focused: bool,
     hidden: bool,
+    /// The windows beside this one.
+    beside: Beside,
+    /// The command key of a Mac is held.
+    command: bool,
     recovery: Recovery,
     failure: Option<Message>,
     #[cfg(feature = "diagnostics")]
@@ -217,6 +228,7 @@ struct Shell<'a> {
 pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result<(), Message> {
     let mut events = EventLoop::builder();
     crate::devices::language::guard(&mut events);
+    mac::ask_before_quitting(&mut events);
     let events = events.build().map_err(|error| plain(error.to_string()))?;
     let now = Instant::now();
     let mut shell = Shell {
@@ -242,6 +254,8 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
         full: false,
         focused: true,
         hidden: false,
+        beside: Beside::default(),
+        command: false,
         recovery: Recovery::default(),
         failure: None,
         #[cfg(feature = "diagnostics")]
@@ -253,7 +267,9 @@ pub fn run(args: &Args, folders: Option<&Folders>, mark: Option<Mark>) -> Result
     if let Some(game) = &mut shell.game {
         // the last picture is shown before its window goes
         game.renderer().settle();
+        game.keep_apart();
     }
+    shell.beside.clear();
     // the card and the window go before the mark: a crash in there should be known
     let (failure, mark) = (shell.failure.take(), shell.mark.take());
     drop(shell);
@@ -272,7 +288,7 @@ impl Shell<'_> {
         let attributes = Window::default_attributes()
             .with_title("RuSzyna")
             .with_inner_size(window_size(&settings))
-            .with_min_inner_size(PhysicalSize::new(640, 360))
+            .with_min_inner_size(mac::sized(640, 360))
             .with_active(self.args.quit_after.is_none())
             .with_visible(false);
         let window = events
@@ -464,9 +480,16 @@ impl Shell<'_> {
             size: shown,
         };
         let begun = Instant::now();
-        match step {
-            Some(step) => game.end(step, Some(&target)),
-            None => game.frame(&target, seconds, &pads),
+        let step = step.unwrap_or_else(|| game.begin(shown, seconds, &pads));
+        let mut system = System {
+            events,
+            gpu: &screen.gpu,
+            format: screen.config.format,
+        };
+        let beside = self.beside.prepare(&mut system, window, game, now);
+        match &beside {
+            Some(ready) => game.end_with(step, &target, &self.beside.targets(ready)),
+            None => game.end(step, Some(&target)),
         }
         if self.args.quit_after.is_some() {
             game.renderer().measure(self.args.passes);
@@ -477,6 +500,9 @@ impl Shell<'_> {
         let worked = worked + begun.elapsed();
         window.pre_present_notify();
         game.renderer().show(texture);
+        if let Some(ready) = beside {
+            self.beside.show(ready, game.renderer());
+        }
         if ahead && !game.is_worn() && game.settings().graphics.low_latency {
             // what the player does meanwhile is in the next picture
             game.renderer().catch_up();
@@ -531,7 +557,8 @@ impl Shell<'_> {
                 screen.present_as(mode);
             }
         }
-        self.hold(wants.grab && self.args.quit_after.is_none());
+        // the keyboard may be in a window beside this one, which needs the pointer
+        self.hold(wants.grab && self.focused && self.args.quit_after.is_none());
     }
 
     fn hold(&mut self, held: bool) {
@@ -581,6 +608,7 @@ impl Shell<'_> {
             Turn::Tries => {
                 // the old surface has to be gone before the window gets another one
                 game.renderer().settle();
+                self.beside.clear();
                 // and so has a headset, which holds the old card
                 game.take_off();
                 self.screen = None;
@@ -608,9 +636,9 @@ impl Shell<'_> {
     }
 }
 
-fn window_size(settings: &Settings) -> PhysicalSize<u32> {
+fn window_size(settings: &Settings) -> Size {
     let side = |own: u32, usual: u32| if own == 0 { usual } else { own };
-    PhysicalSize::new(
+    mac::sized(
         side(settings.graphics.width, 1280),
         side(settings.graphics.height, 720),
     )
@@ -663,9 +691,21 @@ impl ApplicationHandler for Shell<'_> {
         }
     }
 
-    fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let (no_mouse, no_keys) = self.taken();
         let Some(game) = &mut self.game else { return };
+        let Some(window) = &self.window else { return };
+        let Some(event) = self.beside.event((id, event), window, game) else {
+            return;
+        };
+        let beside = self.beside.what(id);
+        // a line in a panel takes what is typed there
+        let tell = |game: &mut Game, event: Event| {
+            let is_taken = beside.as_ref().is_some_and(|what| game.typed_apart(what, &event));
+            if !is_taken {
+                game.event(event);
+            }
+        };
         match event {
             WindowEvent::KeyboardInput { .. } if no_keys => {}
             WindowEvent::MouseInput { .. }
@@ -683,7 +723,9 @@ impl ApplicationHandler for Shell<'_> {
             }
             WindowEvent::Focused(focused) => {
                 self.focused = focused;
-                game.event(Event::Focus(focused));
+                if self.beside.focus(focused) {
+                    game.event(Event::Focus(focused));
+                }
                 self.obey(events);
             }
             WindowEvent::KeyboardInput {
@@ -697,12 +739,16 @@ impl ApplicationHandler for Shell<'_> {
                 if let PhysicalKey::Code(code) = event.physical_key
                     && let Some(key) = Key::from_code(&format!("{code:?}"))
                 {
-                    game.event(Event::Key(key, pressed));
+                    if mac::closes(key, pressed && self.command) {
+                        game.event(Event::Close);
+                        return;
+                    }
+                    tell(game, Event::Key(key, pressed));
                 }
                 if let Some(text) = event.text.filter(|_| pressed) {
                     let letters: String = text.chars().filter(|letter| !letter.is_control()).collect();
                     if !letters.is_empty() {
-                        game.event(Event::Text(letters));
+                        tell(game, Event::Text(letters));
                     }
                 }
             }
@@ -730,7 +776,21 @@ impl ApplicationHandler for Shell<'_> {
                 }
             }
             WindowEvent::CursorLeft { .. } => game.event(Event::PointerGone),
-            WindowEvent::RedrawRequested => self.draw(events),
+            WindowEvent::ModifiersChanged(modifiers) => self.command = modifiers.state().super_key(),
+            WindowEvent::ScaleFactorChanged { .. } => {
+                // the window is as large as before for the eye, with another number of pixels: some systems tell it only here
+                let size = window.inner_size();
+                if let Some(screen) = self.screen.as_mut().filter(|screen| screen.is_other(size)) {
+                    game.renderer().settle();
+                    screen.resize(size);
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                self.draw(events);
+                if let Some(window) = self.window.as_ref().filter(|_| self.beside.is_held()) {
+                    window.request_redraw();
+                }
+            }
             _ => {}
         }
     }
@@ -752,6 +812,7 @@ impl ApplicationHandler for Shell<'_> {
 
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
         let now = Instant::now();
+        self.beside.calm(self.game.as_mut(), self.focused);
         if let Some(next) = self.next {
             if now + EARLY < next {
                 events.set_control_flow(ControlFlow::WaitUntil(next - EARLY));

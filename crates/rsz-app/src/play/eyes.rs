@@ -6,6 +6,7 @@ use rsz_core::glam::{DQuat, DVec3};
 use rsz_input::xr::ControllerRay;
 use rsz_render::{Camera, ExtraView, EyeInput, Renderer, Stats, Target, ViewTarget};
 
+use super::views::Also;
 use super::{HAND, Picture, Play};
 use crate::camera::Shot;
 use crate::xr::room::Glass;
@@ -88,7 +89,7 @@ impl Play {
                 let glass = glass.in_world(&self.seat());
                 (glass.from, glass.way)
             }
-            None => (self.shot.position, self.aim()),
+            None => (self.eye_of_picture().0, self.aim()),
         }
     }
 
@@ -98,9 +99,9 @@ impl Play {
         match &self.glass {
             Some(glass) => glass.in_world(&self.seat()),
             None => Glass {
-                eye: self.shot.position,
+                eye: self.eye_of_picture().0,
                 head: self.shot.rotation,
-                rotation: self.shot.rotation,
+                rotation: self.eye_of_picture().1,
                 half: self.half,
                 shift: self.shift,
                 aspect: self.aspect,
@@ -122,7 +123,7 @@ impl Play {
 
     /// Draws the last scene for both eyes of a headset.
     pub fn draw_eyes(&mut self, renderer: &mut Renderer, both: &BothEyes<'_>, seconds: f64) -> Stats {
-        self.draw_as(renderer, &both.left, (1.0, None), seconds, Some(both))
+        self.draw_as(renderer, &both.left, (1.0, None), seconds, Also::Eyes(both))
     }
 }
 

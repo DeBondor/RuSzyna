@@ -2,6 +2,7 @@
 //! Puts a frame together: collects what is seen, sends it to the card, and records the passes one after another.
 
 mod ahead;
+mod apart;
 mod canvases;
 mod data;
 mod finishing;

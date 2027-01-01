@@ -40,13 +40,20 @@ impl Gpu {
     }
 
     /// Bytes of memory of the card. `None`: it has none of its own but takes that of the computer, or doesn't tell.
+    /// On a Mac it is what the system says the card can hold, for they share their memory.
     pub fn memory(&self) -> Option<u64> {
         let info = self.adapter.get_info();
-        if info.device_type != wgpu::DeviceType::DiscreteGpu {
+        if !tells_room(info.backend, info.device_type) {
             return None;
         }
         of_card(&self.adapter, info.backend).filter(|bytes| *bytes >= LEAST_CARD)
     }
+}
+
+/// Whether what a card says of its memory is how much a game may take. One which shares that of the computer says something else, but for
+/// those of Apple: the system tells what they can hold without getting slow (`recommendedMaxWorkingSetSize`).
+fn tells_room(backend: wgpu::Backend, kind: wgpu::DeviceType) -> bool {
+    backend == wgpu::Backend::Metal || kind == wgpu::DeviceType::DiscreteGpu
 }
 
 /// wgpu has no word for it, so the interface below it is asked. Both calls only read what the driver has told when the card was found.
@@ -78,6 +85,18 @@ fn of_card(adapter: &wgpu::Adapter, backend: wgpu::Backend) -> Option<u64> {
         // SAFETY: as above
         let known = unsafe { adapter.as_hal::<wgpu::hal::api::Dx12>()?.as_raw().GetDesc1() };
         return known.ok().map(|known| known.DedicatedVideoMemory as u64);
+    }
+    #[cfg(target_vendor = "apple")]
+    if backend == wgpu::Backend::Metal {
+        use objc2_metal::MTLDevice;
+        // SAFETY: as above
+        let known = unsafe {
+            adapter
+                .as_hal::<wgpu::hal::api::Metal>()?
+                .raw_device()
+                .recommendedMaxWorkingSetSize()
+        };
+        return Some(known);
     }
     let _ = (adapter, backend);
     None
@@ -208,6 +227,16 @@ mod tests {
             more.push(fill(&gpu.device));
         }
         assert_eq!((faults.take_full(), faults.take_full()), (true, false));
+    }
+
+    #[test]
+    fn a_card_which_takes_the_memory_of_the_computer_tells_it_only_on_a_mac() {
+        use wgpu::{Backend, DeviceType};
+        for backend in [Backend::Vulkan, Backend::Dx12] {
+            assert!(tells_room(backend, DeviceType::DiscreteGpu));
+            assert!(!tells_room(backend, DeviceType::IntegratedGpu));
+        }
+        assert!(tells_room(Backend::Metal, DeviceType::IntegratedGpu));
     }
 
     #[test]

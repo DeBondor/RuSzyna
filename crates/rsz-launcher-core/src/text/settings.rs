@@ -165,6 +165,16 @@ pub(super) const TEXTS: super::Table = &[
         "How many positions one press of a key moves a brake valve with notches.",
         "O ile pozycji jedno naciśnięcie klawisza przesuwa kran hamulca z zapadkami.",
     ),
+    (
+        "setting.graphics.panel_windows",
+        "Panels in windows",
+        "Panele w oknach",
+    ),
+    (
+        "setting.graphics.panel_windows.help",
+        "The map, the timetable and other panels can stand in windows of their own, on another monitor as well. They are opened in the settings of the game while you drive.",
+        "Mapa, rozkład jazdy i inne panele mogą stać we własnych oknach, także na innym monitorze. Otwiera się je w ustawieniach gry podczas jazdy.",
+    ),
     ("setting.realism.shunter", "Shunter helps", "Pomoc manewrowego"),
     (
         "setting.realism.shunter.help",
@@ -524,6 +534,52 @@ pub(super) const TEXTS: super::Table = &[
         "setting.graphics.vsync.help",
         "The picture isn't torn, and the card works no more than it has to.",
         "Obraz się nie rwie, a karta nie pracuje więcej, niż musi.",
+    ),
+    (
+        "setting.graphics.extra_monitors",
+        "The world on the other monitors",
+        "Świat na pozostałych monitorach",
+    ),
+    (
+        "setting.graphics.extra_monitors.help",
+        "The monitors beside that of the game show the world, too, each as a window to its side. Each costs about as much as the picture of the game. Not together with a headset.",
+        "Monitory obok tego z grą też pokazują świat, każdy jak okno po swojej stronie. Każdy kosztuje mniej więcej tyle, co obraz gry. Nie działa razem z goglami.",
+    ),
+    (
+        "setting.graphics.monitor_angle",
+        "Angle of the other monitors",
+        "Kąt pozostałych monitorów",
+    ),
+    (
+        "setting.graphics.monitor_angle.help",
+        "How far the monitors at the sides are turned to you, in degrees. 0 is for monitors in one line.",
+        "O ile stopni monitory po bokach są zwrócone ku tobie. 0 jest dla monitorów w jednej linii.",
+    ),
+    ("setting.graphics.extra_views", "List of views", "Lista widoków"),
+    (
+        "setting.graphics.extra_views.help",
+        "What each monitor shows, in the words of extraviewport of the original, with ; between the monitors. Empty: by the places of the monitors. The log of the game tells their names.",
+        "Co pokazuje każdy monitor, słowami extraviewport z oryginału, ze znakiem ; między monitorami. Puste: według położenia monitorów. Ich nazwy podaje dziennik gry.",
+    ),
+    (
+        "setting.graphics.screen_windows",
+        "Screens of the cab in windows",
+        "Ekrany kabiny w oknach",
+    ),
+    (
+        "setting.graphics.screen_windows.help",
+        "The screens of the cab can stand in windows of their own, which are opened in the settings of the game while you drive. A click works as on the screen.",
+        "Ekrany kabiny mogą stać we własnych oknach, które otwiera się w ustawieniach gry podczas jazdy. Kliknięcie działa jak na ekranie.",
+    ),
+    (
+        "setting.graphics.screen_views",
+        "List of screens",
+        "Lista ekranów",
+    ),
+    (
+        "setting.graphics.screen_views.help",
+        "The screens which have a window from the beginning, in the words of python.viewport of the original, with ; between them.",
+        "Ekrany, które mają okno od początku, słowami python.viewport z oryginału, ze znakiem ; między nimi.",
     ),
     (
         "setting.graphics.headset",

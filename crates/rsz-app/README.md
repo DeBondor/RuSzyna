@@ -119,6 +119,25 @@ A key the player or the layout has given to something else isn't taken by the ga
 Pages whose entries `rsz-launcher-core` has already are there by themselves. The interface is laid out for 960x540 pixels at a scale of 1: on a
 smaller picture the scale stops growing there, at 1280x720 with 1.33.
 
+## Windows beside that of the game
+
+All of them are off as the game comes, and then nothing is asked for in a frame but whether they are on. None of them is there with a headset.
+
+- **The world on other monitors** (`graphics.extra_monitors`): each fills its monitor. Without a list every other monitor shows what is beside the picture
+  of the game, by its place on the desktop and turned by `graphics.monitor_angle`. `graphics.extra_views` has the entries of `extraviewport` of the original,
+  with `;` between them: monitor (as the log of the game tells it), width, height, range, and the corners of the screen and the eye in metres; `MAIN` is the
+  window of the game itself. The size says how fine it is drawn.
+- **Screens of the cab** (`graphics.screen_windows`, `graphics.screen_views` with the entries of `python.viewport`) and **panels** (`graphics.panel_windows`):
+  the page "Windows" of the settings opens and closes each, and has "before other windows". Where they stood is in `windows.json` beside the settings. A screen
+  shows the texture the cab has, and a click there is a touch of the screen.
+- `apart` says what they are, `game::apart` which there are and what is in them (`Game::apart`, `Game::end_with`, `Game::of_apart`), `shell::others` opens them.
+- **No window waits for another** (`shell::presenter`): each has a thread which gets its next picture, and the game draws only into those which are there. They
+  are never shown with `Fifo`, for showing one holds a lock of the card: with `Mailbox`, or else `Immediate`, which may tear. The picture of the game is shown first.
+- A monitor which isn't there or is pulled out is told once, in the log and to the player; the monitors are looked at each second. While the window of the
+  game is folded up the others keep their last picture.
+- A monitor of 1920x1080 more takes 1.0 ms of the card and 0.8 ms of the processor at the medium level in Testowo (RX 9070 XT, without a window, other builds
+  running). A screen or the map more is lost in the noise of the processor's times; the times of the card don't count their one pass. Measured by `tests/apart.rs`.
+
 ## Parts
 
 | module | what |
@@ -527,6 +546,8 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 
 - **Of the simulation**, which runs behind the picture ([`world::running`](src/world/running/mod.rs)): models with an animation file of
   their own (`.vmd`) stand still, as in the original, which reads the file and does nothing with it; no installed scenery has one.
+- **Of the windows beside that of the game**: a try with a second monitor; nothing but the tests without a window has used them. A screen of a cab without
+  a model of it (`target: none`) has no window.
 - **Of the headset**: a try with a real one. Marks and names over things lie on the sheet of the interface, so near things have them a little beside
   for each eye. Nobody is turned or moved by a stick: the mouse and the keys do that. There is no way to open a page by a controller.
   A headset which was lost or switched on comes with the next start only.

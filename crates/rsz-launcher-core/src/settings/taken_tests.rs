@@ -55,6 +55,30 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
         ("fullscreen no\nheight 600", "graphics.height", json!(600)),
         ("vsync no", "graphics.vsync", json!(false)),
         ("vr.enabled yes", "graphics.headset", json!(true)),
+        (
+            "extraviewport A:1920,0 0 0 1 1 -1 -1 3 -1 -1 1 1 -1 0 0 0",
+            "graphics.extra_monitors",
+            json!(true),
+        ),
+        // each line is one more
+        (
+            "extraviewport MAIN 0 0 1 -1 -1 -1 1 -1 -1 -1 1 -1 0 0 0\nextraviewport A:1920,0 800 600 0.5 1 -1 -1 3 -1 -1 1 1 -1 0 0 0",
+            "graphics.extra_views",
+            json!(
+                "MAIN 0 0 1 -1 -1 -1 1 -1 -1 -1 1 -1 0 0 0; A:1920,0 800 600 0.5 1 -1 -1 3 -1 -1 1 1 -1 0 0 0"
+            ),
+        ),
+        (
+            "python.displaywindows yes",
+            "graphics.screen_windows",
+            json!(true),
+        ),
+        (
+            "python.viewport pfd window 640 480 0 0 1 1\npython.viewport mfd B:0,0 800 600 0.5 0 2 1",
+            "graphics.screen_views",
+            json!("pfd window 640 480 0 0 1 1; mfd B:0,0 800 600 0.5 0 2 1"),
+        ),
+        ("ui.viewports yes", "graphics.panel_windows", json!(true)),
         ("fpslimit 90", "graphics.max_fps", json!(90)),
         ("gfx.framegeneration x2", "graphics.frame_generation", json!("x2")),
         ("gfx.framegeneration x4", "graphics.frame_generation", json!("x2")),
@@ -258,6 +282,7 @@ const NEW_HERE: &[&str] = &[
     "graphics.wire_shadows",
     // the original has names for them, and here they have numbers: the player is told
     "graphics.monitor",
+    "graphics.monitor_angle",
     "sound.voice",
     "sound.interface",
     "sound.in_background",
@@ -265,6 +290,21 @@ const NEW_HERE: &[&str] = &[
     "sound.head_radius",
     "interface.hints",
 ];
+
+#[test]
+fn a_window_which_cannot_be_is_told_and_the_others_stay() {
+    let (settings, said) = taken(
+        "extraviewport A:0,0 0 0 1 1 -1 -1 3 -1 -1 1 1 -1 0 0 0\nextraviewport B 0 0 1 1 1 1\npython.viewport pfd window 0 0 0 0 1 1",
+    );
+    assert_eq!(
+        settings.graphics.extra_views,
+        "A:0,0 0 0 1 1 -1 -1 3 -1 -1 1 1 -1 0 0 0"
+    );
+    assert_eq!(settings.graphics.screen_views, "");
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].0, "settings.left.wrong");
+    assert!(said[0].1.contains("extraviewport") && said[0].1.contains("python.viewport"));
+}
 
 #[test]
 fn no_setting_is_forgotten() {
@@ -300,7 +340,7 @@ fn the_finer_ones_are_taken_by_their_keys() {
 #[test]
 fn what_stays_behind_is_told_with_its_reason() {
     let (settings, said) = taken(
-        "gfx.shading 2\nuart2 yes\nlua.fulllibraries yes\nextraviewport yes\nfullscreenmonitor ABC\nnonsense 7\nvsync perhaps\nlang cz\n\
+        "gfx.shading 2\nuart2 yes\nlua.fulllibraries yes\nrendercab yes\nfullscreenmonitor ABC\nnonsense 7\nvsync perhaps\nlang cz\n\
          mousescale 2 2\nsound.railsinging.range 5\n",
     );
     assert_eq!(settings, Settings::default());
@@ -314,7 +354,7 @@ fn what_stays_behind_is_told_with_its_reason() {
     told("settings.left.renderer", "gfx.shading");
     told("settings.left.gone", "uart2");
     told("settings.left.gone", "lua.fulllibraries");
-    told("settings.left.missing", "extraviewport");
+    told("settings.left.missing", "rendercab");
     told("settings.left.monitor", "fullscreenmonitor");
     told("settings.left.unknown", "nonsense");
     told("settings.left.wrong", "vsync");

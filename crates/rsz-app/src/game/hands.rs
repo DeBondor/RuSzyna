@@ -335,7 +335,7 @@ const DIGITS: [Key; 10] = [
     Key::Digit9,
 ];
 
-fn nav_key(key: Key, shift: bool) -> Option<NavKey> {
+pub(super) fn nav_key(key: Key, shift: bool) -> Option<NavKey> {
     Some(match key {
         Key::Tab if shift => NavKey::Before,
         Key::Tab => NavKey::Next,

@@ -7,6 +7,7 @@
 | `players/` | the readme in Polish and in English; `{version}` and the names of the programs are filled in |
 | `linux/install.sh` | installs an unpacked package for one user, by `ruszyna program install` |
 | `linux/ruszyna.desktop` | for packages of distributions; the launcher writes one of its own |
+| `windows/openxr_loader-LICENSE.txt` | the licences of the OpenXR loader, for `THIRD-PARTY.txt` when `dist` gets one with `--openxr-loader` |
 | `macos/Info.plist` | of `RuSzyna.app`, with the `ruszyna://` links and `.scn`/`.blackbox` file types |
 | `macos/entitlements.plist` | hardened runtime entitlements for Developer ID signing and notarisation (microphone access) |
 | `macos/dmg.sh` | signs the bundle, makes a `.dmg` image, and optionally notarises and staples it on a Mac |

@@ -177,8 +177,8 @@ Passing `cargo check` proves Rust type-checking and `cfg` paths for that target,
 runtime behaviour on macOS or Linux.
 
 Summary (41 workspace crates, including `xtask`, `rsz-panels`, and `rsz-xr`):
-- `aarch64-apple-darwin`: **26 / 41 crates pass** (`cargo check`); **1 / 41 (`rsz-xr`) has a non-Windows compile error** (`crates/rsz-xr/src/openxr_backend.rs:117-118` uses runtime `cfg!(windows)` instead of `#[cfg(windows)]` for `ExtensionSet::khr_d3d12_enable`, patch in handover report); **14 / 41 cannot be checked on Windows** because native C build scripts (`ring`, `blake3` NEON, `hidapi`, `aws-lc-sys`) require an Apple C compiler (`-arch` / `-mmacosx-version-min`) and Apple SDK headers (`CoreServices/CoreServices.h`, IOKit). Note: `rsz-input` compiles for `aarch64-apple-darwin` with `--no-default-features` (without `hidapi`).
-- `x86_64-unknown-linux-gnu`: **29 / 41 crates pass** (`cargo check`); **1 / 41 (`rsz-xr`) has the same `khr_d3d12_enable` compile error**; **11 / 41 cannot be checked on Windows** because native C build scripts or `pkg-config` require `x86_64-linux-gnu-gcc` (`ring`, `mlua-sys`, `aws-lc-sys`) or a Linux `pkg-config` sysroot (`alsa-sys`, `libudev-sys`).
+- `aarch64-apple-darwin`: **27 / 41 crates pass** (`cargo check`), `rsz-xr` among them (there is never a headset on macOS: no runtime takes Metal); **14 / 41 cannot be checked on Windows** because native C build scripts (`ring`, `blake3` NEON, `hidapi`, `aws-lc-sys`) require an Apple C compiler (`-arch` / `-mmacosx-version-min`) and Apple SDK headers (`CoreServices/CoreServices.h`, IOKit). Note: `rsz-input` compiles for `aarch64-apple-darwin` with `--no-default-features` (without `hidapi`).
+- `x86_64-unknown-linux-gnu`: **30 / 41 crates pass** (`cargo check`), `rsz-xr` among them; **11 / 41 cannot be checked on Windows** because native C build scripts or `pkg-config` require `x86_64-linux-gnu-gcc` (`ring`, `mlua-sys`, `aws-lc-sys`) or a Linux `pkg-config` sysroot (`alsa-sys`, `libudev-sys`).
 
 | Crate | `aarch64-apple-darwin` | `x86_64-unknown-linux-gnu` |
 | --- | --- | --- |
@@ -222,7 +222,9 @@ Summary (41 workspace crates, including `xtask`, `rsz-panels`, and `rsz-xr`):
 | `rsz-server` | can't check here: `ring v0.17.14` (`cc`: unrecognized `-arch`, `-mmacosx-version-min=11.0`) | can't check here: `aws-lc-sys v0.48.0` (`x86_64-linux-gnu-gcc` not found) |
 | `rsz-launcher-core` | can't check here: `ring v0.17.14` and `aws-lc-sys v0.48.0` (`cc`: unrecognized `-arch`, missing `CoreServices/CoreServices.h`) | can't check here: `aws-lc-sys v0.48.0` (`x86_64-linux-gnu-gcc` not found) |
 | `rsz-app` | can't check here: `aws-lc-sys v0.48.0` (`cc`: unrecognized `-arch`, missing `CoreServices/CoreServices.h`) | can't check here: `aws-lc-sys v0.48.0` (`x86_64-linux-gnu-gcc` not found) |
-| `rsz-xr` | fails compile (sibling crate in progress): `openxr_backend.rs:117-118` (`E0609`: no field `khr_d3d12_enable` on `ExtensionSet`; needs `#[cfg(windows)]`) | fails compile (same `E0609` in `openxr_backend.rs:117-118`) |
+| `rsz-xr` | checked, passes | checked, passes (one warning: `pick` of `openxr_backend/system.rs` is used on Windows only) |
+
+`rsz-render`, `rsz-xr` and `xtask` were checked again for both targets on 1 January 2027, with the memory of the card under Metal; the other rows are older.
 
 Note: `launcher/` is a separate workspace (GPUI) and requires Apple's macOS frameworks (AppKit, Metal, CoreText) to compile for `aarch64-apple-darwin`; it is checked on GitHub's `macos-15` runner in `.github/workflows/platforms.yml` and `.github/workflows/ci.yml`.
 
@@ -235,11 +237,15 @@ Note: `launcher/` is a separate workspace (GPUI) and requires Apple's macOS fram
   currently picks `Fullscreen::Exclusive` for `WindowMode::Fullscreen`. On macOS, native Spaces
   fullscreen (`Fullscreen::Borderless(monitor)`, matching C++ `application/macoswindow.mm`'s
   `toggleFullScreen:`) is preferred for Game Mode and MacBook notch safe areas.
-- **Retina sizing & scale factor (`rsz-app`)**: `crates/rsz-app/src/shell/window.rs` creates the
-  window with `PhysicalSize` and does not yet handle `WindowEvent::ScaleFactorChanged` or
-  `Cmd+Q` / trackpad pixel-delta scroll accumulation.
-- **Metal GPU memory query (`rsz-render`)**: `crates/rsz-render/src/memory.rs` (`of_card`) handles
-  Vulkan and DX12 only; on Metal it returns `None`.
+- **Retina sizing & scale factor (`rsz-app`)**: the sizes of the window are points on a Mac
+  (`crates/rsz-app/src/shell/mac.rs`), `WindowEvent::ScaleFactorChanged` is followed, and `Cmd+Q`
+  closes the game as the button of the window does: the menu winit makes by itself, which would end it
+  at once, is left out. Only the functions are tested, on Windows. The accumulation of the pixel
+  deltas of a trackpad is open.
+- **Metal GPU memory query (`rsz-render`)**: `crates/rsz-render/src/memory.rs` (`of_card`) asks for
+  `recommendedMaxWorkingSetSize`; it was compiled for the Mac and never run there.
+- **Windows beside that of the game (`rsz-app`)**: views of the world on other monitors fill them as
+  `Fullscreen::Borderless`. Never tried on a Mac, nor how they go with Spaces.
 - **MetalFX (`rsz-render`)**: `MTLFXTemporalScaler` and macOS 26 `MTLFXFrameInterpolator`
   (C++ `rendering/vulkan14/vulkan14metalfx.mm`) are not implemented yet; `Method::Fsr` runs via
   WGSL compute shaders instead.

@@ -542,6 +542,12 @@ mod tests {
             "graphics.headset_height",
             "graphics.monitor",
             "graphics.fireworks",
+            "graphics.extra_monitors",
+            "graphics.monitor_angle",
+            "graphics.extra_views",
+            "graphics.screen_windows",
+            "graphics.screen_views",
+            "graphics.panel_windows",
             "sound.captions",
             "sound.in_background",
             "sound.microphone",
@@ -558,6 +564,8 @@ mod tests {
                     SettingKind::Text { .. } => match setting.id.as_str() {
                         "graphics.fine" => vec!["".into(), "gfx.grass no".into()],
                         "realism.fine" => vec!["".into(), "physics.snow yes".into()],
+                        // their own entries have tests where they are read
+                        "graphics.extra_views" | "graphics.screen_views" => vec!["".into()],
                         _ => vec!["".into(), "another".into()],
                     },
                     SettingKind::Choice { choices } => {

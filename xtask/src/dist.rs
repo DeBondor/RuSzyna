@@ -41,6 +41,9 @@ pub struct Args {
     /// On macOS, submit to `xcrun notarytool` with APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD from the environment.
     #[arg(long, conflicts_with = "notarize_profile")]
     notarize_env: bool,
+    /// On Windows, the OpenXR loader of Khronos, which goes beside the game for players with a headset. Nothing is downloaded.
+    #[arg(long, value_name = "openxr_loader.dll")]
+    openxr_loader: Option<PathBuf>,
 }
 
 /// The programs of a package: the key in the readme for players, the crate, the program. The first is of the workspace of the launcher.
@@ -86,6 +89,14 @@ const LICENCES: [(&str, &str); 6] = [
     ),
 ];
 
+/// The loader of OpenXR, by the name the game looks for it beside itself on Windows.
+const OPENXR: &str = "openxr_loader.dll";
+/// Its licence, which goes with it alone.
+const OPENXR_LICENCE: (&str, &str) = (
+    "The OpenXR loader of Khronos, beside the game for Windows",
+    "tools/package/windows/openxr_loader-LICENSE.txt",
+);
+
 /// What the game and the launcher tell Discord with: they look for it beside them.
 const DISCORD: &str = "content/discord.toml";
 
@@ -98,6 +109,9 @@ struct Message {
 /// The command.
 pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
     let macos_post = macos_post_options(workspace, args)?;
+    // looked at before anything is built, which takes long
+    let (system, processor) = (std::env::consts::OS, std::env::consts::ARCH);
+    let openxr = openxr_loader(args.openxr_loader.as_deref(), system, processor)?;
     let engine = workspace.metadata(true)?;
     let window = if args.without_launcher {
         None
@@ -151,6 +165,14 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         println!("note: the sources of {name} hold no licence text, only its name goes into THIRD-PARTY.txt");
     }
     notices.add_files(&workspace.root, &LICENCES)?;
+    if let Some(loader) = openxr {
+        notices.add_files(&workspace.root, &[OPENXR_LICENCE])?;
+        files.push(loader);
+    } else if cfg!(windows) {
+        println!(
+            "note: this release has no {OPENXR}: a headset works only where a runtime installed it (--openxr-loader)"
+        );
+    }
     let taken_over = notices.add_taken_over(&workspace.root.join("crates"))?;
     files.push(Item::file("LICENSE", &workspace.root.join("LICENSE"))?);
     files.push(Item::text("THIRD-PARTY.txt", notices.text));
@@ -180,7 +202,6 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         files = macos::bundle(files, plist, icon);
     }
 
-    let (system, processor) = (std::env::consts::OS, std::env::consts::ARCH);
     let kind = if args.without_launcher {
         "ruszyna-server"
     } else {
@@ -227,6 +248,54 @@ pub fn run(workspace: &Workspace, args: &Args) -> Result<bool> {
         notices.crates
     );
     Ok(true)
+}
+
+/// The OpenXR loader as a file of the package, if one was given. What a headset needs is a library for the programs of the package: with any
+/// other file the game would only say that there is no OpenXR.
+fn openxr_loader(path: Option<&Path>, system: &str, processor: &str) -> Result<Option<Item>> {
+    let Some(path) = path else { return Ok(None) };
+    if system != "windows" {
+        return Err(format!(
+            "--openxr-loader is for a package for Windows: on {system} the package of the system brings the loader"
+        ));
+    }
+    let item = Item::file(OPENXR, path)?;
+    let wrong = |what: &str| Err(format!("{}: {what}", path.display()));
+    if !is_library(&item.content, processor) {
+        return wrong(&format!(
+            "this is no 64-bit DLL for {processor}, so it can't be the OpenXR loader"
+        ));
+    }
+    // the one function each loader has to give
+    let entry = b"xrGetInstanceProcAddr";
+    if !item.content.windows(entry.len()).any(|part| part == entry) {
+        return wrong("this DLL has no xrGetInstanceProcAddr, so it isn't the OpenXR loader");
+    }
+    Ok(Some(item))
+}
+
+/// Whether these are the bytes of a 64-bit library of Windows for this processor.
+fn is_library(file: &[u8], processor: &str) -> bool {
+    let machine = match processor {
+        "x86_64" => 0x8664,
+        "aarch64" => 0xaa64,
+        _ => return false,
+    };
+    let place = file
+        .get(0x3c..)
+        .and_then(|rest| rest.first_chunk())
+        .map(|bytes| u32::from_le_bytes(*bytes) as usize);
+    let Some(head) = place.and_then(|place| file.get(place..)) else {
+        return false;
+    };
+    let number = |at: usize| Some(u16::from_le_bytes(*head.get(at..)?.first_chunk()?));
+    let is_dll = number(4 + 18).is_some_and(|flags| flags & 0x2000 != 0);
+    // the optional header of a 64-bit file begins with 0x20b
+    file.starts_with(b"MZ")
+        && head.starts_with(b"PE\0\0")
+        && number(4) == Some(machine)
+        && is_dll
+        && number(24) == Some(0x20b)
 }
 
 /// Fills the names of the programs and the version into the readme for players. Notepad has read plain line ends only since 2018, so
@@ -508,9 +577,74 @@ mod tests {
         }
     }
 
+    /// The bytes of a library, with this for the processor, the flags and the kind of its optional header.
+    fn library(machine: u16, flags: u16, kind: u16) -> Vec<u8> {
+        let mut bytes = vec![0; 0x80 + 24 + 70];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x3c] = 0x80;
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        for (at, number) in [(4, machine), (22, flags), (24, kind)] {
+            bytes[0x80 + at..][..2].copy_from_slice(&number.to_le_bytes());
+        }
+        bytes.extend_from_slice(b"\0xrGetInstanceProcAddr\0");
+        bytes
+    }
+
+    #[test]
+    fn the_openxr_loader_lies_beside_the_game_with_its_licence() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("downloaded.dll");
+        std::fs::write(&path, library(0x8664, 0x2022, 0x20b)).unwrap();
+        let item = openxr_loader(Some(&path), "windows", "x86_64").unwrap().unwrap();
+        assert_eq!(item.name, "openxr_loader.dll");
+        assert_eq!(item.content, std::fs::read(&path).unwrap());
+        // the game looks for it by this name
+        let backend = root().join("crates/rsz-xr/src/openxr_backend.rs");
+        let backend = std::fs::read_to_string(backend).unwrap();
+        assert!(backend.contains(&format!("\"{}\"", item.name)));
+        let text = std::fs::read_to_string(root().join(OPENXR_LICENCE.1)).unwrap();
+        for words in ["Khronos Group", "Apache License", "END OF TERMS", "JsonCpp"] {
+            assert!(text.contains(words), "{words}");
+        }
+        // a release without it is one as well
+        assert!(openxr_loader(None, "windows", "x86_64").unwrap().is_none());
+    }
+
+    #[test]
+    fn what_is_no_openxr_loader_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("openxr_loader.dll");
+        let mut other = library(0x8664, 0x2022, 0x20b);
+        other.truncate(0x80 + 24 + 70);
+        let mut far = library(0x8664, 0x2022, 0x20b);
+        far[0x3c..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
+        for (name, bytes, word) in [
+            ("32 bits", library(0x014c, 0x2102, 0x10b), "64-bit"),
+            ("another processor", library(0xaa64, 0x2022, 0x20b), "64-bit"),
+            ("a program", library(0x8664, 0x0022, 0x20b), "64-bit"),
+            ("another library", other, "xrGetInstanceProcAddr"),
+            ("a head which isn't there", far, "64-bit"),
+            ("a page of an error", b"<html>404</html>".to_vec(), "64-bit"),
+            ("nothing", Vec::new(), "64-bit"),
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            let why = openxr_loader(Some(&path), "windows", "x86_64").err();
+            let why = why.unwrap_or_else(|| panic!("{name} is taken"));
+            assert!(
+                why.contains(word) && why.contains("openxr_loader.dll"),
+                "{name}: {why}"
+            );
+        }
+        std::fs::write(&path, library(0x8664, 0x2022, 0x20b)).unwrap();
+        for system in ["linux", "macos"] {
+            assert!(openxr_loader(Some(&path), system, "x86_64").is_err(), "{system}");
+        }
+        assert!(openxr_loader(Some(&folder.path().join("none.dll")), "windows", "x86_64").is_err());
+    }
+
     #[test]
     fn the_programs_and_the_licences_are_where_they_are_looked_for() {
-        for (name, path) in LICENCES {
+        for (name, path) in LICENCES.into_iter().chain([OPENXR_LICENCE]) {
             assert!(root().join(path).is_file(), "{name}: {path}");
         }
         for (_, name, program) in PROGRAMS {

@@ -8,6 +8,7 @@ use rsz_input::PadState;
 use rsz_render::Target;
 
 use super::{Game, State};
+use crate::apart::What;
 use crate::screens::Ask;
 use crate::text::say_with;
 
@@ -17,8 +18,8 @@ const LONG_AGO: f64 = 0.5;
 /// What becomes of a step of the game.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Seen<'t> {
-    /// A picture.
-    In(&'t Target<'t>),
+    /// A picture, and those of the windows beside it.
+    In(&'t Target<'t>, &'t [(&'t What, Target<'t>)]),
     /// None, for nobody would see it.
     Nowhere,
     /// None, for there is no graphics card.
@@ -54,7 +55,12 @@ impl Game {
 
     /// The other half: draws the picture. There is none if the target didn't come, but all else is done.
     pub fn end(&mut self, step: Step, target: Option<&Target<'_>>) {
-        self.finish(step, target.map_or(Seen::Nowhere, Seen::In));
+        self.finish(step, target.map_or(Seen::Nowhere, |target| Seen::In(target, &[])));
+    }
+
+    /// The same with the windows beside it ([`Game::apart`]). One whose picture isn't ready to be drawn into is left out, and keeps its last.
+    pub fn end_with(&mut self, step: Step, target: &Target<'_>, others: &[(&What, Target<'_>)]) {
+        self.finish(step, Seen::In(target, others));
     }
 
     /// The same without a picture, for nobody would see it: the window is folded up, or covered. Nothing but the drawing is left out. What is
@@ -109,6 +115,7 @@ impl Game {
         }
         self.poll(seconds, pads);
         self.go_on(seconds);
+        self.follow_apart(seconds);
         let asked = if self.without_card {
             // what lies on the card is gone, the letters of the interface too
             None
@@ -130,11 +137,11 @@ impl Game {
             worked,
         } = step;
         match seen {
-            Seen::In(target) => {
+            Seen::In(target, others) => {
                 self.unseen = 0.0;
                 self.pictures += 1;
                 if !self.draw_headset(Some(target), seconds) {
-                    self.draw(target, seconds);
+                    self.draw(target, seconds, others);
                 }
             }
             // the window is folded up, and somebody looks on through a headset

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use super::fine::{self, Takes};
+use super::views;
 use crate::text::{Message, plain, say};
 
 /// What a setting takes.
@@ -22,6 +23,10 @@ pub(super) enum Kind {
     Text(usize),
     /// Entries of these finer settings.
     Fine(&'static [(&'static str, Takes)]),
+    /// Views of the world on other monitors.
+    Views,
+    /// Screens of cabs in windows of their own.
+    Screens,
 }
 
 /// An entry of the list of settings.
@@ -164,6 +169,12 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("graphics.tree_simple_shadows", Kind::Switch),
     advanced("graphics.tree_fade", Kind::Switch),
     advanced("graphics.monitor", Kind::Whole(0, 16, 1)),
+    simple("graphics.extra_monitors", Kind::Switch),
+    simple("graphics.monitor_angle", Kind::Number(0.0, 90.0, 1.0)),
+    advanced("graphics.extra_views", Kind::Views),
+    simple("graphics.screen_windows", Kind::Switch),
+    advanced("graphics.screen_views", Kind::Screens),
+    simple("graphics.panel_windows", Kind::Switch),
     advanced("graphics.texture_size", Kind::Whole(64, 8192, 64)),
     advanced("graphics.pole_numbers", Kind::Switch),
     advanced("graphics.rail_joints", Kind::Switch),
@@ -286,6 +297,14 @@ impl Entry {
                 let text = value.as_str().filter(|text| text.len() <= LONGEST_FINE)?;
                 fine::checked(known, text).ok().map(Json::from)
             }
+            Kind::Views => {
+                let views = views::extra_views(value.as_str()?).ok()?;
+                Some(views::listed(&views).into())
+            }
+            Kind::Screens => {
+                let screens = views::screen_views(value.as_str()?).ok()?;
+                Some(views::listed(&screens).into())
+            }
         }
     }
 }
@@ -373,6 +392,9 @@ pub fn sections(settings: &super::Settings) -> Vec<Section> {
             Kind::Text(longest) => SettingKind::Text { longest },
             Kind::Fine(_) => SettingKind::Text {
                 longest: LONGEST_FINE,
+            },
+            Kind::Views | Kind::Screens => SettingKind::Text {
+                longest: views::LONGEST,
             },
             Kind::Whole(least, most, step) => SettingKind::Number {
                 least: least as f64,

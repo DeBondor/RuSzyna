@@ -10,6 +10,7 @@ use rsz_panels::RendererStats;
 
 use super::show::wants_wipers;
 use super::{Game, State};
+use crate::apart::Panel;
 use crate::discord::Status;
 use crate::play::{Play, Seen};
 use crate::screens::levers::Moved;
@@ -232,6 +233,11 @@ impl Game {
                 }
             }
         }
+        // a panel in a window of its own needs the same facts
+        let mut menus = std::borrow::Cow::Borrowed(&self.menus);
+        for menu in self.apart.menus() {
+            menus.to_mut().push(menu);
+        }
         let mut wanted = wanted(
             &self.windows.panels,
             (
@@ -241,7 +247,7 @@ impl Game {
                 self.phone.is_running(),
             ),
             &scene,
-            &self.menus,
+            &menus,
             self.windows.vehicle,
         );
         if self.menus.contains(&Menu::Debug) {
@@ -358,7 +364,7 @@ impl Game {
             Ask::LookAt(vehicle) => play.look_at(vehicle),
             Ask::Inspect(vehicle) => {
                 self.windows.vehicle = Some(vehicle);
-                if self.menus.last() != Some(&Menu::Vehicle) {
+                if self.menus.last() != Some(&Menu::Vehicle) && !self.apart.has(Panel::Vehicle) {
                     // on top of the list, which is there again afterwards
                     self.open(Menu::Vehicle);
                 }
@@ -390,6 +396,8 @@ impl Game {
     pub fn set_entry(&mut self, id: &str, value: &serde_json::Value) {
         if self.windows.panels.set(id, value) {
             self.save_panels();
+        } else if self.apart.set(id, value) {
+            self.keep_apart();
         } else if Wishes::has(id) {
             self.wish(id, value);
         } else if !self.pages.iter_mut().any(|page| page.set(id, value)) {
@@ -401,6 +409,8 @@ impl Game {
     pub(super) fn reset_entries(&mut self) {
         self.windows.panels.reset();
         self.save_panels();
+        self.apart.reset();
+        self.keep_apart();
         self.wishes = Wishes::default();
         self.keep_wishes();
         self.pages.iter_mut().for_each(|page| page.reset());

@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Display;
 use std::path::Path;
 
 use rsz_input::{
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
 use super::fine::{self, Takes};
+use super::views::{self, ExtraView, ScreenView};
 use super::{Settings, classic};
 use crate::text::{Level, Message, Notice, Result, say};
 
@@ -52,6 +54,8 @@ pub fn read_ini(bytes: &[u8]) -> BTreeMap<String, Vec<String>> {
 pub(super) struct Entries {
     /// By the key in small letters the number of the line and the words.
     words: BTreeMap<String, (usize, Vec<String>)>,
+    /// Those which add up, in their order.
+    each: Vec<(String, Vec<String>)>,
     asked: RefCell<BTreeSet<String>>,
     /// Those with a value which says nothing.
     wrong: RefCell<BTreeSet<String>>,
@@ -77,6 +81,9 @@ impl Entries {
                 let words: Vec<String> = words.map(str::to_owned).collect();
                 in_weather = key == "weather.manual"
                     && !words.iter().any(|word| word.eq_ignore_ascii_case("endweather"));
+                if matches!(&*key, "extraviewport" | "python.viewport") {
+                    entries.each.push((key.clone(), words.clone()));
+                }
                 entries.words.insert(key, (number, words));
             }
         }
@@ -118,6 +125,20 @@ impl Entries {
 
     fn number(&self, key: &str) -> Option<f64> {
         self.of(key, finite)
+    }
+
+    /// All the lines of a key which adds up, as the list which is kept of them. Without one which can be read there is none.
+    fn list<T: Display>(&self, key: &str, count: usize, read: impl Fn(&[&str]) -> Option<T>) -> Option<Json> {
+        self.all(key)?;
+        let mut found = Vec::new();
+        for (_, words) in self.each.iter().filter(|(own, _)| own == key) {
+            let words: Vec<&str> = words.iter().take(count).map(String::as_str).collect();
+            match read(&words).filter(|_| found.len() < views::MOST) {
+                Some(entry) => found.push(entry),
+                None => drop(self.wrong.borrow_mut().insert(key.to_owned())),
+            }
+        }
+        (!found.is_empty()).then(|| views::listed(&found).into())
     }
 
     /// Whether the first key stands below the second, so that it counts. Both may set the same.
@@ -182,6 +203,15 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     }
     take("graphics.vsync", switch("vsync"));
     take("graphics.headset", switch("vr.enabled"));
+    let views = ini.list("extraviewport", 16, ExtraView::read);
+    take("graphics.extra_monitors", views.is_some().then(|| true.into()));
+    take("graphics.extra_views", views);
+    take("graphics.screen_windows", switch("python.displaywindows"));
+    take(
+        "graphics.screen_views",
+        ini.list("python.viewport", 8, ScreenView::read),
+    );
+    take("graphics.panel_windows", switch("ui.viewports"));
     // the original draws less far to get there, and here the picture gets smaller
     take("graphics.max_fps", number("fpslimit"));
     // the original makes up to three pictures between, with the help of NVIDIA

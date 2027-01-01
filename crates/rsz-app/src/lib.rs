@@ -5,6 +5,7 @@
 //! [`world`] is the line between all of this and what runs behind it. Read its documentation first to put a simulation there.
 #![warn(missing_docs)]
 
+pub mod apart;
 pub mod camera;
 pub mod clipboard;
 pub mod content;

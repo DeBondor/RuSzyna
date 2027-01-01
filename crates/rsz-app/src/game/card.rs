@@ -51,6 +51,7 @@ impl Game {
             self.renderer.resources.keep_within(limit);
         }
         self.renderer.measure(self.numbers);
+        self.apart.forget_card();
     }
 
     /// Something the picture can't do without found no room on the graphics card. All of it has to be made anew ([`Game::rebuild`]), and from

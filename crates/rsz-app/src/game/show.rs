@@ -10,6 +10,7 @@ use rsz_render::capture::Offscreen;
 use rsz_render::{Renderer, Target};
 
 use super::{Game, Meter, State};
+use crate::apart::What;
 use crate::camera::View;
 use crate::devices::{screen, tooltip};
 use crate::play::Play;
@@ -394,6 +395,7 @@ impl Game {
         let mut sections = settings::all_sections(settings, &self.pages);
         crate::settings::rays::explain(&mut sections, self.renderer.gpu.rays());
         self.pages.drain(..2);
+        sections.extend(self.apart.section());
         if let Some(state) = self.keys_state.as_mut().filter(|_| menu == Menu::Keys) {
             state.before(&mut self.ui);
         }
@@ -424,14 +426,28 @@ impl Game {
         own.or(asked)
     }
 
-    pub(super) fn draw(&mut self, target: &Target<'_>, seconds: f64) {
+    pub(super) fn draw(&mut self, target: &Target<'_>, seconds: f64, others: &[(&What, Target<'_>)]) {
         if let Some(with_interface) = self.picture.take() {
             self.photograph(target.size, with_interface, seconds);
         }
-        self.draw_into(target, seconds, true);
+        self.draw_into(target, seconds, true, others);
+        if !others.is_empty() {
+            self.draw_apart(others, seconds);
+        }
     }
 
-    fn draw_into(&mut self, target: &Target<'_>, seconds: f64, with_interface: bool) {
+    fn draw_into(
+        &mut self,
+        target: &Target<'_>,
+        seconds: f64,
+        with_interface: bool,
+        others: &[(&What, Target<'_>)],
+    ) {
+        let views = if others.is_empty() {
+            Vec::new()
+        } else {
+            self.world_views(others)
+        };
         let gpu = self.renderer.gpu.clone();
         let fov = (self.settings.graphics.field_of_view as f32).to_radians();
         let mut background = Some(wgpu::Color::BLACK);
@@ -439,7 +455,7 @@ impl Game {
         if let State::Playing(play) | State::Surroundings(_, play) = &mut self.state
             && !self.postcard.is_taken()
         {
-            self.stats = play.draw(&mut self.renderer, target, fov, None, seconds);
+            self.stats = play.draw_with(&mut self.renderer, target, fov, seconds, &views);
             background = None;
         }
         if with_interface {
@@ -467,13 +483,13 @@ impl Game {
 
     /// Draws the last frame once more, with the interface or without it.
     pub fn picture_into(&mut self, target: &Offscreen, with_interface: bool) {
-        self.draw_into(&target.target(), 0.0, with_interface);
+        self.draw_into(&target.target(), 0.0, with_interface, &[]);
     }
 
     fn photograph(&mut self, size: (u32, u32), with_interface: bool, seconds: f64) {
         let gpu = self.renderer.gpu.clone();
         let offscreen = Offscreen::new(&gpu, size.0, size.1);
-        self.draw_into(&offscreen.target(), seconds, with_interface);
+        self.draw_into(&offscreen.target(), seconds, with_interface, &[]);
         self.save_picture(&offscreen);
     }
 

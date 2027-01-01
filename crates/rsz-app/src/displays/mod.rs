@@ -1106,6 +1106,31 @@ impl Displays {
         }))
     }
 
+    /// The screens of the player's own cab which have a picture: the number of each, the folder of the vehicle and the script. For windows of
+    /// their own.
+    pub(crate) fn own_screens(&self) -> Vec<(usize, String, String)> {
+        let cab = self.cab.as_ref().filter(|cab| cab.is_own);
+        let screens = cab.into_iter().flat_map(|cab| {
+            screens_of(&cab.kind, cab.place)
+                .enumerate()
+                .filter(|(number, screen)| {
+                    screen.target != "none"
+                        && cab
+                            .screens
+                            .get(*number)
+                            .is_some_and(|shown| shown.artist.is_some())
+                })
+                .map(|(number, screen)| (number, cab.kind.folder.to_string(), screen.script.clone()))
+        });
+        screens.collect()
+    }
+
+    /// The picture of a screen of the player's own cab, once there is one.
+    pub(crate) fn picture_of(&self, screen: usize) -> Option<TextureId> {
+        let cab = self.cab.as_ref().filter(|cab| cab.is_own)?;
+        cab.screens.get(screen)?.texture
+    }
+
     /// Delivers a UV touch from a phone directly to `screen` of the player's own cab.
     pub(crate) fn phone_touch(&mut self, screen: usize, uv: [f32; 2]) -> bool {
         let Some(cab) = self.cab.as_mut().filter(|cab| cab.is_own) else {

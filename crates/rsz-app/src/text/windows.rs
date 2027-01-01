@@ -575,6 +575,41 @@ pub(super) const TEXTS: &[(&str, &str, &str)] = &[
     ("log.missed", "missed", "pominięty"),
     ("log.passed", "passed", "minięty"),
     ("log.save_report", "Save a report", "Zapisz raport"),
+    // windows beside that of the game
+    ("apart.title", "Windows", "Okna"),
+    ("apart.on_top", "Before other windows", "Nad innymi oknami"),
+    (
+        "apart.on_top_help",
+        "The windows of the screens and the panels stay before those of other programs.",
+        "Okna ekranów i paneli zostają nad oknami innych programów.",
+    ),
+    ("apart.screen", "Screen {name}", "Ekran {name}"),
+    (
+        "apart.screen_help",
+        "This screen of the cab in a window of its own. A click works as on the screen.",
+        "Ten ekran kabiny we własnym oknie. Kliknięcie działa jak na ekranie.",
+    ),
+    (
+        "apart.panel_help",
+        "In a window of its own. It stands in the next game where you leave it.",
+        "We własnym oknie. W następnej grze stoi tam, gdzie je zostawisz.",
+    ),
+    ("apart.map", "Map", "Mapa"),
+    ("apart.timetable", "Timetable", "Rozkład jazdy"),
+    ("apart.trains", "Trains", "Pociągi"),
+    ("apart.vehicle", "Vehicle", "Pojazd"),
+    ("apart.conductor", "Conductor", "Kierownik pociągu"),
+    ("apart.task", "Task and messages", "Zadanie i komunikaty"),
+    (
+        "apart.no_monitor",
+        "The monitor {name} isn't there. The game goes on without it.",
+        "Nie ma monitora {name}. Gra działa dalej bez niego.",
+    ),
+    (
+        "apart.broken",
+        "A window couldn't be shown. The log of the game says why.",
+        "Nie udało się pokazać okna. Dziennik gry mówi dlaczego.",
+    ),
     // panels
     ("panels.title", "Panels", "Panele"),
     ("panels.off", "Hidden", "Ukryty"),

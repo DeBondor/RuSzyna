@@ -2,6 +2,7 @@
 //! A scenery which is played: the world behind the line, what of it is on the card, the camera, and the player's hands.
 
 pub mod eyes;
+pub mod views;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -40,8 +41,8 @@ use crate::world::thread::WorldThread;
 use crate::world::walking::Controls;
 use crate::world::{Act, News, Pace, Thing, WorldSound};
 use crate::xr::room::Glass;
-use eyes::BothEyes;
 use rsz_sim::record::Ended;
+use views::{Also, Pane};
 
 /// Radians for a pixel of the mouse, as in the original.
 const TURN: f64 = 0.0025;
@@ -104,6 +105,8 @@ pub struct Play {
     aspect: f32,
     /// The screen is a window into the world, this far from the eyes when the head is in the middle, metres.
     window: Option<f64>,
+    /// The picture is a screen which stands so before the eyes.
+    pane: Option<Pane>,
     /// Where the middle of the picture is then, 1 m from the eyes: to the right and up.
     shift: Vec2,
     /// How the interface is looked at with a headset, and where the player points then, from the seat.
@@ -188,6 +191,7 @@ impl Play {
             half: 0.5,
             aspect: 16.0 / 9.0,
             window: None,
+            pane: None,
             shift: Vec2::ZERO,
             glass: None,
             holds: false,
@@ -359,6 +363,11 @@ impl Play {
         self.camera.set_cab_shake(strength);
     }
 
+    /// The next picture has nothing to do with the last one.
+    pub fn is_cut(&self) -> bool {
+        self.cut
+    }
+
     /// The pace the player wants.
     pub fn pace(&self) -> Pace {
         self.pace
@@ -382,6 +391,8 @@ impl Play {
     /// Where the pointer is: from the middle of the picture to its right edge and to its top it is 1 each. Nothing: the mark in the
     /// middle is meant. `aspect` is the width of the picture by its height.
     pub fn set_pointer(&mut self, pointer: Option<Vec2>, aspect: f32) {
+        // a picture with a place of its own is as wide as that, whatever the window is
+        let aspect = self.pane.map_or(aspect, |pane| pane.aspect());
         self.aspect = aspect;
         self.pointer = pointer.map(|pointer| pointer * Vec2::new(aspect, 1.0));
     }
@@ -390,7 +401,7 @@ impl Play {
     fn aim(&self) -> DVec3 {
         let pointer = self.pointer.unwrap_or_default();
         let aside = (pointer * self.half + self.shift).as_dvec2();
-        self.shot.rotation * DVec3::new(aside.x, aside.y, -1.0).normalize()
+        self.eye_of_picture().1 * DVec3::new(aside.x, aside.y, -1.0).normalize()
     }
 
     /// The mouse holds a control and moves it: what is told of it goes on, wherever the hidden pointer is.
@@ -626,7 +637,8 @@ impl Play {
         let flat = self.flat();
         let place = pose.to_parent(mark.place.as_dvec3()) - flat.eye;
         let mut seen = flat.rotation.inverse() * place;
-        if self.glass.is_some() {
+        let aspect = self.pane.map_or(aspect, |pane| pane.aspect());
+        if self.glass.is_some() || self.pane.is_some() {
             // the middle of the sheet isn't right ahead of the eyes
             seen += flat.shift.as_dvec2().extend(0.0) * seen.z;
         }
@@ -966,7 +978,13 @@ impl Play {
         overlay: Option<&Overlay>,
         seconds: f64,
     ) -> Stats {
-        self.draw_as(renderer, target, (field_of_view, overlay), seconds, None)
+        self.draw_as(
+            renderer,
+            target,
+            (field_of_view, overlay),
+            seconds,
+            Also::Views(&[], DVec3::ZERO),
+        )
     }
 
     fn draw_as(
@@ -975,7 +993,7 @@ impl Play {
         target: &Target<'_>,
         (field_of_view, overlay): (f32, Option<&Overlay>),
         seconds: f64,
-        both: Option<&BothEyes<'_>>,
+        also: Also<'_>,
     ) -> Stats {
         let scene = Arc::clone(&self.scene);
         self.people.clear();
@@ -1008,6 +1026,14 @@ impl Play {
             (half, self.shift) = through(half, distance, self.head.offset);
         }
         self.half = half;
+        let camera = self.through_pane(Camera {
+            position: self.shot.position,
+            rotation: self.shot.rotation,
+            fov: 2.0 * half.atan(),
+            shift: self.shift,
+            near: self.nearest(),
+            ..Camera::default()
+        });
         let weather = sky::weather(&scene.weather, self.shot.position, self.stage.shelters());
         let effects = self.stage.effects();
         let emitters = effects.emitters();
@@ -1021,14 +1047,7 @@ impl Play {
             over = globe::sky(planet, self.shot.position, over);
         }
         let picture = Picture {
-            camera: Camera {
-                position: self.shot.position,
-                rotation: self.shot.rotation,
-                fov: 2.0 * half.atan(),
-                shift: self.shift,
-                near: self.nearest(),
-                ..Camera::default()
-            },
+            camera,
             time: self.time,
             elapsed: seconds as f32,
             stands: scene.pace.paused || scene.pace.speed == 0.0,
@@ -1057,10 +1076,7 @@ impl Play {
             self.stage.glass(),
         );
         let start = Instant::now();
-        let stats = match both {
-            Some(both) => both.render(renderer, picture),
-            None => renderer.render(&picture, target),
-        };
+        let stats = also.render(renderer, picture, target);
         self.costs.1 = start.elapsed().as_secs_f64();
         self.luminance = stats.luminance;
         stats
@@ -1088,6 +1104,7 @@ impl Play {
         let flat = self.flat();
         let half = match self.glass {
             Some(_) => f64::from(flat.half),
+            None if self.pane.is_some() => f64::from(flat.half),
             None => f64::from((field_of_view * 0.5).tan() / self.camera.zoom()),
         };
         let own = self.scene.player.map(|player| player.frame);
@@ -1102,7 +1119,7 @@ impl Play {
             let head = person.state.position + DVec3::Y * (person.state.height + 0.22);
             let at = self.scene.pose(person.state.frame)?.to_parent(head) - flat.eye;
             let mut seen = flat.rotation.inverse() * at;
-            if self.glass.is_some() {
+            if self.glass.is_some() || self.pane.is_some() {
                 seen += flat.shift.as_dvec2().extend(0.0) * seen.z;
             }
             let away = -seen.z;

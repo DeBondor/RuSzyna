@@ -82,8 +82,7 @@ const LEFT: &[(&str, &str)] = &[
     ),
     (
         "settings.left.missing",
-        "extraviewport isolatedtrainnumber \
-         python.displaywindows python.viewport rendercab screens.display ui.viewports wireframe",
+        "isolatedtrainnumber rendercab screens.display wireframe",
     ),
     ("settings.left.monitor", "fullscreenmonitor"),
 ];

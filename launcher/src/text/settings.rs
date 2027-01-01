@@ -44,6 +44,11 @@ pub(super) const TEXTS: super::Table = &[
     ("settings.group.phone", "Phone and tablet", "Telefon i tablet"),
     ("settings.group.screen", "Picture", "Obraz"),
     (
+        "settings.group.windows",
+        "Monitors and windows",
+        "Monitory i okna",
+    ),
+    (
         "settings.group.sharpness",
         "Sharpness and speed",
         "Ostrość i płynność",

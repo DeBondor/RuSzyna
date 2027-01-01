@@ -45,7 +45,8 @@ Then open a new terminal and run the doctor.
   `RuSzyna.app` (with `Info.plist`, `RuSzyna.icns`, `ruszyna://` links and `.scn`/`.blackbox` file types). On macOS, `--sign <IDENTITY>`
   signs the bundle (`-` for ad-hoc, or a Developer ID with hardened runtime and `--entitlements`), `--dmg` creates `<name>.dmg` and its
   `.sha256`, and `--notarize-profile <PROFILE>` or `--notarize-env` submits and staples via `xcrun notarytool`/`stapler`. `--without-launcher`
-  makes a package for a server, `--target-dir` builds elsewhere. The same programs give the same zip. The paths of your computer are
+  makes a package for a server, `--target-dir` builds elsewhere. On Windows, `--openxr-loader <openxr_loader.dll>` puts the OpenXR loader for
+  headsets beside the game, with its licence; Khronos publishes it at <https://github.com/KhronosGroup/OpenXR-SDK/releases>, and `dist` downloads nothing. The same programs give the same zip. The paths of your computer are
   kept out of the Rust code of the programs, and on Windows the runtime of C is linked in.
 
 There is no `tests/` folder here, see the top of `src/main.rs`.

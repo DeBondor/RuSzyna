@@ -2,6 +2,7 @@
 //! The game without its window: what happens goes in as [`Event`]s, pictures come out, and what the window has to do is in [`Wants`].
 //! So it runs the same behind a window, for pictures without one, and in tests.
 
+mod apart;
 mod card;
 mod frames;
 mod friends;
@@ -243,6 +244,8 @@ pub struct Game {
     goes: Option<friends::Chosen>,
     /// Optional phone / tablet local-network view (off by default).
     phone: crate::phone::Phone,
+    /// What stands in windows beside that of the game.
+    apart: apart::Apart,
     /// Who is asked for the weather of now.
     weather_service: crate::live::Service,
     /// The scenery which is loaded begins with a pause.
@@ -281,6 +284,7 @@ impl Game {
             say("fault.broken")
         })?;
         let windows = windows::Windows::new(setup.settings_dir.as_ref());
+        let apart = apart::Apart::new(setup.settings_dir.as_ref());
         let mut game = Self {
             renderer: Renderer::new(gpu, made_for(gpu, &settings, &wishes)),
             painter: Painter::new(gpu),
@@ -349,6 +353,7 @@ impl Game {
             chosen: None,
             goes: None,
             phone: crate::phone::Phone::default(),
+            apart,
         };
         game.input.set_context(Context::Walking);
         game.take_settings();
@@ -658,6 +663,7 @@ impl Game {
             sound.set_mixing(&Mixing::of(&self.settings));
             sound.set_details(&details);
         }
+        self.take_apart_settings();
         self.allow_friends();
         self.allow_hours();
         self.phone

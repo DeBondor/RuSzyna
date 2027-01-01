@@ -11,6 +11,7 @@ mod import;
 mod info;
 pub mod keys;
 mod presets;
+pub mod views;
 
 use rsz_vfs::UserDir;
 use serde::{Deserialize, Serialize};
@@ -452,6 +453,18 @@ sections! {
         tree_fade: bool = false,
         /// The screen of the computer the game fills, counted from 1; 0 for the one its window is on.
         monitor: u32 = 0,
+        /// The other monitors show the world, too.
+        extra_monitors: bool = false,
+        /// How far the monitors beside the first one are turned to the player, degrees, where `extra_views` has nothing.
+        monitor_angle: f64 = 0.0,
+        /// What each monitor shows: see [`views::ExtraView`].
+        extra_views: String = String::new(),
+        /// The screens of the cab may stand in windows of their own.
+        screen_windows: bool = false,
+        /// Those which do from the beginning: see [`views::ScreenView`].
+        screen_views: String = String::new(),
+        /// Panels may stand in windows of their own.
+        panel_windows: bool = false,
         /// The longest side of a texture, pixels: larger ones are made smaller.
         texture_size: u32 = 4096,
         /// The poles of the overhead line have their number plates.

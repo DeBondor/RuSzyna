@@ -37,7 +37,8 @@ stand-in for the runtime in `vulkan.rs`. The whole game is played with the stand
 ## Missing
 
 - **A try with a real headset**: the session, the swapchains, the actions and their bindings, the masks and the haptics of `OpenXrHeadset`.
-- The loader doesn't come with the game yet. On Windows `openxr_loader.dll` of Khronos should lie beside it, for a runtime need not install it.
+- On Windows `openxr_loader.dll` of Khronos should lie beside the game, for a runtime need not install it: a release has it only when it is made
+  with `cargo xtask dist --openxr-loader <file>`.
 - On macOS there is no headset: no runtime takes Metal.
 - DLSS and a headset with Vulkan exclude each other, since each wants to make the device.
 - Models of the controllers (`XR_FB_render_model`): they are a beam with a dot.
