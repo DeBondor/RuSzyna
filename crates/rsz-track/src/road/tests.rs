@@ -696,8 +696,8 @@ fn the_lanes_are_saved_with_the_other_tracks() {
     assert_eq!(plain.tracks().len(), 4);
     let (with, _) = build(&layout);
     assert!(
-        with.tracks()[..4].iter().all(|track| !track.lane)
-            && with.tracks()[4..].iter().all(|track| track.lane)
+        (with.tracks().iter().take(4)).all(|track| !track.lane)
+            && (with.tracks().iter().skip(4)).all(|track| track.lane)
     );
 }
 

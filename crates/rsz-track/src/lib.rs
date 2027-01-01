@@ -62,6 +62,7 @@ pub mod mesh;
 mod network;
 mod num;
 mod pantograph;
+pub mod parted;
 mod power;
 pub mod power_lines;
 pub mod rail_joints;

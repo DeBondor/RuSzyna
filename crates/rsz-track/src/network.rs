@@ -12,6 +12,7 @@ use rsz_text::{Diagnostics, Location, Severity};
 use crate::cells::Cells;
 use crate::ground::Ground;
 use crate::heat::Heat;
+use crate::parted::Parted;
 use crate::section::{Section, SectionId};
 use crate::segment::Fault;
 use crate::settings::{Buckling, Names, Settings};
@@ -38,7 +39,7 @@ pub struct Spot {
 #[derive(Clone, Debug)]
 pub struct Network {
     pub(crate) settings: Settings,
-    pub(crate) tracks: Vec<Track>,
+    pub(crate) tracks: Parted<Track>,
     pub(crate) live: Vec<TrackState>,
     /// The states of the tracks of the scenery as it was loaded.
     pub(crate) base: Vec<TrackState>,
@@ -62,6 +63,8 @@ pub struct Network {
     pub(crate) time: f64,
     pub(crate) ground: Ground,
     pub(crate) heat: Heat,
+    /// The neutral temperature of the tracks the heat can buckle, and when they do. They never change.
+    pub(crate) weak_limits: HashMap<TrackId, (f64, crate::buckle::Limits)>,
 }
 
 impl Network {
@@ -86,7 +89,7 @@ impl Network {
     pub(crate) fn empty(settings: Settings) -> Self {
         Self {
             settings,
-            tracks: Vec::new(),
+            tracks: Parted::default(),
             live: Vec::new(),
             base: Vec::new(),
             nothing: TrackState::default(),
@@ -104,6 +107,7 @@ impl Network {
             time: 0.0,
             ground: Ground::default(),
             heat: Heat::default(),
+            weak_limits: HashMap::new(),
         }
     }
 
@@ -282,13 +286,29 @@ impl Network {
 
     /// All the tracks; a [`TrackId`] is a place in the list. After those of the scenery come the ones made for vehicles which
     /// ran off the end of a track.
-    pub fn tracks(&self) -> &[Track] {
+    pub fn tracks(&self) -> &Parted<Track> {
         &self.tracks
     }
 
     /// A track.
     pub fn track(&self, track: TrackId) -> Option<&Track> {
         self.tracks.get(track.index())
+    }
+
+    /// Divides the tracks into parts which can be let go of: `part_of` gives the part of each. What changes on them, how they are
+    /// joined and where they lie stays here whole.
+    pub fn divide(&mut self, count: usize, part_of: impl Fn(&Track) -> usize) {
+        self.tracks.divide(count, |_, track| part_of(track));
+    }
+
+    /// Lets go of a part of the tracks. It comes back by itself when somebody looks at one of them.
+    pub fn release_part(&mut self, part: usize) -> bool {
+        self.tracks.release(part)
+    }
+
+    /// Whether anybody looked at a track of the part since this was asked last.
+    pub fn take_asked(&mut self, part: usize) -> bool {
+        self.tracks.take_asked(part)
     }
 
     /// The track with a name, the last one if there are several.

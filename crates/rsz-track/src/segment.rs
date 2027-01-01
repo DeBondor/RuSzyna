@@ -95,7 +95,7 @@ impl Default for Division {
 }
 
 /// The parameter of the curve at an end of an interval, and how fast it goes there.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Knot {
     t: f64,
     slope: f64,
@@ -113,7 +113,7 @@ pub enum Fault {
 }
 
 /// A path ready to be walked along.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Segment {
     start: DVec3,
     controls: [DVec3; 2],
@@ -530,6 +530,14 @@ impl Segment {
     /// Where the drawn end meets the neighbour halfway, if it does.
     pub(crate) fn joint(&self, end: usize) -> Option<(DVec3, DVec3)> {
         self.joints[end & 1]
+    }
+
+    /// Whether an end meets the neighbour just so, to the last bit.
+    pub(crate) fn is_joined_so(&self, end: usize, place: Option<(DVec3, DVec3)>, roll: f32) -> bool {
+        let bits = |place: Option<(DVec3, DVec3)>| {
+            place.map(|(point, across)| [point, across].map(|at| at.to_array().map(f64::to_bits)))
+        };
+        bits(self.joints[end & 1]) == bits(place) && self.rolls[end & 1].to_bits() == roll.to_bits()
     }
 
     /// Sets how an end meets the neighbour: the place for what is drawn, the cant for everything.

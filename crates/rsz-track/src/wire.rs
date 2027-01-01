@@ -2,7 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/Traction.cpp, scene/scene.cpp
 //! The overhead wire: its spans joined to one another, and the resistance from each to the substations which feed it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rsz_core::WireId;
 use rsz_core::glam::DVec3;
@@ -11,6 +11,7 @@ use rsz_text::{Diagnostics, Location, Severity};
 use serde::{Deserialize, Serialize};
 
 use crate::cells::{self, CELL, Cells, Key};
+use crate::parted::{Kept, Parted};
 use crate::power::{Source, SourceId, SourceState};
 
 /// Ends nearer than that on each axis are one, metres.
@@ -22,11 +23,12 @@ const LAST: u8 = 1;
 const LAST_BUT_ONE: u8 = 2;
 
 /// A span of the overhead wire.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Wire {
     /// Its name.
     pub name: Option<Name>,
     /// Where the scenery has it.
+    #[serde(with = "located")]
     pub at: Location,
     /// The ends of the contact wire.
     pub ends: [DVec3; 2],
@@ -56,6 +58,36 @@ pub struct Wire {
     /// a substation, or to another run. For drawing.
     pub feed: u8,
     last: u8,
+}
+
+/// The place in a file as plain values.
+mod located {
+    use rsz_text::Location;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(at: &Location, to: S) -> Result<S::Ok, S::Error> {
+        (&*at.file, at.line).serialize(to)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Location, D::Error> {
+        let (file, line) = <(String, u32)>::deserialize(from)?;
+        Ok(Location::new(file, line))
+    }
+}
+
+impl Kept for Wire {
+    /// Spans one after the other are of one file.
+    fn share(things: &mut [Self]) {
+        let mut known: HashSet<Name> = HashSet::new();
+        for file in things.iter_mut().map(|wire| &mut wire.at.file) {
+            match known.get(file) {
+                Some(same) => *file = same.clone(),
+                None => {
+                    known.insert(file.clone());
+                }
+            }
+        }
+    }
 }
 
 impl Wire {
@@ -137,7 +169,7 @@ pub struct PowerState {
 /// The overhead wire of a scenery and what feeds it.
 #[derive(Clone, Debug, Default)]
 pub struct Wires {
-    pub(crate) wires: Vec<Wire>,
+    pub(crate) wires: Parted<Wire>,
     names: HashMap<Name, WireId>,
     /// The spans by the cells they hang over.
     pub(crate) near: Cells,
@@ -486,8 +518,23 @@ impl Wires {
     }
 
     /// All the spans; a [`WireId`] is a place in the list.
-    pub fn wires(&self) -> &[Wire] {
+    pub fn wires(&self) -> &Parted<Wire> {
         &self.wires
+    }
+
+    /// Divides the spans into parts which can be let go of, as [`Network::divide`](crate::Network::divide) does the tracks.
+    pub fn divide(&mut self, count: usize, part_of: impl Fn(&Wire) -> usize) {
+        self.wires.divide(count, |_, wire| part_of(wire));
+    }
+
+    /// Lets go of a part of the spans. It comes back by itself when somebody looks at one of them.
+    pub fn release_part(&mut self, part: usize) -> bool {
+        self.wires.release(part)
+    }
+
+    /// Whether anybody looked at a span of the part since this was asked last.
+    pub fn take_asked(&mut self, part: usize) -> bool {
+        self.wires.take_asked(part)
     }
 
     /// A span.

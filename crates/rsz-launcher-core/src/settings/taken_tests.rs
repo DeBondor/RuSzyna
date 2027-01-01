@@ -43,6 +43,12 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
         ("blackbox no", "general.recordings", json!(false)),
         ("autosave 7", "general.autosave_minutes", json!(7)),
         ("shakefactor 0.5 0.5 0.5", "general.cab_shake", json!(0.5)),
+        ("world.regions yes", "general.regions", json!(true)),
+        (
+            "world.regions.release no",
+            "general.regions_release",
+            json!(false),
+        ),
         ("remotetimetable.port 8080", "general.phone_port", json!(8080)),
         ("fullscreen no", "graphics.window", json!("windowed")),
         ("fullscreen no\nwidth 800", "graphics.width", json!(800)),

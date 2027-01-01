@@ -84,7 +84,7 @@ impl Obstacle {
         if let Item::Model(model) = &mut entry.item {
             model.position = self.position;
         }
-        Places::find(files, &[entry]).models.pop()
+        Places::find(files, &[entry]).models.first().cloned()
     }
 }
 
@@ -214,11 +214,7 @@ impl Simulation {
         if !self.rail.leads {
             return Err(Refusal::Elsewhere);
         }
-        self.content
-            .places
-            .models
-            .get(model.index())
-            .ok_or(Refusal::NoSuchThing)?;
+        self.content.model(model).ok_or(Refusal::NoSuchThing)?;
         let mut lights = [None; 8];
         let own = lights.get_mut(usize::from(lamp)).filter(|_| state < 3);
         *own.ok_or(Refusal::Impossible)? = Some(f32::from(state));

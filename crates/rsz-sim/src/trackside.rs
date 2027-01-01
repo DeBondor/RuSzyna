@@ -32,7 +32,7 @@ pub fn point_models(content: &Content) -> (Vec<PointModel>, Vec<String>) {
         let Some(model) = &placed.point.model else {
             continue;
         };
-        for stand in placed.models(&content.network) {
+        for stand in content.with_network(|network| placed.models(network)) {
             points.push(number);
             entries.push(Entry {
                 at: Location::new(content.scenery.as_str(), 0),
@@ -59,8 +59,11 @@ pub fn point_models(content: &Content) -> (Vec<PointModel>, Vec<String>) {
         }
     }
     let places = Places::find(&content.files, &entries);
-    let models = points.into_iter().zip(places.models);
-    let models = models.map(|(point, place)| PointModel { point, place });
+    let models = points.into_iter().zip(&places.models);
+    let models = models.map(|(point, place)| PointModel {
+        point,
+        place: place.clone(),
+    });
     (models.collect(), places.missing)
 }
 

@@ -132,6 +132,8 @@ impl Terms {
             buckling: self.buckling,
             // only a test run leaves vehicles out, and it leads no session
             without_road_traffic: None,
+            // each machine chooses for itself, and whoever loads sets its own over this
+            regions: Default::default(),
         }
     }
 

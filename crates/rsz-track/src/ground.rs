@@ -461,7 +461,10 @@ impl Network {
                     Some(other) => self.meet(index, path, end, other),
                     None => (None, self.tracks[index].paths[path].design_roll(end)),
                 };
-                self.tracks[index].paths[path].set_joint(end, place, roll);
+                // a track as it was needn't be packed anew
+                if !self.tracks[index].paths[path].is_joined_so(end, place, roll) {
+                    self.tracks[index].paths[path].set_joint(end, place, roll);
+                }
             }
         }
     }

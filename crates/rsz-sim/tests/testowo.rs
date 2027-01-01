@@ -732,7 +732,7 @@ fn a_barrier_stops_people_only_while_it_is_down() {
 #[test]
 fn nobody_runs_into_what_an_event_has_hidden() {
     let content = content(DRIVE);
-    let (places, program) = (&content.places, &content.program);
+    let (models, program) = (&content.places.models, &content.program);
     let footing = &content.footing;
     let model = content.model_names["te_prz_rogatka1"];
     let state = ObjectState {
@@ -740,7 +740,7 @@ fn nobody_runs_into_what_an_event_has_hidden() {
         ..ObjectState::default()
     };
     assert!(program.moved_submodels().any(|(id, _)| id == model));
-    assert!(footing.thing(model, places, &Stance::of(None)).is_some());
-    assert!(footing.thing(model, places, &Stance::of(Some(&state))).is_none());
+    assert!(footing.thing(model, models, &Stance::of(None)).is_some());
+    assert!(footing.thing(model, models, &Stance::of(Some(&state))).is_none());
     assert!(!Stance::of(None).is_of(Some(&state)));
 }

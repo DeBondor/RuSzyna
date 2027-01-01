@@ -55,16 +55,17 @@ impl Signals {
     /// Of a scenery which is read.
     pub fn of(content: &Content) -> Self {
         let model = |id: InstanceId| {
-            let place = content.places.models.get(id.index())?;
+            let place = content.model(id)?;
             // the templates have a signal which isn't turned for trains to -z
             let way = DQuat::from_rotation_y(f64::from(place.angles.y).to_radians()) * DVec3::NEG_Z;
-            Some((place.transform.w_axis.truncate(), way))
+            Some((place.position(), way))
         };
         let named = |name: &str| content.model_names.get(name).copied();
-        Self::new(&content.program, &content.network, |signal| {
+        let model_of = |signal: &FoundSignal| {
             let lit = signal.events.iter().flat_map(|event| event.outcome.lights.keys());
             model(named(&signal.name).or_else(|| lit.copied().next())?)
-        })
+        };
+        content.with_network(|network| Self::new(&content.program, network, model_of))
     }
 
     /// `stands` gives the place and the way of the model of a signal which no track reads.

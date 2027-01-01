@@ -118,7 +118,8 @@ fn roads_of(content: &Content) -> u64 {
     for road in roads.roads() {
         add(road.name.as_bytes());
         for track in road.tracks.iter().chain(&road.links).chain(&road.turns) {
-            let length = content.network.track(*track).map_or(0.0, |track| track.length);
+            let length =
+                content.with_network(|network| network.track(*track).map_or(0.0, |track| track.length));
             add(&((length * 100.0).round() as i64).to_le_bytes());
         }
     }

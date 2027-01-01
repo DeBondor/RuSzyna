@@ -131,7 +131,7 @@ fn events_of(content: &Content, name: &str) -> impl Iterator<Item = EventId> {
 pub(super) fn thing_of(content: &Content, kind: Kind, number: u32) -> Option<Thing> {
     let (program, index) = (&content.program, number as usize);
     Some(match kind {
-        Kind::Track => Thing::of_track(content.network.track(TrackId(number))?),
+        Kind::Track => content.with_network(|network| network.track(TrackId(number)).map(Thing::of_track))?,
         Kind::Event => {
             let name = program.event_name(EventId(number))?;
             let of_name: Vec<EventId> = events_of(content, name).collect();
@@ -147,9 +147,9 @@ pub(super) fn thing_of(content: &Content, kind: Kind, number: u32) -> Option<Thi
             Thing::at(name, "", &[program.cell_position(cell)?], Vec::new())
         }
         Kind::Model => {
-            let model = content.places.models.get(index)?;
+            let model = content.model(InstanceId(number))?;
             let angles = model.angles.as_dvec3().to_array().to_vec();
-            let position = model.transform.w_axis.truncate();
+            let position = model.position();
             Thing::at(
                 model.name.as_deref(),
                 model.path.as_deref().unwrap_or_default(),
@@ -178,8 +178,8 @@ pub(super) fn thing_of(content: &Content, kind: Kind, number: u32) -> Option<Thi
             Vec::new(),
         ),
         Kind::Wire => {
-            let wire = content.wires.wire(WireId(number))?;
-            Thing::at(wire.name.as_deref(), "", &wire.ends, Vec::new())
+            let thing = |wire: &rsz_track::Wire| Thing::at(wire.name.as_deref(), "", &wire.ends, Vec::new());
+            content.with_wires(|wires| wires.wire(WireId(number)).map(thing))?
         }
         Kind::Part => {
             let (model, submodel) = program.moved_submodels().nth(index)?;

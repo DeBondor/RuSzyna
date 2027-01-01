@@ -475,6 +475,7 @@ impl Simulation {
             ground,
         );
         simulation.rail.out.clear();
+        simulation.begin_regions();
         Ok((simulation, moved.map(|moved| moved.remarks).unwrap_or_default()))
     }
 }

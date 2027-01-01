@@ -21,7 +21,13 @@ const GROUPS: &[(&str, &[Group])] = &[
         &[
             (
                 None,
-                &["general.language", "general.experience", "general.cab_shake"],
+                &[
+                    "general.language",
+                    "general.experience",
+                    "general.cab_shake",
+                    "general.regions",
+                    "general.regions_release",
+                ],
             ),
             (
                 Some("settings.group.saves"),

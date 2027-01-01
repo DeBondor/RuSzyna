@@ -54,8 +54,8 @@ impl Work {
     /// A step begins: the parts move, and the launchers are looked at. All of them see the world as it is before any function is called.
     pub fn begin_step(&mut self, rail: &mut Railway, events: &mut Events, observers: &[Observer], now: f64) {
         for (model, submodel) in self.parts.step(events.state().moment().dt) {
-            let name = rail.content.places.models.get(model.index());
-            if let Some(name) = name.and_then(|place| place.name.clone()) {
+            let name = rail.content.model(model);
+            if let Some(name) = name.and_then(|place| place.name) {
                 events.launch_named(rail, &format!("{name}.{submodel}:done"), None);
             }
         }

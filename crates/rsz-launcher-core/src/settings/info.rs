@@ -94,6 +94,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     simple("general.discord_joins", Kind::Switch),
     simple("general.phone_view", Kind::Switch),
     advanced("general.phone_port", Kind::Whole(1, 65_535, 1)),
+    advanced("general.regions", Kind::Switch),
+    advanced("general.regions_release", Kind::Switch),
     simple("graphics.quality", LEVELS),
     simple(
         "graphics.window",

@@ -132,9 +132,8 @@ impl Simulation {
                 reach.switch(&self.rail.network, *track)
             }
             Action::Click { model, .. } => {
-                let place = self.content.places.models.get(model.index());
-                let place = place.ok_or(Refusal::NoSuchThing)?;
-                reach.thing(place.transform.w_axis.truncate())
+                let place = self.content.model(*model).ok_or(Refusal::NoSuchThing)?;
+                reach.thing(place.position())
             }
             // the seat is asked about when it is taken, and orders go by the right alone; a disconnector is clicked from any view outside
             _ => Ok(()),

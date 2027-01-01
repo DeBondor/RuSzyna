@@ -5210,6 +5210,7 @@ dependencies = [
 name = "rsz-track"
 version = "0.1.0"
 dependencies = [
+ "lz4_flex",
  "postcard",
  "proptest",
  "rsz-core",

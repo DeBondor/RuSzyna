@@ -16,10 +16,11 @@ rsz-model.workspace = true
 rsz-protection.workspace = true
 rsz-scenery.workspace = true
 rsz-text.workspace = true
+lz4_flex = { version = "0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
+postcard.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-postcard.workspace = true
 proptest.workspace = true
 rsz-events.workspace = true
 rsz-vfs.workspace = true

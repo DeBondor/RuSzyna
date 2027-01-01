@@ -160,7 +160,7 @@ impl Simulation {
 
     /// The states of the lamps of a model of the scenery as they are now: 0 off, 1 on, 2 blinking. For the map of an instructor too.
     pub fn lamps_of(&self, model: InstanceId) -> Option<[f32; 8]> {
-        let place = self.content.places.models.get(model.index())?;
+        let place = self.content.model(model)?;
         let mut lamps = [0.0; 8];
         for (lamp, first) in lamps.iter_mut().zip(place.lights.iter()) {
             *lamp = *first;

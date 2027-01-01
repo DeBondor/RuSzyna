@@ -39,6 +39,10 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
 - `check` finds suspicious tracks, `rails_across` those which lie across another one and hold it in the heat, `wire_shortfall` and
   `WireAhead` how much short of a stop a train stays under the wire, `map_lines` and `map_marks` are the lines of the map.
 
+On a very long line the tracks and the wires can be divided into parts (`Network::divide`, `Wires::divide`, [`parted`](src/parted.rs)). A part
+which was let go of (`release_part`) is packed in the memory and comes back by itself when one of its tracks is asked for, so nobody can tell. What
+changes, and how the tracks are joined, always stays.
+
 Geometry never changes, but for a turntable, a buckle and a track made for who ran off the rails. What changes is small and can
 be sent over a network: `Network::save` gives the tracks which differ from the scenery, `State::since` and `apply` a difference
 of two states, `Wires::save` the state of the power sources. `Follower` and all of `Effect` can be written with serde as well.

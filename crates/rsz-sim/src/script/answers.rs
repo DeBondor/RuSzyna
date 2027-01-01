@@ -67,7 +67,7 @@ impl Asked<'_> {
             }
             Kind::Vehicle => return Some(self.rail.vehicles.vehicle(VehicleId(id))?.name().to_owned()),
             Kind::Cell => program.cell_name(MemCellId(id)),
-            Kind::Model => content.places.models.get(index)?.name.as_ref(),
+            Kind::Model => return content.model(InstanceId(id))?.name.map(|name| name.to_string()),
             Kind::Sound => content.places.sounds.get(index)?.name.as_ref(),
             Kind::Source => self.rail.wires.sources().get(index)?.name.as_ref(),
             Kind::Wire => self.rail.wires.wire(WireId(id))?.name.as_ref(),
@@ -77,14 +77,14 @@ impl Asked<'_> {
     }
 
     fn position_of(&self, kind: Kind, id: u32) -> Option<DVec3> {
-        let places = &self.rail.content.places;
+        let content = &self.rail.content;
         match kind {
             Kind::Event | Kind::Circuit | Kind::Source => None,
             Kind::Track => Some(self.rail.network.track(TrackId(id))?.middle),
             Kind::Vehicle => Some(self.rail.vehicles.vehicle(VehicleId(id))?.state.frame.position),
             Kind::Cell => self.events.program().cell_position(MemCellId(id)),
-            Kind::Model => Some(places.models.get(id as usize)?.transform.w_axis.truncate()),
-            Kind::Sound => Some(places.sounds.get(id as usize)?.position),
+            Kind::Model => Some(content.model(InstanceId(id))?.position()),
+            Kind::Sound => Some(content.places.sounds.get(id as usize)?.position),
             Kind::Wire => {
                 let [one, other] = self.rail.wires.wire(WireId(id))?.ends;
                 Some((one + other) / 2.0)
@@ -105,11 +105,11 @@ impl Asked<'_> {
 
     fn lights(&self, model: InstanceId) -> Reply {
         let content = &self.rail.content;
-        let first = content.places.models.get(model.index());
+        let first = content.model(model);
         let now = self.rail.objects.get(model).map(|state| state.lights);
         let lights = (0..8).map(|index| {
             let now = now.and_then(|lights| lights[index]);
-            let first = first.and_then(|place| place.lights.get(index).copied());
+            let first = first.as_ref().and_then(|place| place.lights.get(index).copied());
             Told::Number(now.or(first).unwrap_or_default().into())
         });
         Ok(vec![Told::List(lights.collect())])
@@ -119,9 +119,17 @@ impl Asked<'_> {
         let index = usize::from(slot).saturating_sub(1);
         let state = self.rail.objects.get(model);
         let now = state.and_then(|state| state.skins.get(index)?.clone());
-        let place = self.rail.content.places.models.get(model.index());
+        let place = self.rail.content.model(model);
         // several skins stand in one word of the scenery
-        let first = || place?.skin.as_ref()?.split('|').nth(index).map(Into::into);
+        let first = || {
+            place
+                .as_ref()?
+                .skin
+                .as_ref()?
+                .split('|')
+                .nth(index)
+                .map(Into::into)
+        };
         one(now.or_else(first).map(|skin| skin.to_string()))
     }
 

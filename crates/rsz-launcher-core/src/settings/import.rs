@@ -428,6 +428,8 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
         _ => Some("off"),
     };
     take("general.physics_log", log.map(Json::from));
+    take("general.regions", switch("world.regions"));
+    take("general.regions_release", switch("world.regions.release"));
     // `shakefactor BF RL UD`: mean of the up to three multipliers, 0 to 1
     let shake = ini.all("shakefactor").and_then(|words| {
         let mut sum = 0.0;

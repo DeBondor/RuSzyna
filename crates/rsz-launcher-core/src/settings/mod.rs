@@ -328,6 +328,10 @@ sections! {
         phone_view: bool = false,
         /// TCP port of the phone and tablet view; taken ports are skipped upwards.
         phone_port: u32 = 7424,
+        /// Only the tracks, the wires and the places of models near trains are kept ready, for very long lines.
+        regions: bool = false,
+        /// Those no train has needed for five minutes are packed again.
+        regions_release: bool = true,
     }
     /// The picture. A detail without a value goes by the quality.
     Graphics {

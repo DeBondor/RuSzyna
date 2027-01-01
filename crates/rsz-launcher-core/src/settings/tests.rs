@@ -325,6 +325,26 @@ fn cab_shake_setting_and_ini_import() {
 }
 
 #[test]
+fn the_logic_by_regions_is_off_until_it_is_asked_for() {
+    let usual = Settings::default();
+    assert!(!usual.general.regions && usual.general.regions_release);
+    for word in ["very long lines", "regionami"] {
+        let found = search(&usual, word);
+        assert!(
+            found.iter().any(|setting| setting.id == "general.regions"),
+            "{word}"
+        );
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let ini = "world.regions yes\nworld.regions.release no\n";
+    fs::write(folder.path().join("eu07.ini"), ini).unwrap();
+    let (mut imported, mut input) = (Settings::default(), InputConfig::default());
+    import(folder.path(), &mut imported, &mut input).unwrap();
+    assert!(imported.general.regions && !imported.general.regions_release);
+    assert_eq!(Settings::read(&imported.to_toml()).unwrap(), (imported, vec![]));
+}
+
+#[test]
 fn keys_are_changed_and_kept() {
     let (_folder, dir) = folder();
     let (mut config, _) = load(&dir).unwrap();

@@ -3,6 +3,7 @@
 //! Small layouts, joined and gone along.
 
 mod condition;
+mod parts;
 
 use std::collections::HashMap;
 

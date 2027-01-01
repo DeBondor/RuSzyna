@@ -117,11 +117,7 @@ fn a_line_is_put_together() {
     // the droppers end before an anchor
     assert_eq!((line.spans[0].traction.sections, span.sections), (0, 15));
     let wires = Wires::new(line.entries(), &Diagnostics::default());
-    assert!(
-        wires.wires()[1..9]
-            .iter()
-            .all(|wire| wire.links.iter().all(Option::is_some))
-    );
+    assert!((wires.wires().iter().skip(1).take(8)).all(|wire| wire.links.iter().all(Option::is_some)));
     assert_eq!(line.span_of(line.wire_of(3).unwrap()), Some(3));
 }
 

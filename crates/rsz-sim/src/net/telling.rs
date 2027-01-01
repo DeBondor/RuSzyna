@@ -162,7 +162,9 @@ impl HostBridge {
             if known.is_none() && !now.is_empty() {
                 tell(DispatchNews::Anew);
             }
-            now.changes_since(&known.unwrap_or_default()).into_iter().for_each(&mut tell);
+            now.changes_since(&known.unwrap_or_default())
+                .into_iter()
+                .for_each(&mut tell);
             self.dispatch = Some(now.clone());
         }
         for happening in &simulation.rail.out {
@@ -280,8 +282,7 @@ impl HostBridge {
                 continue;
             }
             self.parts.insert(*model, is_moving);
-            let place = simulation.content.places.models.get(model.index());
-            let place = place.map(|place| place.transform.w_axis.truncate());
+            let place = simulation.content.model(*model).map(|place| place.position());
             session.show(PARTS, model.0, place, write(&state.parts));
         }
     }

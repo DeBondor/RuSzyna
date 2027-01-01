@@ -135,6 +135,7 @@ pub fn wish(args: &GameArgs, scenery: String, cache: Option<&UserDir>) -> Wish {
         no_winter: false,
         ground_in_memory: None,
         planet: Default::default(),
+        regions: Default::default(),
         making: Making::default(),
         buckling: None,
     }

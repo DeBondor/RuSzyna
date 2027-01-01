@@ -3,6 +3,7 @@
 //! A track as it is made of what the scenery says of it. Nothing here changes while the simulation runs, but for the path
 //! of a turntable and of a track the heat has bent.
 
+use std::collections::HashSet;
 use std::f64::consts::PI;
 
 use rsz_core::glam::DVec3;
@@ -10,9 +11,11 @@ use rsz_core::{EventId, InstanceId, MemCellId, math};
 use rsz_scenery::{Buckle, Name, Path, Stretch, Surroundings, SwitchOptions, TrackKind, TrackLook, Uneven};
 use rsz_scenery::{Sleepers, Way, WeldedRail};
 use rsz_text::Location;
+use serde::{Deserialize, Serialize};
 
 use crate::buckle::Lobes;
 use crate::num::{clamp, cos32, sin32};
+use crate::parted::Kept;
 use crate::section::SectionId;
 use crate::segment::{Division, Fault, Segment, Shape};
 use crate::settings::Settings;
@@ -25,7 +28,7 @@ const RAIL_HEIGHT: f64 = 0.18;
 const STRAIGHT_WITHIN: f64 = 0.02;
 
 /// The speed limits of a switch, km/h, as the scenery gives them.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SpeedEntries {
     /// Of both paths; below -1 only of the branch. -1: none.
     pub velocity: f32,
@@ -76,7 +79,7 @@ impl SpeedEntries {
 
 /// The events a track sets off, each list in its order: of a vehicle standing on it, one leaving towards the start, and one
 /// leaving towards the end.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Events {
     /// Only by a vehicle with a driver.
     pub driven: [Vec<EventId>; 3],
@@ -96,7 +99,7 @@ impl Events {
 }
 
 /// What only a turntable or a traverser has.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Table {
     /// The model which carries it. None: it doesn't turn, and derails.
     pub model: Option<InstanceId>,
@@ -107,11 +110,12 @@ pub struct Table {
 }
 
 /// A track, a switch, a crossing of roads, a turntable, a road or a river.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Track {
     /// Its name, in lower case.
     pub name: Option<Name>,
     /// Where the scenery describes it.
+    #[serde(with = "located")]
     pub at: Option<Location>,
     /// What runs on it.
     pub way: Way,
@@ -182,6 +186,47 @@ pub struct Track {
     /// The velocity and the damage at the start.
     pub(crate) velocity: f64,
     pub(crate) damage: i32,
+}
+
+/// The place in a file as plain values.
+mod located {
+    use rsz_text::Location;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(at: &Option<Location>, to: S) -> Result<S::Ok, S::Error> {
+        at.as_ref().map(|at| (&*at.file, at.line)).serialize(to)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Location>, D::Error> {
+        let at = Option::<(String, u32)>::deserialize(from)?;
+        Ok(at.map(|(file, line)| Location::new(file, line)))
+    }
+}
+
+impl Kept for Track {
+    /// The names of files and of textures are the same ones over and over.
+    fn share(things: &mut [Self]) {
+        let mut known: HashSet<Name> = HashSet::new();
+        let mut share = |name: &mut Name| match known.get(name) {
+            Some(same) => *name = same.clone(),
+            None => {
+                known.insert(name.clone());
+            }
+        };
+        for track in things {
+            let look = track.look.iter_mut();
+            let of_look = look.flat_map(|look| [&mut look.texture, &mut look.side_texture]);
+            let others = [&mut track.switch.trackbed, &mut track.rail_profile];
+            of_look.chain(others).flatten().for_each(&mut share);
+            if let Some(at) = &mut track.at {
+                share(&mut at.file);
+            }
+            if let Some(sleepers) = &mut track.sleepers {
+                share(&mut sleepers.model);
+                sleepers.skin.iter_mut().for_each(&mut share);
+            }
+        }
+    }
 }
 
 impl Track {

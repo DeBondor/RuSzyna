@@ -55,6 +55,7 @@ use crate::load::Content;
 use crate::objects::Objects;
 use crate::people::{Folk, Player, walker_of};
 use crate::record::Records;
+use crate::regions::Regions;
 use crate::rules::Rules;
 use crate::signals::{ASKING_CELL, Dispatch};
 
@@ -109,6 +110,8 @@ pub struct Simulation {
     pub(crate) dispatch: Dispatch,
     /// The memory cell the scenery asks for routes by, if it has one.
     pub(crate) asking_cell: Option<MemCellId>,
+    /// The regions of the logic, if the scenery was read by them.
+    pub(crate) regions: Option<Regions>,
 }
 
 impl std::fmt::Debug for Simulation {
@@ -125,6 +128,7 @@ impl Simulation {
     pub fn new(content: &Arc<Content>, rules: Rules) -> Self {
         let mut simulation = Self::bare(content, content.rules_over(rules));
         simulation.begin();
+        simulation.begin_regions();
         simulation
     }
 
@@ -146,7 +150,7 @@ impl Simulation {
         };
         let mut vehicles = VehicleWorld::new(&network, physics, vehicle_settings, content.seed);
         vehicles.set_threads(rules.threads);
-        vehicles.install_buffer_stops(&network, &content.stops, &Diagnostics::default());
+        vehicles.install_buffer_stops(&network, &content.stops.entries(), &Diagnostics::default());
         let (weather, faults) = Weather::new(&content.weather, content.land.stations.clone());
         for fault in faults {
             tracing::warn!("the weather of the scenery: {fault:?}");
@@ -193,6 +197,7 @@ impl Simulation {
             closing: Vec::new(),
             dispatch: Dispatch::default(),
             asking_cell: content.program.cell(ASKING_CELL),
+            regions: (content.regions.as_ref()).map(|(layout, _)| Regions::new(layout)),
             content: Arc::clone(content),
             rules,
         }
@@ -344,6 +349,7 @@ impl Simulation {
             &self.content,
         );
         self.listen_to_drivers();
+        self.follow_regions();
         self.records.step(
             FRAME,
             &self.rail,
@@ -512,7 +518,7 @@ impl Simulation {
             if network.state(*track).set == 0 {
                 continue;
             }
-            let Some(place) = self.content.places.models.get(model.index()) else {
+            let Some(place) = self.content.model(*model) else {
                 continue;
             };
             let part = self

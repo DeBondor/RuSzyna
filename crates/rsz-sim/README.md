@@ -79,7 +79,7 @@ A frame is two steps of the physics of 0.01 s, as in the C++ (`docs/vehicle-arch
 6. switches, buckled tracks and the events they and the vehicles set off,
 7. cabs with players in them, launchers of events, scripts, then the routes and the obstacles,
 8. people, on what the vehicles and the ground are now (and the cab shake of every vehicle somebody rides in); the ground near them comes and goes,
-9. animals, what the drivers told, the black box.
+9. animals, what the drivers told, once a second the regions of the logic which are needed, the black box.
 
 The cells of the weather and the time are written five times less often, the temperature of the rails is found once a second. Trains far
 from everybody go by the light model of `rsz-vehicle`, wherever a player is, not the camera.
@@ -121,6 +121,20 @@ mode, sets the radius to 0.
 
 `cargo run --release -p rsz-sim --example traffic -- <scenery> [seconds=600] [radius=0] [log=out.txt]` tells what a scenery costs, and writes
 down when each train passed its signals and stations, so that two ways of reckoning can be compared.
+
+## Very long lines
+
+`Wish::regions` (`world.regions`, off by default) keeps the tracks, the wires and the places of the models ready only where they are needed,
+in squares of 8192 m: those around every vehicle which has a driver or moves, and around every player. A region nobody has needed for five
+minutes of the simulation is let go of (`world.regions.release`). It stays packed in the memory and comes back by itself when anybody looks
+at a thing of it: a driver who looks ahead, an event which names a track, a script, a player with the map open. So nothing has to ask
+whether a region is there, and the same drive is the same to the last bit with the regions and without (`src/regions/tests.rs`, and for a
+real scenery `cargo run --release -p rsz-sim --example regions -- <scenery>`). The models belong to the scenery and not to a simulation:
+read them with `Content::model`, not from the table, or their region stays for good.
+
+Never let go of: what changes (the switches, the limits, the vehicles on each track, the cells, the queue of the events), how the tracks are
+joined, what the events of the scenery are, and what stands nowhere. A saved drive and a session say nothing of the regions: each machine
+chooses for itself. `Simulation::regions` counts them.
 
 ## People
 
@@ -233,7 +247,7 @@ and 16 times (1.25 ms, 34.5 ms), and all that happened in `l053_poranek.scn` was
 ## Missing
 
 - The sound of a hose taken off alone on another machine: only whole couplings are heard to part.
-- **Loading the logic by regions** (L15).
+- With the logic by regions the scenery is still read whole at the start; the original also reads only the regions it needs then.
 - Of the routes: no overlap behind the last signal, no flank protection by switches beside the way, no substitute signal, and no block from
   station to station but the conditions of the scenery.
 - The original sets off the launcher of an obstacle for somebody on foot as well; here only a train with a person at its desk does.

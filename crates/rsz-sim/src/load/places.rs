@@ -2,15 +2,17 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/AnimModel.cpp (rotation_scale, Init)
 //! What stands where: the models and the sounds of a scenery, by their numbers among the entries of their kind.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rsz_core::glam::{DMat4, DQuat, DVec3, Vec3};
 use rsz_scenery::{Entry, Item, Name};
+use rsz_track::parted::{Kept, Parted};
 use rsz_vfs::Vfs;
+use serde::{Deserialize, Serialize};
 
 /// A model of the scenery. Its place in the list is its [`InstanceId`](rsz_core::InstanceId).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ModelPlace {
     /// Its name in the scenery.
     pub name: Option<Name>,
@@ -32,6 +34,42 @@ pub struct ModelPlace {
     pub lights: Arc<[f32]>,
 }
 
+impl ModelPlace {
+    /// Where it stands.
+    pub fn position(&self) -> DVec3 {
+        self.transform.w_axis.truncate()
+    }
+}
+
+/// Makes the same text one text again.
+fn share(known: &mut HashSet<Arc<str>>, text: &mut Arc<str>) {
+    match known.get(text) {
+        Some(same) => *text = Arc::clone(same),
+        None => {
+            known.insert(Arc::clone(text));
+        }
+    }
+}
+
+impl Kept for ModelPlace {
+    /// A few files stand in a scenery over and over.
+    fn share(things: &mut [Self]) {
+        let mut known = HashSet::new();
+        let dark: Arc<[f32]> = Arc::default();
+        for model in things {
+            let words = [model.name.as_mut(), model.path.as_mut(), model.skin.as_mut()];
+            let words = words.into_iter().flatten().chain([&mut model.folder]);
+            words.for_each(|word| share(&mut known, word));
+            if model.lights.is_empty() {
+                model.lights = Arc::clone(&dark);
+            }
+        }
+    }
+}
+
+/// The models of a scenery by their numbers.
+pub type Models = Parted<ModelPlace>;
+
 /// A sound of the scenery. Its place in the list is its [`SoundId`](rsz_events::SoundId).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundPlace {
@@ -49,7 +87,7 @@ pub struct SoundPlace {
 #[derive(Debug, Default)]
 pub struct Places {
     /// By their numbers.
-    pub models: Vec<ModelPlace>,
+    pub models: Models,
     /// By their numbers.
     pub sounds: Vec<SoundPlace>,
     /// Models whose files aren't there.
@@ -98,6 +136,7 @@ impl Places {
     /// Of the entries of a scenery, in their order.
     pub fn find(files: &Vfs, entries: &[Entry]) -> Self {
         let mut places = Self::default();
+        let mut models = Vec::new();
         let mut known: HashMap<Name, (Option<Arc<str>>, Arc<str>)> = HashMap::new();
         for entry in entries {
             match &entry.item {
@@ -113,7 +152,7 @@ impl Places {
                         })
                         .clone();
                     let farthest = model.node.range_max as f32;
-                    places.models.push(ModelPlace {
+                    models.push(ModelPlace {
                         name: model.node.name.clone(),
                         path,
                         folder,
@@ -134,6 +173,7 @@ impl Places {
                 _ => {}
             }
         }
+        places.models = models.into();
         places
     }
 }

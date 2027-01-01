@@ -43,6 +43,7 @@ pub mod pace;
 pub mod people;
 pub mod planet;
 pub mod record;
+pub mod regions;
 pub mod rules;
 pub mod save;
 mod script;

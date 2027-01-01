@@ -184,6 +184,11 @@ pub fn loading(wish: crate::content::Wish, settings: &Settings) -> crate::conten
             enabled: settings.graphics.globe,
             ..PlanetSettings::default()
         },
+        regions: rsz_sim::regions::Settings {
+            on: settings.general.regions,
+            release: settings.general.regions_release,
+            ..Default::default()
+        },
         making: making(&settings.graphics),
         buckling: wish.buckling.or(Some(buckling(&settings.realism.fine))),
         ..wish
@@ -450,6 +455,13 @@ mod tests {
         let simulated = chosen.of_simulation();
         assert!(!simulated.rail_joints);
         assert_eq!(simulated.buckling, Buckling::Automatic);
+        assert_eq!((simulated.regions.on, simulated.regions.release), (false, true));
+        settings.general.regions = true;
+        settings.general.regions_release = false;
+        let regions = load(crate::content::Wish::default(), &settings)
+            .of_simulation()
+            .regions;
+        assert_eq!((regions.on, regions.release), (true, false));
 
         // who visits somebody, and who goes on with a saved drive, has the tracks of that one
         let told = crate::content::Wish {

@@ -96,6 +96,8 @@ pub struct Wish {
     pub planet: PlanetSettings,
     /// Which tracks buckle in the heat. None: as the player has set it, and for a guest and a saved drive it is told.
     pub buckling: Option<rsz_track::Buckling>,
+    /// Whether what the simulation knows of the land is kept ready only near trains.
+    pub regions: rsz_sim::regions::Settings,
     /// What the player chose for how it is made.
     pub making: Making,
 }
@@ -155,6 +157,7 @@ impl Wish {
             planet: self.planet,
             rail_joints: self.making.rail_joints,
             buckling: self.buckling.unwrap_or_default(),
+            regions: self.regions,
             ..Default::default()
         }
     }

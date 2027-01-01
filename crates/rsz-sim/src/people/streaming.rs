@@ -32,10 +32,10 @@ struct Slot(Arc<OnceLock<Arc<GroundChunk>>>);
 impl Slot {
     fn wait(&self, content: &Content, cell: Cell) -> Arc<GroundChunk> {
         let make = || {
-            let chunk = content
-                .footing
-                .build(cell, &content.ground, &content.network, &content.places);
-            Arc::new(chunk)
+            let footing = &content.footing;
+            Arc::new(content.with_network(|network| {
+                content.with_models(|models| footing.build(cell, &content.ground, network, models))
+            }))
         };
         Arc::clone(self.0.get_or_init(make))
     }
@@ -78,7 +78,7 @@ impl Streaming {
         for id in near(AHEAD) {
             if self.prepared.insert(id) {
                 let content = Arc::clone(content);
-                rayon::spawn(move || content.footing.prepare(id, &content.places));
+                rayon::spawn(move || content.with_models(|models| content.footing.prepare(id, models)));
             }
         }
         let near = near(NEEDED);
@@ -99,7 +99,8 @@ impl Streaming {
                 continue;
             }
             let stance = Stance::of(state);
-            let chunk = content.footing.thing(id, &content.places, &stance).map(Arc::new);
+            let chunk = content.with_models(|models| content.footing.thing(id, models, &stance));
+            let chunk = chunk.map(Arc::new);
             match &chunk {
                 Some(chunk) => world.add_chunk(thing_id(id), Arc::clone(chunk)),
                 None => {

@@ -105,8 +105,14 @@ impl Network {
             if index >= self.tracks.len() || self.live[index].buckle.is_some() {
                 continue;
             }
-            let rise = rails - f64::from(self.tracks[index].welded.neutral);
-            if self.limits(index).decide(rise, false, 1.0) == Verdict::ByItself {
+            // kept, for this looks at tracks far from every train
+            let known = self.weak_limits.get(&track).copied();
+            let (neutral, limits) = known.unwrap_or_else(|| {
+                let found = (f64::from(self.tracks[index].welded.neutral), self.limits(index));
+                self.weak_limits.insert(track, found);
+                found
+            });
+            if limits.decide(rails - neutral, false, 1.0) == Verdict::ByItself {
                 self.buckle_naturally(track, effects);
             }
         }

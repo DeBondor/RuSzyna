@@ -2,7 +2,6 @@
 //! The animals beside the line: the machine which leads the scenery decides about them, the others are told.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use rsz_core::glam::{DVec2, DVec3};
 use rsz_core::{End, VehicleId};
@@ -16,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::desks::Desks;
 use super::railway::Railway;
 use super::sky::Sky;
-use crate::load::Content;
+use crate::load::{Content, ModelPlace};
 use crate::people::Folk;
 use crate::rules::Rules;
 
@@ -38,7 +37,6 @@ pub struct Wildlife {
     herds: Herds,
     horns: BTreeSet<VehicleId>,
     frame: u64,
-    platforms: Option<Arc<Vec<DVec3>>>,
     changes: Vec<Change>,
 }
 
@@ -55,6 +53,20 @@ pub(crate) enum WildlifeState {
 struct Fields<'a> {
     content: &'a Content,
     platforms: &'a [DVec3],
+}
+
+impl Content {
+    /// Where the platforms of the scenery stand.
+    pub(crate) fn platforms(&self) -> &[DVec3] {
+        self.platforms.get_or_init(|| {
+            self.with_models(|models| {
+                let platforms = models.iter();
+                let platforms =
+                    platforms.filter(|model| model.path.as_deref().is_some_and(is_platform_model));
+                platforms.map(ModelPlace::position).collect()
+            })
+        })
+    }
 }
 
 impl Land for Fields<'_> {
@@ -156,7 +168,6 @@ impl Wildlife {
             herds: Herds::new(),
             horns: BTreeSet::new(),
             frame: 0,
-            platforms: None,
             changes: Vec::new(),
         }
     }
@@ -207,11 +218,6 @@ impl Wildlife {
             // without anybody who drives none are put on the line, and without any nobody has to flee
             return;
         }
-        let platforms = Arc::clone(self.platforms.get_or_insert_with(|| {
-            let models = content.places.models.iter();
-            let platforms = models.filter(|model| model.path.as_deref().is_some_and(is_platform_model));
-            Arc::new(platforms.map(|model| model.transform.w_axis.truncate()).collect())
-        }));
         let noticed = notice(rail, desks, &self.horns);
         self.horns.clear();
         let ways: Vec<Option<TrackWay<'_>>> = noticed
@@ -250,7 +256,7 @@ impl Wildlife {
                 walkers: &walkers,
                 land: &Fields {
                     content,
-                    platforms: &platforms,
+                    platforms: content.platforms(),
                 },
                 sky: &heaven(sky),
             },

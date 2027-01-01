@@ -10,6 +10,7 @@ pub mod kind;
 pub mod line;
 pub mod places;
 pub mod start;
+mod stops;
 pub mod watch;
 
 use std::collections::{BTreeMap, HashMap};
@@ -19,6 +20,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use rayon::prelude::*;
+use rsz_core::glam::DVec3;
 use rsz_core::{EventId, InstanceId, MemCellId, TrackId};
 use rsz_dynamics::bufferstop::{default_rules, match_model};
 use rsz_events::{Linker, Program};
@@ -41,10 +43,13 @@ use footing::Footing;
 use ground::{GroundDetail, GroundStore};
 use kind::{Depot, KindKey};
 use places::Places;
+pub use places::{ModelPlace, Models};
 use start::{Asked, Land, Settings, Start};
 
+use crate::regions::{Layout, Reader};
 use crate::rules::Rules;
 use crate::signals::Signals;
+use stops::Stops;
 pub use watch::{Stage, Watch};
 
 use crate::planet::{Planet, PlanetSettings};
@@ -85,6 +90,8 @@ pub struct Wish {
     /// The road vehicles are left out, but for those of these names (`test.roadtraffic` of a test run without the assets): a road doesn't
     /// join the rails, so the trains neither meet nor see them. None: all vehicles are there.
     pub without_road_traffic: Option<Vec<String>>,
+    /// Whether only the tracks, the wires and the models near trains are kept ready, for very long lines.
+    pub regions: crate::regions::Settings,
 }
 
 impl Default for Wish {
@@ -104,6 +111,7 @@ impl Default for Wish {
             rail_joints: true,
             buckling: rsz_track::Buckling::default(),
             without_road_traffic: None,
+            regions: Default::default(),
         }
     }
 }
@@ -167,7 +175,9 @@ pub struct Content {
     /// The kinds of vehicles.
     pub depot: Depot,
     /// The tracks, which may name buffer stops at their ends, and the models which may be some.
-    pub(crate) stops: Vec<Entry>,
+    pub(crate) stops: Stops,
+    /// The logic by regions, if the player wants it.
+    pub(crate) regions: Option<(Layout, Reader)>,
     /// The scripts, in their order.
     pub scripts: Vec<Name>,
     /// The words of all `config` blocks, for the test mode.
@@ -196,6 +206,8 @@ pub struct Content {
     pub script_data: Option<PathBuf>,
     /// The signals, looked for as somebody asks for them first.
     pub(crate) signals: OnceLock<Signals>,
+    /// Where the platforms stand, looked for as the animals ask for them first.
+    pub(crate) platforms: OnceLock<Vec<DVec3>>,
     /// The number all chance follows from.
     pub seed: u64,
     /// The faults of files read later on.
@@ -544,7 +556,8 @@ impl Content {
             footing,
             lines,
             trains: Vec::new(),
-            stops: Vec::new(),
+            stops: Stops::default(),
+            regions: None,
             scripts: Vec::new(),
             config: Vec::new(),
             cameras: BTreeMap::new(),
@@ -562,6 +575,7 @@ impl Content {
                 .as_deref()
                 .and_then(|root| rsz_script::files::data_folder(root, &wish.scenery)),
             signals: OnceLock::new(),
+            platforms: OnceLock::new(),
             seed: wish.seed,
             diagnostics,
             report: Report::default(),
@@ -578,9 +592,9 @@ impl Content {
                     content.trains.extend(train);
                 }
                 // all tracks: their places among these are their ids
-                Item::Track(_) => content.stops.push(entry.clone()),
+                Item::Track(_) => content.stops.track(entry),
                 Item::Model(model) if match_model(&model.model, &rules).is_some() => {
-                    content.stops.push(entry.clone());
+                    content.stops.model(entry);
                 }
                 Item::Lua(name) => content.scripts.push(name.clone()),
                 Item::Config(words) => {
@@ -598,6 +612,9 @@ impl Content {
         }
         drop(entries);
         content.read_vehicles(watch);
+        if wish.regions.on {
+            content.go_by_regions(wish.regions);
+        }
         timer.note(Stage::Vehicles);
         go_on(watch)?;
         content.report = Report {
@@ -614,6 +631,35 @@ impl Content {
             "the scenery is read"
         );
         Ok(Arc::new(content))
+    }
+
+    /// Does something with the tracks as the scenery has them, on any thread and beside the simulation.
+    pub(crate) fn with_network<R>(&self, act: impl FnOnce(&Network) -> R) -> R {
+        match &self.regions {
+            Some((_, reader)) => act(&reader.network()),
+            None => act(&self.network),
+        }
+    }
+
+    /// The same with the wires.
+    pub(crate) fn with_wires<R>(&self, act: impl FnOnce(&Wires) -> R) -> R {
+        match &self.regions {
+            Some((_, reader)) => act(&reader.wires()),
+            None => act(&self.wires),
+        }
+    }
+
+    /// The same with the models.
+    pub(crate) fn with_models<R>(&self, act: impl FnOnce(&Models) -> R) -> R {
+        match &self.regions {
+            Some((_, reader)) => act(&reader.models()),
+            None => act(&self.places.models),
+        }
+    }
+
+    /// A model as the scenery has it.
+    pub fn model(&self, id: InstanceId) -> Option<ModelPlace> {
+        self.with_models(|models| models.get(id.index()).cloned())
     }
 
     /// The rules with those the scenery sets over them.

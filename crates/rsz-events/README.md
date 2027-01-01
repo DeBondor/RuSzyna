@@ -117,7 +117,8 @@ The order of the events was checked against the C++ by reading, not by running b
 
 ## Missing
 
-- Sceneries loaded by regions (`world.regions`): all events have to be there from the start.
+- Sceneries loaded by regions (`world.regions`): the events, the cells and the launchers are all there from the start; `rsz-sim` lets go of
+  tracks and wires only.
 - The messages to an external dispatcher program (`WyslijEvent`, `WyslijString`), and writing events back as text.
 - What only the test runs of the original use: draws of their own for every event (`own_draws`), and the cell `__test.result`.
 - `SignalNetwork` itself is for scripts and tests: the routes of `rsz-sim` go by the signals found in the scenery and by its own

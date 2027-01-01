@@ -25,6 +25,8 @@ mod wires;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use rsz_core::TrackId;
 use rsz_core::glam::{DVec3, Vec2, Vec3};
 use rsz_scenery::{Name, TrackKind, Way};
@@ -142,7 +144,7 @@ pub struct Mesher<'a> {
     network: &'a Network,
     textures: &'a dyn Fn(&str) -> TextureInfo,
     /// The texture of the ballast of each track.
-    ballast: Vec<Option<Name>>,
+    ballast: Arc<[Option<Name>]>,
 }
 
 /// The lengths of the textures of a track.
@@ -151,33 +153,21 @@ struct Tiles {
     ratio: f32,
 }
 
-impl<'a> Mesher<'a> {
-    /// Gets ready, with what the materials say of the textures.
-    pub fn new(network: &'a Network, textures: &'a dyn Fn(&str) -> TextureInfo) -> Self {
-        let own = |track: &Track| match track.kind {
-            TrackKind::Switch => track.switch.trackbed.clone(),
-            _ => track.look.as_ref().and_then(|look| look.side_texture.clone()),
-        };
-        let mut mesher = Self {
-            network,
-            textures,
-            ballast: network.tracks().iter().map(own).collect(),
-        };
-        // a switch, and a track beside one, has the ballast of its neighbours if it has none of its own
-        for index in 0..network.tracks().len() {
-            mesher.copy_ballast(index, None, 0);
-        }
-        mesher
-    }
+/// Finds the texture of the ballast of each track.
+struct Ballast<'a> {
+    network: &'a Network,
+    own: Vec<Option<Name>>,
+}
 
-    fn copy_ballast(&mut self, index: usize, from: Option<usize>, depth: usize) -> Option<Name> {
+impl Ballast<'_> {
+    fn copy(&mut self, index: usize, from: Option<usize>, depth: usize) -> Option<Name> {
         let track = &self.network.tracks[index];
         if track.way != Way::Rail {
             return None;
         }
         // the original doesn't stop in a ring of tracks with no ballast
-        if self.ballast[index].is_some() || depth > FARTHEST {
-            return self.ballast[index].clone();
+        if self.own[index].is_some() || depth > FARTHEST {
+            return self.own[index].clone();
         }
         let [start, end] = self.network.live[index].links[0].map(|link| link.map(|link| link.track.index()));
         let is_switch = |other: Option<usize>| {
@@ -194,13 +184,56 @@ impl<'a> Mesher<'a> {
                 .flatten()
                 .filter(|other| Some(*other) != from)
             {
-                self.ballast[index] = self.copy_ballast(other, Some(index), depth + 1);
-                if self.ballast[index].is_some() {
+                self.own[index] = self.copy(other, Some(index), depth + 1);
+                if self.own[index].is_some() {
                     break;
                 }
             }
         }
-        self.ballast[index].clone()
+        self.own[index].clone()
+    }
+}
+
+impl<'a> Mesher<'a> {
+    /// Gets ready, with what the materials say of the textures.
+    pub fn new(network: &'a Network, textures: &'a dyn Fn(&str) -> TextureInfo) -> Self {
+        let own = |track: &Track| match track.kind {
+            TrackKind::Switch => track.switch.trackbed.clone(),
+            _ => track.look.as_ref().and_then(|look| look.side_texture.clone()),
+        };
+        let mut found = Ballast {
+            network,
+            own: network.tracks().iter().map(own).collect(),
+        };
+        // a switch, and a track beside one, has the ballast of its neighbours if it has none of its own
+        for index in 0..network.tracks().len() {
+            found.copy(index, None, 0);
+        }
+        let ballast = found.own.into();
+        Self {
+            network,
+            textures,
+            ballast,
+        }
+    }
+
+    /// The same with the textures of the ballast another one found, of the same tracks joined the same way: nothing is looked at but
+    /// the tracks which are drawn.
+    pub fn with_ballast(
+        network: &'a Network,
+        textures: &'a dyn Fn(&str) -> TextureInfo,
+        ballast: Arc<[Option<Name>]>,
+    ) -> Self {
+        Self {
+            network,
+            textures,
+            ballast,
+        }
+    }
+
+    /// The textures of the ballast of all tracks, for [`Mesher::with_ballast`].
+    pub fn into_ballast(self) -> Arc<[Option<Name>]> {
+        self.ballast
     }
 
     /// The texture of the ballast of a track: its own, or that of a neighbour.

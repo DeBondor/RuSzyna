@@ -78,7 +78,8 @@ fn random_wires(random: &mut Mersenne) -> Wires {
         }
         wires.wires.push(wire);
     }
-    for wire in &mut wires.wires {
+    for number in 0..wires.wires.len() {
+        let wire = &mut wires.wires[number];
         for end in 0..2 {
             let link = random.below(count + 3);
             wire.links[end] = wire.links[end]

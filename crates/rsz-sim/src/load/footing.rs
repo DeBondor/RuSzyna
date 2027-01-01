@@ -4,7 +4,7 @@
 //! itself, made anew when it changes.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use rsz_core::InstanceId;
 use rsz_core::glam::{DVec2, DVec3, Vec3};
@@ -23,7 +23,7 @@ use rsz_walk::ground::GroundChunk;
 use rsz_walk::mesh::{Surface, Triangle};
 
 use super::ground::GroundStore;
-use super::places::Places;
+use super::places::{Models, Places};
 use crate::objects::{ObjectState, PartPose};
 
 /// The side of a square \[m\].
@@ -129,6 +129,8 @@ pub struct Footing {
     models: Mutex<HashMap<Arc<str>, Option<Arc<Model>>>>,
     shelf: Mutex<Shelf>,
     holes: Mutex<HashMap<String, bool>>,
+    /// The textures of the ballast of all tracks, found once: that looks at every track.
+    ballast: OnceLock<Arc<[Option<Name>]>>,
 }
 
 impl std::fmt::Debug for Footing {
@@ -206,6 +208,7 @@ impl Footing {
             models: Mutex::default(),
             shelf: Mutex::default(),
             holes: Mutex::default(),
+            ballast: OnceLock::new(),
         }
     }
 
@@ -222,11 +225,11 @@ impl Footing {
 
     /// A model which events hide or move, as it stands now; nothing when there is nothing to bump into. What moves lets everybody
     /// through: a barrier which comes down on somebody holds them only once it is down, and then they are let out to a side.
-    pub fn thing(&self, id: InstanceId, places: &Places, stance: &Stance) -> Option<GroundChunk> {
+    pub fn thing(&self, id: InstanceId, models: &Models, stance: &Stance) -> Option<GroundChunk> {
         if stance.hidden {
             return None;
         }
-        let place = places.models.get(id.index())?;
+        let place = models.get(id.index())?;
         let model = self.model_of(place.path.as_ref()?)?;
         let parts: Vec<(SubmodelId, &PartPose)> = stance
             .parts
@@ -263,12 +266,8 @@ impl Footing {
     }
 
     /// Reads the file of a model which events hide or move, so that nobody waits for it later.
-    pub fn prepare(&self, id: InstanceId, places: &Places) {
-        if let Some(path) = places
-            .models
-            .get(id.index())
-            .and_then(|place| place.path.as_ref())
-        {
+    pub fn prepare(&self, id: InstanceId, models: &Models) {
+        if let Some(path) = models.get(id.index()).and_then(|place| place.path.as_ref()) {
             self.model_of(path);
         }
     }
@@ -293,7 +292,7 @@ impl Footing {
     }
 
     /// Puts a square together. Takes some milliseconds, and longer when models have to be read.
-    pub fn build(&self, cell: Cell, ground: &GroundStore, network: &Network, places: &Places) -> GroundChunk {
+    pub fn build(&self, cell: Cell, ground: &GroundStore, network: &Network, models: &Models) -> GroundChunk {
         let low = DVec2::new(f64::from(cell.0), f64::from(cell.1)) * SIDE;
         let high = low + DVec2::splat(SIDE);
         let origin = DVec3::new(low.x + 0.5 * SIDE, 0.0, low.y + 0.5 * SIDE);
@@ -304,9 +303,9 @@ impl Footing {
             triangles: Vec::new(),
         };
         ground.near(low, high, |_, triangle| builder.add(triangle));
-        add_tracks(network, &mut builder);
+        add_tracks(network, self.ballast_of(network), &mut builder);
         for id in near(&self.grid, low, high) {
-            let Some(place) = places.models.get(id.index()) else {
+            let Some(place) = models.get(id.index()) else {
                 continue;
             };
             let Some(path) = &place.path else { continue };
@@ -315,6 +314,12 @@ impl Footing {
             }
         }
         GroundChunk::new(origin, builder.triangles)
+    }
+
+    /// The textures of the ballast of all tracks as the scenery has them.
+    pub(crate) fn ballast_of(&self, network: &Network) -> &Arc<[Option<Name>]> {
+        self.ballast
+            .get_or_init(|| Mesher::new(network, &|_| TextureInfo::default()).into_ballast())
     }
 
     /// The triangles of a model one can stand on or bump into.
@@ -456,13 +461,13 @@ fn is_solid(submodel: &Submodel) -> bool {
         && !matches!(submodel.animation, Animation::Billboard)
 }
 
-fn add_tracks(network: &Network, builder: &mut Builder) {
+fn add_tracks(network: &Network, ballast: &Arc<[Option<Name>]>, builder: &mut Builder) {
     let tracks = network.near(builder.origin, SIDE);
     if tracks.is_empty() {
         return;
     }
     let info = |_: &str| TextureInfo::default();
-    let mesher = Mesher::new(network, &info);
+    let mesher = Mesher::with_ballast(network, &info, Arc::clone(ballast));
     // the shape of the rails doesn't matter to feet
     let profile = RailProfile::default();
     for id in tracks {

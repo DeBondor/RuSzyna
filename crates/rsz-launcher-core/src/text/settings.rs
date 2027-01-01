@@ -445,6 +445,26 @@ pub(super) const TEXTS: super::Table = &[
         "Local TCP port used while the phone / tablet view is on (default 7424). If taken, the next free port is used.",
         "Lokalny port TCP używany przy włączonym widoku na telefon / tablet (domyślnie 7424). Jeśli zajęty, używany jest kolejny wolny.",
     ),
+    (
+        "setting.general.regions",
+        "Long lines by regions",
+        "Długie linie regionami",
+    ),
+    (
+        "setting.general.regions.help",
+        "Only the tracks, the wires and the places of models near trains are kept ready, the rest is packed. Saves memory on very long lines, and the drive goes the same. Holds from the next drive on.",
+        "Gotowe do użycia są tylko tory, sieć i położenia modeli w pobliżu pociągów, reszta jest spakowana. Oszczędza pamięć na bardzo długich liniach, a jazda przebiega tak samo. Działa od następnej jazdy.",
+    ),
+    (
+        "setting.general.regions_release",
+        "Pack regions left behind",
+        "Pakowanie opuszczonych regionów",
+    ),
+    (
+        "setting.general.regions_release.help",
+        "A region no train has needed for five minutes is packed again. Holds only for long lines by regions.",
+        "Region, którego żaden pociąg nie potrzebował od pięciu minut, jest z powrotem pakowany. Dotyczy tylko długich linii regionami.",
+    ),
     // graphics
     ("setting.graphics.quality", "Quality", "Jakość"),
     (
