@@ -9,6 +9,8 @@ use rsz_sim::trial::{TrialConfig, run_scenery};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
 const WAGON: &str = include_str!("steam/wagon.fiz");
+const SCRIPT: &str =
+    "eu07.events.event_create('throw', 0, 0, function() eu07.events.writelog('the script ran') end)";
 
 /// A line with a switch to a side track, a wagon running towards it, and a track with a stop at its end.
 fn scenery(events: &str) -> String {
@@ -43,6 +45,7 @@ fn log(events: &str, ini: &[&str]) -> String {
         std::fs::write(path, text).unwrap();
     };
     write("scenery/line.scn", &scenery(events));
+    write("scenery/line.lua", SCRIPT);
     let wagon = WAGON.replace(" Ad=0 ", " Ad=14 ");
     assert_ne!(wagon, WAGON);
     write("dynamic/a/wagon.fiz", &wagon);
@@ -121,4 +124,11 @@ fn the_start_tells_of_buffer_stops_and_zones_as_they_are_set() {
     for words in [flank, roads, "bufferstop:"] {
         assert!(!old.contains(words), "{old}");
     }
+}
+
+#[test]
+fn a_script_beside_the_scenery_is_found() {
+    let told = log("lua line.lua\n", &[]);
+    has(&told, "the script ran");
+    assert!(!told.contains("not found"), "{told}");
 }

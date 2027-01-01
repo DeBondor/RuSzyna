@@ -20,6 +20,7 @@ use super::sky::Sky;
 use crate::happening::Happening;
 use crate::load::Content;
 use crate::script::{Asked, Work};
+use crate::trial::RESULT_CELL_LAYER;
 
 /// The scripts of a running scenery with the events they made.
 pub(crate) struct Scripts {
@@ -310,7 +311,9 @@ fn folders(content: &Content) -> Folders {
     // scripts read their files below the folder of the scenery on the disk: of the add-on it is from, or of the game
     let folder = |layer: &std::sync::Arc<rsz_vfs::Layer>| layer.root().join("scenery");
     let layers = content.files.layers();
-    let mut folders = layers.iter().rev().map(folder);
+    // a run in test mode puts a scenery of its own over that, without the scripts beside it
+    let is_of_files = |layer: &&std::sync::Arc<rsz_vfs::Layer>| !layer.id().starts_with(RESULT_CELL_LAYER);
+    let mut folders = layers.iter().rev().filter(is_of_files).map(folder);
     let own = folders.find(|folder| folder.join(&content.scenery).is_file());
     Folders {
         scenery: own.or_else(|| layers.first().map(folder)),

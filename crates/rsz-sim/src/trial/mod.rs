@@ -12,6 +12,7 @@ mod tidings;
 pub(crate) mod words;
 
 pub use ini::{ParsedIni, default_test_seed, parse_ini, seed_of};
+pub(crate) use run::RESULT_CELL_LAYER;
 pub use run::{TrialConfig, TrialOutcome, run_scenery};
 pub use runner::{
     CaseRunOptions, CaseRunResult, SuiteOptions, SuiteReport, list_cases, load_case, run_case, run_cases,

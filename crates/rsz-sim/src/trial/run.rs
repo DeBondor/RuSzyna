@@ -122,6 +122,9 @@ pub struct TrialOutcome {
     pub(crate) content: Option<Arc<Content>>,
 }
 
+/// How the names of the layers begin which have nothing but a scenery with the cell of the result.
+pub(crate) const RESULT_CELL_LAYER: &str = "trial-result-cell-";
+
 /// Ensures the scenery has `__test.result` declared with `-1` before it is read by layering a temporary overlay
 /// over `files`. Returns the augmented [`Vfs`] and the temporary directory guard that keeps the overlay alive.
 pub(crate) fn with_result_cell(
@@ -149,7 +152,7 @@ pub(crate) fn with_result_cell(
     fs::write(&dest, patched).map_err(|error| format!("cannot write overlay scenery: {error}"))?;
 
     let mut layers = files.layers().to_vec();
-    let overlay_id = format!("trial-result-cell-{}", std::process::id());
+    let overlay_id = format!("{RESULT_CELL_LAYER}{}", std::process::id());
     let layer = Layer::scan(LayerSource::addon(overlay_id, dir.path()))
         .map_err(|error| format!("cannot scan overlay layer: {error}"))?;
     layers.push(Arc::new(layer));
