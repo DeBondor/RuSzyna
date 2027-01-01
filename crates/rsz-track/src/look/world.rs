@@ -62,6 +62,10 @@ pub(super) struct Rail {
     /// Where the blades end by the scenery, and how far their tips move. 0: worked out.
     pub blades: [f64; 2],
     pub joints: f64,
+    /// Where it lies along the run of its rails and which way it goes along that, if it has joints.
+    pub run: Option<(f64, f64)>,
+    /// A switch with joints at its ends.
+    pub end_joints: bool,
     /// The number of the shape of the rails.
     pub shape: usize,
     pub wear: [Wear; 2],
@@ -134,6 +138,8 @@ pub(super) struct World {
     pub rails: Vec<Rail>,
     pub memo: Vec<Memo>,
     pub shapes: Vec<RailShape>,
+    /// That of the rails, degrees Celsius.
+    pub temperature: f64,
     /// The models of sleepers and timbers.
     pub models: Vec<BeamModel>,
     /// The number of a track in the lists above.
@@ -219,18 +225,6 @@ impl World {
     /// How far under the top of the rails the tops of the beams of a track are.
     pub fn seat(&self, track: usize) -> f64 {
         self.shape(track).size.height + super::rules::PLATE
-    }
-
-    /// Where the rails of a jointed track meet, between two distances.
-    pub fn joints(&self, track: usize, low: f64, high: f64) -> Vec<f64> {
-        let rail = &self.rails[track];
-        // longer ones, and what isn't a length, stand for welded rails
-        if rail.switch || !(5.0..=60.0).contains(&rail.joints) {
-            return Vec::new();
-        }
-        let first = (low / rail.joints).ceil().max(1.0) as i64;
-        let last = (high.min(rail.length(0)) / rail.joints).floor() as i64;
-        (first..=last).map(|i| i as f64 * rail.joints).collect()
     }
 
     /// The gauge line of a rail; of a switch from behind the blades if asked for.

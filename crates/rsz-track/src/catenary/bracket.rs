@@ -122,6 +122,7 @@ impl Catenary {
         let maker = Maker {
             frame: &frame,
             skin,
+            steel: Material::steel_rope(&held.entry.skin),
             detail,
         };
         match Kind::of(held.entry.card) {
@@ -157,6 +158,8 @@ impl Catenary {
 struct Maker<'a> {
     frame: &'a Frame,
     skin: Material,
+    /// The steel ropes of it.
+    steel: Material,
     detail: Detail,
 }
 
@@ -304,13 +307,7 @@ impl Maker<'_> {
             let target = self.at(target);
             let way = (target - eye).normalize_or(frame.out);
             let from = self.insulator(builder, eye, way);
-            builder.tube(
-                Material::SteelRope,
-                from,
-                target,
-                0.005,
-                self.detail.sides(5, 3, 3),
-            );
+            builder.tube(self.steel, from, target, 0.005, self.detail.sides(5, 3, 3));
         }
     }
 }
@@ -324,7 +321,13 @@ impl Catenary {
         };
         let mut builder = Builder::new(origin);
         if anchor.own_pole {
-            guys(&mut builder, device.foot, &anchor.entry.guys, detail);
+            guys(
+                &mut builder,
+                device.foot,
+                &anchor.entry.guys,
+                &anchor.entry.skin,
+                detail,
+            );
         }
         let wreck = self.wreck(anchor);
         if wreck != Some(Wreck::Gone) {
@@ -333,6 +336,7 @@ impl Catenary {
                 detail,
                 wreck,
                 skin: self.anchor_skin(anchor),
+                steel: Material::steel_rope(&anchor.entry.skin),
                 contacts: self.contacts(anchor),
             };
             maker.build(&mut builder, anchor);
@@ -375,6 +379,8 @@ struct Tensioner<'a> {
     detail: Detail,
     wreck: Option<Wreck>,
     skin: [Material; 2],
+    /// The ropes over the pulleys.
+    steel: Material,
     /// How many contact wires there are, and the distance between them.
     contacts: [f64; 2],
 }
@@ -424,13 +430,7 @@ impl Tensioner<'_> {
             let aside = axle * (0.022 * (2.0 * f64::from(strand) - 1.0));
             for up in [PULLEY, -PULLEY] {
                 let up = DVec3::Y * up;
-                builder.tube(
-                    Material::SteelRope,
-                    fixed + up + aside,
-                    moving + up + aside,
-                    0.006,
-                    3,
-                );
+                builder.tube(self.steel, fixed + up + aside, moving + up + aside, 0.006, 3);
             }
         }
         let cut = self.wreck == Some(Wreck::Cut);
@@ -447,7 +447,7 @@ impl Tensioner<'_> {
         let at = |height: f64| drop.with_y(device.foot.y + height);
         let top = bottom + tension.stack;
         if !cut {
-            builder.tube(Material::SteelRope, drop, at(top + 0.3), 0.006, 4);
+            builder.tube(self.steel, drop, at(top + 0.3), 0.006, 4);
         }
         builder.tube(Material::Galvanised, at(bottom), at(top + 0.35), 0.016, sides);
         self.weights(builder, anchor, bottom, at);

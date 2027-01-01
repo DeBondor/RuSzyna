@@ -25,18 +25,24 @@ pub fn build(text: &str, temperature: f64) -> (Catenary, Diagnostics) {
 
 /// Of `scenery/net.txt` and the types in `data/`.
 pub fn build_from(files: &MemoryFiles, temperature: f64) -> (Catenary, Diagnostics) {
+    build_files(files, &["net.txt"], temperature)
+}
+
+/// Of several files in `scenery/`.
+pub fn build_files(files: &MemoryFiles, names: &[&str], temperature: f64) -> (Catenary, Diagnostics) {
     let diagnostics = Diagnostics::default();
-    let entry = Entry {
+    let entry = |name: &&str| Entry {
         at: Location::new("test.scn", 1),
         from: rsz_scenery::Includes::default(),
         template: None,
         group: None,
         item: Item::Catenary {
-            file: "net.txt".into(),
+            file: (*name).into(),
             place: Default::default(),
         },
     };
-    let plans = Plans::read([&entry], files, &diagnostics);
+    let entries: Vec<Entry> = names.iter().map(entry).collect();
+    let plans = Plans::read(&entries, files, &diagnostics);
     let mut faults = Vec::new();
     let types = Types::read(files, "data/", plans.types(), &mut faults);
     let at = Location::new("data", 0);
@@ -494,6 +500,39 @@ fn a_section_insulator_parts_a_chain() {
     assert_eq!((at(&mut supply, 5, 0.5), at(&mut supply, 7, 0.5)), (3400.0, 0.0));
 }
 
+/// Past several insulators the nearest one counts, whatever their order, and one without a source gives back that of the chain.
+#[test]
+fn the_source_past_section_insulators() {
+    for insulators in [
+        "insulator s2 resin other insulator s4 resin - insulator s6 resin third",
+        "insulator s6 resin third insulator s4 resin - insulator s2 resin other",
+    ] {
+        let text = whole_line(9).replace("suspensions s0", &format!("{insulators} suspensions s0"));
+        let line = quiet(&text, 10.0);
+        let chain = &line.chains[0];
+        let first = chain.entry.point_of("s0").unwrap();
+        let sources: Vec<_> = (0..8)
+            .map(|span| &*line.spans[chain.spans[first + span].unwrap()].traction.supply)
+            .collect();
+        let own = &*chain.entry.power;
+        // the span with the insulator is still that before it
+        let expected = [own, own, own, "other", "other", own, own, "third"];
+        assert_eq!(sources, expected, "{insulators}");
+    }
+}
+
+/// A substation is found whatever the case of its name, and so is a source of the scenery.
+#[test]
+fn a_source_is_found_by_its_name_in_any_case() {
+    let text = whole_line(5).replace("power pt", "power pT")
+        + "node -1 0 Pt substation at 3 0 0 voltage 3400 endsubstation";
+    let line = quiet(&text, 10.0);
+    let (mut supply, _) = supply(&line);
+    assert!(!supply.is_nominal(line.wire_of(2).unwrap()));
+    assert!((volts(&mut supply, &line, 2, 0.0) - 3400.0).abs() < 1.0);
+    assert!(supply.feed("PT").is_some());
+}
+
 #[test]
 fn dismantled_lines_have_no_wire_for_a_pantograph() {
     for (word, wired) in [
@@ -706,4 +745,35 @@ fn nodes_of_a_scenery_make_a_line_too() {
     assert_eq!(line.wire_of(0).map(|wire| wire.0), Some(5));
     let lines = PowerLines::new(&entries, &Catalog::default(), &diagnostics);
     assert_eq!((lines.lines.len(), diagnostics.len()), (1, 1));
+}
+
+/// An overlap of four poles: no pole has both chains, and the common earthing goes on all the same (#1050).
+#[test]
+fn an_earthing_goes_through_an_overlap() {
+    let text = overlap("")
+        + "node -1 0 e earthing from a0 to b5 endearthing
+           node -1 0 back earthing from b4 to a1 endearthing";
+    let line = quiet(&text, 10.0);
+    let ropes = line.ropes();
+    let of = |number: usize| ropes.spans.iter().filter(move |span| span.earthing == number);
+    // the pairs a4-a5 and b0-b1 hang over the same 60 m, so the way goes from one line of poles to the other there
+    let ends: Vec<f64> = of(0).flat_map(|span| span.ends).map(|end| end.z).collect();
+    assert_eq!((ends.first(), ends.last()), (Some(&0.0), Some(&540.0)));
+    assert!(ends.is_sorted());
+    assert!(of(1).count() >= 6);
+    // a chain which is taken down overlaps with nothing
+    let text = text.replacen("chain power one", "chain dismantled wires power one", 1);
+    assert_eq!(quiet(&text, 10.0).ropes().spans.len(), 0);
+}
+
+/// A support without a pole breaks the earthing along a chain.
+#[test]
+fn an_earthing_needs_every_pole() {
+    let text = whole_line(5) + "node -1 0 e earthing from s0 to s4 endearthing";
+    assert_eq!(quiet(&text, 10.0).ropes().spans.len(), 4);
+    let text = text.replace(
+        "pole 1611-12 2.7 0 120 endsuspension",
+        "attach 2.7 0 120 endsuspension",
+    );
+    assert_eq!(quiet(&text, 10.0).ropes().spans.len(), 0);
 }

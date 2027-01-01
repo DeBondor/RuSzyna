@@ -3,6 +3,8 @@
 //! The track as the wheels feel it: uneven, with dips at the joints of the rails, buckled, and with what one track takes over
 //! from the next one it is joined to.
 
+use std::collections::HashMap;
+
 use rsz_core::TrackId;
 use rsz_core::glam::DVec3;
 use rsz_scenery::{Side, TrackKind, Way};
@@ -36,12 +38,14 @@ struct Run {
     back: bool,
 }
 
-/// What is worked out along the joined tracks. Empty when no track is uneven.
+/// What is worked out along the joined tracks. Empty when no track is uneven, and none has joints.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Ground {
     field: Field,
     strays: Vec<Stray>,
     runs: Vec<Option<Run>>,
+    /// How long the blades of switches are, as far as it was told.
+    pub(crate) blades: HashMap<TrackId, [f64; 2]>,
 }
 
 impl Network {
@@ -66,9 +70,13 @@ impl Network {
             }
         }
         self.ground.strays = strays;
-        let mut runs = vec![None; count];
-        for index in 0..count {
-            if runs[index].is_none() && self.tracks[index].joint_depth() > 0.0 {
+        let run_on = |network: &Self, index: usize| {
+            network.tracks[index].joint_depth() > 0.0 || network.has_rail_joints(TrackId::from(index))
+        };
+        let any = (0..self.tracks.len()).any(|index| run_on(self, index));
+        let mut runs = vec![None; if any { self.tracks.len() } else { 0 }];
+        for index in 0..runs.len() {
+            if runs[index].is_none() && run_on(self, index) {
                 self.settle_run(index, &mut runs);
             }
         }
@@ -77,7 +85,7 @@ impl Network {
 
     /// The same if there is anything to work out.
     pub(crate) fn relink_uneven(&mut self) {
-        if !self.ground.strays.is_empty() {
+        if !self.ground.strays.is_empty() || !self.ground.runs.is_empty() {
             self.settle_ground();
         }
     }
@@ -159,11 +167,24 @@ impl Network {
     fn rails_onward(&self, index: usize, end: usize) -> Option<(usize, usize)> {
         let link = self.live[index].links[0][end]?;
         let other = link.track.index();
-        let track = &self.tracks[other];
-        let runs_on = other != index
-            && track.joint_depth() > 0.0
-            && track.joint_distance == self.tracks[index].joint_distance;
+        let (own, track) = (&self.tracks[index], &self.tracks[other]);
+        let dips = [own, track].map(|track| track.joint_depth() > 0.0);
+        // the joints that dip run on by themselves, as they do without the joints drawn
+        let same = if dips[0] || dips[1] {
+            dips[0] && dips[1]
+        } else {
+            [index, other]
+                .into_iter()
+                .all(|track| self.has_rail_joints(TrackId::from(track)))
+        };
+        let runs_on = other != index && same && track.joint_distance == own.joint_distance;
         runs_on.then_some((other, usize::from(link.end)))
+    }
+
+    /// Where the start of a plain track lies along the run of the rails it is part of, and which way it follows that: 1 or -1.
+    pub(crate) fn rail_run(&self, track: TrackId) -> Option<(f64, f64)> {
+        let run = self.ground.runs.get(track.index()).copied().flatten()?;
+        Some((run.origin, if run.back { -1.0 } else { 1.0 }))
     }
 
     /// Numbers the metres of the rails which run through a track, from the end of them with the lesser coordinates, so that
@@ -251,9 +272,8 @@ impl Network {
         if owner.joint_depth() <= 0.0 || rail <= 2.0 * DIP_REACH {
             return None;
         }
-        let run = self.ground.runs.get(track.index()).copied().flatten()?;
-        let way = if run.back { -1.0 } else { 1.0 };
-        Some(rail_phase(run.origin + way * distance, rail))
+        let (origin, way) = self.rail_run(track)?;
+        Some(rail_phase(origin + way * distance, rail))
     }
 
     /// How far the rails are down at the joint near a place, metres.

@@ -10,7 +10,7 @@ use super::entry::{Gantry, Suspension};
 use super::scene::{Catenary, Held, Strung};
 use super::span::plan;
 use super::support::{HINGE, Kind};
-use super::tension::{ALUMINIUM, COPPER, Device, Ends, SET_AT, Tension, TensionInput, swing};
+use super::tension::{ALUMINIUM, COPPER, Device, Ends, PULLEYS, SET_AT, Tension, TensionInput, swing};
 use super::types::LineType;
 
 impl Catenary {
@@ -43,6 +43,13 @@ impl Catenary {
         Some(sum + on.map_or(0.0, |on| plan(last, on)))
     }
 
+    /// A file by the name another one gives it: with slashes either way, in small or large letters.
+    fn file_named(&self, name: &str) -> Option<usize> {
+        let key = |name: &str| name.replace('\\', "/").to_ascii_lowercase();
+        let wanted = key(name);
+        self.files.iter().position(|file| key(file) == wanted)
+    }
+
     pub(super) fn moor(&mut self, index: usize, diagnostics: &Diagnostics) {
         let anchor = &self.anchors[index];
         let entry = &anchor.entry;
@@ -54,20 +61,38 @@ impl Catenary {
                 format!("anchor \"{}\" {what}", entry.head.name),
             );
         };
+        // the pole may stand in another file, in NEW since #1050
+        let elsewhere = !entry.file.is_empty() && (!entry.on.is_empty() || entry.portal.is_some());
+        let file = if elsewhere {
+            let Some(file) = self.file_named(&entry.file) else {
+                complain(format!(
+                    "from \"{}\" is on a pole of catenary file \"{}\", which the scenery doesn't include",
+                    self.files[anchor.file], entry.file
+                ));
+                return;
+            };
+            file
+        } else {
+            anchor.file
+        };
         let (kind, foot, own) = if !entry.on.is_empty() {
             let found = self
-                .suspension(anchor.file, &entry.on)
+                .suspension(file, &entry.on)
                 .and_then(|held| held.entry.pole.clone());
             let Some(pole) = found else {
+                let of = match &*entry.file {
+                    "" => String::new(),
+                    file => format!(" (file \"{file}\")"),
+                };
                 complain(format!(
-                    "is on the pole of suspension \"{}\", which isn't in the file or has no pole",
+                    "is on the pole of suspension \"{}\", which isn't in the file or has no pole{of}",
                     entry.on
                 ));
                 return;
             };
             (pole.kind, pole.at, false)
         } else if let Some((name, leg)) = &entry.portal {
-            let named = |(file, gantry): &&(usize, Gantry)| *file == anchor.file && gantry.head.name == *name;
+            let named = |(of, gantry): &&(usize, Gantry)| *of == file && gantry.head.name == *name;
             let found = self.gantries.iter().find(named).map(|(_, gantry)| gantry);
             let Some(gantry) = found.filter(|gantry| !gantry.masts[*leg].is_empty()) else {
                 complain(format!(
@@ -140,7 +165,11 @@ impl Catenary {
             elongation: entry.elongation,
             missing: entry.missing,
             ground: entry.ground,
-            height: entry.height,
+            height: match (entry.height > 0.0, entry.shift) {
+                (true, shift) => entry.height + shift,
+                (false, 0.0) => 0.0,
+                (false, shift) => PULLEYS + shift,
+            },
             span: length.map_or(0.0, |length| length / (count.max(2) - 1) as f64),
             aluminium: chain.is_some_and(|(chain, _)| chain.entry.material == "al"),
         };
@@ -151,9 +180,9 @@ impl Catenary {
             size.depth_at(tension.height)
         };
         let rope_height = match (entry.rope_height > 0.0, support) {
-            (true, _) => entry.rope_height,
+            (true, _) => entry.rope_height + entry.shift,
             (false, Some(support)) if holds[1] => tension.height + (support[1].y - support[0].y),
-            (false, Some(support)) => support[1].y - foot.y,
+            (false, Some(support)) => support[1].y - foot.y + entry.shift,
             (false, None) => tension.height + line.height,
         };
         let mut device = Device {

@@ -125,6 +125,16 @@ impl SourceState {
         self.fast_open || self.slow_open
     }
 
+    /// How long the breaker has been open \[s\], from the last time it opened (`FuseTimer`).
+    pub fn timer(&self) -> f64 {
+        self.timer
+    }
+
+    /// How often the fast breaker has opened in a row (`FuseCounter`).
+    pub fn openings(&self) -> i32 {
+        self.openings
+    }
+
     /// Ends a step of the physics. Gives how long a breaker which has just opened stays open, seconds.
     pub fn step(&mut self, source: &Source, dt: f64) -> Option<f64> {
         let mut opened = None;
@@ -258,5 +268,9 @@ mod tests {
         }
         assert!(state.fast_open && !state.slow_open);
         assert_eq!(state.draw(&source, 2.0), 0.0);
+        // it opened once, and its time begins anew with every step under load
+        assert_eq!((state.timer(), state.openings()), (0.0, 1));
+        state.step(&source, 0.02);
+        assert_eq!((state.timer(), state.openings()), (0.02, 1));
     }
 }

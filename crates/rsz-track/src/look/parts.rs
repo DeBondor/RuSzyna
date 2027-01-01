@@ -3,8 +3,11 @@
 
 use rsz_core::glam::{Vec2, Vec3, vec2, vec3};
 
-use super::{Level, Mesh, SleeperKind, Surface};
+use super::joints::PlateRoom;
+use super::shape::RailShape;
+use super::{Level, Mesh, RailMeasures, SleeperKind, Surface};
 use crate::mesh::Vertex;
+use crate::rail_joints::HALF_PLATE;
 
 /// A thing drawn in many places. Its frame has `y` up; what `x` and `z` are is said at each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -147,14 +150,9 @@ impl Shape {
                 mesh.bolt(vec3(0.03, 0.07, 0.0), Vec3::X, 0.013, 0.03, 0.4);
             }
             Self::Fishplates => {
-                for (web, side) in [(0.0445_f32, 1.0_f32), (0.0285, -1.0)] {
-                    let plate = [web, web + side * 0.02];
-                    let (low, high) = (plate[0].min(plate[1]), plate[0].max(plate[1]));
-                    mesh.block(vec3(low, -0.143, -0.4), vec3(high, -0.053, 0.4), 0.3);
-                    for z in [-0.32, -0.19, -0.065, 0.065, 0.19, 0.32] {
-                        let from = vec3(web + side * 0.02, -0.098, z);
-                        mesh.bolt(from, Vec3::X * side, 0.017, 0.022, 0.4);
-                    }
+                let shape = RailShape::new(&RailMeasures::E60);
+                for room in shape.plates().into_iter().flatten() {
+                    mesh.fishplate(&room);
                 }
             }
         }
@@ -195,6 +193,58 @@ impl Mesh {
         self.face(&[c(0, 0, 0), c(0, 0, 1), c(0, 1, 1), c(0, 1, 0)], steel);
         self.face(&[c(0, 0, 1), c(1, 0, 1), c(1, 1, 1), c(0, 1, 1)], steel);
         self.face(&[c(0, 0, 0), c(0, 1, 0), c(1, 1, 0), c(1, 0, 0)], steel);
+    }
+
+    /// A fishplate with its bolts, as the original makes it where it has no model of one: from the web under the head, down the outer face
+    /// with its waist for the bolts, to the web over the foot.
+    fn fishplate(&mut self, room: &PlateRoom) {
+        let steel = |shade: f32| move |at: Vec3| vec2(shade, (at.x + at.y + at.z) * 2.0);
+        let (top, foot) = (room.top.as_vec2(), room.foot.as_vec2());
+        let (side, face, depth) = (room.side as f32, room.face as f32, room.depth as f32);
+        let (half, height, waist) = (HALF_PLATE as f32, top.y - foot.y, 0.5 * depth);
+        let outline = [
+            vec2(0.0, top.x),
+            vec2(depth, top.y),
+            vec2(depth, top.y - 0.22 * height),
+            vec2(waist, top.y - 0.30 * height),
+            vec2(waist, foot.y + 0.30 * height),
+            vec2(depth, foot.y + 0.22 * height),
+            vec2(depth, foot.y),
+            vec2(0.0, foot.x),
+        ];
+        let point = |index: usize, along: f32| vec3(face + side * outline[index].x, outline[index].y, along);
+        // against the clock as seen from outside on either side of the web
+        let mut add = |mut corners: [Vec3; 4], outward: Vec3| {
+            if (corners[1] - corners[0])
+                .cross(corners[2] - corners[0])
+                .dot(outward)
+                < 0.0
+            {
+                corners.reverse();
+            }
+            self.face(&corners, steel(0.3));
+        };
+        for i in 0..outline.len() - 1 {
+            let way = outline[i + 1] - outline[i];
+            let corners = [
+                point(i, -half),
+                point(i + 1, -half),
+                point(i + 1, half),
+                point(i, half),
+            ];
+            add(corners, vec3(-side * way.y, way.x, 0.0));
+        }
+        for end in [-half, half] {
+            for corners in [[0, 1, 2, 3], [0, 3, 4, 7], [7, 4, 5, 6]] {
+                add(corners.map(|index| point(index, end)), Vec3::Z * end);
+            }
+        }
+        // the nuts outside, the heads inside
+        let bolt = if side > 0.0 { 0.022 } else { 0.016 };
+        for along in [-0.2885, -0.1059, 0.1059, 0.2885] {
+            let from = vec3(face + side * waist, 0.5 * (top.y + foot.y), along);
+            self.bolt(from, Vec3::X * side, 0.021, bolt, 0.4);
+        }
     }
 
     /// A triangle in the plane of `x` and `y`, as thick along `z` as twice what its corners say.

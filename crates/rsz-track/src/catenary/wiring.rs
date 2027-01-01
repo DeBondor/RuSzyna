@@ -103,6 +103,8 @@ pub struct Bridge {
     pub ends: [SpanEnd; 2],
     /// How it stands.
     pub state: Switch,
+    /// Of the cable between the ends, over that of the contacts, ohms.
+    pub resistance: f64,
 }
 
 /// A circuit, and where the spans are in it.
@@ -447,7 +449,9 @@ impl Builder<'_> {
             let ends = bridge.ends.map(|(span, end)| self.node(2 * span + end));
             match bridge.state {
                 Switch::Closed => {
-                    self.wiring.circuit.add_branch(ends, SWITCH, None);
+                    self.wiring
+                        .circuit
+                        .add_branch(ends, SWITCH + bridge.resistance, None);
                 }
                 Switch::Earthed => self.earth(&bridge.name, ends[1]),
                 Switch::Open => {}

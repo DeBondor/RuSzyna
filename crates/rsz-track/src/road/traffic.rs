@@ -481,7 +481,7 @@ impl SpawnState {
         effects.push(RoadEffect::Put {
             vehicle: entry.vehicle,
             track: lane,
-            distance: distance + entry.half_length,
+            distance,
             velocity: spawn.velocity,
         });
         let varied = f64::from(spawn.variation) * self.rng.range(-1.0, 1.0);

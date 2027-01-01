@@ -165,19 +165,34 @@ impl SweepDefinition {
                     .collect();
             }
             "anchor" => {
-                self.side_anchor = match words.word("the anchor of the side").as_str() {
+                let unknown = |words: &mut Words<'_>, anchor: &str| {
+                    let anchor = shown(anchor);
+                    words.problem(format!("unknown anchor \"{anchor}\", the origin is taken"));
+                };
+                let side = words.word("the anchor of the side");
+                self.side_anchor = match side.as_str() {
                     "near" => SideAnchor::Near,
                     "far" => SideAnchor::Far,
                     "centre" => SideAnchor::Centre,
                     "point" => SideAnchor::Point,
-                    _ => SideAnchor::Origin,
+                    // an entry which ends here is told already
+                    "origin" | "" => SideAnchor::Origin,
+                    _ => {
+                        unknown(words, &side);
+                        SideAnchor::Origin
+                    }
                 };
-                self.height_anchor = match words.word("the anchor of the height").as_str() {
+                let height = words.word("the anchor of the height");
+                self.height_anchor = match height.as_str() {
                     "bottom" => HeightAnchor::Bottom,
                     "top" => HeightAnchor::Top,
                     "edge" => HeightAnchor::Edge,
                     "point" => HeightAnchor::Point,
-                    _ => HeightAnchor::Origin,
+                    "origin" | "" => HeightAnchor::Origin,
+                    _ => {
+                        unknown(words, &height);
+                        HeightAnchor::Origin
+                    }
                 };
             }
             "point" => self.point = words.point("the point of the model"),

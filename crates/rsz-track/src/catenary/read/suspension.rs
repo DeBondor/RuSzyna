@@ -4,12 +4,12 @@
 
 use std::collections::HashSet;
 
-use super::{FOUNDATION, GUY, MOST_GUYS, Reader, guy, is_foundation, number, point};
+use super::{FOUNDATION, GUY, MOST_GUYS, PLATE, Reader, guy, is_foundation, number, plate_number, point};
 use crate::catenary::entry::{Condition, Head, Pole, Suspension};
 use crate::words::shown;
 
 /// The properties of a suspension: its values go up to the next one of these.
-const KEYWORDS: [&str; 43] = [
+const KEYWORDS: [&str; 46] = [
     "support",
     "scheme",
     "messenger",
@@ -48,9 +48,12 @@ const KEYWORDS: [&str; 43] = [
     "dismantled_turn",
     "dismantled_tilt",
     "sign",
+    "sign2",
     "pole_lift",
     "guy",
     "foundation",
+    "foundation_lift",
+    "number",
     "endsuspension",
     "node",
 ];
@@ -222,7 +225,7 @@ impl Reader<'_, '_> {
                 };
                 (
                     entry.condition.is_some(),
-                    "\"dismantled\" needs one of: intact, wires, looted, poles, construction, messenger_only",
+                    "\"dismantled\" needs one of: intact, wires, looted, poles, construction, messenger_only, bare",
                 )
             }
             "dismantled_steady" => (
@@ -258,6 +261,25 @@ impl Reader<'_, '_> {
                     "\"sign\" needs an indicator (we1, we2a, we3a, we4a-c, we8a-c, we9a-b), then optionally the texture variant, \"back\" and \"above\"",
                 )
             }
+            "sign2" => {
+                // as the first one, without "back": it faces the other way always
+                let good = match list {
+                    [sign] => SIGNS.contains(sign),
+                    [sign, more] => SIGNS.contains(sign) && ["1", "2", "3", "above"].contains(more),
+                    [sign, variant, "above"] => SIGNS.contains(sign) && ["1", "2", "3"].contains(variant),
+                    _ => false,
+                };
+                entry.sign2 = if good { list[0].to_owned() } else { String::new() };
+                (
+                    good,
+                    "\"sign2\" needs an indicator (we1, we2a, we3a, we4a-c, we8a-c, we9a-b), then optionally the texture variant and \"above\"",
+                )
+            }
+            "number" => {
+                let number = plate_number(list);
+                entry.number = number.or(entry.number);
+                (number.is_some(), PLATE)
+            }
             "foundation" => (is_foundation(list), FOUNDATION),
             "guy" => {
                 let guy = guy(list).filter(|_| entry.guys.len() < MOST_GUYS);
@@ -287,6 +309,13 @@ impl Reader<'_, '_> {
                     &mut entry.pole_lift,
                     [-3.0, 3.0],
                     "\"pole_lift\" needs one number of metres, up to 3: the pole raised (+) or lowered (-) against the rail head",
+                );
+            }
+            "foundation_lift" => {
+                return limited(
+                    &mut entry.foundation_lift,
+                    [-3.0, 3.0],
+                    "\"foundation_lift\" needs one number of metres, up to 3: the cast foundation raised (+) or lowered (-) against the pole",
                 );
             }
             "stay_shift" => {

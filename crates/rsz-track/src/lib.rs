@@ -64,6 +64,7 @@ mod num;
 mod pantograph;
 mod power;
 pub mod power_lines;
+pub mod rail_joints;
 pub mod road;
 mod section;
 mod segment;

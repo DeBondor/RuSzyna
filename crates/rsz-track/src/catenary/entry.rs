@@ -32,6 +32,17 @@ pub struct Guy {
     pub insulated: bool,
 }
 
+/// The number on the plate of a support (BN-69/9317-75): `number <km> <sequence> [manual]`, in NEW since #1050.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlateNumber {
+    /// The kilometre of the line, 0 to 9999.
+    pub km: u32,
+    /// The number of the support in it, 1 to 999.
+    pub sequence: u32,
+    /// Given by hand: the editor of the original leaves it alone.
+    pub manual: bool,
+}
+
 /// What is left of a line which is being taken down, or put up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Condition {
@@ -57,7 +68,8 @@ impl Condition {
             "intact" => Self::Whole,
             "wires" => Self::NoWires,
             "looted" => Self::Looted,
-            "poles" => Self::PolesOnly,
+            // the original leaves the mounts on the pole with the first of these; here neither has them
+            "poles" | "bare" => Self::PolesOnly,
             "construction" => Self::Construction,
             "messenger_only" => Self::MessengerOnly,
             _ => return None,
@@ -167,6 +179,12 @@ pub struct Suspension {
     pub sign: String,
     /// The stays of the pole.
     pub guys: Vec<Guy>,
+    /// The second sign on it.
+    pub sign2: String,
+    /// The foundation of the pole stands so much higher than the pole has it, metres.
+    pub foundation_lift: f64,
+    /// The number plate of the pole.
+    pub number: Option<PlateNumber>,
 }
 
 /// A section insulator in a chain.
@@ -353,6 +371,8 @@ pub struct Anchor {
     pub on: String,
     /// The portal and the leg of it, 0 or 1, it is on instead.
     pub portal: Option<(String, usize)>,
+    /// The file that suspension or portal is in. Empty: the one of the anchor.
+    pub file: String,
     /// Where the wires come from.
     pub toward: DVec3,
     /// Metres to the place the wires are held fast at.
@@ -369,6 +389,8 @@ pub struct Anchor {
     pub height: f64,
     /// The height of the messenger on a fixed one, metres. 0: that at the last pole.
     pub rope_height: f64,
+    /// The whole device is so much higher on the pole, metres.
+    pub shift: f64,
     /// What is left of it. None: as the chain says.
     pub wreck: Option<Wreck>,
     /// The insulators to the wires: `new`, `old`, `messenger` or `contact` for old ones on that wire alone, or as they fit.
@@ -379,6 +401,10 @@ pub struct Anchor {
     pub pole_lift: f64,
     /// The stays of its own pole.
     pub guys: Vec<Guy>,
+    /// The foundation of its own pole stands so much higher than the pole has it, metres.
+    pub foundation_lift: f64,
+    /// Its number. The original draws no plate of it.
+    pub number: Option<PlateNumber>,
 }
 
 impl Default for Anchor {
@@ -393,6 +419,7 @@ impl Default for Anchor {
             pole: Pole::default(),
             on: String::new(),
             portal: None,
+            file: String::new(),
             toward: DVec3::ZERO,
             distance: 700.0,
             colours: Default::default(),
@@ -401,11 +428,14 @@ impl Default for Anchor {
             ground: -0.5,
             height: 0.0,
             rope_height: 0.0,
+            shift: 0.0,
             wreck: None,
             insulators: String::new(),
             skin: String::new(),
             pole_lift: 0.0,
             guys: Vec::new(),
+            foundation_lift: 0.0,
+            number: None,
         }
     }
 }
@@ -429,6 +459,10 @@ pub struct Gantry {
     pub skin: String,
     /// The stays of the legs.
     pub guys: [Vec<Guy>; 2],
+    /// The beam lies the other way round. Both ends of it are the same here.
+    pub reversed: bool,
+    /// The number on the plates of its legs.
+    pub number: Option<PlateNumber>,
 }
 
 /// The holder of an earthing rope on one pole, where it isn't the usual one.
@@ -514,7 +548,7 @@ pub struct Disconnector {
     pub state: Switch,
     /// The chain and the suspension of the first place.
     pub from: [String; 2],
-    /// Those of the second one, or `cable`.
+    /// Those of the second one, or `cable` and the disconnector the cable goes to, `-` for that of a feeder.
     pub to: [String; 2],
     /// The card of what is drawn of it. Empty: nothing.
     pub card: String,
@@ -549,9 +583,14 @@ impl Default for Disconnector {
 }
 
 impl Disconnector {
-    /// It leads to the cable of a feeder.
+    /// It leads to a cable: that of a feeder, or one to another disconnector.
     pub fn is_feeder(&self) -> bool {
         self.to[0] == "cable"
+    }
+
+    /// The disconnector its cable is written to go to. None: that of a feeder, or there is no cable.
+    pub fn cable_to(&self) -> Option<&str> {
+        (self.is_feeder() && self.to[1] != "-").then_some(&*self.to[1])
     }
 }
 

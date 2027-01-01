@@ -3,8 +3,8 @@
 // utilities/utilities.cpp
 //! The names of materials, and where their files are.
 
-/// The extensions of textures, in the order they are looked for.
-pub const TEXTURE_EXTENSIONS: [&str; 8] = ["dds", "ktx2", "tga", "ktx", "png", "bmp", "jpg", "tex"];
+/// The extensions of textures, in the order they are looked for. `.ktx` isn't among them any more (#1143).
+pub const TEXTURE_EXTENSIONS: [&str; 7] = ["dds", "ktx2", "tga", "png", "bmp", "jpg", "tex"];
 
 /// What a name stands for.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

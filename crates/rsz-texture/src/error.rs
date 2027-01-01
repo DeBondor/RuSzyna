@@ -10,7 +10,7 @@ use crate::format::{Container, PixelFormat};
 pub enum Error {
     /// The content is none of the known kinds of files.
     #[error(
-        "not a texture this program reads (dds, ktx2, ktx, tga, png, jpg, bmp or tex): it begins with {0:02x?}"
+        "not a texture this program reads (dds, ktx2, tga, png, jpg, bmp or tex): it begins with {0:02x?}"
     )]
     NotRecognised(Vec<u8>),
     /// The file ends before its header does.

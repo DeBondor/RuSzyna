@@ -2,8 +2,8 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/Texture.cpp (texture_bank::create, find_on_disk)
 
 /// The extensions a texture is looked for with, the first found wins. The names in the files of the game say nothing of
-/// what is on the disk: `skin.bmp` is mostly `skin.dds`.
-pub const EXTENSIONS: [&str; 9] = ["dds", "ktx2", "tga", "ktx", "png", "bmp", "jpg", "jpeg", "tex"];
+/// what is on the disk: `skin.bmp` is mostly `skin.dds`. `.ktx` isn't among them any more (#1143).
+pub const EXTENSIONS: [&str; 8] = ["dds", "ktx2", "tga", "png", "bmp", "jpg", "jpeg", "tex"];
 
 /// What the letters after the colon of a texture's name ask for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

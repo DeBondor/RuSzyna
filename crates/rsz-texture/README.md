@@ -1,6 +1,6 @@
 # rsz-texture
 
-Reads the textures of the game into data a graphics card takes directly: `.dds`, `.ktx2`, `.ktx`, `.tga`, `.png`, `.jpg`, `.bmp` and the
+Reads the textures of the game into data a graphics card takes directly: `.dds`, `.ktx2`, `.tga`, `.png`, `.jpg`, `.bmp` and the
 old `.tex`. It follows `model/Texture.cpp` of the original in what is accepted, how pictures are oriented and which are
 translucent.
 
@@ -20,8 +20,8 @@ let png = thumbnail_file(path, 256, &Options::default())?.to_png()?; // for the 
 - **Orientation.** The data begins with the bottom row of the picture, which is `v = 0` of the models. Upload it as it is
   and use the coordinates of the models as they are, also with wgpu. Only `Image`s from `thumbnail` begin with the top row.
 - **KTX2:** the levels as they are or packed with zstd, BC1 to BC7 and plain RGBA and BGRA. The file says itself whether its
-  first row is the top one; one which doesn't goes by `Options::dds_top_first`. Of `.ktx` only ETC1 and ETC2 are read, as in
-  the original, and always decoded, since graphics cards of computers don't take them.
+  first row is the top one; one which doesn't goes by `Options::dds_top_first`. The older
+  `.ktx` isn't read any more, nor looked for, as in the original since #1143.
 - **Formats.** BC1 to BC7 stay compressed, the rest becomes RGBA8. sRGB or linear is the choice of the material
   (`Options::color` matters only to generated levels); BC4, BC5 and BC6H are always linear.
 - **Mip levels** of the file are used; plain texels without any get a chain, averaged in linear light. A compressed texture
@@ -50,7 +50,7 @@ let png = thumbnail_file(path, 256, &Options::default())?.to_png()?; // for the 
 
 ## Tests
 
-`cargo test -p rsz-texture`; the decoders are compared with the crates `bcdec_rs` and `texture2ddecoder` on random blocks.
+`cargo test -p rsz-texture`; the decoders are compared with the crate `bcdec_rs` on random blocks.
 `tests/khronos.rs` has the cases of `test_ktx2.cpp` and what a hostile file may try. On the installed game:
 `cargo test --release -p rsz-texture --test installation -- --ignored --nocapture`.
 

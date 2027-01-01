@@ -370,8 +370,8 @@ pub(super) const MESSAGES: &[Said] = &[
     // rsz-texture
     said(
         "texture.unknown",
-        "not a texture this program reads (dds, ktx2, ktx, tga, png, jpg, bmp or tex): it begins with {bytes}",
-        "to nie jest tekstura żadnego z czytanych rodzajów (dds, ktx2, ktx, tga, png, jpg, bmp, tex); zaczyna się od {bytes}",
+        "not a texture this program reads (dds, ktx2, tga, png, jpg, bmp or tex): it begins with {bytes}",
+        "to nie jest tekstura żadnego z czytanych rodzajów (dds, ktx2, tga, png, jpg, bmp, tex); zaczyna się od {bytes}",
     ),
     said(
         "texture.header-short",

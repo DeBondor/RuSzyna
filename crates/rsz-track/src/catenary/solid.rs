@@ -34,6 +34,28 @@ impl Wear {
     }
 }
 
+/// How a steel rope has aged. A new one is [`Material::SteelRope`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum RopeAge {
+    /// Grey and matt.
+    Used,
+    /// Dark, with rust on it.
+    Old,
+    /// Rusted through.
+    Extreme,
+}
+
+/// How the paint of a number plate shines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Gloss {
+    /// New.
+    New,
+    /// Painted again on an old pole.
+    Repainted,
+    /// Matt.
+    Matt,
+}
+
 /// What a wire or its clamps are made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Substance {
@@ -54,6 +76,12 @@ pub enum Material {
     Fitting(Substance, Wear),
     /// A steel rope.
     SteelRope,
+    /// A steel rope which isn't new any more.
+    AgedSteel(RopeAge),
+    /// The yellow of a number plate.
+    NumberPlate(Gloss),
+    /// The black of its digits.
+    NumberDigits(Gloss),
     /// Zinc-coated steel: tubes and small parts.
     Galvanised,
     /// The painted steel of poles and portals.
@@ -150,6 +178,23 @@ impl Material {
         }
     }
 
+    /// A steel rope with fittings of a texture. The ropes age with the fittings since #1050, they were always new before.
+    pub fn steel_rope(fittings: &str) -> Self {
+        const NET: &str = "siec_trakcyjna/siec";
+        // another texture than one of the net is that of a pole or a portal, and the fittings are the usual new ones
+        if !fittings.starts_with(NET) || fittings.len() == NET.len() {
+            Self::SteelRope
+        } else if fittings.contains("extreme") {
+            Self::AgedSteel(RopeAge::Extreme)
+        } else if fittings.contains("_old") {
+            Self::AgedSteel(RopeAge::Old)
+        } else if fittings.contains("_used") {
+            Self::AgedSteel(RopeAge::Used)
+        } else {
+            Self::SteelRope
+        }
+    }
+
     /// How it looks.
     pub fn look(self) -> Look {
         let metal = |substance: Substance, wear: Wear, fitting: usize| {
@@ -159,6 +204,15 @@ impl Material {
             Self::Wire(substance, wear) => metal(substance, wear, 0),
             Self::Fitting(substance, wear) => metal(substance, wear, 1),
             Self::SteelRope => look([0.56, 0.57, 0.58], 0.8, 0.30, 0.20),
+            Self::AgedSteel(RopeAge::Used) => look([0.46, 0.46, 0.45], 0.6, 0.18, 0.10),
+            Self::AgedSteel(RopeAge::Old) => look([0.33, 0.30, 0.27], 0.35, 0.10, 0.04),
+            Self::AgedSteel(RopeAge::Extreme) => look([0.34, 0.22, 0.14], 0.15, 0.06, 0.02),
+            Self::NumberPlate(Gloss::New) => look([0.95, 0.78, 0.02], 0.0, 0.65, 0.10),
+            Self::NumberPlate(Gloss::Repainted) => look([0.90, 0.74, 0.04], 0.0, 0.35, 0.05),
+            Self::NumberPlate(Gloss::Matt) => look([0.86, 0.71, 0.06], 0.0, 0.12, 0.02),
+            Self::NumberDigits(Gloss::New) => look([0.03; 3], 0.0, 0.65, 0.10),
+            Self::NumberDigits(Gloss::Repainted) => look([0.04; 3], 0.0, 0.35, 0.05),
+            Self::NumberDigits(Gloss::Matt) => look([0.05; 3], 0.0, 0.12, 0.02),
             Self::Galvanised => look([0.60, 0.61, 0.62], 0.7, 0.30, 0.20),
             Self::PaintedSteel => look([0.42, 0.45, 0.45], 0.1, 0.25, 0.10),
             Self::Concrete => look([0.62, 0.61, 0.58], 0.0, 0.08, 0.02),
@@ -242,6 +296,11 @@ impl Builder {
             self.shapes.len() - 1
         });
         &mut self.shapes[index]
+    }
+
+    /// A flat triangle, its corners counter-clockwise seen from where the normal points to.
+    pub(super) fn triangle(&mut self, material: Material, corners: [DVec3; 3], normal: DVec3) {
+        self.face(material, corners.map(|corner| (corner, normal, Vec2::ZERO)));
     }
 
     /// Corners which go round counter-clockwise, with a normal each, as a fan.

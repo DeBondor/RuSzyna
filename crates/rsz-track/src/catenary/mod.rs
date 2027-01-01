@@ -29,6 +29,8 @@ pub mod types;
 pub mod wiring;
 
 mod bracket;
+mod bypass;
+mod digits;
 mod factors;
 mod hang;
 mod look;
@@ -36,6 +38,7 @@ mod moor;
 mod overlap;
 mod places;
 mod plans;
+mod plates;
 mod poles;
 mod read;
 mod ropes;

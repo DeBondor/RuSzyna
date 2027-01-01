@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The state of the tracks: uneven ones, cants, buckles, snow, damage and friction.
 
+use rsz_scenery::WeldedRail;
+
 use super::*;
+use crate::rail_joints::JointOf;
 
 /// A line of uneven tracks with a switch in it, laid both ways.
 fn uneven_line(value: &str) -> Layout {
@@ -65,6 +68,78 @@ fn the_joints_run_on_over_tracks_laid_both_ways() {
             "{name} {distance}"
         );
     }
+}
+
+/// PR 199: even tracks have joints too, which run on like those which dip, and a switch has some at its ends and behind its blades.
+#[test]
+fn joints_of_even_tracks_run_on_and_switches_have_their_own() {
+    let mut layout = Layout::default();
+    for (name, from, to) in [("a", 0.0, 40.0), ("b", 90.0, 40.0), ("welded", 90.0, 170.0)] {
+        layout.plain(name, at(0.0, from), at(0.0, to)).joint_distance = 25.0;
+    }
+    let Item::Track(track) = &mut layout.entries[2].item else {
+        unreachable!()
+    };
+    track.welded = Some(WeldedRail::default());
+    layout
+        .plain("before", at(50.0, -60.0), at(50.0, 0.0))
+        .joint_distance = 25.0;
+    layout.switch("points", at(50.0, 0.0)).joint_distance = 12.0;
+    layout
+        .plain("after", at(50.0, 30.0), at(50.0, 90.0))
+        .joint_distance = 999.0;
+    let network = layout.build();
+    let id = |network: &Network, name: &str| network.find(name).unwrap();
+    for (name, distance, z) in [("a", 30.0, 30.0), ("b", 0.0, 90.0), ("b", 45.0, 45.0)] {
+        let phase = network.joint_phase(id(&network, name), distance).unwrap();
+        assert!((phase - z % 25.0).abs() < 1e-6, "{name} {distance} {phase}");
+        // nothing dips, so the wheels are told nothing by the older one
+        assert_eq!(network.rail_phase(id(&network, name), distance), None);
+    }
+    for name in ["welded", "after", "points"] {
+        assert_eq!(network.joint_phase(id(&network, name), 20.0), None, "{name}");
+    }
+    assert_eq!(network.joint_of_switch(id(&network, "before"), 0, 59.0), None);
+    // louder in the cold, and as before where there is none
+    let clatter = |name: &str, heat: f64| network.joint_clatter(id(&network, name), heat);
+    assert_eq!((clatter("a", 45.0), clatter("welded", -20.0)), (0.5, 1.0));
+    assert!((clatter("a", -20.0) - 0.5 - 0.5 * 18.6875 / 7.0).abs() < 1e-9);
+
+    let (mut network, _) = layout.build_with(Settings {
+        switch_joints: true,
+        ..Settings::default()
+    });
+    let points = id(&network, "points");
+    let phase = |network: &Network, distance| network.joint_phase(points, distance);
+    // 65 % of 30 m for a blade nobody knows better
+    assert_eq!(
+        (phase(&network, 10.0), phase(&network, 20.5)),
+        (Some(0.0), Some(1.0))
+    );
+    network.set_blade_lengths([(points, [8.0, 9.0])]);
+    assert_eq!(
+        (phase(&network, 7.0), phase(&network, 21.0)),
+        (Some(0.0), Some(1.0))
+    );
+    let see = |track: &str, path, distance| {
+        let joint = network
+            .joint_of_switch(id(&network, track), path, distance)
+            .unwrap();
+        assert_eq!((joint.switch, joint.solid), (points, false));
+        (joint.of, (joint.at * 1e6).round() / 1e6)
+    };
+    assert_eq!(see("before", 0, 59.5), (JointOf::Start, -0.5));
+    assert_eq!(see("points", 0, 0.5), (JointOf::Start, 0.5));
+    assert_eq!(see("points", 1, 9.5), (JointOf::Heel(1), 0.5));
+    assert_eq!(see("points", 0, 29.0), (JointOf::End(0), 1.0));
+    assert_eq!(see("after", 0, 2.0), (JointOf::End(0), -2.0));
+    // with gfx.railjoints off there are none
+    let (off, _) = layout.build_with(Settings {
+        rail_joints: false,
+        switch_joints: true,
+        ..Settings::default()
+    });
+    assert!(off.joint_phase(id(&off, "a"), 30.0).is_none() && off.joint_phase(points, 20.0).is_none());
 }
 
 #[test]

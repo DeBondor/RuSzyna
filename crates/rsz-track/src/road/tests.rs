@@ -2,6 +2,7 @@
 //! Small layouts of roads, driven along by cars which obey the orders they see.
 
 mod points;
+mod structures;
 
 use std::collections::{BTreeMap, HashSet};
 

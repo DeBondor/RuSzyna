@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 
 use rsz_core::glam::DVec3;
 
-use super::entry::{Anchor, Gantry, Guy, Head, Plan, Wreck};
+use super::entry::{Anchor, Gantry, Guy, Head, Plan, PlateNumber, Wreck};
 use crate::words::shown;
 
 mod chain;
@@ -31,6 +31,20 @@ const MOST_FAULTS: usize = 1000;
 const GUY: &str = "\"guy\" needs six values: direction in degrees, distance in metres (2 to 15), foundation height in metres (-3 to 3), load 22 or 35, insulated 0 or 1, point on the pole 0 to 4; a pole takes up to 4 guys";
 const GANTRY_GUY: &str = "\"guy\" of a gantry needs the mast (1 or 2) and then six values: direction in degrees, distance in metres (2 to 15), foundation height in metres (-3 to 3), load 22 or 35, insulated 0 or 1, point on the pole 0 to 4; a mast takes up to 4 guys";
 const FOUNDATION: &str = "\"foundation\" needs two whole numbers 0-4: the execution and the texture of the cast foundation (0 - as the pole has it)";
+
+const PLATE: &str = "\"number\" needs the km of the line (0-9999) and the number of the support on it (1-999), then optionally \"manual\"";
+
+/// The values of a `number`.
+fn plate_number(values: &[&str]) -> Option<PlateNumber> {
+    let (numbers, manual) = match values {
+        [km, sequence] => ([km, sequence], false),
+        [km, sequence, "manual"] => ([km, sequence], true),
+        _ => return None,
+    };
+    let whole = |word: &str| word.parse::<u32>().ok().filter(|_| !word.starts_with('+'));
+    let (km, sequence) = (whole(numbers[0])?, whole(numbers[1])?);
+    (km <= 9999 && (1..=999).contains(&sequence)).then_some(PlateNumber { km, sequence, manual })
+}
 
 /// A whole word which is a number.
 pub(super) fn number(word: &str) -> Option<f64> {
@@ -362,6 +376,8 @@ impl<'a> Reader<'_, 'a> {
                 "beam" => self.text(&mut gantry.beam),
                 "level" => gantry.high = self.value() == Some("high"),
                 "side" => gantry.side = if self.value() == Some("-1") { -1 } else { 1 },
+                "reversed" => gantry.reversed = true,
+                "number" => gantry.number = self.plate_number(),
                 "skin" => self.text(&mut gantry.skin),
                 "mast" if masts >= 2 => {
                     self.fail("a gantry has two masts");
@@ -413,6 +429,19 @@ impl<'a> Reader<'_, 'a> {
         gantry
     }
 
+    /// The two values of a `number`, and the word `manual` if it is right behind them.
+    fn plate_number(&mut self) -> Option<PlateNumber> {
+        let mut values = vec![self.value()?, self.value()?];
+        if self.optional("manual") {
+            values.push("manual");
+        }
+        let number = plate_number(&values);
+        if number.is_none() {
+            self.fail(PLATE);
+        }
+        number
+    }
+
     fn leg(&mut self, to: &mut DVec3, reason: &str) {
         for axis in 0..3 {
             match self.value().and_then(number) {
@@ -450,6 +479,8 @@ impl<'a> Reader<'_, 'a> {
                     let mast = self.number().unwrap_or(1.0);
                     anchor.portal = Some((name, usize::from(mast > 1.5)));
                 }
+                "file" => self.text(&mut anchor.file),
+                "number" => anchor.number = self.plate_number(),
                 "distance" => self.set(&mut anchor.distance),
                 "color" => self.text(&mut anchor.colours[0]),
                 "top_color" => self.text(&mut anchor.colours[1]),
@@ -458,6 +489,13 @@ impl<'a> Reader<'_, 'a> {
                 "ground" => self.set(&mut anchor.ground),
                 "height" => self.set(&mut anchor.height),
                 "rope_height" => self.set(&mut anchor.rope_height),
+                "shift" => self.set(&mut anchor.shift),
+                // the arms which catch the weights aren't drawn
+                "safety" => {
+                    if !matches!(self.value(), Some("up" | "down")) {
+                        self.fail("\"safety\" takes up or down: the way the arms 4600 of the device go");
+                    }
+                }
                 "insulators" => {
                     self.text(&mut anchor.insulators);
                     if !["new", "old", "messenger", "contact"].contains(&&*anchor.insulators) {
@@ -488,6 +526,13 @@ impl<'a> Reader<'_, 'a> {
                     self.set(&mut anchor.pole_lift);
                     if anchor.pole_lift.abs() > 3.0 {
                         self.fail("\"pole_lift\" goes up to 3 m either way");
+                    }
+                }
+                "foundation_lift" => {
+                    self.set(&mut anchor.foundation_lift);
+                    if anchor.foundation_lift.abs() > 3.0 {
+                        anchor.foundation_lift = 0.0;
+                        self.fail("\"foundation_lift\" goes up to 3 m either way");
                     }
                 }
                 "foundation" => {

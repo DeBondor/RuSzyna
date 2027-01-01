@@ -18,9 +18,8 @@ use super::shape::{Fineness, Point, RailShape};
 use super::wear::Wear;
 use super::world::{World, by_rail};
 use super::{Level, Mesh};
+use crate::rail_joints;
 
-/// The gap between the ends of two rails at a joint, metres.
-const JOINT: f64 = 0.007;
 const FAR: f64 = 1e9;
 
 /// Where along a rail the wheels roll on it, and how bright they keep it.
@@ -341,11 +340,12 @@ impl<'a> Layer<'a> {
                 ],
             };
             // whole between two joints, where nothing is cut
-            for joint in self.joints(from, to) {
+            let gap = rail_joints::gap(rail.joints, world.temperature);
+            for joint in self.joints(path, side, from, to) {
                 let last = piece.to;
-                (piece.to, piece.caps[1], piece.bends[1]) = (joint - 0.5 * JOINT, true, 0.0);
+                (piece.to, piece.caps[1], piece.bends[1]) = (joint - 0.5 * gap, true, 0.0);
                 self.piece(path, side, &piece, profile, wear, &rolling);
-                (piece.from, piece.caps[0], piece.bends[0]) = (joint + 0.5 * JOINT, true, 0.0);
+                (piece.from, piece.caps[0], piece.bends[0]) = (joint + 0.5 * gap, true, 0.0);
                 (piece.to, piece.caps[1]) = (last, last < length || open[1]);
                 piece.bends[1] = after
                     .filter(|cut| cut.end < length)
@@ -356,13 +356,10 @@ impl<'a> Layer<'a> {
     }
 
     /// The joints of a jointed track within a part, as far as they are drawn.
-    fn joints(&self, from: f64, to: f64) -> Vec<f64> {
-        if self.level != Level::Near {
-            return Vec::new();
-        }
+    fn joints(&self, path: usize, side: f64, from: f64, to: f64) -> Vec<f64> {
         let (low, high) = (from.max(self.stretch.from - 1.0), to.min(self.stretch.to + 1.0));
-        let mut joints = self.world.joints(self.track, low, high);
-        joints.retain(|at| *at > from + 0.6 && *at < to - 0.6);
+        let mut joints = self.world.joints(self.track, path, side, self.level);
+        joints.retain(|at| *at > low && *at < high);
         joints
     }
 

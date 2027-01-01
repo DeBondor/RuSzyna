@@ -195,6 +195,7 @@ fn the_same_circuits_as_the_original() {
                     name: format!("L{}", number + 1),
                     ends,
                     state: switch(&mut draw),
+                    resistance: 0.0,
                 }
             })
             .collect();
@@ -258,6 +259,7 @@ fn a_disconnector_over_a_section_insulator() {
             name: "od1".to_owned(),
             ends: [(0, 0), (0, 1)],
             state,
+            resistance: 0.0,
         };
         let mut wiring = connect(&[span], &[bridge]);
         wiring.circuit.settle();
@@ -272,6 +274,45 @@ fn a_disconnector_over_a_section_insulator() {
     assert_eq!(open.locate(0, 0.8), None);
     let earthed = bridged(Switch::Earthed);
     assert!(earthed.circuit.is_earthed(after(&earthed)));
+}
+
+/// Two tracks beside each other, and a part of the first one behind an open disconnector: a source of the scenery feeds both
+/// tracks, a substation only the nearer one, and neither the part which is cut off.
+#[test]
+fn a_source_of_the_scenery_feeds_each_part_but_not_one_which_is_cut_off() {
+    let span = |chain, from, aside| SpanLoad {
+        power: "S".to_owned(),
+        chain: Some(chain),
+        ends: [from, from + 60.0].map(|x| DVec3::new(x, 0.0, aside)),
+        ..SpanLoad::default()
+    };
+    let spans = [span(0, 0.0, 0.0), span(1, 0.0, 4.0), span(2, 60.0, 0.0)];
+    let disconnector = Bridge {
+        name: "od1".to_owned(),
+        ends: [(0, 1), (2, 0)],
+        state: Switch::Open,
+        resistance: 0.0,
+    };
+    for (each_part, fed) in [(false, [true, false, false]), (true, [true, true, false])] {
+        let supplier = Supplier {
+            each_part,
+            ..substation()
+        };
+        let bridges = std::slice::from_ref(&disconnector);
+        let wiring = wire(
+            &spans,
+            &[supplier],
+            bridges,
+            Resistances::default(),
+            &Circuit::default(),
+        );
+        let branches: Vec<bool> = wiring
+            .branches
+            .iter()
+            .map(|branches| branches[0].is_some())
+            .collect();
+        assert_eq!(branches, fed);
+    }
 }
 
 /// The poles of the two chains of an overlap stand 23 m apart: the nearest ends are joined all the same.

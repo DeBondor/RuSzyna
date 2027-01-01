@@ -10,8 +10,11 @@ use rsz_text::{Files, decode};
 use crate::num::{clamp, lerp};
 
 mod entry;
+mod tower;
 
 use entry::{Entry, MM};
+pub(super) use tower::reach;
+pub use tower::{Tower, TowerPoint, TowerWindow};
 
 /// Gravity as the original has it here, m/s^2.
 const GRAVITY: f64 = 9.80665;
@@ -32,6 +35,8 @@ pub enum Family {
     Lighting,
     /// A lighting pole of steel.
     Steel,
+    /// A lattice tower of a line of high voltage.
+    Lattice,
 }
 
 impl Family {
@@ -42,6 +47,7 @@ impl Family {
             "zn" => Self::Zn,
             "lighting" => Self::Lighting,
             "steel" => Self::Steel,
+            "lattice" => Self::Lattice,
             _ => return None,
         })
     }
@@ -250,6 +256,7 @@ pub struct Remark {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalog {
     poles: HashMap<(Family, String), PoleBody>,
+    towers: HashMap<String, Tower>,
     arms: HashMap<String, Arm>,
     conductors: HashMap<String, Conductor>,
     lamps: HashMap<String, Lamp>,
@@ -295,6 +302,7 @@ impl Catalog {
         let mut catalog = Self::default();
         let mut sources = HashSet::new();
         let mut named = Vec::new();
+        let mut towers = Vec::new();
         for (index, line) in text.lines().take(MOST_LINES).enumerate() {
             let line_number = index + 1;
             let Some(words) = words(line) else {
@@ -348,6 +356,9 @@ impl Catalog {
             let Entry {
                 fault, taken, values, ..
             } = entry;
+            if kind == "pole_lattice" && fault.is_none() {
+                towers.push((line_number, code.clone()));
+            }
             if let Some(fault) = fault {
                 catalog.remark(line_number, fault, true);
             }
@@ -361,6 +372,19 @@ impl Catalog {
         for (line, source) in named {
             if !source.is_empty() && !sources.contains(&source) {
                 catalog.remark(line, format!("the source {source} isn't in the catalogue"), true);
+            }
+        }
+        // a tower goes with its conductors, which may stand after it
+        for (line, code) in towers {
+            let Some(tower) = catalog.towers.get(&code) else {
+                continue;
+            };
+            let wires = [tower.phase_wire.clone(), tower.earth_wire.clone()];
+            for wire in wires {
+                if !catalog.conductors.contains_key(&wire) {
+                    catalog.remark(line, format!("the conductor {wire} isn't in the catalogue"), true);
+                    catalog.towers.remove(&code);
+                }
             }
         }
         catalog
@@ -406,6 +430,10 @@ impl Catalog {
                 let body = entry::steel(entry);
                 put(&mut self.poles, (Family::Steel, code), body, entry);
             }
+            "pole_lattice" => {
+                let tower = tower::tower(entry);
+                put(&mut self.towers, code, tower, entry);
+            }
             "arm" => {
                 let arm = Arm {
                     reach: entry.positive("reach", 0.01),
@@ -430,7 +458,8 @@ impl Catalog {
                 put(&mut self.lamps, code, lamp, entry);
             }
             "embedment" => {
-                let family = Family::named(entry.code).filter(|family| *family != Family::Steel);
+                let family = Family::named(entry.code);
+                let family = family.filter(|family| !matches!(family, Family::Steel | Family::Lattice));
                 if family.is_none() {
                     entry.bad("the family is spun, zn or lighting");
                 }
@@ -468,7 +497,17 @@ impl Catalog {
         true
     }
 
-    /// A pole.
+    /// A lattice tower.
+    pub fn tower(&self, code: &str) -> Option<&Tower> {
+        self.towers.get(code)
+    }
+
+    /// All lattice towers with their codes.
+    pub fn towers(&self) -> impl Iterator<Item = (&str, &Tower)> {
+        self.towers.iter().map(|(code, tower)| (&**code, tower))
+    }
+
+    /// A pole, but for a lattice tower.
     pub fn pole(&self, family: Family, code: &str) -> Option<&PoleBody> {
         self.poles.get(&(family, code.to_owned()))
     }
@@ -488,7 +527,7 @@ impl Catalog {
         self.conductors.values()
     }
 
-    /// The codes of all poles.
+    /// The codes of all poles but the lattice towers.
     pub fn poles(&self) -> impl Iterator<Item = (Family, &str)> {
         self.poles.keys().map(|(family, code)| (*family, &**code))
     }

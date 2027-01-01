@@ -88,12 +88,14 @@ pub struct WireLine {
 /// The poles as they are found: a place has one, whoever names it.
 struct Standing {
     poles: Poles,
-    kinds: HashMap<String, usize>,
+    /// By the type, and how much higher the foundation is.
+    kinds: HashMap<(String, u64), usize>,
     places: HashMap<(i64, i64), Vec<DVec3>>,
 }
 
 impl Standing {
-    fn put(&mut self, kind: &str, size: &PoleSize, at: DVec3, way: DVec3, lean: f64) {
+    /// `raised` is how much higher the foundation is.
+    fn put(&mut self, (kind, size): (&str, &PoleSize), at: DVec3, way: DVec3, lean: f64, raised: f64) {
         let cell = |value: f64| (value / 2.0).round() as i64;
         let near = self.places.entry((cell(at.x), cell(at.z))).or_default();
         if near
@@ -103,12 +105,15 @@ impl Standing {
             return;
         }
         near.push(at);
-        let model = *self.kinds.entry(kind.to_owned()).or_insert_with(|| {
-            self.poles.models.push(Model {
-                shapes: Detail::ALL.map(|detail| size.shape(detail)),
+        let model = *self
+            .kinds
+            .entry((kind.to_owned(), raised.to_bits()))
+            .or_insert_with(|| {
+                self.poles.models.push(Model {
+                    shapes: Detail::ALL.map(|detail| size.shape_on(detail, raised)),
+                });
+                self.poles.models.len() - 1
             });
-            self.poles.models.len() - 1
-        });
         // it leans towards the track, about its foot
         let turn = facing(way) * DQuat::from_rotation_x(lean.to_radians());
         self.poles.instances.push(Instance { model, at, turn });
@@ -145,29 +150,45 @@ impl Catenary {
             };
             let way = (at - pole.at).with_y(0.0).normalize_or(DVec3::Z);
             let foot = pole.at + DVec3::Y * entry.pole_lift;
-            standing.put(&pole.kind, &self.supports.pole(&pole.kind), foot, way, entry.lean);
+            let size = self.supports.pole(&pole.kind);
+            let raised = entry.foundation_lift;
+            standing.put((&pole.kind, &size), foot, way, entry.lean, raised);
         }
         for anchor in self.anchors.iter().filter(|anchor| anchor.own_pole) {
             let Some(device) = anchor.device else { continue };
             let foot = device.foot + DVec3::Y * anchor.entry.pole_lift;
             // the wires pull along the track, so the pole has its broad side to them
             let way = DVec3::Y.cross(device.toward);
-            standing.put(&anchor.pole, &self.supports.pole(&anchor.pole), foot, way, 0.0);
+            let size = self.supports.pole(&anchor.pole);
+            let raised = anchor.entry.foundation_lift;
+            standing.put((&anchor.pole, &size), foot, way, 0.0, raised);
         }
         standing.poles
     }
 
-    /// A portal against an origin.
+    /// A portal against an origin, with its number plates.
     pub fn gantry_shape(&self, index: usize, origin: DVec3, detail: Detail) -> Vec<Shape> {
-        gantry(&self.supports, &self.gantries[index].1, origin, detail)
+        let mut builder = Builder::new(origin);
+        let portal = &self.gantries[index].1;
+        let guyed = portal.guys.iter().any(|guys| !guys.is_empty());
+        let carried = guyed.then(|| self.carried(index)).flatten();
+        let fittings = carried.map_or("", |entry| &entry.skin);
+        gantry(&mut builder, &self.supports, portal, fittings, detail);
+        if detail != Detail::Far {
+            self.portal_plates(index, &mut builder);
+        }
+        builder.finish()
     }
 
-    /// The stays of the pole of a suspension against an origin.
+    /// The stays of the pole of a suspension, and its number plate, against an origin.
     pub fn guy_shape(&self, index: usize, origin: DVec3, detail: Detail) -> Vec<Shape> {
         let entry = &self.suspensions[index].entry;
         let mut builder = Builder::new(origin);
         if let Some(pole) = &entry.pole {
-            guys(&mut builder, pole.at, &entry.guys, detail);
+            guys(&mut builder, pole.at, &entry.guys, &entry.skin, detail);
+        }
+        if detail != Detail::Far {
+            self.pole_plate(index, &mut builder);
         }
         builder.finish()
     }

@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use rsz_core::glam::{DMat4, DVec3, Mat4};
 
+use super::crossings::SIDES;
 use super::lay::Stretch;
 use super::models::{BeamModel, ModelShape, Put};
-use super::{Level, Look, Shape, fastenings};
+use super::{Level, Look, RailMeasures, Shape, fastenings};
 
 impl Look {
     /// The shapes of the models the scenery names for its sleepers and timbers, for who has to make their materials beforehand.
@@ -17,7 +18,7 @@ impl Look {
         self.world.models.iter().flat_map(BeamModel::all_shapes)
     }
 
-    /// Puts the beams of a stretch of a track with what holds the rails on them, and the fishplates of its joints. `own`: the models of
+    /// Puts the beams of a stretch of a track with what holds the rails on them. `own`: the models of
     /// the scenery.
     pub(super) fn place_beams(
         &self,
@@ -101,29 +102,37 @@ impl Look {
             }
         }
         parts.into_iter().for_each(|(shape, at)| put(shape, at));
-        if level == Level::Near {
-            for joint in world.joints(track, stretch.from, stretch.to) {
-                if joint >= stretch.to || joint > rail.length(0) - 0.6 {
+    }
+
+    /// Puts the fishplates at the joints of a stretch of a track.
+    pub(super) fn place_fishplates(
+        &self,
+        track: usize,
+        stretch: Stretch,
+        origin: DVec3,
+        places: &mut BTreeMap<Shape, Vec<Mat4>>,
+    ) {
+        let world = &self.world;
+        let rail = &world.rails[track];
+        let height = world.shape(track).size.height / RailMeasures::E60.height;
+        for (path, side) in (0..rail.paths.len()).flat_map(|path| SIDES.map(|side| (path, side))) {
+            for joint in world.joints(track, path, side, Level::Near) {
+                if joint < stretch.from || joint >= stretch.to {
                     continue;
                 }
-                let (point, across) = world.station(track, 0, joint);
-                let (sin, cos) = f64::from(rail.paths[0].roll_at(joint)).sin_cos();
-                let height = world.shape(track).size.height / 0.172;
-                for side in [-1.0, 1.0] {
-                    let x = (across * cos - DVec3::Y * sin) * side;
-                    let y = across * sin + DVec3::Y * cos;
-                    let mut at = point + x * (0.5 * rail.gauge);
-                    at += world.settle(track, 0, joint, point, across, at);
-                    put(
-                        Shape::Fishplates,
-                        DMat4::from_cols(
-                            x.extend(0.0),
-                            (y * height).extend(0.0),
-                            x.cross(y).extend(0.0),
-                            at.extend(1.0),
-                        ),
-                    );
-                }
+                let (point, across) = world.station(track, path, joint);
+                let (sin, cos) = f64::from(rail.paths[path].roll_at(joint)).sin_cos();
+                let x = (across * cos - DVec3::Y * sin) * side;
+                let y = across * sin + DVec3::Y * cos;
+                let mut at = point + x * (0.5 * rail.gauge);
+                at += world.settle(track, path, joint, point, across, at);
+                let at = DMat4::from_cols(
+                    x.extend(0.0),
+                    (y * height).extend(0.0),
+                    x.cross(y).extend(0.0),
+                    (at - origin).extend(1.0),
+                );
+                places.entry(Shape::Fishplates).or_default().push(at.as_mat4());
             }
         }
     }

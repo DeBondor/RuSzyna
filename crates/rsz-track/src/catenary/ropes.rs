@@ -9,15 +9,18 @@ use std::collections::{BinaryHeap, HashMap};
 use rsz_core::glam::DVec3;
 
 use super::cable::GRAVITY;
-use super::entry::{Earthing, Switch};
+use super::entry::{Condition, Earthing, Switch};
 use super::look::{Detail, hanging_rope};
-use super::scene::Catenary;
+use super::overlap::side_by_side;
+use super::scene::{Catenary, Strung};
 use super::solid::{Builder, Material, Shape, Substance, Wear};
 use super::span::plan;
 use super::support::PoleShape;
 
 /// The most poles of one rope.
 const MOST: usize = 100_000;
+/// So many pairs of supports at each end of a chain may be in an overlap with another one.
+const OVERLAP_PAIRS: usize = 3;
 
 /// What a rope along the poles is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -123,11 +126,31 @@ impl Ord for Step {
     }
 }
 
-/// The poles of a file and which are beside each other along a chain.
+/// The poles of a file and which are beside each other along a chain, or in an overlap of two.
 struct Graph {
     /// The first suspension on the pole of each.
     owner: HashMap<usize, usize>,
     beside: HashMap<usize, Vec<usize>>,
+}
+
+impl Graph {
+    fn link(&mut self, a: usize, b: usize) {
+        for (from, to) in [(a, b), (b, a)] {
+            let list = self.beside.entry(from).or_default();
+            if !list.contains(&to) {
+                list.push(to);
+            }
+        }
+    }
+}
+
+/// Two supports of a chain which follow one another near its end.
+struct Pair {
+    /// Where they hold the contact wires.
+    wire: [DVec3; 2],
+    /// The first suspension on the pole of each.
+    poles: [Option<usize>; 2],
+    chain: usize,
 }
 
 impl Catenary {
@@ -171,19 +194,70 @@ impl Catenary {
             let key = ((at.x * 10.0).round() as i64, (at.z * 10.0).round() as i64);
             owner.insert(index, *owners.entry(key).or_insert(index));
         }
-        let mut beside: HashMap<usize, Vec<usize>> = HashMap::new();
-        for chain in self.chains.iter().filter(|chain| chain.file == file) {
-            let poles = chain.entry.suspensions.iter().filter_map(|name| {
-                let index = self.suspension_index(file, name)?;
-                owner.get(&index).copied()
-            });
-            let poles: Vec<usize> = poles.collect();
-            for two in poles.windows(2).filter(|two| two[0] != two[1]) {
-                beside.entry(two[0]).or_default().push(two[1]);
-                beside.entry(two[1]).or_default().push(two[0]);
+        let mut graph = Graph {
+            owner,
+            beside: HashMap::new(),
+        };
+        let mut pairs = Vec::new();
+        let chains = self.chains.iter().enumerate();
+        for (number, chain) in chains.filter(|(_, chain)| chain.file == file) {
+            // one which stands on no pole breaks the run
+            let mut before = None;
+            for name in &chain.entry.suspensions {
+                let index = self.suspension_index(file, name);
+                let pole = index.and_then(|index| graph.owner.get(&index).copied());
+                if let Some((a, b)) = before.zip(pole).filter(|(a, b)| a != b) {
+                    graph.link(a, b);
+                }
+                before = pole;
+            }
+            if chain.entry.condition == Condition::Whole {
+                self.end_pairs(number, chain, &graph, &mut pairs);
             }
         }
-        Graph { owner, beside }
+        for (index, mine) in pairs.iter().enumerate() {
+            for theirs in &pairs[index + 1..] {
+                if mine.chain != theirs.chain && side_by_side(&mine.wire, &theirs.wire) {
+                    self.link_overlap(mine, theirs, &mut graph);
+                }
+            }
+        }
+        graph
+    }
+
+    /// The pairs of supports at both ends of a chain.
+    fn end_pairs(&self, number: usize, chain: &Strung, graph: &Graph, pairs: &mut Vec<Pair>) {
+        let names = &chain.entry.suspensions;
+        let count = names.len().saturating_sub(1);
+        for (place, two) in names.windows(2).enumerate() {
+            if place >= OVERLAP_PAIRS && place + OVERLAP_PAIRS < count {
+                continue;
+            }
+            let found = [&two[0], &two[1]].map(|name| self.suspension_index(chain.file, name));
+            let at = found.map(|index| self.suspensions[index?].entry.at);
+            if let [Some(from), Some(to)] = at {
+                pairs.push(Pair {
+                    wire: [from, to],
+                    poles: found.map(|index| graph.owner.get(&index?).copied()),
+                    chain: number,
+                });
+            }
+        }
+    }
+
+    /// An overlap may have no pole which both chains are on, so the poles of both are joined there, as far as the longer pair is
+    /// from one to the other. By the points of the wires, as in NEW since #1050, for the last spans go to the anchors.
+    fn link_overlap(&self, mine: &Pair, theirs: &Pair, graph: &mut Graph) {
+        let length = |pair: &Pair| pair.wire[0].distance(pair.wire[1]);
+        let reach = length(mine).max(length(theirs)) + 1.0;
+        for a in mine.poles.into_iter().flatten() {
+            for b in theirs.poles.into_iter().flatten() {
+                let places = self.pole_of(a).zip(self.pole_of(b));
+                if a != b && places.is_some_and(|(a, b)| plan(a, b) <= reach) {
+                    graph.link(a, b);
+                }
+            }
+        }
     }
 
     /// The poles from the first one to the last one, by the shortest way along the chains.

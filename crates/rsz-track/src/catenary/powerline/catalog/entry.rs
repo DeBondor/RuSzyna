@@ -23,7 +23,7 @@ fn number(text: &str) -> Option<f64> {
     crate::catenary::read::number(&text.replace(',', "."))
 }
 
-fn numbers(text: &str, separator: char) -> Option<Vec<f64>> {
+pub(super) fn numbers(text: &str, separator: char) -> Option<Vec<f64>> {
     text.split(separator).take(100).map(number).collect()
 }
 

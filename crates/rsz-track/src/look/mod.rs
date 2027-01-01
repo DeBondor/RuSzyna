@@ -28,6 +28,7 @@
 
 mod ballast;
 mod beams;
+mod bed_joint;
 mod blades;
 mod cap;
 mod carve;
@@ -35,6 +36,7 @@ mod checks;
 mod crossings;
 mod fastenings;
 mod gauge;
+mod joints;
 mod knots;
 mod lay;
 mod layout;
@@ -189,6 +191,8 @@ pub struct Options {
     pub wear_passing: f32,
     /// The side of the chunks, metres.
     pub chunk: f64,
+    /// The temperature of the rails in degrees Celsius: the gaps at their joints close as it rises.
+    pub rail_temperature: f64,
 }
 
 impl Default for Options {
@@ -201,6 +205,7 @@ impl Default for Options {
             wear: None,
             wear_passing: 6.0,
             chunk: 96.0,
+            rail_temperature: 20.0,
         }
     }
 }
@@ -403,6 +408,7 @@ impl Look {
     ) -> Self {
         let mesher = Mesher::new(network, textures);
         let mut world = World::default();
+        world.temperature = options.rail_temperature;
         let mut shapes = profile::Shapes::new(files.profiles);
         let mut finder = models::Finder::new(files.models);
         let sources = (entries.into_iter()).filter_map(|entry| match &entry.item {
@@ -505,6 +511,8 @@ impl Look {
                 movable_nose: track.switch.movable_nose,
                 blades: track.switch.blades.unwrap_or_default(),
                 joints: f64::from(track.joint_distance),
+                run: network.rail_run(id).filter(|_| network.has_rail_joints(id)),
+                end_joints: network.has_switch_joints(id),
                 shape,
                 wear: [state(0), state(1)],
                 beams: kind.filter(|_| visible).map(|kind| Beams { kind, half }),
@@ -618,6 +626,9 @@ impl Look {
             if level != Level::Far {
                 self.place_beams(track, stretch, level, built.origin, &mut places, &mut own);
             }
+            if rail.visible && level == Level::Near {
+                self.place_fishplates(track, stretch, built.origin, &mut places);
+            }
             for stop in self.stops.get(&track).into_iter().flatten() {
                 let first =
                     stop.origin.distance(rail.paths[0].end(0)) < stop.origin.distance(rail.paths[0].end(1));
@@ -683,6 +694,7 @@ impl Look {
             if let Some(track) = network.track(rail.id) {
                 rail.paths.clone_from(&track.paths);
                 rail.settles = track.is_uneven() || network.live[index].buckle.is_some();
+                rail.run = (network.rail_run(rail.id)).filter(|_| network.has_rail_joints(rail.id));
             }
             touched.extend(world.near(*track, 30.0));
         }

@@ -5,6 +5,40 @@
 use super::{MOST_SAMPLES, Reader};
 use crate::catenary::entry::{Chain, Condition, Connection, Head, SectionInsulator, Wreck};
 
+/// The properties of a chain.
+const KEYS: [&str; 30] = [
+    "power",
+    "voltage",
+    "current",
+    "resistivity",
+    "material",
+    "thickness",
+    "state",
+    "type",
+    "parallel",
+    "anchor_start",
+    "anchor_end",
+    "anchor_start_contact",
+    "anchor_end_contact",
+    "middle",
+    "middle_device",
+    "middle_height",
+    "hangers",
+    "middle_skin",
+    "middle_ground",
+    "middle_dismantled",
+    "dismantled",
+    "dismantled_hangers",
+    "messenger_from",
+    "second_net",
+    "shared",
+    "isolated",
+    "insulator",
+    "connection",
+    "suspensions",
+    "endchain",
+];
+
 impl<'a> Reader<'_, 'a> {
     pub(super) fn chain(&mut self, head: Head) -> Chain {
         let mut chain = Chain {
@@ -50,7 +84,7 @@ impl<'a> Reader<'_, 'a> {
                 "dismantled" => match self.value().map(Condition::named) {
                     Some(Some(condition)) => chain.condition = condition,
                     Some(None) => self.fail(
-                        "\"dismantled\" needs one of: intact, wires, looted, poles, construction, messenger_only",
+                        "\"dismantled\" needs one of: intact, wires, looted, poles, construction, messenger_only, bare",
                     ),
                     None => {}
                 },
@@ -85,9 +119,16 @@ impl<'a> Reader<'_, 'a> {
                 }
                 "insulator" => chain.insulators.extend(self.section_insulator()),
                 "connection" => chain.connections.extend(self.connection()),
+                // a chain which has no power yet goes on behind the list, so that a property ends it (in NEW since #1050)
                 "suspensions" => {
-                    let names = self.list(usize::MAX);
-                    chain.suspensions.extend(names.into_iter().map(str::to_owned));
+                    while let Some(name) = self.source.peek() {
+                        let ends = name == self.end || name == "node";
+                        if ends || (chain.power.is_empty() && KEYS.contains(&name)) {
+                            break;
+                        }
+                        chain.suspensions.push(name.to_owned());
+                        self.source.next += 1;
+                    }
                 }
                 _ => self.unexpected("a chain"),
             }

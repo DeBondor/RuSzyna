@@ -20,7 +20,11 @@ that part of the original (`world/catenary_*.cpp`, `powerline_*.cpp`), without i
 - `dust`: how dust and snow lie on the poles and the fittings: the settings of `data/traction_dust.txt` (`Dust`), what a shader is given in a
   frame (`Dust::frame`), and the rails each part goes by (`Catenary::dust_rails`).
 - `solid`, `poles`, `bracket`, `look`, `ropes`: what is drawn, made in code. There are no model files.
-- `powerline`: poles with lamps, and conductors, beside the railway.
+- `digits`, `plates`: the plates with the numbers of the poles (`Catenary::number_plates`).
+- `bypass`: the cables of disconnectors which lead to another disconnector (`to cable <disconnector>`): a line without a feeder of its own
+  takes its current from the one beside it.
+- `powerline`: poles with lamps, lattice towers of high voltage (`pole_lattice` of the catalogue, `family lattice` of a `powerpole`), and
+  conductors, beside the railway. A span over 100 m has more points, and `span_reach` tells how much farther from its middle it is to be seen.
 
 ## How to use it
 
@@ -143,6 +147,8 @@ drawn by `rsz-render` without a window: a line with overlaps and weights, and a 
 - The table of parts of the brackets (`traction_cantilevers.txt` but for heights) and of the tensioning devices (`traction_tensioners.txt`).
 - Signs (`sign`), the group of a feeder's connector (0650, 0652: joined, not drawn), low-voltage limiters, jumpers of the earthing.
 - What is left of a line taken down is simpler: no weights lying about, no ropes on the ground, no swaying brackets.
+- The texture of the bars of a lattice tower (`material`), as that of the other poles; the tools which string a line from tower to tower are of
+  the editor.
 - The catalogue of constructions, the lengths of spans on curves and the cards of overlaps: they are of the editor. Whether a power line
   keeps clear of the ground and its poles bear it is told by `power_lines::findings`.
 - Dust and snow are numbers here, nothing is drawn with them yet; the bump of the snow (`snow_height` of the shader) isn't ported. The sway of

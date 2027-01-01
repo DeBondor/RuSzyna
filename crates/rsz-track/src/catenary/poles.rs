@@ -22,8 +22,13 @@ impl PoleSize {
     /// The shape of a pole with its foundation: its foot at the rail head at the origin, `x` along the track, `z` across it.
     /// Upright poles go down into the ground, drops hang from the origin.
     pub fn shape(&self, detail: Detail) -> Vec<Shape> {
+        self.shape_on(detail, 0.0)
+    }
+
+    /// The same with its foundation so much higher, metres.
+    pub(super) fn shape_on(&self, detail: Detail, foundation_lift: f64) -> Vec<Shape> {
         let mut builder = Builder::new(DVec3::ZERO);
-        let base = FOUNDATION[1] - 0.05;
+        let base = FOUNDATION[1] + foundation_lift.min(0.0) - 0.05;
         let half = |height: f64| {
             let width = if self.width > 0.0 {
                 self.width
@@ -57,7 +62,7 @@ impl PoleSize {
             }
         }
         let side = 0.35 + 0.5 * self.depth_at(base);
-        let foot = FOUNDATION.map(|height| DVec3::Y * height);
+        let foot = FOUNDATION.map(|height| DVec3::Y * (height + foundation_lift));
         let half = [DVec3::X * side, DVec3::Z * side];
         builder.post(Material::Concrete, foot, [half; 2]);
         builder.finish()
@@ -174,8 +179,13 @@ pub(super) fn facing(way: DVec3) -> DQuat {
     DQuat::from_rotation_y(math::atan2(way.x, way.z))
 }
 
-/// The stays of a pole at a place: bars with a turnbuckle from the pole to a foundation in the ground.
-pub(super) fn guys(builder: &mut Builder, foot: DVec3, guys: &[Guy], detail: Detail) {
+/// The stays of a pole at a place: bars with a turnbuckle from the pole to a foundation in the ground. They are as old as the
+/// fittings whose texture is given.
+pub(super) fn guys(builder: &mut Builder, foot: DVec3, guys: &[Guy], fittings: &str, detail: Detail) {
+    let steel = match Material::steel_rope(fittings) {
+        Material::SteelRope => Material::Galvanised,
+        aged => aged,
+    };
     for guy in guys {
         let (sin, cos) = (
             math::sin(guy.heading.to_radians()),
@@ -185,10 +195,10 @@ pub(super) fn guys(builder: &mut Builder, foot: DVec3, guys: &[Guy], detail: Det
         let head = foot + way * (guy.distance + 0.15) + DVec3::Y * guy.height;
         let eye = foot + way * 0.15 + DVec3::Y * (guy.height + GUY_RISE);
         let radius = if guy.heavy { 0.0165 } else { 0.012 };
-        builder.tube(Material::Galvanised, eye, head, radius, detail.sides(6, 4, 3));
+        builder.tube(steel, eye, head, radius, detail.sides(6, 4, 3));
         if detail != Detail::Far {
             let [a, b] = [0.47, 0.53].map(|t| eye.lerp(head, t));
-            builder.tube(Material::Galvanised, a, b, 2.2 * radius, detail.sides(6, 4, 3));
+            builder.tube(steel, a, b, 2.2 * radius, detail.sides(6, 4, 3));
             if guy.insulated {
                 let [a, b] = [0.2, 0.23].map(|t| eye.lerp(head, t));
                 builder.insulator(Material::Silicone, a, b, 0.05, 2, detail.sides(8, 6, 4));
@@ -200,20 +210,27 @@ pub(super) fn guys(builder: &mut Builder, foot: DVec3, guys: &[Guy], detail: Det
     }
 }
 
-/// A portal: its legs, its beam and the stays of its legs, against an origin.
-pub(super) fn gantry(supports: &Supports, gantry: &Gantry, origin: DVec3, detail: Detail) -> Vec<Shape> {
-    let mut builder = Builder::new(origin);
+/// A portal: its legs, its beam and the stays of its legs, which are as old as the fittings whose texture is given.
+pub(super) fn gantry(
+    builder: &mut Builder,
+    supports: &Supports,
+    gantry: &Gantry,
+    fittings: &str,
+    detail: Detail,
+) {
     let ends = supports.beam_ends(gantry);
     let run = (gantry.points[1] - gantry.points[0]).with_y(0.0);
     let along = run.try_normalize().unwrap_or(DVec3::X);
     let across = DVec3::Y.cross(along) * f64::from(gantry.side.signum());
     let legs = gantry.masts.iter().zip(gantry.points).zip(&gantry.guys);
     for ((kind, foot), stays) in legs.filter(|((kind, _), _)| !kind.is_empty()) {
-        leg(&mut builder, &supports.leg(kind), foot, [along, across], detail);
-        guys(&mut builder, foot, stays, detail);
+        leg(builder, &supports.leg(kind), foot, [along, across], detail);
+        guys(builder, foot, stays, fittings, detail);
     }
-    girder(&mut builder, ends, across, detail);
-    builder.finish()
+    // `beam none` is a leg which stands alone, in NEW since #1050
+    if gantry.beam != "none" {
+        girder(builder, ends, across, detail);
+    }
 }
 
 fn leg(builder: &mut Builder, size: &LegSize, foot: DVec3, axes: [DVec3; 2], detail: Detail) {

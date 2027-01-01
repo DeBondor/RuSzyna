@@ -55,6 +55,9 @@ planed heads, timbers) is worked out once, by whoever needs it first.
   fastenings `plate`, `chair`, `check` and `slide` if it has them; timbers of tracks beside take the model most of theirs lie near.
   Where such a model isn't found, and for tracks which name none, the beams are those made here.
 - **Fastenings**: plates, clips for concrete and for wood, slide plates and braces under blades, chairs of check rails.
+- **Joints** run on through joined tracks: a welded track (`cwr`) has none, nor have rails cut for a crossing. The gap between two rails is as wide as
+  the heat of them (`Look::set_rail_temperature`) leaves it, with fishplates and four bolts at each side, also where there are no beams.
+- **Ballast** of two heights or widths: where such tracks meet, each goes half of the way to the other in a ramp, so nothing is open between them.
 - **Buffer stops** by `bufferstop1` and `bufferstop2`, by their kind and height.
 - **Uneven and buckled track** moves the rails, the ballast and the beams.
 
@@ -132,6 +135,8 @@ of the two sceneries: that of zwierzyniec is the same one, that of Galicja has a
 - The section of the blades is that of the rail with its foot raised. Wing rails are raised too, but keep the web and the foot of the plain rail.
 - A blade doesn't begin at the joint between two pieces of a path, as the original has it where the scenery gives pieces.
 - A list of the models of classic sceneries which this takes the place of.
+- The model of fishplates the original takes where it is installed (`tory/elementy/lubek_60e1_sruby`): those here are its own of code, scaled to the
+  height of the rail.
 - Turntables: their track is drawn by `mesh`.
 - The models for all tracks which name none (`sleepers3d`, `sleepers3dplain`): the beams made here stand for them.
 - Fastenings of a model of timbers: each rail has one, plates are narrowed between two rails close to each other; one check chair under

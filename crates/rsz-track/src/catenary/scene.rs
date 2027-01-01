@@ -117,6 +117,8 @@ pub struct Catenary {
     pub substations: Vec<(usize, Substation)>,
     /// The temperature it was put together at, degrees.
     pub temperature: f64,
+    /// The number plates of the supports are drawn: `gfx.catenary.pole_numbers` of the original, on at first.
+    pub number_plates: bool,
     /// The number of the first span among the wires of the scenery.
     pub(super) first_wire: usize,
     pub(super) names: HashMap<(usize, String), usize>,
@@ -269,6 +271,7 @@ impl Catenary {
             disconnectors,
             substations,
             temperature,
+            number_plates: true,
             first_wire: wires,
             names,
             anchor_names,

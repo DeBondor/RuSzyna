@@ -8,6 +8,8 @@ use rsz_core::glam::{DVec2, DVec3, Vec2, Vec3};
 
 use super::axis::{Axis, Frame, rough_lift, rough_step};
 use super::barrier::{BarrierKind, BarrierLine};
+use super::bridge::stretches;
+use super::busbay::{BaySpan, BusBay, add_bends, line_parts, push};
 use super::definition::{Bank, Markings, MedianKind, RoadDefinition, Side, SideKind};
 use super::junction::{JunctionDefinition, RightOfWay};
 use super::{Roads, StopLine, hatch};
@@ -116,12 +118,19 @@ fn corner(aside: f64, height: f64, texture: f64) -> Corner {
 /// A cross-section laid: how far along it is, and its corners with their places across the picture.
 type Section = (f64, Frame, Vec<(DVec3, f64)>);
 
-struct Maker {
+pub(super) struct Maker {
     origin: DVec3,
-    meshes: Vec<RoadMesh>,
+    pub(super) meshes: Vec<RoadMesh>,
 }
 
 impl Maker {
+    pub(super) fn new(origin: DVec3) -> Self {
+        Self {
+            origin,
+            meshes: Vec::new(),
+        }
+    }
+
     fn mesh(&mut self, cover: &Cover, upright: bool) -> &mut RoadMesh {
         let known = |mesh: &RoadMesh| mesh.cover == *cover && mesh.upright == upright;
         let place = self.meshes.iter().position(known).unwrap_or_else(|| {
@@ -161,7 +170,14 @@ impl Maker {
     }
 
     /// A flat one with one normal.
-    fn plate(&mut self, cover: &Cover, upright: bool, points: [DVec3; 4], uvs: [[f64; 2]; 4], out: DVec3) {
+    pub(super) fn plate(
+        &mut self,
+        cover: &Cover,
+        upright: bool,
+        points: [DVec3; 4],
+        uvs: [[f64; 2]; 4],
+        out: DVec3,
+    ) {
         let normal = out.normalize_or(DVec3::Y).as_vec3();
         let uv = |at: usize| Vec2::new(uvs[at][0] as f32, uvs[at][1] as f32);
         let corners = [0, 1, 2, 3].map(|at| (points[at], normal, uv(at)));
@@ -258,6 +274,8 @@ fn flatten(mesh: &mut RoadMesh, from: usize, origin: DVec3, tile: f64, length: f
 struct Lining {
     material: String,
     corners: [Vec<Corner>; 2],
+    /// The last corner is the foot of a bank, which a bridge has none of.
+    banked: bool,
 }
 
 /// What the edge of a road or of a junction is lined with.
@@ -283,10 +301,11 @@ impl Edge<'_> {
         let (sided, height, width) = (self.is_sided(), self.height, f64::from(self.side.width));
         let (mut linings, mut raised) = (Vec::new(), Vec::new());
         let (mut reach, mut level) = (0.0, 0.0);
-        let mut lay = |material: &str, corners: [Vec<Corner>; 2]| {
+        let mut lay = |material: &str, corners: [Vec<Corner>; 2], banked: bool| {
             linings.push(Lining {
                 material: material.to_owned(),
                 corners,
+                banked,
             });
         };
         if let Some(material) = self.kerb {
@@ -300,7 +319,7 @@ impl Edge<'_> {
                 // with nothing raised behind it the kerb has a back
                 kerb.push(corner(wide, 0.0, (2.0 * height + wide) / tile));
             }
-            lay(material, [kerb.clone(), kerb]);
+            lay(material, [kerb.clone(), kerb], false);
             raised.push((material.to_owned(), [0.0, wide]));
             reach = wide;
         }
@@ -324,6 +343,7 @@ impl Edge<'_> {
                     }
                     corners
                 }),
+                banked,
             );
             reach += width;
         } else if sided {
@@ -334,7 +354,7 @@ impl Edge<'_> {
             }
             walk.push(corner(reach, height, height / tile));
             walk.push(corner(reach + width, height, (height + width) / tile));
-            lay(&self.side.material, [walk.clone(), walk]);
+            lay(&self.side.material, [walk.clone(), walk], false);
             raised.push((self.side.material.clone(), [reach, reach + width]));
             reach += width;
             level = height;
@@ -351,14 +371,21 @@ impl Edge<'_> {
                     corner(reach + wide, level - drop, widest / tile),
                 ]
             });
-            lay(self.bank_material, ends);
+            lay(self.bank_material, ends, true);
         }
         (linings, raised)
     }
 }
 
-/// What is seen of a piece of a road, against an origin.
+/// What is seen of a piece of a road, against an origin: without what takes the pieces around it, its barriers, its bridges and the bays
+/// of its neighbours, see [`Roads::road_shape`].
 pub fn road_shape(road: &RoadDefinition, ratio: Ratio<'_>, origin: DVec3) -> Vec<RoadMesh> {
+    let own: Vec<BaySpan> = road.busbays.iter().map(BusBay::placed).collect();
+    shape_with(road, &own, ratio, origin)
+}
+
+/// The same with the bays for the buses along it.
+fn shape_with(road: &RoadDefinition, bays: &[BaySpan], ratio: Ratio<'_>, origin: DVec3) -> Vec<RoadMesh> {
     let axis = Axis::new(&road.axis);
     let length = axis.length();
     let mut maker = Maker {
@@ -375,16 +402,30 @@ pub fn road_shape(road: &RoadDefinition, ratio: Ratio<'_>, origin: DVec3) -> Vec
     let finer = |step: f64| if fine > 0.0 { step.min(fine) } else { step };
     let texture = f64::from(road.texture_length).max(0.01);
     let tile = |material: &str| (f64::from(ratio(material)) * texture).max(0.01);
-    let whole = stations(0.0, length, finer(step));
+    let cut = |from: f64, to: f64| {
+        let mut stations = stations(from, to, finer(step));
+        add_bends(&mut stations, bays, from, to);
+        stations
+    };
+    let whole = cut(0.0, length);
     let half = |station: f64| 0.5 * road.breadth(station / length);
     let middle = |station: f64| road.middle(station / length);
     let gap = |station: f64| road.median_width(station / length);
     let divided = road.is_divided();
     // so many corners across that an uneven road follows its waves there too
     let across = if fine > 0.0 {
-        (road.span(0.0).max(road.span(1.0)) / fine)
-            .ceil()
-            .clamp(1.0, 200.0) as usize
+        // along a bay the road can be the widest away from both ends
+        let widest = |most: f64, station: &f64| {
+            let aside = push(bays, true, *station) + push(bays, false, *station);
+            most.max(road.span(station / length) + aside)
+        };
+        let ends = road.span(0.0).max(road.span(1.0));
+        let most = if bays.is_empty() {
+            ends
+        } else {
+            whole.iter().fold(ends, widest)
+        };
+        (most / fine).ceil().clamp(1.0, 200.0) as usize
     } else {
         1
     };
@@ -392,8 +433,9 @@ pub fn road_shape(road: &RoadDefinition, ratio: Ratio<'_>, origin: DVec3) -> Vec
         let cover = Cover::Material(road.surface.clone());
         let tile = tile(&road.surface);
         type Line<'l> = &'l dyn Fn(f64) -> f64;
-        let left = |station: f64| half(station) + 0.5 * gap(station);
-        let right = |station: f64| -half(station) - 0.5 * gap(station);
+        // the edges are led away along the bays for the buses
+        let left = |station: f64| half(station) + 0.5 * gap(station) + push(bays, true, station);
+        let right = |station: f64| -half(station) - 0.5 * gap(station) - push(bays, false, station);
         let [left_middle, right_middle] =
             [0.5, -0.5].map(|side| move |station: f64| middle(station) + side * gap(station));
         let mut strips: Vec<[Line<'_>; 2]> = Vec::new();
@@ -434,23 +476,41 @@ pub fn road_shape(road: &RoadDefinition, ratio: Ratio<'_>, origin: DVec3) -> Vec
             length: texture,
         };
         let (linings, raised) = edge.linings(ratio);
-        let start = |station: f64| sign * (half(station) + 0.5 * gap(station));
+        let start =
+            |station: f64| sign * (half(station) + 0.5 * gap(station) + push(bays, side == 0, station));
         for lining in linings {
             let cover = Cover::Material(lining.material);
-            maker.sweep(&cover, &axis, &whole, texture, &|station| {
-                let share = station / length;
-                let mut corners: Vec<Corner> = (lining.corners[0].iter())
-                    .zip(&lining.corners[1])
-                    .map(|(a, b)| {
-                        let aside = start(station) + sign * mix(a.aside, b.aside, share);
-                        corner(aside, mix(a.height, b.height, share), a.texture)
-                    })
-                    .collect();
-                if side == 0 {
-                    corners.reverse();
+            let mut lay = |stations: &[f64], count: usize| {
+                maker.sweep(&cover, &axis, stations, texture, &|station| {
+                    let share = station / length;
+                    let mut corners: Vec<Corner> = (lining.corners[0].iter())
+                        .zip(&lining.corners[1])
+                        .take(count)
+                        .map(|(a, b)| {
+                            let aside = start(station) + sign * mix(a.aside, b.aside, share);
+                            corner(aside, mix(a.height, b.height, share), a.texture)
+                        })
+                        .collect();
+                    if side == 0 {
+                        corners.reverse();
+                    }
+                    corners
+                });
+            };
+            let count = lining.corners[0].len();
+            if !lining.banked || road.bridges.is_empty() {
+                lay(&whole, count);
+                continue;
+            }
+            // a bridge has no bank along it: a shoulder goes on without one
+            for (from, to) in stretches(&road.bridges, length, true) {
+                if count > 2 {
+                    lay(&cut(from, to), count - 1);
                 }
-                corners
-            });
+            }
+            for (from, to) in stretches(&road.bridges, length, false) {
+                lay(&cut(from, to), count);
+            }
         }
         for (material, reach) in raised {
             let (cover, tile) = (Cover::Material(material.clone()), tile(&material));
@@ -468,7 +528,13 @@ pub fn road_shape(road: &RoadDefinition, ratio: Ratio<'_>, origin: DVec3) -> Vec
         }
     }
     if let Some(cover) = paint(road.markings) {
-        markings(&mut maker, road, &axis, &cover, finer(step.min(DASH_STEP)), fine);
+        let paint = Paint {
+            cover: &cover,
+            step: finer(step.min(DASH_STEP)),
+            fine,
+            bays,
+        };
+        markings(&mut maker, road, &axis, &paint);
     }
     if rough > 0.0 {
         for mesh in &mut maker.meshes {
@@ -574,8 +640,19 @@ fn island(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, step: f64, rati
     }
 }
 
-/// `fine`: the longest piece which follows the waves of an uneven road, 0 on an even one.
-fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, cover: &Cover, step: f64, fine: f64) {
+/// How the lines are painted.
+struct Paint<'p> {
+    cover: &'p Cover,
+    /// The longest piece of a line, metres.
+    step: f64,
+    /// The longest piece which follows the waves of an uneven road, metres; 0 on an even one.
+    fine: f64,
+    /// The bays for the buses: the line along an edge is broken where one opens.
+    bays: &'p [BaySpan],
+}
+
+fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, paint: &Paint<'_>) {
+    let (cover, step, fine) = (paint.cover, paint.step, paint.fine);
     let length = axis.length();
     let texture = f64::from(road.texture_length).max(0.01);
     type Line<'l> = &'l dyn Fn(f64) -> f64;
@@ -597,12 +674,12 @@ fn markings(maker: &mut Maker, road: &RoadDefinition, axis: &Axis, cover: &Cover
     let divided = road.is_divided();
     let inset = INSET + 0.5 * LINE;
     if half(0.0).min(half(length)) - inset > 0.5 {
-        solid(&|station| half(station) + 0.5 * gap(station) - inset, 0.0, length);
-        solid(
-            &|station| -half(station) - 0.5 * gap(station) + inset,
-            0.0,
-            length,
-        );
+        for (from, to) in line_parts(paint.bays, true, length) {
+            solid(&|station| half(station) + 0.5 * gap(station) - inset, from, to);
+        }
+        for (from, to) in line_parts(paint.bays, false, length) {
+            solid(&|station| -half(station) - 0.5 * gap(station) + inset, from, to);
+        }
     }
     let widths: Vec<f64> = road.lanes.iter().map(|lane| f64::from(lane.width)).collect();
     let backward = usize::try_from(road.backward).unwrap_or(0);
@@ -896,12 +973,14 @@ fn main_arm(junction: &JunctionDefinition) -> usize {
 }
 
 impl Roads {
-    /// What is seen of a piece of a road with its barriers, against an origin.
+    /// What is seen of a piece of a road with its bridges and its barriers, against an origin.
     pub fn road_shape(&self, road: usize, ratio: Ratio<'_>, origin: DVec3) -> Vec<RoadMesh> {
         let Some(own) = self.roads.get(road) else {
             return Vec::new();
         };
-        let mut meshes = road_shape(&own.definition, ratio, origin);
+        let bays = self.bays(road);
+        let mut meshes = shape_with(&own.definition, &bays, ratio, origin);
+        meshes.extend(self.bridge_shapes(road, &bays, origin));
         for line in self.barriers(road) {
             meshes.extend(barrier_shape(&own.definition, &line, origin));
         }

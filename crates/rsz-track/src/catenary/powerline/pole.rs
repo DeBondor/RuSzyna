@@ -11,6 +11,7 @@ use rsz_core::math;
 use rsz_text::leading_f64;
 
 use super::catalog::{Arm, Catalog, Family, Lamp, Mount, Profile, Section};
+use super::lattice;
 use crate::catenary::look::Detail;
 use crate::catenary::solid::{Builder, Material, Shape};
 use crate::words::{Words, shown};
@@ -196,7 +197,7 @@ impl PoleSpec {
                     let name = text("the family")?.to_ascii_lowercase();
                     pole.family = Family::named(&name).ok_or_else(|| {
                         let name = shown(&name);
-                        format!("the family is spun, zn, lighting or steel, not \"{name}\"")
+                        format!("the family is spun, zn, lighting, steel or lattice, not \"{name}\"")
                     })?;
                 }
                 "code" => pole.code = text("the code")?,
@@ -270,6 +271,9 @@ impl PoleSpec {
     /// Makes it, against its foot and not turned.
     pub fn build(&self, catalog: &Catalog, detail: Detail) -> Result<Built, PoleError> {
         let code = &self.code;
+        if self.family == Family::Lattice {
+            return self.build_tower(catalog, detail);
+        }
         let Some(body) = catalog.pole(self.family, code) else {
             return error(format!("the pole {code} isn't in the catalogue"));
         };
@@ -321,6 +325,22 @@ impl PoleSpec {
         let mut built = maker.built;
         built.shapes = maker.builder.finish();
         Ok(built)
+    }
+}
+
+impl PoleSpec {
+    fn build_tower(&self, catalog: &Catalog, detail: Detail) -> Result<Built, PoleError> {
+        let code = &self.code;
+        let Some(tower) = catalog.tower(code) else {
+            return error(format!("the pole {code} isn't in the catalogue"));
+        };
+        let set = self.depth.is_some_and(|depth| depth.abs() >= 0.005);
+        if self.fitting != Fitting::None || !self.lamps.is_empty() || set {
+            return error(format!(
+                "the lattice tower {code} takes no fitting, no lamp and no depth: it has its own arms and foundations"
+            ));
+        }
+        Ok(lattice::build(tower, detail))
     }
 }
 

@@ -9,6 +9,8 @@
 
 mod axis;
 pub mod barrier;
+pub mod bridge;
+pub mod busbay;
 mod definition;
 mod gates;
 mod hatch;
@@ -225,6 +227,8 @@ pub struct Roads {
     owners: BTreeMap<TrackId, usize>,
     /// The orders on each lane.
     orders: BTreeMap<TrackId, Vec<OrderId>>,
+    /// The pieces which have bays for the buses.
+    with_bays: Vec<usize>,
 }
 
 impl Roads {

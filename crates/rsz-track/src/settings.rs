@@ -16,6 +16,10 @@ pub enum Buckling {
     Automatic,
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// The settings of the original which the tracks go by. The default is that of the original.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
@@ -29,6 +33,13 @@ pub struct Settings {
     pub buckling: Buckling,
     /// The seed of the session, for what is drawn by lot.
     pub seed: u32,
+    /// Jointed track has its joints where they are drawn (`gfx.railjoints`), see [`crate::rail_joints`].
+    #[serde(default = "yes")]
+    pub rail_joints: bool,
+    /// Switches have theirs by the distance of their entry. Only for who hands on that distance: a switch read with 10 m, whatever its
+    /// entry says, would have some it shouldn't.
+    #[serde(default)]
+    pub switch_joints: bool,
 }
 
 impl Default for Settings {
@@ -39,6 +50,8 @@ impl Default for Settings {
             hidden_events: true,
             buckling: Buckling::Scenery,
             seed: 0,
+            rail_joints: true,
+            switch_joints: false,
         }
     }
 }

@@ -614,6 +614,16 @@ impl Follower {
         network.rail_phase(self.track?, self.goes_to(offset))
     }
 
+    /// The same by all the joints there are; see [`Network::joint_phase`].
+    pub fn joint_phase(&self, network: &Network, offset: f64) -> Option<f64> {
+        network.joint_phase(self.track?, self.goes_to(offset))
+    }
+
+    /// The joint of a switch nearest to a point `offset` metres ahead of the axle; see [`Network::joint_of_switch`].
+    pub fn joint_of_switch(&self, network: &Network, offset: f64) -> Option<crate::rail_joints::SwitchJoint> {
+        network.joint_of_switch(self.track?, self.path, self.goes_to(offset))
+    }
+
     /// The curvature the buckle of the track adds under the axle, averaged over `base` metres; see
     /// [`Network::buckle_curvature`].
     pub fn buckle_curvature(&self, network: &Network, base: f64) -> f64 {

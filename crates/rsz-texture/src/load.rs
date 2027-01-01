@@ -25,7 +25,7 @@ pub struct Options {
     /// The most texels an image which has to be decoded may have in its file; it bounds the memory taken for one.
     pub max_pixels: u64,
     /// `.dds` files begin with the top row and are to be turned over (`ddsupperorigin` of the original, off). It holds also
-    /// for `.ktx2` and `.ktx` files which don't say themselves which way they are.
+    /// for `.ktx2` files which don't say themselves which way they are.
     pub dds_top_first: bool,
     /// What the texels mean to the material: colour is averaged in linear light.
     pub color: ColorSpace,
@@ -106,8 +106,6 @@ fn container_of(head: &[u8], extension: Option<&str>) -> Result<Container, Error
         Container::Dds
     } else if head.starts_with(khronos::KTX2) {
         Container::Ktx2
-    } else if head.starts_with(khronos::KTX) {
-        Container::Ktx
     } else if head.starts_with(b"\x89PNG\r\n\x1a\n") {
         Container::Png
     } else if head.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -116,9 +114,7 @@ fn container_of(head: &[u8], extension: Option<&str>) -> Result<Container, Error
         Container::Bmp
     } else if is("tex") && (head.starts_with(b"RGB ") || head.starts_with(b"RGBA")) {
         Container::Tex
-    } else if is("tga")
-        || (!["dds", "ktx2", "ktx", "tex"].into_iter().any(is) && tga::Header::parse(head).is_ok())
-    {
+    } else if is("tga") || (!["dds", "ktx2", "tex"].into_iter().any(is) && tga::Header::parse(head).is_ok()) {
         Container::Tga
     } else {
         return Err(Error::NotRecognised(head[..head.len().min(8)].to_vec()));
@@ -286,7 +282,7 @@ impl<R: Read + Seek> Source<R> {
                 }
                 Plan::Dds(plan)
             }
-            Container::Ktx | Container::Ktx2 => {
+            Container::Ktx2 => {
                 let mut plan = khronos::Plan::new(self, options)?;
                 if alpha {
                     plan.look_at_alpha(self);

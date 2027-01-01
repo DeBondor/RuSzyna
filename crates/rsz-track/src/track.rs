@@ -172,6 +172,8 @@ pub struct Track {
     pub widens: bool,
     /// The state of the welded rail.
     pub welded: WeldedRail,
+    /// The scenery says so (`cwr`), and it has no joints whatever its distance between them.
+    pub(crate) is_welded: bool,
     pub(crate) uneven: Option<Uneven>,
     /// The paths as the scenery gives them.
     pub(crate) design: Vec<Path>,
@@ -235,6 +237,7 @@ impl Track {
             route_weights: [0.0; 3],
             widens: false,
             welded: source.welded.unwrap_or_default(),
+            is_welded: source.welded.is_some(),
             uneven: source.uneven,
             design: source.paths.clone(),
             raised: 0.0,
@@ -293,6 +296,7 @@ impl Track {
             route_weights: [0.0; 3],
             widens: false,
             welded: WeldedRail::default(),
+            is_welded: false,
             uneven: None,
             design: Vec::new(),
             raised: 0.0,

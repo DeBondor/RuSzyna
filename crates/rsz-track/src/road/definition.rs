@@ -8,6 +8,8 @@ use rsz_scenery::{Stretch, Surroundings};
 
 use super::axis::{Axis, taper};
 use super::barrier::{self, Barrier};
+use super::bridge::{self, Bridge};
+use super::busbay::{self, BusBay};
 use crate::num::{clamp, lerp};
 
 /// The most lanes of a direction.
@@ -257,6 +259,10 @@ pub struct RoadDefinition {
     pub missing: [[i32; 2]; 2],
     /// The safety barriers.
     pub barriers: Vec<Barrier>,
+    /// The bays for the buses.
+    pub busbays: Vec<BusBay>,
+    /// The bridges which carry it.
+    pub bridges: Vec<Bridge>,
 }
 
 impl Default for RoadDefinition {
@@ -294,6 +300,8 @@ impl Default for RoadDefinition {
             rough_wave: 6.0,
             missing: [[0; 2]; 2],
             barriers: Vec::new(),
+            busbays: Vec::new(),
+            bridges: Vec::new(),
         }
     }
 }
@@ -380,6 +388,14 @@ impl RoadDefinition {
         if !self.barriers.is_empty() {
             let length = self.length();
             barrier::normalize(&mut self.barriers, length);
+        }
+        if !self.busbays.is_empty() {
+            let length = self.length();
+            busbay::normalize(&mut self.busbays, length);
+        }
+        if !self.bridges.is_empty() {
+            let length = self.length();
+            bridge::normalize(&mut self.bridges, length);
         }
     }
 

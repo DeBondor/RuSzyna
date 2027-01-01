@@ -9,12 +9,14 @@
 //! Of the lanes: `lanes <along> <against>`, `lanesto <along> <against>` at the end of the axis, `width`, `velocity`, `taper <start>
 //! <end>`, `lane <lane> width|velocity <value>`, `change <lane> <lane> both|none|ab|ba`, `friction`, `environment`, `weight`,
 //! `roundabout`. Of the look: `surface`, `surfacetype`, `texlength`, `texangle`, `side`, `kerb`, `kerbs`, `slope`, `markings`,
-//! `median`, `medianround`, `bank`, `bankmaterial`, `rough`, `barrier`.
+//! `median`, `medianround`, `bank`, `bankmaterial`, `rough`, `barrier`, `busbay`, `bridge`.
 
 use rsz_core::glam::DVec3;
 use rsz_scenery::Surroundings;
 
 use super::barrier::Barrier;
+use super::bridge::Bridge;
+use super::busbay::BusBay;
 use super::definition::{
     Bank, LaneChange, Markings, MedianKind, RoadDefinition, Side, SideKind, SurfaceType,
 };
@@ -220,6 +222,23 @@ impl RoadDefinition {
                     None => words.problem(format!("\"{}\" isn't a barrier, it is left out", shown(&text))),
                 }
             }
+            "busbay" => {
+                let text = words.word("a bus bay");
+                match BusBay::parse(&text) {
+                    Some(bay) => self.busbays.push(bay),
+                    None => words.problem(format!("\"{}\" isn't a bus bay, it is left out", shown(&text))),
+                }
+            }
+            "bridge" => {
+                let text = words.word("a bridge");
+                match Bridge::parse(&text) {
+                    Some(mut bridge) => {
+                        bridge.material = bridge.material.replace('\\', "/");
+                        self.bridges.push(bridge);
+                    }
+                    None => words.problem(format!("\"{}\" isn't a bridge, it is left out", shown(&text))),
+                }
+            }
             _ => words.problem(format!("unknown property \"{}\"", shown(property))),
         }
     }
@@ -393,6 +412,8 @@ mod tests {
             ("change f1 b1 maybe", 1),
             ("side middle grass 1 x", 2),
             ("barrier right:rope", 1),
+            ("busbay right:1:2", 1),
+            ("bridge 1:20:arch:1:1:5:5:5:none:none", 1),
             ("environment moon", 1),
             ("banana", 1),
             ("width", 1),
@@ -412,7 +433,7 @@ mod tests {
     proptest! {
         #[test]
         fn garbage_gives_a_road_with_lanes(words in prop::collection::vec(
-            "(lanes|lanesto|lane|change|f1|b2|width|velocity|taper|median|gap|bank|both|barrier|rough|-?[0-9]{1,12}|1e300|nan|[a-z]{0,4})", 0..60,
+            "(lanes|lanesto|lane|change|f1|b2|width|velocity|taper|median|gap|bank|both|barrier|busbay|bridge|rough|-?[0-9]{1,12}|1e300|nan|[a-z]{0,4})", 0..60,
         )) {
             let (road, _) = RoadDefinition::read(&words, DVec3::ZERO);
             prop_assert!(!road.lanes.is_empty() && road.changes.len() + 1 == road.lanes.len());

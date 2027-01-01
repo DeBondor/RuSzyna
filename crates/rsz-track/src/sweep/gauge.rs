@@ -18,11 +18,16 @@ pub struct Gauge {
     pub cant: [f64; 2],
 }
 
+/// The sharpest curve the gauge still widens for, metres. The table of the standard ends at 150 m and its formula has no end: 13 m for a
+/// curve of 3.8 m. MaSzyna stops here since #1194.
+const SHARPEST: f64 = 50.0;
+
 /// On the inner and on the outer side of a curve.
 fn widening(radius: f64) -> [f64; 2] {
     if radius >= 250.0 {
         [3.75 / radius; 2]
     } else {
+        let radius = radius.max(SHARPEST);
         [(50.0 / radius - 0.185).max(0.0), (60.0 / radius - 0.225).max(0.0)]
     }
 }
@@ -144,5 +149,23 @@ mod tests {
             assert!((side - full).abs() < 1e-9);
         }
         assert!(along(&[], &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn curves_under_50_m_are_widened_as_one_of_50_m() {
+        // the numbers of tests/unit/test_gauge_sections_characterisation.cpp and test_gauge_outline.cpp
+        for radius in [50.0, 30.0, 20.0, 3.8] {
+            assert_eq!(
+                widening(radius),
+                [50.0 / 50.0 - 0.185, 60.0 / 50.0 - 0.225],
+                "{radius}"
+            );
+        }
+        for radius in [80.0, 100.0, 150.0, 180.0, 220.0, 249.0] {
+            assert_eq!(widening(radius), [50.0 / radius - 0.185, 60.0 / radius - 0.225]);
+        }
+        for radius in [250.0, 300.0, 1000.0] {
+            assert_eq!(widening(radius), [3.75 / radius; 2]);
+        }
     }
 }

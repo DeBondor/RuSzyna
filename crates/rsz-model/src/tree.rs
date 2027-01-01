@@ -136,17 +136,29 @@ impl Model {
     /// have none of their own change at 20, 40, 100, 300 and 400 m, and the last level a part has is seen up to 500 m, or 400 m
     /// for a small model. Models which aren't in a folder `siec_trakcyjna` are left alone.
     pub fn assign_level_distances(&mut self, path: &str) {
+        self.assign_level_distances_with(path, false);
+    }
+
+    /// The same, where `far_supports` (`gfx.catenary.far_supports` of the original, off by default, #1050) makes the
+    /// supports, which are the models in the folders of poles, gantries, half gantries and beams, change twice as far away
+    /// and be seen up to 2000 m.
+    pub fn assign_level_distances_with(&mut self, path: &str, far_supports: bool) {
         const LIMITS: [f32; 6] = [0.0, 20.0, 40.0, 100.0, 300.0, 400.0];
         const FARTHEST: f32 = 15_000.0;
-        if !path
-            .to_ascii_lowercase()
-            .replace('\\', "/")
-            .contains("siec_trakcyjna/")
-        {
+        const SUPPORTS: [&str; 4] = ["slupy", "bramki", "polbramki", "dzwigary"];
+        let path = path.to_ascii_lowercase().replace('\\', "/");
+        if !path.contains("siec_trakcyjna/") {
             return;
         }
+        let support = far_supports
+            && SUPPORTS
+                .iter()
+                .any(|folder| path.contains(&format!("siec_trakcyjna/{folder}/")));
+        let scale: f32 = if support { 2.0 } else { 1.0 };
         let radius = self.original_radius();
-        let vanish: f32 = if radius > 0.0 && radius < 0.5 {
+        let vanish: f32 = if support {
+            2000.0
+        } else if radius > 0.0 && radius < 0.5 {
             400.0
         } else {
             500.0
@@ -168,11 +180,11 @@ impl Model {
             *last = (*last).max(*level);
         }
         for (id, part, level) in &levels {
-            let near = LIMITS[(*level).min(LIMITS.len() - 1)];
+            let near = LIMITS[(*level).min(LIMITS.len() - 1)] * scale;
             let far = if last.get(part.as_str()) == Some(level) {
                 vanish.max(near + 100.0)
             } else {
-                LIMITS.get(level + 1).copied().unwrap_or(FARTHEST)
+                LIMITS.get(level + 1).map_or(FARTHEST, |limit| limit * scale)
             };
             let root = &mut self.submodels[id.index()];
             root.min_distance_squared = near * near;
@@ -367,6 +379,31 @@ mod tests {
         );
         small.assign_level_distances("siec_trakcyjna/bolt");
         assert_eq!(small.submodels[0].max_distance_squared, 160_000.0);
+    }
+
+    /// `gfx.catenary.far_supports` of the original.
+    #[test]
+    fn supports_change_twice_as_far() {
+        let corners = [[0.0, 0.0, 0.0], [0.1, 0.0, 0.0], [0.0, 0.1, 0.0]];
+        let mut model = Model::default();
+        for name in ["pole_LOD0", "pole_LOD1", "pole_LOD2", "plate_LOD7"] {
+            model.add(None, mesh(name, corners));
+        }
+        let ranges = |path: &str, far: bool| {
+            let mut model = model.clone();
+            model.assign_level_distances_with(path, far);
+            let range = |s: &Submodel| [s.min_distance_squared, s.max_distance_squared].map(f32::sqrt);
+            model.iter().map(|(_, s)| range(s)).collect::<Vec<_>>()
+        };
+        let near = [[0.0, 20.0], [20.0, 40.0], [40.0, 400.0], [400.0, 500.0]];
+        let far = [[0.0, 40.0], [40.0, 80.0], [80.0, 2000.0], [800.0, 2000.0]];
+        for folder in ["slupy", "bramki", "polbramki", "dzwigary"] {
+            let path = format!("Models\\siec_trakcyjna/{folder}/x");
+            assert_eq!(ranges(&path, true), far, "{folder}");
+            assert_eq!(ranges(&path, false), near, "{folder}");
+        }
+        assert_eq!(ranges("siec_trakcyjna/osprzet/x", true), near);
+        assert_eq!(ranges("bud/slupy/x", true), [[0.0, 15_000.0]; 4]);
     }
 
     #[test]

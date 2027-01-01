@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/Track.cpp, world/TrackBlend.cpp, world/TrackBlendWeigh.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/Track.cpp, world/TrackBlend.cpp, world/TrackBlendWeigh.cpp,
+// world/TrackBedJoint.cpp
 //! The ballast, with the texture of the scenery, and how it passes into that of the tracks joined at its ends.
 
 use rsz_core::glam::{DVec3, Vec2, dvec2};
 use rsz_scenery::Name;
 
+use super::bed_joint::{self, Ramp, Section};
 use super::knots::mix;
 use super::lay::Stretch;
 use super::loft;
@@ -59,17 +61,24 @@ impl World {
         Some((point, (inside - point).try_normalize()?))
     }
 
-    /// The neighbour an end passes into, and the end of it: where both ask for it and their textures differ.
-    fn passes_into(&self, track: usize, end: usize) -> Option<(usize, usize)> {
+    /// The neighbour at an end, and the end of it.
+    fn joined_at(&self, track: usize, end: usize) -> Option<(usize, usize)> {
         let rail = &self.rails[track];
         let (path, side) = end_of(end);
         let (other, link) = rail.links.get(path)?[side].filter(|_| path < rail.paths.len())?;
-        let next = &self.rails[other];
         let their_end = if link.end == 0 {
             0
         } else {
-            1 + usize::from(link.path & 1) * usize::from(next.switch)
+            1 + usize::from(link.path & 1) * usize::from(self.rails[other].switch)
         };
+        Some((other, their_end))
+    }
+
+    /// The neighbour an end passes into, and the end of it: where both ask for it and their textures differ.
+    fn passes_into(&self, track: usize, end: usize) -> Option<(usize, usize)> {
+        let rail = &self.rails[track];
+        let (other, their_end) = self.joined_at(track, end)?;
+        let next = &self.rails[other];
         let (own, theirs) = (rail.bed.as_ref()?, next.bed.as_ref()?);
         (other != track
             && rail.blend[1][end] > 0.0
@@ -107,6 +116,85 @@ impl World {
         }
     }
 
+    /// The ballast at both ends of a path, and how far under the top of the rails its top is there.
+    fn bed_ends(&self, track: usize, path: usize, level: Level) -> Option<[(&Bed, f64); 2]> {
+        let rail = &self.rails[track];
+        let bed = rail.bed.as_ref()?;
+        // the ballast of the neighbours at both ends
+        let ends = [0, 1].map(|end| {
+            let neighbour = self
+                .neighbour(track, path, end)
+                .map(|other| (other, &self.rails[other]));
+            neighbour
+                .filter(|(_, other)| !other.switch)
+                .and_then(|(other, next)| next.bed.as_ref().map(|bed| (bed, self.bed_top(other, level))))
+        });
+        let own = (bed, self.bed_top(track, level));
+        // towards a track without beams, whose ballast lies higher, that of a track with them rises
+        let joined = |end: usize| {
+            let top = self
+                .neighbour(track, path, end)
+                .map(|other| self.bed_top(other, level));
+            (own.0, top.map_or(own.1, |top| top.min(own.1)))
+        };
+        let start = if rail.switch {
+            ends[0].or(ends[1]).unwrap_or(own)
+        } else {
+            joined(0)
+        };
+        let end = if rail.switch {
+            ends[1].unwrap_or(start)
+        } else {
+            joined(1)
+        };
+        Some([start, end])
+    }
+
+    /// The section of the ballast at an end, without the cant.
+    fn bed_section(&self, track: usize, end: usize, level: Level) -> Option<Section> {
+        let (path, side) = end_of(end);
+        let (bed, top) = self.bed_ends(track, path, level)?[side];
+        let shoulder = 0.5 * self.rails[track].gauge + bed.width;
+        let foot = dvec2(shoulder + bed.slope, -super::BED - bed.height);
+        Some([
+            foot,
+            dvec2(shoulder, -top),
+            dvec2(0.0, 0.01 - top),
+            dvec2(-shoulder, -top),
+            dvec2(-foot.x, foot.y),
+        ])
+    }
+
+    /// How the ballast is led into that of the track joined at an end.
+    fn bed_ramp(&self, track: usize, end: usize, level: Level, limit: f64) -> Option<Ramp> {
+        let (other, their_end) = self.joined_at(track, end).filter(|(other, _)| *other != track)?;
+        bed_joint::meet_halfway(
+            &self.bed_section(track, end, level)?,
+            &self.bed_section(other, their_end, level)?,
+            (end == 0) == (their_end == 0),
+            limit,
+        )
+    }
+
+    /// The ramps at the start and the end of each path.
+    fn bed_ramps(&self, track: usize, level: Level) -> [[Option<Ramp>; 2]; 2] {
+        let rail = &self.rails[track];
+        let shorter = (rail.paths.iter()).fold(f64::INFINITY, |least, path| least.min(path.length()));
+        let ramp = |end: usize| self.bed_ramp(track, end, level, 0.5 * shorter);
+        let start = ramp(0);
+        if !rail.switch {
+            return [[start, ramp(1)], [None; 2]];
+        }
+        // those at the ends of the two paths are of one length
+        let mut ends = [ramp(1), ramp(2)];
+        let length = ends
+            .iter()
+            .flatten()
+            .fold(0.0_f64, |most, ramp| most.max(ramp.length));
+        ends.iter_mut().flatten().for_each(|ramp| ramp.length = length);
+        ends.map(|end| [start, end])
+    }
+
     /// The ballast of a stretch of a track.
     pub fn ballast(
         &self,
@@ -119,42 +207,17 @@ impl World {
         let rail = &self.rails[track];
         let bed = rail.bed.as_ref()?;
         let mut mesh = Mesh::default();
+        let ramps = self.bed_ramps(track, level);
         for path in 0..rail.paths.len() {
             // the edge of each path of a switch which the other one covers
             let under = rail
                 .switch
                 .then_some(if rail.turns_right == (path == 0) { 1 } else { 3 });
-            // the ballast of the neighbours at both ends
-            let ends = [0, 1].map(|end| {
-                let neighbour = self
-                    .neighbour(track, path, end)
-                    .map(|other| (other, &self.rails[other]));
-                neighbour
-                    .filter(|(_, other)| !other.switch)
-                    .and_then(|(other, next)| next.bed.as_ref().map(|bed| (bed, self.bed_top(other, level))))
-            });
-            let own = (bed, self.bed_top(track, level));
-            // towards a track without beams, whose ballast lies higher, that of a track with them rises
-            let joined = |end: usize| {
-                let top = self
-                    .neighbour(track, path, end)
-                    .map(|other| self.bed_top(other, level));
-                (own.0, top.map_or(own.1, |top| top.min(own.1)))
-            };
-            let start = if rail.switch {
-                ends[0].or(ends[1]).unwrap_or(own)
-            } else {
-                joined(0)
-            };
-            let end = if rail.switch {
-                ends[1].unwrap_or(start)
-            } else {
-                joined(1)
-            };
             self.lay_bed(
                 track,
                 path,
-                [start, end],
+                self.bed_ends(track, path, level)?,
+                ramps[path.min(1)],
                 under,
                 level,
                 stretch,
@@ -196,6 +259,7 @@ impl World {
         track: usize,
         path: usize,
         ends: [(&Bed, f64); 2],
+        ramps: [Option<Ramp>; 2],
         under: Option<usize>,
         level: Level,
         stretch: Stretch,
@@ -211,7 +275,19 @@ impl World {
         let v0 = (from / texture).floor();
         let half = 0.5 * rail.gauge;
         let mut last: Option<u32> = None;
-        for distance in loft::steps(self, track, path, from, to, 2.0 * level.tolerance()) {
+        let mut steps = loft::steps(self, track, path, from, to, 2.0 * level.tolerance());
+        for (end, ramp) in ramps.iter().enumerate() {
+            let Some(ramp) = ramp else { continue };
+            let at = if end == 0 {
+                ramp.length
+            } else {
+                length - ramp.length
+            };
+            if at > from && at < to && !steps.contains(&at) {
+                steps.insert(steps.partition_point(|step| *step < at), at);
+            }
+        }
+        for distance in steps {
             let share = if length > 0.0 { distance / length } else { 0.0 };
             let value = |of: fn(&Bed) -> f64| mix(of(ends[0].0), of(ends[1].0), share);
             let (side, slope, height) = (value(|b| b.width), value(|b| b.slope), value(|b| b.height));
@@ -252,12 +328,24 @@ impl World {
                     at.y -= UNDER;
                 }
                 let mut place = point + across * at.x + DVec3::Y * at.y;
+                let mut normal = (across * normal.x + DVec3::Y * normal.y).normalize_or(DVec3::Y);
+                for (end, ramp) in ramps.iter().enumerate() {
+                    let Some(ramp) = ramp else { continue };
+                    let (away, turn) = if end == 0 {
+                        (distance, 1.0)
+                    } else {
+                        (length - distance, -1.0)
+                    };
+                    let share = ramp.share(away);
+                    if share > 0.0 {
+                        let inward = DVec3::Y.cross(across) * turn;
+                        ramp.lay(index, share, across, inward, &mut place, &mut normal);
+                    }
+                }
                 place += self.settle(track, path, distance, point, across, place);
                 mesh.vertices.push(Vertex {
                     position: (place - origin).as_vec3(),
-                    normal: (across * normal.x + DVec3::Y * normal.y)
-                        .normalize_or(DVec3::Y)
-                        .as_vec3(),
+                    normal: normal.as_vec3(),
                     uv: Vec2::new(u[index] as f32, (1.0 + v0 - distance / texture) as f32),
                 });
             }

@@ -13,6 +13,7 @@ use rsz_scenery::{Entry, Item, PowerSource, PowerSourceKind, WireMaterial};
 use rsz_text::{Diagnostics, Location, Severity};
 use serde::{Deserialize, Serialize};
 
+use super::bypass::Cable;
 use super::circuit::{Breaker, Breaking, Circuit, Feed, Resistances, Tripping, root};
 use super::entry::{Condition, Disconnector, Switch};
 use super::scene::Catenary;
@@ -24,6 +25,8 @@ use crate::num::clamp;
 const CONNECTOR: f64 = 1.5;
 /// How far across a connector goes, metres.
 const REACH: f64 = 12.0;
+/// The section of a cable between two disconnectors, mm²: two cables of aluminium of 500 mm². An assumption of the original.
+const CABLE: f64 = 1000.0;
 /// The most spans of one overlap.
 const MOST_BESIDE: usize = 16;
 
@@ -75,6 +78,8 @@ enum Place {
     Bridge([SpanEnd; 2]),
     /// Of the supplier with that number, by that outlet.
     Cable(SpanEnd, usize, Option<usize>),
+    /// The first end of a cable to the disconnector with that number, and the ohms of the cable. It is closed while both are.
+    Bypass([SpanEnd; 2], usize, f64),
 }
 
 /// The chains joined with one another, and which of these have a source.
@@ -120,8 +125,13 @@ impl Supply {
             .enumerate()
             .map(|(index, item)| (&*item.feed.name, index))
             .collect();
-        let place = |(file, item): &(usize, Disconnector)| {
-            let place = if item.is_feeder() {
+        let cables = line.bypass_cables(diagnostics);
+        let place = |(index, (file, item)): (usize, &(usize, Disconnector))| {
+            let place = if let Some(Cable::Other(other)) = cables[index] {
+                return line.bypass(index, other, resistances.aluminium, diagnostics);
+            } else if cables[index] == Some(Cable::Nothing) {
+                return None;
+            } else if item.is_feeder() {
                 line.end_at(*file, &item.from).map(|from| {
                     let outlet = outlets.get(&*item.head.name);
                     let owner = outlet.map_or(&*spans[from.0].power, |(owner, _)| owner);
@@ -147,7 +157,7 @@ impl Supply {
             }
             place
         };
-        let places: Vec<_> = line.disconnectors.iter().map(place).collect();
+        let places: Vec<_> = line.disconnectors.iter().enumerate().map(place).collect();
         let connectors = line.connectors();
         let nominal = nominal(line, &spans, &suppliers, &places, &connectors);
         let named = |(_, item): &(usize, Disconnector)| (item.head.name.clone(), item.state);
@@ -167,7 +177,23 @@ impl Supply {
             stale: true,
         };
         supply.rewire();
+        let cut = supply.cut_off();
+        if cut > 0 {
+            let message = format!(
+                "{cut} of {} spans of the overhead line are cut off from their substation and have no voltage",
+                supply.spans.len()
+            );
+            diagnostics.report(Severity::Info, Location::new("", 0), message);
+        }
         supply
+    }
+
+    /// How many spans have no voltage: a substation feeds their line, but nothing gets to them as the disconnectors stand.
+    pub fn cut_off(&self) -> usize {
+        let spans = self.nominal.iter().zip(&self.wiring.branches);
+        spans
+            .filter(|(nominal, branches)| nominal.is_none() && branches.iter().all(Option::is_none))
+            .count()
     }
 
     fn rewire(&mut self) {
@@ -179,7 +205,32 @@ impl Supply {
                     name: name.clone(),
                     ends,
                     state: *state,
+                    resistance: 0.0,
                 }),
+                Some(Place::Bypass([a, b], other, resistance)) => {
+                    let (other_name, other_state) = &self.switches[other];
+                    let both = [*state, *other_state];
+                    bridges.push(Bridge {
+                        name: format!("{name}-{other_name}"),
+                        ends: [a, b],
+                        state: match both {
+                            [Switch::Closed, Switch::Closed] => Switch::Closed,
+                            _ => Switch::Open,
+                        },
+                        resistance,
+                    });
+                    // an earthed one shorts its own side
+                    for (name, state, ends) in [(name, state, [b, a]), (other_name, other_state, [a, b])] {
+                        if *state == Switch::Earthed {
+                            bridges.push(Bridge {
+                                name: name.clone(),
+                                ends,
+                                state: *state,
+                                resistance: 0.0,
+                            });
+                        }
+                    }
+                }
                 Some(Place::Cable(to, owner, outlet)) => {
                     if let Some(owner) = suppliers.get_mut(owner) {
                         owner.entrances.push(Entrance {
@@ -261,7 +312,9 @@ impl Supply {
 
     /// A substation: its current, its voltage and its breaker.
     pub fn feed(&self, name: &str) -> Option<&Feed> {
-        self.wiring.circuit.feeds().iter().find(|feed| feed.name == name)
+        let feeds = self.wiring.circuit.feeds();
+        (feeds.iter().find(|feed| feed.name == name))
+            .or_else(|| feeds.iter().find(|feed| feed.name.eq_ignore_ascii_case(name)))
     }
 
     /// The breaker of an outlet, `substation.outlet`.
@@ -399,7 +452,7 @@ fn loads(line: &Catenary, resistances: &Resistances) -> Vec<SpanLoad> {
                 .filter(|other| line.spans[**other].chain != span.chain && line.is_shorted(index, **other));
             let level = plan(ends[0], ends[1]);
             SpanLoad {
-                power: traction.supply.to_string(),
+                power: line.source_name(&traction.supply),
                 ends,
                 next: [before, after],
                 parallel: beside
@@ -523,7 +576,9 @@ fn nominal(
     let names: BTreeSet<&str> = suppliers.iter().map(|supplier| &*supplier.feed.name).collect();
     for place in places.iter().flatten() {
         match place {
-            Place::Bridge([(a, _), (b, _)]) => groups.join(spans[*a].chain, spans[*b].chain),
+            Place::Bridge([(a, _), (b, _)]) | Place::Bypass([(a, _), (b, _)], ..) => {
+                groups.join(spans[*a].chain, spans[*b].chain)
+            }
             Place::Cable((span, _), owner, _) if *owner < suppliers.len() => {
                 groups.fed.extend(spans[*span].chain);
             }
@@ -564,6 +619,35 @@ impl Catenary {
         let wire = |number: usize| self.spans[(*chain.spans.get(number)?)?].wire;
         let before = || Some((wire(point.checked_sub(1)?)?, 1));
         wire(point).map(|span| (span, 0)).or_else(before)
+    }
+
+    /// The cable from a disconnector to another one. None, and it is told, where an end of it leads nowhere.
+    fn bypass(&self, a: usize, b: usize, aluminium: f64, diagnostics: &Diagnostics) -> Option<Place> {
+        let end = |index: usize| {
+            let (file, item) = &self.disconnectors[index];
+            let at = self.end_at(*file, &item.from);
+            let chain = self.chain_names.get(&(*file, item.from[0].clone()));
+            let place = chain.and_then(|chain| {
+                let chain = &self.chains[*chain];
+                self.place(chain, chain.entry.point_of(&item.from[1])?)
+            });
+            let found = at.zip(place);
+            if found.is_none() {
+                let message = format!(
+                    "disconnector \"{}\" points at a chain or a suspension which isn't there",
+                    item.head.name
+                );
+                diagnostics.report(
+                    Severity::Error,
+                    Location::new(self.files[*file].as_str(), 0),
+                    message,
+                );
+            }
+            found
+        };
+        let ((a, from), (to_end, to)) = (end(a)?, end(b)?);
+        let length = plan(from.contact, to.contact);
+        Some(Place::Bypass([a, to_end], b, length * aluminium / CABLE))
     }
 
     /// Both places of a disconnector.
@@ -611,6 +695,7 @@ impl Catenary {
             name: "connection".to_owned(),
             ends,
             state: Switch::Closed,
+            resistance: 0.0,
         };
         for chain in &self.chains {
             if chain.entry.condition != Condition::Whole {

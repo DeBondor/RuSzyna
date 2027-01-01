@@ -25,7 +25,7 @@ const WEIGHT: [f64; 2] = [27.0, 0.0777];
 /// The moving pulley from the face of the pole, and the bottom of the weights over the rail head, at that temperature.
 const SET: [f64; 2] = [1.75, 2.25];
 /// The axis of the pulleys over the rail head.
-const PULLEYS: f64 = 6.70;
+pub(super) const PULLEYS: f64 = 6.70;
 /// The least distance of the pulleys, metres.
 const NEAREST: f64 = 0.35;
 /// The fixed pulley from the face of the pole.

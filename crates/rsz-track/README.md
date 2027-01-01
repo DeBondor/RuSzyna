@@ -15,7 +15,8 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
 - `Effect` is what the tracks ask of the rest of the simulation: events to queue, sections taken and left, a switch run
   through, a vehicle derailed, a track moved. The caller carries them out in their order.
 - `Wires` joins the overhead wire, finds its resistances to the power sources, and gives the voltage under a load. `touch` tells
-  which wire a pantograph is under and how high it is, `is_covered` whether there is one over a place.
+  which wire a pantograph is under and how high it is, `is_covered` whether there is one over a place. `SourceState` has the voltage, the
+  current and the breaker of a source, with how long it has been open and how often it opened in a row.
 - `mesh` gives what is drawn as plain vertices: rails, blades, ballast, roads, shoulders and banks along the curve, wires as
   lines, and the places of the sleeper models.
 - `fork` and `buckle` have the formulas for vehicles on two ways of a switch and for rails in the heat.
@@ -25,8 +26,11 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
   `Network::with_roads` lays the lanes as tracks after those of the scenery; `Roads::update` moves the `Traffic` on, and
   `Roads::orders` is what a driver sees on a lane.
 - `Network::outlook` is another number whenever tracks look otherwise, and `Network::seen` has only those: for who draws them.
-- `Roads::road_shape` and `junction_shape` give surfaces, kerbs, sidewalks, banks, islands, markings and barriers as triangles, `road::crosswalk`
-  and `road::stop_lines` what is painted at crossings.
+- `Roads::road_shape` and `junction_shape` give surfaces, kerbs, sidewalks, banks, islands, markings, barriers, bays for the buses
+  (`road::busbay`) and the bridges under a road (`road::bridge`) as triangles, `road::crosswalk` and `road::stop_lines` what is painted at crossings.
+- `rail_joints`: where the joints of the rails are, running on through joined tracks: `Follower::joint_phase` how far an axle is past the last one,
+  `Follower::joint_of_switch` the joints of the blades and the frog, `gap` and `clatter` how wide they are and how loud by the heat of the rails.
+  `Settings::rail_joints` turns the joints running on off. The physics of the vehicles still goes by `Follower::rail_phase`.
 - `power_lines` has what belongs to the power lines of `catenary::powerline` besides: the catalogues beside the models of a set, the lamps
   drawn with models of the game and how those are hung, and `findings`, which tells lines hanging too low, poles bent too much and
   lamps running into each other.
@@ -182,6 +186,7 @@ The ETCS was not run beside the original on a scenery.
 - Loading and dropping parts of a world on the way: all tracks are joined at once.
 - Of the shapes of roads (`road::road_shape`, `Roads::junction_shape`): barriers of concrete and those with rails on both sides, as in the original.
 - Traffic lights at junctions of roads: the original has none, only priorities.
+- The buses don't drive into the bays for them: the lanes have no way in. The shelter of a bay is a model of the scenery.
 - What the editor of the original does with roads and points: laying them out, writing them back as text. Points of the train
   protection, balise groups and barriers can be written.
 - The picture of the way over a crossing a driver picks, and the signs of the map (signals, switches, launchers).

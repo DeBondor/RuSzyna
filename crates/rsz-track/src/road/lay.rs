@@ -262,8 +262,13 @@ impl Network {
         }
         network.relink();
         network.base = network.live.clone();
+        let with_bays = (roads.iter().enumerate())
+            .filter(|(_, road)| !road.definition.busbays.is_empty())
+            .map(|(index, _)| index)
+            .collect();
         let mut laid = Roads {
             roads,
+            with_bays,
             junctions,
             owners,
             ..Roads::default()

@@ -180,6 +180,8 @@ fn vehicles_appear_and_vanish() {
                     velocity,
                 } => {
                     assert!(!cars.cars.contains_key(&vehicle) && velocity == 36.0);
+                    // its middle where the point is, as `place_on_track` with half its length more puts it
+                    assert_eq!(distance, 5.0);
                     assert!(time - last > 7.9, "{} s after the one before", time - last);
                     last = time;
                     put.push(vehicle);

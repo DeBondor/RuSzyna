@@ -9,6 +9,7 @@ use rsz_text::Diagnostics;
 
 use super::axis::Axis;
 use super::barrier::{Barrier, BarrierEnd, BarrierLine, BarrierSide, Ending, MEETING, REACH};
+use super::busbay::{barrier_parts, first_clear};
 use super::lay::ARM_REACH;
 use super::point::{RoadPointDefinition, RoadPointKind};
 use super::{CrossingPoint, OrderId, PlacedRoadPoint, RoadPoint, Roads, StopLine};
@@ -238,13 +239,15 @@ impl Roads {
         stops
     }
 
-    /// The barriers of a piece with their ends worked out from what is around it, for who draws them.
+    /// The barriers of a piece with their ends worked out from what is around it, for who draws them. One broken along a bay for the
+    /// buses is as many as the parts of it which stand.
     pub fn barriers(&self, road: usize) -> Vec<BarrierLine> {
         let Some(own) = self.roads.get(road) else {
             return Vec::new();
         };
+        let bays = self.bays(road);
         (own.definition.barriers.iter())
-            .map(|barrier| self.barrier_line(road, barrier))
+            .flat_map(|barrier| barrier_parts(self.barrier_line(road, barrier), barrier.lengths, &bays))
             .collect()
     }
 
@@ -300,7 +303,20 @@ impl Roads {
                 return (found, neighbour);
             };
             neighbour.get_or_insert(next);
-            beyond += going_on.end(self.roads[next].definition.length()) - f64::from(going_on.from);
+            let from = f64::from(going_on.from);
+            let to = going_on.end(self.roads[next].definition.length());
+            let on_left = going_on.side == BarrierSide::Left;
+            let open = first_clear(&self.bays(next), on_left, (from, to), joined == 1);
+            if open < to - from {
+                // it is broken there along a bay for the buses
+                let found = BarrierEnd {
+                    beyond: Some(beyond + open),
+                    style: Ending::Ramp,
+                    length: f64::from(going_on.lengths[1 - joined]),
+                };
+                return (found, neighbour);
+            }
+            beyond += to - from;
             at = (next, going_on, 1 - joined);
         }
         let distant = BarrierEnd {

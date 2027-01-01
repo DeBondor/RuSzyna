@@ -418,6 +418,8 @@ along_x 0 flip 0 mirror 0 tilt 0 face 1 widen 0 platform 0 anchors 0 0 point 0 0
 parameters
 piece (101 2 -47 ) (0 0 10 ) (0 0 -10 ) (104 2.5 -17 ) rolls 0.5 -1.25 radius 300
 length 30.179194425098725
+log Bad sweep: unknown anchor "bad", the origin is taken of "of the test" in file ""
+log Bad sweep: unknown anchor "worse", the origin is taken of "of the test" in file ""
 definition Model.t3d skin anchor bad worse piece 1 2 3 0.5 0 0 10 0 0 -10 4 2.5 33 -1.25 300 piece 1 2 3 0.5 0 0 10 0 0 -10 4 2.5 33 -1.25 300 
 model [model.t3d] skin [skin] bend 1 step 0 range 0 -1 offset 0 0
 along_x 0 flip 0 mirror 0 tilt 0 face 1 widen 0 platform 0 anchors 0 0 point 0 0 0 scale 1 1 1
@@ -425,6 +427,8 @@ parameters
 piece (101 2 -47 ) (0 0 10 ) (0 0 -10 ) (104 2.5 -17 ) rolls 0.5 -1.25 radius 300
 piece (101 2 -47 ) (0 0 10 ) (0 0 -10 ) (104 2.5 -17 ) rolls 0.5 -1.25 radius 300
 length 89.510282724331901
+log Bad sweep: unknown anchor "bad", the origin is taken of "of the test" in file ""
+log Bad sweep: unknown anchor "worse", the origin is taken of "of the test" in file ""
 definition Model.t3d skin anchor point origin point 1 2 3 piece 1 2 3 0.5 0 0 10 0 0 -10 4 2.5 33 -1.25 300 endsweep next words
 model [model.t3d] skin [skin] bend 1 step 0 range 0 -1 offset 0 0
 along_x 0 flip 0 mirror 0 tilt 0 face 1 widen 0 platform 0 anchors 4 0 point 1 2 3 scale 1 1 1

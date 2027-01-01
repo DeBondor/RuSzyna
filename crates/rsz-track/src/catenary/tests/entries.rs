@@ -313,3 +313,71 @@ proptest! {
         prop_assert!(plan.chains.len() <= words.len());
     }
 }
+
+/// What the entries of NEW have since #1050 (test_catenary_pole_number.cpp) is read without a fault.
+#[test]
+fn the_keys_of_the_newer_entries() {
+    let (plan, faults) = read(
+        "node 500 0 s1 suspension scheme 1130 3 at 1 2 3 pole 1611 1 2 3 number 328 6 foundation_lift -0.5 sign2 we4a 2 above endsuspension
+         node 500 0 s2 suspension scheme 1130 3 at 1 2 3 pole 1611 4 5 6 number 12 3 manual lean 1 sign we4b sign2 we4a above dismantled bare endsuspension
+         node 800 5 g1 gantry beam 3017 level low side 1 reversed mast 1611 1 2 3 mast 1612 4 5 6 number 5 22 manual endgantry
+         node 800 5 g2 gantry beam 3017 number 7 1 mast 1611 1 2 3 mast 1612 4 5 6 endgantry
+         node 1000 0 an1 anchor device 0461 pole 1611 1 2 3 toward 4 5 6 number 75 12 file net/other.inc shift -1.6 foundation_lift 1 safety up safety down endanchor
+         node -1 0 c chain suspensions s1 s2 power p dismantled bare endchain",
+    );
+    assert_eq!(faults, [""; 0]);
+    assert_eq!(
+        (plan.suspensions.len(), plan.gantries.len(), plan.anchors.len()),
+        (2, 2, 1)
+    );
+    assert_eq!(plan.suspensions[1].lean, 1.0);
+    assert_eq!(plan.gantries[1].masts[1], "1612");
+    // a list of a chain without its power yet ends at a property; with it, whatever follows is a name
+    assert_eq!(plan.chains[0].suspensions, ["s1", "s2"]);
+}
+
+#[test]
+fn faults_of_the_newer_keys() {
+    let plate = "\"number\" needs the km of the line (0-9999) and the number of the support on it (1-999), then optionally \"manual\"";
+    let foundation = "\"foundation_lift\" needs one number of metres, up to 3: the cast foundation raised (+) or lowered (-) against the pole";
+    let sign = "\"sign2\" needs an indicator (we1, we2a, we3a, we4a-c, we8a-c, we9a-b), then optionally the texture variant and \"above\"";
+    for (key, fault) in [
+        ("number 328", plate),
+        ("number 328 0", plate),
+        ("number 328 1000", plate),
+        ("number x 6", plate),
+        ("number +3 6", plate),
+        ("number 328 6 auto", plate),
+        ("number 10000 6", plate),
+        ("foundation_lift 3.5", foundation),
+        ("sign2 we7", sign),
+        ("sign2 we1 back", sign),
+        ("sign2 we1 above above", sign),
+    ] {
+        let text =
+            format!("node 500 0 s1 suspension scheme 1130 3 at 1 2 3 pole 1611 1 2 3 {key} endsuspension");
+        let (plan, faults) = read(&text);
+        let expected = format!("Bad catenary file \"test\", suspension \"s1\": {fault}");
+        assert_eq!(
+            (plan.suspensions.len(), &faults[..]),
+            (0, &[expected][..]),
+            "{key}"
+        );
+    }
+    for (key, fault) in [
+        ("number 328 0", plate),
+        (
+            "foundation_lift -4",
+            "\"foundation_lift\" goes up to 3 m either way",
+        ),
+        (
+            "safety left",
+            "\"safety\" takes up or down: the way the arms 4600 of the device go",
+        ),
+    ] {
+        let text = format!("node 1000 0 a anchor pole 1611 1 2 3 toward 4 5 6 {key} endanchor");
+        let (plan, faults) = read(&text);
+        let expected = format!("Bad catenary file \"test\", suspension \"a\": {fault}");
+        assert_eq!((plan.anchors.len(), &faults[..]), (0, &[expected][..]), "{key}");
+    }
+}

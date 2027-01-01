@@ -11,14 +11,16 @@
 //! what its conductor is like.
 
 mod catalog;
+mod lattice;
 mod line;
 mod pole;
 mod span;
 
 pub use catalog::{
-    Arm, Catalog, Clamp, Conductor, Crossarm, Family, Lamp, Mount, PoleBody, Profile, Remark, Section,
+    Arm, Catalog, Clamp, Conductor, Crossarm, Family, Lamp, Mount, PoleBody, Profile, Remark, Section, Tower,
+    TowerPoint, TowerWindow,
 };
-pub use line::{Line, LinePoint, PowerLines};
+pub use line::{Line, LinePoint, PowerLines, span_reach};
 pub use pole::{Built, Cone, Fitting, LampSpec, Light, PoleError, PoleSpec, colour_of};
 pub(super) use span::state_root;
 pub use span::{SpanPoint, catenary_parameter, mid_sag, ruling_span, span_curve, stress_at};

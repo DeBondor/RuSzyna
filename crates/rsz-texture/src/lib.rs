@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Textures: dds, ktx2, tga, bmp, png, jpg (and the old ktx and tex) to GPU-ready data.
+//! Textures: dds, ktx2, tga, bmp, png, jpg (and the old tex) to GPU-ready data.
 //!
 //! [`load`] turns the bytes of a file into a [`Texture`]: its size, its [`PixelFormat`] and its mip levels, ready to be
 //! uploaded. Blocks of BC1 to BC7 stay compressed; everything else becomes RGBA8 with generated mip levels.
@@ -23,7 +23,6 @@ mod coded;
 mod dds;
 mod decode;
 mod error;
-mod etc2;
 mod flip;
 mod format;
 mod khronos;

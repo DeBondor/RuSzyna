@@ -87,9 +87,7 @@ impl fmt::Display for PixelFormat {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Container {
     Dds,
-    /// The first texture format of Khronos.
-    Ktx,
-    /// The second one.
+    /// The second texture format of Khronos.
     Ktx2,
     Tga,
     Png,
@@ -105,7 +103,6 @@ impl fmt::Display for Container {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Dds => "dds",
-            Self::Ktx => "ktx",
             Self::Ktx2 => "ktx2",
             Self::Tga => "tga",
             Self::Png => "png",

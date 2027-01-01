@@ -14,12 +14,17 @@ use super::pole::{Built, PoleSpec, number};
 use super::span::{catenary_parameter, ruling_span, span_curve, stress_at};
 use crate::catenary::look::{Detail, WireLine};
 use crate::catenary::solid::{Builder, Material, Shape};
+use crate::num::clamp;
 use crate::words::{Described, Words, describe, shown};
 
 /// Points nearer than that, on the level, are on one pole: nothing hangs between them, metres.
 const SHORTEST: f64 = 0.1;
 /// A fixing farther than that from what the line says is told, metres.
 const FAR: f64 = 5.0;
+/// A span no longer than that is drawn with as many points as ever, a longer one with as many more, up to the length of the second,
+/// metres.
+const PLAIN_SPAN: f64 = 100.0;
+const LONGEST_DRAWN: f64 = 1000.0;
 /// The most points of a line.
 const MOST_POINTS: usize = 100_000;
 
@@ -49,7 +54,24 @@ fn level(a: DVec3, b: DVec3) -> f64 {
     math::hypot(b.x - a.x, b.z - a.z)
 }
 
+/// How many points a span of a length is drawn along, where one of [`PLAIN_SPAN`] has `plain`. Of entry 206 of the newer original, as
+/// [`span_reach`] is.
+fn span_samples(length: f64, plain: usize) -> usize {
+    (plain as f64 * clamp(length, PLAIN_SPAN, LONGEST_DRAWN) / PLAIN_SPAN).ceil() as usize
+}
+
+/// How much farther from its middle a span of a length is to be seen, metres: a long one is near its ends and far from its middle.
+pub fn span_reach(length: f64) -> f64 {
+    0.5 * (length.max(PLAIN_SPAN) - PLAIN_SPAN)
+}
+
 impl Line {
+    /// Its length from end to end of a span, metres.
+    pub fn span_length(&self, span: usize) -> f64 {
+        let ends = self.points.get(span..span + 2);
+        ends.map_or(0.0, |two| two[0].at.distance(two[1].at))
+    }
+
     /// Reads what an entry has between `powerline` and `endpowerline`, in the world moved by `offset`.
     pub(crate) fn read(words: &mut Words<'_>, offset: DVec3) -> Result<Self, String> {
         let mut line = Self {
@@ -356,7 +378,8 @@ impl PowerLines {
     ) -> Vec<Shape> {
         let line = &self.lines[line].what;
         let mut builder = Builder::new(origin);
-        let points = line.curve(span, stress, 1.0, detail.sides(24, 12, 8));
+        let samples = span_samples(line.span_length(span), detail.sides(24, 12, 8));
+        let points = line.curve(span, stress, 1.0, samples);
         let sides = detail.sides(8, 4, 3);
         builder.rope(
             Material::Painted(line.colour),
@@ -370,12 +393,27 @@ impl PowerLines {
     /// The same as lines.
     pub fn span_lines(&self, line: usize, span: usize, stress: f64, origin: DVec3) -> Vec<WireLine> {
         let line = &self.lines[line].what;
-        let points = line.curve(span, stress, 1.0, 10);
+        let points = line.curve(span, stress, 1.0, span_samples(line.span_length(span), 10));
         let piece = |two: &[DVec3]| WireLine {
             material: Material::Painted(line.colour),
             radius: (0.5 * line.wire.diameter) as f32,
             ends: [two[0], two[1]].map(|end| (end - origin).as_vec3()),
         };
         points.windows(2).map(piece).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_spans_have_more_points_and_are_seen_from_farther() {
+        for length in [0.0, 50.0, 100.0] {
+            assert_eq!((span_samples(length, 24), span_reach(length)), (24, 0.0));
+        }
+        assert_eq!((span_samples(450.0, 24), span_reach(450.0)), (108, 175.0));
+        // no more points past 1000 m, but seen from its ends still
+        assert_eq!((span_samples(5000.0, 24), span_reach(5000.0)), (240, 2450.0));
     }
 }

@@ -117,16 +117,16 @@ impl Catenary {
         let contact = ends.map(|end| round(end.contact));
         let messenger = ends.map(|end| round(end.rope));
         let anchored = ends[0].anchored || ends[1].anchored;
-        let mut power = &entry.power;
-        for insulator in entry
-            .insulators
-            .iter()
-            .filter(|insulator| !insulator.power.is_empty())
-        {
-            if entry.point_of(&insulator.after).is_some_and(|point| point < span) {
-                power = &insulator.power;
-            }
-        }
+        // the nearest insulator before the span, whatever the order of the entries; one which names no source goes back to that of the
+        // chain (MaSzyna since #1365)
+        let before = (entry.insulators.iter())
+            .filter_map(|insulator| Some((entry.point_of(&insulator.after)?, insulator)))
+            .filter(|(point, _)| *point < span)
+            .max_by_key(|(point, _)| *point);
+        let power = match before {
+            Some((_, insulator)) if !insulator.power.is_empty() => &insulator.power,
+            _ => &entry.power,
+        };
         let resistance = match (entry.resistivity as f32) == 0.01 {
             true => USUAL_RESISTANCE,
             false => entry.resistivity,

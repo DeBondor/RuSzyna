@@ -312,6 +312,129 @@ fn textures_and_wear_pass_over_at_a_joint() {
     assert!(state(0, 10.0).polish > state(1, 40.0).polish + 0.3);
 }
 
+#[test]
+fn ballast_of_two_heights_and_widths_meets_at_the_joint() {
+    let bed = |change: fn(&mut TrackLook), turned: bool, track: usize| {
+        let mut layout = Layout::default();
+        shown(layout.plain("one", at(0.0, 0.0), at(0.0, 50.0)));
+        let (from, to) = if turned { (100.0, 50.0) } else { (50.0, 100.0) };
+        change(
+            (shown(layout.plain("other", at(0.0, from), at(0.0, to)))
+                .look
+                .as_mut())
+            .expect("its look"),
+        );
+        let whole = Stretch0 { from: -1e9, to: 1e9 };
+        (look(&layout).world)
+            .ballast(track, Level::Near, whole, DVec3::ZERO, &|_| None)
+            .expect("ballast")
+            .mesh
+    };
+    let ring = |mesh: &Mesh, z: f32| -> Vec<_> {
+        let mut ring: Vec<_> = (mesh.vertices.iter())
+            .filter(|v| (v.position.z - z).abs() < 1e-4)
+            .map(|v| v.position)
+            .collect();
+        ring.sort_by(|a, b| a.x.total_cmp(&b.x));
+        ring
+    };
+    let other = |look: &mut TrackLook| (look.height, look.width) = (0.8, 1.4);
+    for turned in [false, true] {
+        let (one, two) = (bed(other, turned, 0), bed(other, turned, 1));
+        let (one, two) = (ring(&one, 50.0), ring(&two, 50.0));
+        assert_eq!((one.len(), two.len()), (5, 5));
+        for (a, b) in one.iter().zip(&two) {
+            assert!(a.distance(*b) < 1e-4, "{a} {b}");
+        }
+        // halfway: the shoulder 1.2 m out of the rail
+        assert!((one[4].x - (0.7175 + 1.2 + 0.75)).abs() < 1e-4, "{}", one[4]);
+    }
+    // the foot goes 0.2 m aside and 0.15 m down: half of the step, climbed at 30 degrees
+    let length = (0.2_f32.powi(2) + 0.15_f32.powi(2)).sqrt() * 3.0_f32.sqrt();
+    let joined = bed(other, false, 0);
+    assert_eq!(ring(&joined, 50.0 - length).len(), 5);
+    // and nothing but that changes: the rest is as it was, and two alike have no ramp
+    let alike = bed(|_| {}, false, 0);
+    assert_eq!(joined.vertices.len(), alike.vertices.len() + 5);
+    assert_eq!(ring(&joined, 0.0), ring(&alike, 0.0));
+}
+
+/// The places of the fishplates along `z`, those of the left and those of the right rail.
+fn plates(layout: &Layout, options: Options) -> [Vec<f64>; 2] {
+    let look = Look::new(&layout.build(), &layout.entries, &info, options);
+    let mut found = [Vec::new(), Vec::new()];
+    for index in 0..look.chunks().len() {
+        let chunk = look.build(ChunkId(index as u32), Level::Near);
+        for places in chunk
+            .places
+            .iter()
+            .filter(|places| places.shape == Shape::Fishplates)
+        {
+            for at in &places.at {
+                let at = chunk.origin + at.w_axis.truncate().as_dvec3();
+                found[usize::from(at.x > 0.0)].push((at.z * 1e3).round() / 1e3);
+            }
+        }
+    }
+    found.iter_mut().for_each(|found| found.sort_by(f64::total_cmp));
+    found
+}
+
+#[test]
+fn rails_meet_by_the_run_of_tracks_they_lie_on() {
+    let mut layout = Layout::default();
+    shown(layout.plain("one", at(0.0, 0.0), at(0.0, 60.0))).joint_distance = 25.0;
+    // the other way round
+    shown(layout.plain("two", at(0.0, 120.0), at(0.0, 60.0))).joint_distance = 25.0;
+    // none at the free end; the joints of the second track go on from those of the first
+    let expected = vec![25.0, 50.0, 75.0, 100.0];
+    assert_eq!(plates(&layout, Options::default()), [expected.clone(), expected]);
+    for (distance, count) in [(5.5, 0), (6.0, 0), (60.0, 1), (999.0, 0), (-1.0, 0)] {
+        let mut layout = Layout::default();
+        shown(layout.plain("one", at(0.0, 0.0), at(0.0, 110.0))).joint_distance = distance;
+        let found = plates(&layout, Options::default());
+        assert_eq!(found.map(|found| found.len()), [count; 2], "{distance}");
+    }
+    // welded whatever the distance
+    let mut layout = Layout::default();
+    let track = shown(layout.plain("one", at(0.0, 0.0), at(0.0, 110.0)));
+    (track.joint_distance, track.welded) = (25.0, Some(rsz_scenery::WeldedRail::default()));
+    assert!(plates(&layout, Options::default()).iter().all(Vec::is_empty));
+    // and none in rails which are cut for a crossing
+    let mut layout = crossing(60.0);
+    for entry in &mut layout.entries {
+        if let rsz_scenery::Item::Track(track) = &mut entry.item {
+            track.joint_distance = 25.0;
+        }
+    }
+    assert!(plates(&layout, Options::default()).iter().all(Vec::is_empty));
+}
+
+#[test]
+fn the_gap_between_two_rails_goes_by_the_heat() {
+    let gap = |temperature: f64| {
+        let mut layout = Layout::default();
+        shown(layout.plain("one", at(0.0, 0.0), at(0.0, 60.0))).joint_distance = 25.0;
+        let mut look = look(&layout);
+        look.set_rail_temperature(temperature);
+        let (mut before, mut after) = (f64::MIN, f64::MAX);
+        for index in 0..look.chunks().len() {
+            let chunk = look.build(ChunkId(index as u32), Level::Near);
+            for vertex in chunk.batches.iter().flat_map(|(_, mesh)| &mesh.vertices) {
+                let z = chunk.origin.z + f64::from(vertex.position.z);
+                if (z - 24.98).abs() < 0.0199 {
+                    before = before.max(z);
+                } else if (z - 25.02).abs() < 0.0199 {
+                    after = after.min(z);
+                }
+            }
+        }
+        1000.0 * (after - before)
+    };
+    assert!((gap(20.0) - 7.1875).abs() < 0.02, "{}", gap(20.0));
+    assert!((gap(-30.0) - 20.0).abs() < 0.02, "{}", gap(-30.0));
+}
+
 use super::lay::Stretch as Stretch0;
 
 #[test]

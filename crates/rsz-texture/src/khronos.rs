@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/ktx2.cpp, model/Texture.cpp (load_KTX, load_KTX2)
-//! The files of Khronos: `.ktx2` with the levels stored as they are or packed with zstd, and the older `.ktx`, of which
-//! the original takes only ETC2.
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): model/ktx2.cpp, model/Texture.cpp (load_KTX2)
+//! The files of Khronos: `.ktx2` with the levels stored as they are or packed with zstd. The older `.ktx` isn't read, as in
+//! the original since #1143.
 //!
 //! A file which is wrong in any place is refused, as in the original: these come from tools of today, there are no old
 //! ones to be lenient with. What a level unpacks to is known before it is unpacked, and never more than
@@ -14,7 +14,6 @@ use ruzstd::decoding::FrameDecoder;
 use crate::alpha::bc7_has_alpha;
 use crate::decode;
 use crate::error::{Error, Warning};
-use crate::etc2;
 use crate::flip;
 use crate::format::{Container, PixelFormat, Shape};
 use crate::load::{Options, Source, check_size};
@@ -23,14 +22,10 @@ use crate::texture::{Texture, TextureInfo, append_chain};
 
 /// The first bytes of a ktx2 file.
 pub(crate) const KTX2: &[u8; 12] = b"\xabKTX 20\xbb\r\n\x1a\n";
-/// The first bytes of a ktx file.
-pub(crate) const KTX: &[u8; 12] = b"\xabKTX 11\xbb\r\n\x1a\n";
 
 /// The bytes of a ktx2 file before the index of the levels, and of each entry of it.
 const KTX2_HEADER: u64 = 80;
 const KTX2_ENTRY: u64 = 24;
-/// The bytes of a ktx file before the key and value data.
-const KTX_HEADER: u64 = 64;
 /// More levels than an image of 2^31 texels has: a broken file.
 const MAX_LEVELS: u32 = 32;
 /// The key and value data are a few short entries; more than this is a broken file.
@@ -44,7 +39,6 @@ enum Texels {
     Blocks(PixelFormat),
     Rgba,
     Bgra,
-    Etc(etc2::Kind),
 }
 
 impl Texels {
@@ -52,9 +46,6 @@ impl Texels {
         match self {
             Self::Blocks(format) => format.level_bytes(width, height),
             Self::Rgba | Self::Bgra => PixelFormat::Rgba8.level_bytes(width, height),
-            Self::Etc(kind) => {
-                u64::from(width.div_ceil(4)) * u64::from(height.div_ceil(4)) * u64::from(kind.block_bytes())
-            }
         }
     }
 
@@ -64,7 +55,6 @@ impl Texels {
             Self::Blocks(PixelFormat::Bc7) => None,
             Self::Blocks(format) => Some(matches!(format, PixelFormat::Bc2 | PixelFormat::Bc3)),
             Self::Rgba | Self::Bgra => Some(true),
-            Self::Etc(kind) => Some(kind == etc2::Kind::Rgba),
         }
     }
 }
@@ -86,19 +76,6 @@ fn vulkan_format(number: u32) -> Option<(Texels, bool)> {
         143 => (Texels::Blocks(Bc6h), false),
         144 => (Texels::Blocks(Bc6hSigned), false),
         145 | 146 => (Texels::Blocks(Bc7), number == 146),
-        _ => return None,
-    })
-}
-
-/// The internal formats of OpenGL which are read of a ktx file.
-fn opengl_format(number: u32) -> Option<(Texels, bool)> {
-    use etc2::Kind::*;
-    Some(match number {
-        // ETC1 is a part of ETC2
-        0x8d64 | 0x9274 => (Texels::Etc(Rgb), false),
-        0x9275 => (Texels::Etc(Rgb), true),
-        0x9276 | 0x9277 => (Texels::Etc(Punchthrough), number == 0x9277),
-        0x9278 | 0x9279 => (Texels::Etc(Rgba), number == 0x9279),
         _ => return None,
     })
 }
@@ -182,17 +159,10 @@ fn value_of<'a>(mut data: &'a [u8], wanted: &[u8]) -> Option<&'a [u8]> {
     }
 }
 
-/// Whether the first row is the top one, by the orientation a file states: `rd` or `ru` in ktx2, `S=r,T=d` in ktx.
-fn top_first(container: Container, data: &[u8]) -> Option<bool> {
+/// Whether the first row is the top one, by the orientation a file states: `rd` or `ru`.
+fn top_first(data: &[u8]) -> Option<bool> {
     let value = value_of(data, b"KTXorientation")?;
-    let letter = match container {
-        Container::Ktx2 => *value.get(1)?,
-        _ => {
-            let at = value.windows(2).position(|pair| pair == b"T=")?;
-            *value.get(at + 2)?
-        }
-    };
-    match letter {
+    match *value.get(1)? {
         b'd' => Some(true),
         b'u' => Some(false),
         _ => None,
@@ -216,7 +186,7 @@ fn check_shape(
     if width == 0 || height == 0 {
         return Err(Error::Empty { width, height });
     }
-    if depth > u32::from(container == Container::Ktx) {
+    if depth > 0 {
         return Err(unsupported(container, "a volume texture"));
     }
     if layers > 1 {
@@ -301,7 +271,7 @@ impl Header {
                 bytes,
             });
         }
-        let top_first = top_first(container, &key_values(source, key_start.into(), key_length));
+        let top_first = top_first(&key_values(source, key_start.into(), key_length));
         Ok(Self {
             container,
             texels,
@@ -309,68 +279,6 @@ impl Header {
             width,
             height,
             packed,
-            top_first,
-            levels,
-        })
-    }
-
-    fn ktx<R: Read + Seek>(source: &mut Source<R>) -> Result<Self, Error> {
-        let container = Container::Ktx;
-        let head = source
-            .head
-            .first_chunk::<{ KTX_HEADER as usize }>()
-            .ok_or(Error::HeaderCutShort(container))?;
-        let word = |at: usize| u32_at(head, at).unwrap_or(0);
-        if word(12) != 0x0403_0201 {
-            return Err(unsupported(container, "a file of the other byte order"));
-        }
-        let (width, height, count, key_length) = (word(36), word(40), word(56), word(60));
-        check_shape(container, [width, height, word(44), word(48), word(52), count])?;
-        let format = word(28);
-        let (texels, srgb) = opengl_format(format).ok_or_else(|| {
-            unsupported(
-                container,
-                format!("the OpenGL format {format:#x}, other than ETC2,"),
-            )
-        })?;
-        let top_first = top_first(container, &key_values(source, KTX_HEADER, key_length));
-
-        let mut start = KTX_HEADER + u64::from(key_length);
-        let mut levels = Vec::new();
-        for level in 0..count.max(1) {
-            let (width, height) = (extent(width, level), extent(height, level));
-            let bytes = texels.level_bytes(width, height);
-            // the size of the level stands before it
-            let end = start.saturating_add(4).saturating_add(bytes);
-            let mut size = Vec::new();
-            if end <= source.bytes {
-                source.part(start..start + 4, &mut size)?;
-            }
-            let found = u64::from(u32_at(&size, 0).unwrap_or(0));
-            if found != bytes {
-                return Err(Error::DataCutShort {
-                    width,
-                    height,
-                    needed: bytes,
-                    found,
-                });
-            }
-            levels.push(StoredLevel {
-                width,
-                height,
-                start: start + 4,
-                stored: bytes,
-                bytes,
-            });
-            start = end.next_multiple_of(4);
-        }
-        Ok(Self {
-            container,
-            texels,
-            srgb,
-            width,
-            height,
-            packed: false,
             top_first,
             levels,
         })
@@ -388,11 +296,7 @@ impl Plan {
             packed,
             top_first,
             mut levels,
-        } = if source.head.starts_with(KTX) {
-            Header::ktx(source)?
-        } else {
-            Header::ktx2(source)?
-        };
+        } = Header::ktx2(source)?;
         let mut warnings = Vec::new();
         let (declared, possible) = (levels.len() as u32, full_chain(width, height));
         if declared > possible {
@@ -560,9 +464,6 @@ impl Plan {
             self.read(source, level, &mut level_data)?;
             let mut texels = match self.texels {
                 Texels::Blocks(format) => decode::level(format, width, height, &level_data, options.color)?,
-                Texels::Etc(kind) => decode::paint(width, height, &level_data, kind.block_bytes(), |block| {
-                    etc2::decode(kind, block)
-                }),
                 Texels::Rgba => std::mem::take(&mut level_data),
                 Texels::Bgra => {
                     let texels = level_data.as_chunks_mut::<4>().0;

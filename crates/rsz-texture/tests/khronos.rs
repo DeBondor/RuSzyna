@@ -501,89 +501,20 @@ fn thumbnails_of_hdr_pictures() {
     }
 }
 
-/// A file of the first format, with the levels each after its size.
-fn ktx(format: u32, width: u32, height: u32, orientation: &str, levels: &[Vec<u8>]) -> Vec<u8> {
-    let mut keys = Vec::new();
-    if !orientation.is_empty() {
-        let entry = format!("KTXorientation\0{orientation}\0");
-        keys.extend((entry.len() as u32).to_le_bytes());
-        keys.extend(entry.bytes());
-        keys.resize(keys.len().next_multiple_of(4), 0);
-    }
-    let mut file = b"\xabKTX 11\xbb\r\n\x1a\n".to_vec();
-    for word in [
-        0x0403_0201,
-        0,
-        1,
-        0,
-        format,
-        0x1908,
-        width,
-        height,
-        0,
-        0,
-        1,
-        levels.len() as u32,
-        keys.len() as u32,
-    ] {
-        file.extend(word.to_le_bytes());
-    }
-    file.extend(keys);
-    for level in levels {
-        file.extend((level.len() as u32).to_le_bytes());
-        file.extend(level);
-        file.resize(file.len().next_multiple_of(4), 0);
-    }
-    file
-}
-
+/// `.ktx`, the first format of Khronos, isn't read any more, under whatever name (#1143).
 #[test]
-fn etc2_of_the_first_format() {
-    // the individual kind: both halves of 15, 8, 0 of 15, brightened by 2; the alpha of 128 without modifiers
-    let block = [128u8, 0, 0, 0, 0, 0, 0, 0, 0xff, 0x88, 0, 0, 0, 0, 0, 0];
-    let dark = [255u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    let levels = [
-        [block, dark].concat(),
-        block.to_vec(),
-        block.to_vec(),
-        block.to_vec(),
-    ];
-    let file = ktx(0x9278, 4, 8, "", &levels);
-    let loaded = load_whole(&file, &Options::default());
-    let info = loaded.texture.info();
-    assert_eq!(
-        (info.container, info.format, info.levels, info.has_alpha),
-        (Container::Ktx, PixelFormat::Rgba8, 4, true)
-    );
-    assert_eq!(loaded.texture.data()[..4], [255, 138, 2, 128]);
-    assert_eq!(loaded.texture.data()[7 * 16..][..4], [2, 2, 2, 255]);
-    // turned over where the file says so
-    let turned = load_whole(&ktx(0x9278, 4, 8, "S=r,T=d", &levels), &Options::default());
-    assert_eq!(turned.texture.data()[..4], [2, 2, 2, 255]);
-    let small = load_whole(
-        &file,
-        &Options {
-            max_size: 4,
-            ..Options::default()
-        },
-    );
-    assert_eq!((small.texture.info().height, small.texture.info().levels), (4, 3));
-    let picture = thumbnail(&file, None, 8, &Options::default()).unwrap();
-    assert_eq!(picture.rgba[..4], [2, 2, 2, 255]);
-
-    assert!(
-        refused(&ktx(0x83f0, 4, 8, "", &levels))
-            .to_string()
-            .contains("0x83f0")
-    );
-    assert!(matches!(
-        refused(&ktx(0x9278, 4, 16, "", &levels)),
-        Error::DataCutShort { needed: 64, .. }
-    ));
-    assert!(matches!(
-        refused(&file[..file.len() - 8]),
-        Error::DataCutShort { .. }
-    ));
+fn the_first_format_is_refused() {
+    let mut file = b"\xabKTX 11\xbb\r\n\x1a\n".to_vec();
+    // one level of 4x4 of ETC2 with alpha, which was read before
+    for word in [0x0403_0201, 0, 1, 0, 0x9278, 0x1908, 4, 4, 0, 0, 1, 1, 0, 16] {
+        file.extend(u32::to_le_bytes(word));
+    }
+    file.extend([128, 0, 0, 0, 0, 0, 0, 0, 0xff, 0x88, 0, 0, 0, 0, 0, 0]);
+    for extension in [None, Some("ktx"), Some("ktx2"), Some("png")] {
+        let error = load(&file, extension, &Options::default()).expect_err("loaded");
+        assert!(matches!(error, Error::NotRecognised(_)), "{extension:?}: {error}");
+    }
+    assert!(!EXTENSIONS.contains(&"ktx"));
 }
 
 /// Whatever the file is, the functions agree with each other and don't panic.
@@ -612,12 +543,10 @@ proptest! {
 
     #[test]
     fn garbage(
-        second in any::<bool>(),
         rest in prop::collection::vec(any::<u8>(), 0..400),
         options in options(),
     ) {
-        let start: &[u8] = if second { b"\xabKTX 20\xbb\r\n\x1a\n" } else { b"\xabKTX 11\xbb\r\n\x1a\n" };
-        check(&[start, &rest].concat(), &options);
+        check(&[b"\xabKTX 20\xbb\r\n\x1a\n", &rest[..]].concat(), &options);
     }
 
     /// Files right in all but the bytes changed.
@@ -656,16 +585,5 @@ proptest! {
             file.truncate(cut.index(file.len()));
         }
         check(&file, &options);
-    }
-
-    #[test]
-    fn files_of_the_first_format(
-        format in prop::sample::select(vec![0x8d64u32, 0x9274, 0x9277, 0x9278]),
-        width in 1u32..40,
-        height in 1u32..40,
-        levels in prop::collection::vec(prop::collection::vec(any::<u8>(), 0..1700), 1..4),
-        options in options(),
-    ) {
-        check(&ktx(format, width, height, "S=r,T=d", &levels), &options);
     }
 }

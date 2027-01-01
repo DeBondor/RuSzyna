@@ -302,7 +302,7 @@ impl Supports {
     /// The length of a type of a beam: told, or by its name, which has it in tenths of a metre (`E124`).
     pub fn beam(&self, kind: &str) -> f64 {
         let told = self.beams.get(kind).copied();
-        told.unwrap_or_else(|| {
+        told.or((kind == "none").then_some(0.0)).unwrap_or_else(|| {
             let digits: String = kind.chars().filter(char::is_ascii_digit).take(3).collect();
             digits
                 .parse::<f64>()
