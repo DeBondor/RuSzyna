@@ -98,6 +98,86 @@ impl Eye<'_> {
     }
 }
 
+/// What the ball around a piece of the scenery says of all things in it, so that they needn't be asked one by one: for the view, and
+/// by a bit for each map of the shadows.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Around {
+    view: Reached,
+    /// The maps the ball is at least partly in.
+    touched: u64,
+    /// The maps it is in as a whole.
+    held: u64,
+}
+
+/// How much of a ball is in a volume.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reached {
+    Nothing,
+    Something,
+    All,
+}
+
+impl Reached {
+    fn of(volume: &Frustum, centre: Vec3, radius: f32) -> Self {
+        if !volume.sees(centre, radius) {
+            Self::Nothing
+        } else if volume.holds(centre, radius) {
+            Self::All
+        } else {
+            Self::Something
+        }
+    }
+}
+
+impl Default for Around {
+    /// Nothing is known.
+    fn default() -> Self {
+        Self {
+            view: Reached::Something,
+            touched: !0,
+            held: 0,
+        }
+    }
+}
+
+impl Around {
+    /// `None`: nothing of it is anything to this frame.
+    pub fn of(eye: &Eye<'_>, centre: Vec3, radius: f32) -> Option<Self> {
+        let view = Reached::of(&eye.frustum, centre, radius);
+        let mut around = Self {
+            view,
+            touched: 0,
+            held: 0,
+        };
+        for (index, map) in eye.shadows.iter().enumerate().take(64) {
+            if map.casts != Casts::Nothing {
+                let reached = Reached::of(&map.volume, centre, radius);
+                around.touched |= u64::from(reached != Reached::Nothing) << index;
+                around.held |= u64::from(reached == Reached::All) << index;
+            }
+        }
+        let wanted = view != Reached::Nothing
+            || around.touched != 0
+            || (centre.length() - radius).max(0.0) < eye.lamp_distance
+            || eye.rays.is_some_and(|rays| rays.holds(centre, radius));
+        #[cfg(test)]
+        if section_tests::ASK_EACH.load(std::sync::atomic::Ordering::Relaxed) {
+            return Some(Self::default());
+        }
+        wanted.then_some(around)
+    }
+
+    /// Whether the view may have something of a ball in it.
+    fn is_seen(self, eye: &Eye<'_>, centre: Vec3, radius: f32) -> bool {
+        self.view == Reached::All || self.view == Reached::Something && eye.frustum.sees(centre, radius)
+    }
+
+    /// The same for the map with this number.
+    fn casts(self, index: usize, map: &ShadowMap, centre: Vec3, radius: f32) -> bool {
+        self.touched >> index & 1 != 0 && (self.held >> index & 1 != 0 || map.volume.sees(centre, radius))
+    }
+}
+
 /// How far a thing went in each of the last frames, the last one first.
 type Went = [f32; OLDEST as usize];
 
@@ -203,6 +283,8 @@ struct Placed<'a> {
     still: bool,
     /// It stays as it is: it belongs to what makes places dark and keeps the snow away, and to the shadows which are drawn once.
     lasts: bool,
+    /// What is known of everything around it.
+    around: Around,
     /// How far it went since the depth was seen by which things are hidden.
     went: f32,
     /// Where its model is on the card.
@@ -265,6 +347,7 @@ impl Collector {
                     now,
                     still: false,
                     lasts: false,
+                    around: Around::default(),
                     went: 0.0,
                     place: None,
                     tree: None,
@@ -273,8 +356,15 @@ impl Collector {
         }
     }
 
-    /// Adds a thing which never moves. `lasts`: nor will it change in any other way.
-    pub fn add_still(&mut self, eye: &Eye<'_>, resources: &mut Resources, instance: &Instance, lasts: bool) {
+    /// Adds a thing which never moves. `lasts`: nor will it change in any other way. `around`: what is known of its section.
+    pub fn add_still(
+        &mut self,
+        eye: &Eye<'_>,
+        resources: &mut Resources,
+        instance: &Instance,
+        lasts: bool,
+        around: Around,
+    ) {
         let now = eye.camera.relative(&instance.transform);
         self.place(
             eye,
@@ -284,6 +374,7 @@ impl Collector {
                 now,
                 still: true,
                 lasts,
+                around,
                 went: 0.0,
                 place: None,
                 tree: None,
@@ -362,7 +453,13 @@ impl Collector {
             place: slot.place(),
             ..placed
         };
-        let seen = eye.sees_moving(centre, radius, placed.went);
+        // bones take a thing out of the ball of its section
+        let around = if instance.pose.is_some() {
+            Around::default()
+        } else {
+            placed.around
+        };
+        let seen = around.is_seen(eye, centre, radius) && !eye.occluders.hides(centre, radius + placed.went);
         let mut casts = 0_u64;
         if instance.shadows {
             let inside = instance.place == Surrounding::Inside;
@@ -371,7 +468,7 @@ impl Collector {
                     continue;
                 }
                 // what is about as small as a texel leaves no mark
-                if radius > map.least && map.volume.sees(centre, radius) {
+                if radius > map.least && around.casts(index, map, centre, radius) {
                     casts |= 1 << index;
                 }
             }
@@ -1067,5 +1164,104 @@ fn chance_of(transform: &DMat4) -> u32 {
 }
 
 mod bodies;
+#[cfg(test)]
+mod section_tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use glam::{DMat4, DQuat, DVec3, Vec2};
+
+    use crate::camera::Camera;
+    use crate::common::*;
+    use crate::frame::{Frame, Instance};
+    use crate::settings::Settings;
+
+    /// No section is believed, and each thing asked by itself. It is no harm to others who draw in the same time.
+    pub(super) static ASK_EACH: AtomicBool = AtomicBool::new(false);
+
+    #[test]
+    fn what_a_section_says_of_its_things_changes_nothing_in_the_picture() {
+        let settings = Settings {
+            shadow_cascades: 3,
+            shadow_distance: 120.0,
+            ..plain_settings()
+        };
+        let Some(mut stage) = Stage::new((160, 120), settings) else {
+            return;
+        };
+        let models: Vec<_> = (1..9_u8)
+            .map(|number| {
+                stage.plate(
+                    Vec2::new(0.4 * f32::from(number), 0.9),
+                    [number * 28, 90, 200 - number * 20, 255],
+                )
+            })
+            .collect();
+        // the same numbers each time, all over the place
+        let mut state = 7_u64;
+        let mut next = |from: f64, to: f64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            from + (to - from) * (state >> 40) as f64 / f64::from(1 << 24)
+        };
+        for _ in 0..12 {
+            let middle = DVec3::new(next(-150.0, 150.0), 0.0, next(-150.0, 150.0));
+            let things = (0..60).map(|number| {
+                let place = middle + DVec3::new(next(-40.0, 40.0), next(-4.0, 9.0), next(-40.0, 40.0));
+                let turn = DQuat::from_euler(glam::EulerRot::YXZ, next(0.0, 6.0), next(-1.0, 1.0), 0.0);
+                let size = DVec3::new(next(0.1, 2.0), next(0.1, 2.0), 1.0);
+                Instance {
+                    shadows: number % 5 != 0,
+                    ..thing(
+                        0,
+                        models[number % 8],
+                        DMat4::from_scale_rotation_translation(size, turn, place),
+                    )
+                }
+            });
+            let gpu = stage.renderer.gpu.clone();
+            stage.renderer.scenery.add(&gpu, things.collect(), &[]);
+        }
+        let views = [
+            DVec3::Z,
+            DVec3::X,
+            DVec3::new(-1.0, -0.2, -1.0),
+            DVec3::new(0.2, 0.05, 1.0),
+        ];
+        let look = |stage: &mut Stage| {
+            views.map(|to| {
+                // the sky goes on with the time
+                stage.time = 0.0;
+                let frame = Frame {
+                    camera: Camera::looking_at(DVec3::Y * 2.0, DVec3::Y * 2.0 + to),
+                    sky: noon(),
+                    cut: true,
+                    ..Frame::default()
+                };
+                let counts = (0..10).map(|_| stage.draw(&frame).counts).last();
+                (counts.unwrap_or_default(), stage.read())
+            })
+        };
+        look(&mut stage);
+        // the programs for single kinds of surfaces round otherwise than the one for all
+        while stage.renderer.is_preparing() {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let short = look(&mut stage);
+        ASK_EACH.store(true, Ordering::Relaxed);
+        let long = look(&mut stage);
+        ASK_EACH.store(false, Ordering::Relaxed);
+        for ((counts, picture), (all, whole)) in short.iter().zip(&long) {
+            assert_eq!(counts, all);
+            // the noise against bands goes on from frame to frame
+            assert!(picture.difference(whole) <= 1);
+            assert!(
+                counts.seen > 5 && counts.seen * 2 < counts.looked_at,
+                "{counts:?}"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

@@ -78,7 +78,9 @@ impl Section {
                         let (centre, radius) = slot.model.ball();
                         // the wind takes a tree of any scale as far
                         let sway = slot.model.tree.as_ref().map_or(0.0, |tree| tree.reach);
-                        [centre.length() + radius, sway, slot.model.farthest]
+                        // as much as the collector adds for a model moved by textures
+                        let margin = if slot.model.moves { 1.3 } else { 1.0 };
+                        [centre.length() + radius * margin, sway, slot.model.farthest]
                     });
                     last = Some((instance.model, known));
                     known

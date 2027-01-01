@@ -4,7 +4,7 @@
 use glam::DVec3;
 
 use crate::buffers::Growing;
-use crate::collect::{Collector, Eye};
+use crate::collect::{Around, Collector, Eye};
 use crate::effects::{Effects, Look};
 use crate::frame::{Frame, WireCasts};
 use crate::globe::on_globe;
@@ -14,7 +14,7 @@ use crate::lights::{self, Clusters, LampData};
 use crate::resources::Resources;
 use crate::scenery::{Scenery, WireData};
 use crate::settings::Settings;
-use crate::shadows::{self, Casts, Drawn, ShadowMap};
+use crate::shadows::{self, Drawn, ShadowMap};
 use crate::sky::light::SkyLight;
 use crate::uniforms::FrameData;
 
@@ -191,17 +191,12 @@ pub(super) fn collect(
         let radius = section.ball();
         let distance = (centre.length() - radius).max(0.0);
         let near = distance * eye.nearness;
-        let lit = distance < eye.lamp_distance;
-        let seen = lit
-            || eye.frustum.sees(centre, radius)
-            || eye
-                .shadows
-                .iter()
-                .any(|map| map.casts != Casts::Nothing && map.volume.sees(centre, radius))
-            || eye.rays.is_some_and(|rays| rays.holds(centre, radius));
-        if near * near <= section.farthest && seen {
+        if near * near > section.farthest {
+            continue;
+        }
+        if let Some(around) = Around::of(eye, centre, radius) {
             for instance in &section.instances {
-                collector.add_still(eye, resources, instance, !section.changing);
+                collector.add_still(eye, resources, instance, !section.changing, around);
             }
         }
     }
