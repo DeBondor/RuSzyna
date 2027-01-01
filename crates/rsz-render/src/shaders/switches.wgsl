@@ -32,6 +32,8 @@ override WITH_GLASS: bool = false;
 override WITH_CONTACT: bool = false;
 // E: plants of models are not all of one green
 override WITH_PLANTS: bool = false;
+// dust and snow on the parts of the overhead lines
+override WITH_LINE_DUST: bool = false;
 
 // What a pipeline knows of everything it draws (kinds.rs). It changes no pixel: what would do nothing is left out of the program.
 

@@ -105,6 +105,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.snow_and_water",
                     "graphics.windscreen",
                     "graphics.particles",
+                    "graphics.line_dust",
                     "graphics.air_kind",
                     "graphics.altitude",
                 ],

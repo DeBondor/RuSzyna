@@ -945,6 +945,7 @@ impl Play {
             instances: self.stage.instances(),
             wires: self.stage.wires(),
             nature: self.stage.nature(),
+            line_dust: self.stage.line_dust(),
             lamps: &self.lamps,
             avatars: &self.avatars,
             overlay,

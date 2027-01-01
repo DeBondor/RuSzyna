@@ -104,6 +104,7 @@ the same name in `src/shaders`; its pictures are checked in a test file of the s
 | F | [`ground`](src/ground/README.md) | lying snow with marks, puddles, ice, lakes | `ground` | `tests/ground.rs` |
 | G | [`lamps`](src/lamps/README.md), [`windscreen`](src/windscreen/README.md) | shadows of all lamps, glare which fades, dark places, light in a cab; water, snow and wipers on the glass | `lamp_effects`, `windscreen` | `tests/lamps.rs`, `tests/windscreen.rs` |
 | H | `contact` | small shadows where things touch, by a ray through the depth of the picture | `contact` | `tests/contact.rs` |
+| | `dust` | dust on the parts of the overhead lines and snow on them in winter; off unless asked for | `line_dust` | `src/dust/tests.rs`, `rsz-app/tests/along` |
 
 `tests/together.rs` draws one yard in six weathers with all of them at each level and with each kind of anti-aliasing, and looks for light
 taken or given twice.
@@ -113,7 +114,7 @@ Everything else in `src` is the core. A change there which only one effect needs
 ### The places
 
 A frame goes through this list. At each place the effects are visited in the order picture, ground, nature, lamps, sky volume,
-particles, windscreen, upscaling, contact; one whose `on` says no is not visited at all.
+particles, windscreen, upscaling, contact, dust; one whose `on` says no is not visited at all.
 
 | Step of the frame | Function of `Effect` | What is there for it |
 | --- | --- | --- |
@@ -176,6 +177,7 @@ the program of the card.
 | `LAMP_SHADOWS`, `DARKNESS`, `CAB_LIGHT` | `lamp_shade`, `darkness`, `cab_ambient`, `cab_reflection`, `cab_share` | `lamps/surface.wgsl` | uniform 4, `lamp_shadow_maps`, `dark_maps`, `cab_map` |
 | `GLASS` | `glass` | `windscreen/surface.wgsl` | uniform 5, `glass_maps` |
 | `CONTACT` | `contact_of_sun`, `contact_of_lamp` | `contact/surface.wgsl` | `scene_depth`, `Frame::contact` |
+| `LINE_DUST` | `dusty` | `dust/amount.wgsl`, `dust/surface.wgsl` | `Uniform::LineDust`, `Frame::line_dust` |
 
 The fog function serves transparent things too. A buffer of zeros must mean "nothing": it is
 what the shaders see while an effect is not on. An effect declares its own uniform buffer in its file:

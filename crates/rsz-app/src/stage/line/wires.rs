@@ -457,12 +457,17 @@ fn round_of(known: &mut Vec<([u8; 3], ModelId)>, resources: &mut Resources, colo
     id
 }
 
-/// The material of what the lines and the poles are made of.
-pub fn of_solid(resources: &mut Resources, solid: Material) -> rsz_render::MaterialId {
+/// The material of what the lines and the poles are made of. `dusty`: dust and snow lie on it, by the heights of [`dust`](super::dust).
+pub fn of_solid(resources: &mut Resources, solid: Material, dusty: bool) -> rsz_render::MaterialId {
     let look = solid.look();
+    let dust = if dusty {
+        Features::LINE_PART
+    } else {
+        Features::NONE
+    };
     let [r, g, b] = look.color;
     resources.material(MaterialDesc {
-        features: Features::COLOURED,
+        features: Features::COLOURED | dust,
         colour: Some(Vec4::new(r, g, b, 1.0)),
         specular: Some(0.2 + 0.6 * look.metalness),
         // it reflects the sky as something rough does, not as a mirror

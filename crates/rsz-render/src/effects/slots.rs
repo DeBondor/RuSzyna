@@ -11,7 +11,7 @@ use crate::gpu::Gpu;
 use crate::layouts::{EXACT, SMOOTH, sampler_entry, uniform_entry};
 use crate::targets::{COLOUR, DEPTH, TEXTURE};
 
-/// The buffers of the effects, by their binding.
+/// The buffers of the effects, in the order of their bindings.
 #[allow(dead_code, reason = "each is there for the effect which will fill it")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -22,9 +22,21 @@ pub(crate) enum Uniform {
     Ground = 3,
     Lamps = 4,
     Windscreen = 5,
+    /// Its binding comes after all others.
+    LineDust = 6,
 }
 
-const UNIFORMS: usize = 6;
+const UNIFORMS: usize = 7;
+/// The bindings of the buffers.
+const BUFFERS: [u32; UNIFORMS] = [0, 1, 2, 3, 4, 5, 23];
+
+#[cfg(test)]
+impl Uniform {
+    /// Its binding in the group.
+    pub const fn binding(self) -> u32 {
+        BUFFERS[self as usize]
+    }
+}
 
 /// The pictures of the effects, by their binding.
 #[allow(dead_code, reason = "each is there for the effect which will fill it")]
@@ -63,7 +75,8 @@ pub(crate) enum Slot {
     TrackMaps = 20,
 }
 
-const FIRST: usize = UNIFORMS;
+/// The binding of the first one.
+const FIRST: usize = Slot::SceneDepth as usize;
 const PICTURES: usize = 15;
 /// Two samplers follow the pictures: one stops at the edges, the other goes round.
 const SAMPLERS: [u32; 2] = [21, 22];
@@ -175,13 +188,13 @@ impl Kind {
 
 /// The entries of the layout.
 pub(crate) fn entries() -> Vec<wgpu::BindGroupLayoutEntry> {
-    let uniforms = (0..UNIFORMS as u32).map(|binding| uniform_entry(binding, false, BYTES));
+    let uniforms = BUFFERS.map(|binding| uniform_entry(binding, false, BYTES));
     let pictures = KINDS
         .iter()
         .zip(FIRST as u32..)
         .map(|(kind, binding)| kind.entry(binding));
     let samplers = SAMPLERS.map(|binding| sampler_entry(binding, wgpu::SamplerBindingType::Filtering));
-    uniforms.chain(pictures).chain(samplers).collect()
+    uniforms.into_iter().chain(pictures).chain(samplers).collect()
 }
 
 /// Bytes of the buffer of each effect. The structure in the shader may be smaller. Every card takes so many.
@@ -361,7 +374,7 @@ fn make(
             slots
                 .uniforms
                 .iter()
-                .zip(0..)
+                .zip(BUFFERS)
                 .map(|(buffer, binding)| wgpu::BindGroupEntry {
                     binding,
                     resource: buffer.unwrap_or(&rest.zeros).as_entire_binding(),
@@ -449,7 +462,7 @@ mod tests {
                 Some((binding.binding, kind))
             })
             // the effects declare their buffers themselves
-            .filter(|(binding, _)| *binding >= FIRST as u32)
+            .filter(|(binding, _)| !BUFFERS.contains(binding))
             .collect();
         declared.sort_by_key(|(binding, _)| *binding);
         // whether a picture is filtered is not in its type
@@ -466,8 +479,9 @@ mod tests {
             .collect();
         assert_eq!(declared, expected);
         assert_eq!(Slot::TrackMaps as usize, FIRST + PICTURES - 1);
-        assert_eq!(Uniform::Windscreen as usize, UNIFORMS - 1);
-        let bindings: Vec<u32> = entries().iter().map(|entry| entry.binding).collect();
-        assert_eq!(bindings, (0..23).collect::<Vec<u32>>());
+        assert_eq!(Uniform::LineDust as usize, UNIFORMS - 1);
+        let mut bindings: Vec<u32> = entries().iter().map(|entry| entry.binding).collect();
+        bindings.sort_unstable();
+        assert_eq!(bindings, (0..24).collect::<Vec<u32>>());
     }
 }

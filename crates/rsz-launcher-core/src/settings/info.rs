@@ -132,6 +132,10 @@ pub(super) const SETTINGS: &[Entry] = &[
         "graphics.laid_models",
         Kind::Choice(&["off", "low", "medium", "high", "ultra"]),
     ),
+    advanced(
+        "graphics.line_dust",
+        Kind::Choice(&["off", "dust", "dust_and_snow"]),
+    ),
     advanced("graphics.grass_everywhere", Kind::Switch),
     advanced("graphics.trees_for_flat", Kind::Switch),
     advanced("graphics.winter_textures", Kind::Switch),

@@ -38,5 +38,7 @@ uuid = { version = "1", optional = true }
 naga = { version = "31.0.1", features = ["wgsl-in", "msl-out"] }
 proptest.workspace = true
 rsz-scenery.workspace = true
+# the dust on overhead lines by numbers, which the shader is compared with
+rsz-track.workspace = true
 rsz-vfs.workspace = true
 tempfile.workspace = true

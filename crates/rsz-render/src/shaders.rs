@@ -99,6 +99,8 @@ pub(crate) const SURFACE: Program = Program {
         wgsl!("nature/surface"),
         wgsl!("ground/lake"),
         wgsl!("windscreen/surface"),
+        wgsl!("dust/amount"),
+        wgsl!("dust/surface"),
     ],
     without: &[wgsl!("nothing/surface")],
 };

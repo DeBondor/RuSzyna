@@ -525,6 +525,9 @@ fn surface(in: Shown, front: bool, way: u32) -> Shaded {
     if (WITH_TRACK) {
         s = track_blend(s, spot);
     }
+    if (WITH_LINE_DUST) {
+        s = dusty(s, spot);
+    }
     // water and snow on what is in the open
     if (!BARE) {
         if (WITH_GROUND) {

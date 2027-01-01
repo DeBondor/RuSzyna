@@ -151,6 +151,6 @@ drawn by `rsz-render` without a window: a line with overlaps and weights, and a 
   the editor.
 - The catalogue of constructions, the lengths of spans on curves and the cards of overlaps: they are of the editor. Whether a power line
   keeps clear of the ground and its poles bear it is told by `power_lines::findings`.
-- Dust and snow are numbers here, nothing is drawn with them yet; the bump of the snow (`snow_height` of the shader) isn't ported. The sway of
+- The bump of the snow (`snow_height` of the shader). The dust and the snow are numbers here; `rsz_render::dust` draws them. The sway of
   brackets is of the renderer.
 - Lines on a curved body (`world.planet`).

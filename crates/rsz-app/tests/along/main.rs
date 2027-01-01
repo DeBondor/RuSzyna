@@ -2,6 +2,7 @@
 //! What stands, lies and hangs along the line, in small sceneries made here. The pictures need a graphics card; without one those tests
 //! pass with a word. `RSZ_APP_PICTURES` names a folder the pictures are written to.
 
+mod dust;
 mod hidden;
 mod laid;
 mod levers;

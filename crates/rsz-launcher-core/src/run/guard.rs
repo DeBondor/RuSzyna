@@ -234,6 +234,7 @@ pub fn effect_label(key: &str) -> Message {
         "lamps" => say!("setting.graphics.lamp_light"),
         "windscreen" => say!("setting.graphics.windscreen"),
         "contact shadows" => say!("effect.contact_shadows"),
+        "line dust" => say!("setting.graphics.line_dust"),
         "scene" => say!("effect.scene"),
         other => Message::plain(other),
     }

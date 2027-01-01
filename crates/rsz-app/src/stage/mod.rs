@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use rsz_core::glam::{DVec3, Vec3};
 use rsz_core::{Frame, InstanceId, TrackId};
 use rsz_render::avatar::{Avatar, Figure};
+use rsz_render::dust::LineDust;
 use rsz_render::frame::{Instance, Lamp, LampShape, Shelter};
 use rsz_render::nature::{Ground, NatureInput, TrackPassing};
 use rsz_render::{
@@ -64,6 +65,7 @@ use land::{Cell, GroundPart, Lines, Plot, TrackMaterials, TrackPart, cell_distan
 use lights::Around;
 use line::ahead::Ahead;
 use line::built::{self, Built};
+use line::dust;
 use line::growth::{self, Growth, Piece};
 use line::laid::{self, Laid};
 use line::lamps;
@@ -284,6 +286,8 @@ pub struct Stage {
     built: Built,
     laid: Laid,
     levers: Levers,
+    /// The dust and the snow on the lines, if the player wants them.
+    line_dust: Option<LineDust>,
     growth: Growth,
     /// Where the player's train goes.
     ahead: Ahead,
@@ -384,6 +388,7 @@ impl Stage {
             wires: Wires::default(),
             built: Built::new(&content),
             laid: Laid::default(),
+            line_dust: None,
             levers: Levers::new(content.structures.line.as_ref().map(|line| &line.catenary)),
             growth,
             ahead: Ahead::default(),
@@ -510,6 +515,11 @@ impl Stage {
         std::mem::take(&mut self.made)
     }
 
+    /// The dust and the snow on the lines, if the player wants them.
+    pub fn line_dust(&self) -> Option<&rsz_render::dust::LineDust> {
+        self.line_dust.as_ref()
+    }
+
     /// The lamps of vehicles and of the world.
     pub fn lamps(&self) -> &[Lamp] {
         &self.lamps
@@ -597,6 +607,10 @@ impl Stage {
             &mut renderer.resources,
             &mut self.instances,
         );
+        let line = self.content.structures.line.as_ref();
+        self.line_dust = line
+            .filter(|_| renderer.settings().line_dust.on)
+            .map(|line| dust::of_frame(&line.dust, scene.weather.season));
         self.laps.lap("stage: switches and wires");
         let wets_glass = renderer.settings().windscreen.water;
         let view = trains::View {

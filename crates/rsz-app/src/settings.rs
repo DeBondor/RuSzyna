@@ -6,7 +6,7 @@ pub mod wishes;
 
 use rsz_launcher_core::run::SafeMode;
 use rsz_launcher_core::settings::{
-    AirKind, AntiAliasing, Graphics, LaidModels, Quality, Settings, TreeSeason, Upscaling,
+    AirKind, AntiAliasing, Graphics, LaidModels, LineDust, Quality, Settings, TreeSeason, Upscaling,
 };
 use rsz_render::sky::Aerosol;
 use rsz_render::upscaling::Method;
@@ -150,6 +150,10 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     if let Some(memory) = own.memory {
         made.memory_budget = u64::from(memory) << 20;
     }
+    made.line_dust = rsz_render::dust::LineDustSettings {
+        on: own.line_dust != LineDust::Off,
+        snow: own.line_dust == LineDust::DustAndSnow,
+    };
     made.nature.tree_shadow_levels = own.tree_simple_shadows;
     made.nature.tree_level_fade = own.tree_fade;
     made

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Lines made by types with their poles, and power lines, put together as the scenery is read.
 
+use std::sync::OnceLock;
+
 use rsz_scenery::{Entry, Item};
 use rsz_sim::load::line::read_line;
 use rsz_text::Diagnostics;
+use rsz_track::catenary::dust::{Dust, DustRails};
 use rsz_track::catenary::powerline::PowerLines;
 use rsz_track::catenary::{Catenary, Poles, Ropes, Weather, WireShape};
 use rsz_track::power_lines::{LampInstance, LampModels, PowerCatalog};
@@ -19,6 +22,16 @@ pub struct TypedLine {
     pub poles: Poles,
     /// The ropes along them.
     pub ropes: Ropes,
+    /// How dust and snow lie on all of it.
+    pub dust: Dust,
+    rails: OnceLock<DustRails>,
+}
+
+impl TypedLine {
+    /// How high the rails are for each part, for the dust on it. It is looked for when somebody asks first, on a thread of the loading.
+    pub fn rails(&self) -> &DustRails {
+        self.rails.get_or_init(|| self.catenary.dust_rails(&self.poles))
+    }
 }
 
 /// All of it.
@@ -48,6 +61,8 @@ impl Structures {
                 shape: WireShape::new(&catenary, &weather),
                 poles: catenary.poles(),
                 ropes: catenary.ropes(),
+                dust: Dust::read(files, diagnostics),
+                rails: OnceLock::new(),
                 catenary,
             }
         });

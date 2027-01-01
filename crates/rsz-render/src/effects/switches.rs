@@ -51,6 +51,8 @@ switches! {
     CONTACT = 13,
     /// `plant_shade`.
     PLANTS = 14,
+    /// `dusty`.
+    LINE_DUST = 16,
 }
 
 impl Switches {

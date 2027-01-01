@@ -10,7 +10,7 @@ use rsz_track::catenary::Switch;
 use crate::seat::{Seat, scenery, sit, write};
 
 /// A line of one chain over the track, of six spans, with a disconnector on the pole at 0 m.
-fn overhead_line() -> String {
+pub fn overhead_line() -> String {
     let mut text = String::from("skin test\n");
     let mut names = String::new();
     for number in 0..=6 {

@@ -97,6 +97,8 @@ impl Features {
     /// Cut out of its texture: leaves, a wire fence. What one can't see through goes among the solid things too, so that nothing behind it
     /// is drawn over it; the translucent things alone go by how far their middles are. Not for glass.
     pub const CUT_OUT: Self = Self(1 << 19);
+    /// A part of an overhead line, on which dust and snow lie ([`dust`](crate::dust)). In the place of `u` is its height over the rails.
+    pub const LINE_PART: Self = Self(1 << 20);
 
     /// Whether all of `other` are here.
     pub fn has(self, other: Self) -> bool {

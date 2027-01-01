@@ -142,6 +142,19 @@ pub enum AirKind {
     Polar,
 }
 
+/// What lies on the poles and the fittings of overhead lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineDust {
+    /// Nothing, which costs nothing.
+    #[default]
+    Off,
+    /// Dust, more of it the nearer the rails are.
+    Dust,
+    /// The same, and snow in winter.
+    DustAndSnow,
+}
+
 /// How a picture drawn smaller is enlarged. The words are those of `rsz_render`, but for `dlss`, which only some builds have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -376,6 +389,8 @@ sections! {
         track: Option<Quality> = None,
         /// How far the finer forms go of what a scenery lays along curves: bridges, buildings, platforms, walls.
         laid_models: Option<LaidModels> = None,
+        /// Dust, and snow in winter, on the poles and the fittings of overhead lines.
+        line_dust: LineDust = LineDust::Off,
         /// Grass grows also on sceneries which know nothing of it, by the names of their textures.
         grass_everywhere: bool = false,
         /// Old flat trees are drawn as generated ones.

@@ -24,7 +24,7 @@ pub(super) struct Made {
 }
 
 /// Every effect: the last resort when the driver can't make the programs of the scene with their functions.
-const EFFECTS: [&str; 8] = [
+const EFFECTS: [&str; 9] = [
     "picture",
     "ground",
     "nature",
@@ -33,6 +33,7 @@ const EFFECTS: [&str; 8] = [
     "particles",
     "windscreen",
     "contact shadows",
+    "line dust",
 ];
 
 /// Sets the effects and makes the pipelines of the scene. `old`: the pipelines there are. `made`: what was made in this session, which

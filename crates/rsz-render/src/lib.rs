@@ -59,6 +59,7 @@ mod collect;
 #[path = "../tests/common/mod.rs"]
 mod common;
 pub mod contact;
+pub mod dust;
 mod effects;
 mod font;
 pub mod frame;

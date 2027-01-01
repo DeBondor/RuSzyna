@@ -7,6 +7,7 @@ use glam::{DMat4, DQuat, DVec3, Mat4, Vec2, Vec3};
 
 use crate::avatar::Avatar;
 use crate::camera::Camera;
+use crate::dust::LineDust;
 use crate::ground::GroundInput;
 use crate::ids::{MaterialId, ModelId, TextureId};
 use crate::lamps::LampEffectInput;
@@ -70,6 +71,8 @@ pub struct Frame<'a> {
     pub lamp_effects: LampEffectInput<'a>,
     /// For the glass of a cab.
     pub windscreen: WindscreenInput<'a>,
+    /// How dust and snow lie on the overhead lines.
+    pub line_dust: Option<&'a LineDust>,
 }
 
 impl Default for Frame<'_> {
@@ -98,6 +101,7 @@ impl Default for Frame<'_> {
             ground: GroundInput::default(),
             lamp_effects: LampEffectInput::default(),
             windscreen: WindscreenInput::default(),
+            line_dust: None,
         }
     }
 }

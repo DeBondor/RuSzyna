@@ -266,7 +266,11 @@ fn bar(resources: &mut Resources) -> ModelId {
             uv: vertex.uv,
         };
         let corners: Vec<_> = shape.vertices.iter().map(corner).collect();
-        model.add_mesh(&corners, &shape.indices, of_solid(resources, shape.material));
+        model.add_mesh(
+            &corners,
+            &shape.indices,
+            of_solid(resources, shape.material, false),
+        );
     }
     let id = resources.model("blade of a disconnector");
     resources.supply_model(id, model);

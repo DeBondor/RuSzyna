@@ -69,13 +69,13 @@ pub fn block(name: &str, colour: [u8; 3], low: [f64; 3], high: [f64; 3]) -> Stri
     text
 }
 
-fn wish(hour: u8) -> Wish {
+fn wish(month: u8, hour: u8) -> Wish {
     Wish {
         scenery: SCENERY.into(),
         time: Some((hour, 0)),
         date: Some(rsz_weather::Date {
             year: 2026,
-            month: 6,
+            month,
             day: 21,
         }),
         weather: Some(rsz_weather::Choice::Preset(Some(rsz_weather::Kind::Fair))),
@@ -86,7 +86,7 @@ fn wish(hour: u8) -> Wish {
 /// The scenery read, without a game.
 pub fn load(folder: &Path) -> Content {
     let files = mount(folder, None, None, false).expect("its files");
-    Content::load(files, &wish(12), &Watch::default()).expect("it can be read")
+    Content::load(files, &wish(6, 12), &Watch::default()).expect("it can be read")
 }
 
 pub struct Seat {
@@ -102,6 +102,11 @@ pub fn sit(folder: &Path, change: impl Fn(&mut Settings)) -> Option<Seat> {
 
 /// Starts a game at a full hour. Nothing without a graphics card.
 pub fn sit_at(folder: &Path, hour: u8, change: impl Fn(&mut Settings)) -> Option<Seat> {
+    sit_in(folder, 6, hour, change)
+}
+
+/// Starts a game on the 21st of a month at a full hour. Nothing without a graphics card.
+pub fn sit_in(folder: &Path, month: u8, hour: u8, change: impl Fn(&mut Settings)) -> Option<Seat> {
     let gpu = Gpu::headless(&GpuOptions::default())
         .inspect_err(|error| eprintln!("nothing is drawn: {error}"))
         .ok()?;
@@ -123,7 +128,7 @@ pub fn sit_at(folder: &Path, hour: u8, change: impl Fn(&mut Settings)) -> Option
     let root = folder.to_owned();
     let begin = Begin {
         files: Box::new(move || mount(&root, None, None, false)),
-        wish: wish(hour),
+        wish: wish(month, hour),
         maker: Box::new(RunningMaker {
             on_foot: true,
             ..RunningMaker::default()

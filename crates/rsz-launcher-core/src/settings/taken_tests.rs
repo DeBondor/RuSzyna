@@ -202,6 +202,7 @@ const NEW_HERE: &[&str] = &[
     "graphics.picture",
     "graphics.air",
     "graphics.particles",
+    "graphics.line_dust",
     "graphics.nature",
     "graphics.snow_and_water",
     "graphics.lamp_light",

@@ -18,8 +18,8 @@ use crate::content::Content;
 use crate::stage::book::{Book, Use};
 use crate::stage::lights::Around;
 use crate::stage::line::lamps::{Body, OnPole, PoleLights, SquareLamps};
-use crate::stage::line::levers;
 use crate::stage::line::wires::of_solid;
+use crate::stage::line::{dust, levers};
 
 /// The side of the squares, metres.
 const SIDE: f64 = 120.0;
@@ -30,7 +30,7 @@ const POINT_STRENGTH: f32 = 10.0;
 
 /// Something which was built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Item {
+pub(super) enum Item {
     Pole(usize),
     /// A suspension: its bracket, its stays and what else hangs on it.
     Suspension(usize),
@@ -76,6 +76,8 @@ pub struct Built {
     solids: HashMap<String, MaterialId>,
     colours: HashMap<[u32; 3], MaterialId>,
     lights: PoleLights,
+    /// The player wants dust on the parts of the lines.
+    dusty: bool,
 }
 
 /// The shapes of a square: with shadows and without.
@@ -186,10 +188,21 @@ impl Built {
     pub fn plan(
         &mut self,
         reach: Reach,
+        dusty: bool,
         eye: DVec3,
         drop: &mut Vec<(Vec<ModelId>, SectionId)>,
     ) -> Vec<(usize, Detail, u32, f32)> {
         let mut build = Vec::new();
+        if self.dusty != dusty {
+            self.dusty = dusty;
+            self.solids.clear();
+            // what stands is made anew with it, or without
+            for number in 0..self.squares.len() {
+                if let Some((detail, version)) = self.again(number) {
+                    build.push((number, detail, version, 0.0));
+                }
+            }
+        }
         for (number, square) in self.squares.iter_mut().enumerate() {
             let away = (square.centre.distance(eye) - square.radius).max(0.0);
             let now = square
@@ -244,6 +257,7 @@ impl Built {
         Some(Order {
             origin: square.centre,
             items: square.items.clone(),
+            dusty: self.dusty,
         })
     }
 
@@ -331,7 +345,7 @@ impl Built {
         *self
             .solids
             .entry(format!("{solid:?}"))
-            .or_insert_with(|| of_solid(resources, solid))
+            .or_insert_with(|| of_solid(resources, solid, self.dusty))
     }
 }
 
@@ -348,6 +362,8 @@ fn corners(vertices: &[rsz_track::mesh::Vertex]) -> Vec<MeshVertex> {
 pub struct Order {
     origin: DVec3,
     items: Vec<Item>,
+    /// The corners are to know how high they are over the rails.
+    dusty: bool,
 }
 
 impl Part {
@@ -450,6 +466,7 @@ pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
     let ratio = |name: &str| content.texture_ratio(name);
     let level = detail as usize;
     for item in &order.items {
+        let first = solids.len();
         match *item {
             Item::Road(index) => roads.extend(content.roads.road_shape(index, &ratio, origin)),
             Item::Junction(index) => roads.extend(content.roads.junction_shape(index, &ratio, origin)),
@@ -491,6 +508,10 @@ pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
                     of_line(line, *item, origin, detail, &mut solids);
                 }
             }
+        }
+        if order.dusty {
+            let line = content.structures.line.as_ref();
+            dust::write_heights(line, *item, origin, &mut solids[first..]);
         }
     }
     Part {

@@ -64,6 +64,7 @@ impl Known {
             (self.has(Features::PASSES), Switches::TRACK),
             (lit_from_walls, Switches::CAB_LIGHT),
             (plant, Switches::PLANTS),
+            (self.has(Features::LINE_PART), Switches::LINE_DUST),
         ]
         .into_iter()
         .filter(|(needed, _)| !needed)
@@ -207,9 +208,9 @@ impl Draw {
 }
 
 fn rank(key: u64, known: Known, page: u64) -> u64 {
-    // 20 bits of features, 3 of `Known` and its 2 highest
+    // 21 bits of features, 3 of `Known` and its 2 highest
     let bits = u64::from(known.0);
-    let known = bits & 0xf_ffff | (bits >> 24 & 7) << 20 | (bits >> 30 & 3) << 23;
+    let known = bits & 0x1f_ffff | (bits >> 24 & 7) << 21 | (bits >> 30 & 3) << 24;
     key >> 61 << 61 | known << 16 | page
 }
 

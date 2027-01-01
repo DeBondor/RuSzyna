@@ -709,6 +709,23 @@ pub(super) const TEXTS: super::Table = &[
     ("setting.graphics.laid_models.high", "High", "Wysoka"),
     ("setting.graphics.laid_models.ultra", "Ultra", "Najwyższa"),
     (
+        "setting.graphics.line_dust",
+        "Dust on the overhead line",
+        "Kurz na sieci trakcyjnej",
+    ),
+    (
+        "setting.graphics.line_dust.help",
+        "Poles and fittings of overhead lines built from types are dusty near the rails, and white in winter if you want snow too. It costs some of the graphics card.",
+        "Słupy i osprzęt sieci trakcyjnej złożonej z typów są zakurzone przy szynach, a zimą także ośnieżone, jeśli wybierzesz śnieg. Trochę obciąża kartę graficzną.",
+    ),
+    ("setting.graphics.line_dust.off", "Off", "Wyłączony"),
+    ("setting.graphics.line_dust.dust", "Dust", "Kurz"),
+    (
+        "setting.graphics.line_dust.dust_and_snow",
+        "Dust, and snow in winter",
+        "Kurz, a zimą śnieg",
+    ),
+    (
         "setting.graphics.grass_everywhere",
         "Grass in every scenery",
         "Trawa w każdej scenerii",

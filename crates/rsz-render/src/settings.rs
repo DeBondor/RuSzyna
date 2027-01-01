@@ -2,6 +2,7 @@
 //! How much work the renderer may give to the graphics card.
 
 use crate::contact::ContactSettings;
+use crate::dust::LineDustSettings;
 use crate::ground::GroundSettings;
 use crate::lamps::{LampEffectSettings, LookSettings};
 use crate::nature::NatureSettings;
@@ -114,6 +115,8 @@ pub struct Settings {
     pub windscreen: WindscreenSettings,
     /// Small shadows where things touch.
     pub contact: ContactSettings,
+    /// Dust and snow on the overhead lines: off at every level of quality.
+    pub line_dust: LineDustSettings,
 }
 
 impl Default for Settings {
@@ -164,6 +167,7 @@ impl Settings {
             look: LookSettings::default(),
             windscreen: WindscreenSettings::of(quality),
             contact: ContactSettings::of(quality),
+            line_dust: LineDustSettings::default(),
         };
         match quality {
             Quality::Low => Self {
@@ -249,6 +253,7 @@ impl Settings {
                 self.upscaling.frame_time = None;
             }
             "contact shadows" => self.contact = ContactSettings::nothing(),
+            "line dust" => self.line_dust = LineDustSettings::default(),
             _ => {}
         }
         self
@@ -266,6 +271,7 @@ impl Settings {
             "windscreen" => format!("{:?}", self.windscreen),
             "upscaling" => format!("{:?} {:?}", self.upscaling, self.anti_aliasing),
             "contact shadows" => format!("{:?}", self.contact),
+            "line dust" => format!("{:?}", self.line_dust),
             _ => String::new(),
         }
     }

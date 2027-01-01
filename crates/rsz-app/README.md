@@ -492,7 +492,7 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
   installation has, so there they are silent as well.
   Nobody has listened to any of it: it was checked by numbers. A window of a cab is open where
   the vehicle has one as a control (`universalN: okno...`), and while the driver has the head out of it.
-- Of the line: the clamps on the wires of a line by types stand still while the wires sway; dust on poles and wires; the crossed pictures of
+- Of the line: the clamps on the wires of a line by types stand still while the wires sway; the crossed pictures of
   grass of old sceneries aren't turned into blades; barriers of concrete and those on both sides of a post are kept, not drawn (nor does
   the original); a trackbed of a switch cut out of its texture. Wires farther than 110 m show no ice.
 - The consent to the live weather is asked in every game, as there is no place for it among the settings of rsz-launcher-core.

@@ -116,7 +116,9 @@ impl Stage {
         }
         self.finish_round(renderer, round);
         let mut gone = Vec::new();
-        for (number, detail, version, away) in self.built.plan(self.reach.built(), eye, &mut gone) {
+        let dusty = renderer.settings().line_dust.on && self.content.structures.line.is_some();
+        let builds = self.built.plan(self.reach.built(), dusty, eye, &mut gone);
+        for (number, detail, version, away) in builds {
             self.ask_built(number, detail, version, away);
         }
         for (models, section) in gone {

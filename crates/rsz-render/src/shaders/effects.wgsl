@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // What the effects give to the shaders of the scene: group 1, the same in all of them (effects/slots.rs has the same list).
 //
-// Bindings 0 to 5 are uniform buffers, one for each effect, declared by the effect in a file of its own, for only it knows what is
-// in them: 0 picture, 1 sky_volume, 2 nature, 3 ground, 4 lamps, 5 windscreen. While an effect is off or has nothing to say in a
+// Bindings 0 to 5 and 23 are uniform buffers, one for each effect, declared by the effect in a file of its own, for only it knows what is
+// in them: 0 picture, 1 sky_volume, 2 nature, 3 ground, 4 lamps, 5 windscreen, 23 dust. While an effect is off or has nothing to say in a
 // frame its buffer is full of zeros and its pictures are one texel of zeros. So zeros in the buffer must mean "nothing".
 
 // depth of the opaque things, one sample a pixel; before the early depth or the opaque things are drawn: infinitely far
