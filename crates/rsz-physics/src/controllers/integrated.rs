@@ -204,9 +204,13 @@ fn from_list(turn: &mut Turn<'_, '_>, dt: f64, braking: f64) {
     let universal = &definition.fiz.control.universal;
     let delays = positions::delays(definition, state);
     let since_switch = state.traction.main.contactors.since_switch;
+    let emergency = positions::is_emergency(definition, state);
     let controllers = &mut state.controllers;
     let stands = controllers.main_actual == controllers.main;
-    if !stands || since_switch > delays.initial {
+    if emergency {
+        // the emergency brake brakes in full at once, whatever the steps of its row
+        controllers.integrated.demand = -1.0;
+    } else if !stands || since_switch > delays.initial {
         let position = rows::universal(definition, controllers.main);
         let step = |speed: f64| {
             if stands {
@@ -238,6 +242,10 @@ fn from_list(turn: &mut Turn<'_, '_>, dt: f64, braking: f64) {
     let Own {
         definition, state, ..
     } = turn.own();
+    if positions::in_emergency_loop(definition, state) {
+        // the demand is the emergency brake itself, whatever the pneumatic brake or the independent one does
+        return;
+    }
     let universal = &definition.fiz.control.universal;
     let demand = &mut state.controllers.integrated.demand;
     let pneumatic = state.air.brakes.distributor.electrodynamic_pressure();

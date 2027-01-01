@@ -213,7 +213,17 @@ impl Driver {
 
     /// The reversers of all vehicles as that of the driver (`sync_consist_reversers`): moved all the way to the other side and
     /// back, for only a movement goes along the train.
+    ///
+    /// Unlike the newer original a trolley worked by hand is left alone. Its reverser back also counts the active cab down, and
+    /// forward doesn't bring it back, so this movement would leave the driver without a cab and the trolley would never move. It
+    /// has no other reversers to take along.
     pub(crate) fn sync_consist_reversers(&mut self, scene: &mut Scene<'_, '_>) {
+        if scene
+            .body(self.vehicle)
+            .is_some_and(|own| own.definition.engine() == EngineKind::WheelsDriven)
+        {
+            return;
+        }
         let before = self.reverser(scene);
         let high_start = self.is_emu(scene)
             && scene.body(self.vehicle).is_some_and(|own| {

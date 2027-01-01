@@ -125,6 +125,8 @@ impl BrakeDefinition {
                 filling_stroke: settings.parameter2,
                 overload_max: settings.overload_max_pressure,
                 overload_decrease: settings.overload_pressure_decrease,
+                release_overcharge: settings.automatic_overload_pressure,
+                release_rate: settings.fill_rate,
             },
             independent_handle: handle(brakes.independent_handle),
             local: local(brakes.local),

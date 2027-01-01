@@ -289,7 +289,8 @@ fn alternator(config: &mut Alternator, line: &Line) {
     }
 }
 
-fn traction_motor(config: &mut SeriesMotor, line: &Line) {
+/// The keys of a series motor, which `DEMotor:` has too.
+pub(in crate::fiz) fn traction_motor(config: &mut SeriesMotor, line: &Line) {
     line.not_negative(&mut config.froelich_slope, "FroelichSlope");
     line.not_negative(&mut config.froelich_bend, "FroelichBend");
     line.not_negative(&mut config.flux_residual, "FluxResidual");

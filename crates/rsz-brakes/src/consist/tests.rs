@@ -51,6 +51,7 @@ impl Run {
                     axles: 2 + r.below(5) as u32,
                     blocks_per_axle: 1 << r.below(3),
                 },
+                ed_share: 1.0,
                 ..UnitInput::default()
             };
             unit.max_pressure_mass = if r.coin() { 1.0 } else { r.range(3e4, 9e4) };
@@ -279,6 +280,7 @@ fn car() -> UnitInput {
         rotating_mass: 2_000.0,
         total_mass: 40_000.0,
         ed_max_force: 60.0,
+        ed_share: 1.0,
         powered_axles: 4,
         max_ep_deceleration: 10.0,
         ..UnitInput::default()
@@ -508,8 +510,59 @@ fn a_traxx_like_independent_brake_counts_when_it_is_higher() {
     assert_near(outputs[0].ep_position, position_for(40_000.0));
     assert_eq!((outputs[1].ep_position, outputs[1].local_brake), (0.8, Some(0.8)));
     lead.ai_driving = true;
+    lead.independent_position = 0.3;
     let (_, outputs, _) = one_step(&lead, &units);
     assert_eq!(outputs[1].local_brake, Some(0.0));
+    // where the motors have a lever of their own, what the AI asks for goes to the air
+    lead.controller = 0.0;
+    lead.ed_lever = true;
+    let (_, outputs, _) = one_step(&lead, &units);
+    assert_eq!((outputs[1].ep_position, outputs[1].local_brake), (0.3, Some(0.3)));
+    lead.ai_driving = false;
+    let (_, outputs, _) = one_step(&lead, &units);
+    assert_eq!(outputs[1].local_brake, Some(0.8));
+}
+
+#[test]
+fn with_half_of_the_inverters_out_the_others_brake_or_none() {
+    let (mut lead, mut units) = braking();
+    lead.unit.speed = 80.0;
+    for unit in &mut units[..2] {
+        unit.speed = 80.0;
+        unit.drive_ready = true;
+    }
+    units[0].ed_share = 0.5;
+    assert_near(one_step(&lead, &units).2.max_ed, 90.0);
+    units[0].ed_share = 0.0;
+    let (_, outputs, figures) = one_step(&lead, &units);
+    assert_near(figures.max_ed, 60.0);
+    assert_near(figures.ed_demand, 60.0);
+    assert!(outputs.iter().all(|output| output.ed_position == 1.0));
+}
+
+#[test]
+fn the_emergency_position_of_a_controller_brakes_by_the_friction_over_the_service_braking() {
+    let (mut lead, mut units) = braking();
+    lead.unit.speed = 80.0;
+    for unit in &mut units {
+        unit.speed = 80.0;
+        unit.drive_ready = true;
+    }
+    let service = one_step(&lead, &units).2;
+    lead.controller_in_emergency = true;
+    let (_, outputs, figures) = one_step(&lead, &units);
+    let (most, weight) = (figures.max_pneumatic, 50_000.0 * 3.0);
+    assert!(
+        figures.demand > service.demand,
+        "{} and {}",
+        figures.demand,
+        service.demand
+    );
+    assert_near(figures.demand, most / weight * 40_000.0 * 3.0);
+    assert_eq!((figures.ed_demand, outputs[0].ed_position), (0.0, 0.0));
+    // with the share of the pressure set the motors stay in it
+    lead.cylinder_pressure_gain = 1.0;
+    assert!(one_step(&lead, &units).2.ed_demand > 0.0);
 }
 
 #[test]

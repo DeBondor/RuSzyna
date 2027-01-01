@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/fizsections.cpp, physics/components/fizparser.cpp, physics/components/dieselgenerator.h, physics/components/dieselgovernor.h, physics/components/dieselcooling.h, physics/vehicle.h
 //! A diesel engine with a generator: its keys of `Engine:`, `Cooling:`, `WWList:`, `WWListEmergency:`, `DEGenUI:`,
-//! `DEGenUIEmergency:`, `DieselFullLoad:`, `DieselPartLoad:` and `DieselFillSteps:`.
+//! `DEGenUIEmergency:`, `DEGenUIShunt:`, `DEMotor:`, `DieselFullLoad:`, `DieselPartLoad:` and `DieselFillSteps:`.
 
 use rsz_text::leading_f64;
 
 use super::FizDef;
-use super::circuit::Circuit;
+use super::circuit::{Circuit, SeriesMotor, traction_motor};
 use super::line::Line;
 use super::tables::Row;
 use crate::macros::{data, words};
@@ -48,6 +48,8 @@ data! {
         pub overspeed: f64,
         /// The excitation goes off while the security system brakes.
         pub security_excitation_off: bool,
+        /// The engine is held idling while the security system brakes.
+        pub security_engine_idle: bool,
         /// The driven axles left running on part of the motors; 0, it can't.
         pub emergency_axles: i32,
         /// What the positions of the controller give then; empty, the same as `positions`.
@@ -120,6 +122,15 @@ data! {
         pub curves: Vec<Vec<(f64, f64)>>,
         /// The same for running on part of the motors.
         pub emergency_curves: Vec<Vec<(f64, f64)>>,
+        /// The same with the field of the motors shunted, for a generator whose excitation the contactors of the shunting
+        /// raise. A position without a curve here keeps that of `curves`.
+        pub shunted_curves: Vec<Vec<(f64, f64)>>,
+        /// The motors on it by their curve of magnetisation, in place of `MotorParamTable:` and of the two resistances
+        /// below; not defined, those.
+        pub motor: SeriesMotor,
+        /// The shares of the current the field of that motor keeps at the stages of shunting, from the first one on. Past the
+        /// last share a stage keeps that one.
+        pub field_shares: Vec<f64>,
         /// The resistance of the circuit of a motor [ohm]; 0, `winding_resistance` by the motors.
         pub motor_circuit_resistance: f64,
         /// The resistance of the windings [ohm].
@@ -339,6 +350,8 @@ pub(super) fn engine(def: &mut FizDef, line: &Line) {
     line.set(&mut relay.release, "ShuntCurrentRelease");
     line.set(&mut relay.delay, "ShuntDelay");
     line.set(&mut relay.speed_hysteresis, "ShuntSpeedHysteresis");
+    line.set(&mut def.control.shunt_button_first, "ShuntButtonFirst");
+    line.set(&mut def.control.shunt_button_last, "ShuntButtonLast");
 
     let generator = &mut electric.generator;
     line.set(&mut generator.motor_circuit_resistance, "MotorCircuitRes");
@@ -349,6 +362,7 @@ pub(super) fn engine(def: &mut FizDef, line: &Line) {
 
     line.set(&mut electric.overspeed, "OverspeedExcitationOff");
     line.set(&mut electric.security_excitation_off, "SecurityExcitationOff");
+    line.set(&mut electric.security_engine_idle, "SecurityEngineIdle");
     line.set(&mut electric.emergency_axles, "PoweredAxlesEmergency");
     governor(&mut electric.governor, line);
 
@@ -429,6 +443,25 @@ fn guard(guard: &mut EngineGuard, line: &Line) {
     line.not_negative(&mut guard.cranking_moment, "CrankingMoment");
     line.not_negative(&mut guard.cranking_oil_factor, "CrankingOilFactor");
     line.positive(&mut guard.starter_time_limit, "StarterTimeLimit");
+}
+
+/// `DEMotor:`: the keys of `TractionMotor:`, and the shares of the current its field keeps at the stages of shunting.
+pub(super) fn generator_motor(def: &mut FizDef, line: &Line) {
+    let generator = &mut def.diesel_electric.generator;
+    traction_motor(&mut generator.motor, line);
+    generator.field_shares.clear();
+    for key in ["FieldShare1", "FieldShare2", "FieldShare3", "FieldShare4"] {
+        let share = line.or(key, 0.0);
+        if share <= 0.0 || share > 1.0 {
+            if line.text(key).is_some() {
+                line.at().warning(format!(
+                    "DEMotor: {key}={share} isn't a share of the current over 0 and up to 1; the field has no stage from it on"
+                ));
+            }
+            break;
+        }
+        generator.field_shares.push(share);
+    }
 }
 
 /// The dynamic brake: none without `EDBrake`.
@@ -522,7 +555,7 @@ pub(super) fn position_row(
     row.place(table, line, POSITIONS, |slot| *slot = position);
 }
 
-/// A row of `DEGenUI:` or of `DEGenUIEmergency:`
+/// A row of `DEGenUI:`, of `DEGenUIEmergency:` or of `DEGenUIShunt:`
 pub(super) fn curve_row(curves: &mut Vec<Vec<(f64, f64)>>, row: &mut Row) {
     if !row.has(3, "position, current and voltage") {
         return;

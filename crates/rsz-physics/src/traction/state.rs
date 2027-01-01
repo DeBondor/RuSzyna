@@ -57,6 +57,8 @@ state! {
         pub overspeed_tripped: bool,
         /// The vigilance device or the cab signal brakes.
         pub security_braking: bool,
+        /// And holds the engine idling (`securityIdling`).
+        pub security_idling: bool,
     }
 
     /// The shunt relays by the speed and the current of a motor, `RelayType=3` (`ShuntCurrentRelay`).

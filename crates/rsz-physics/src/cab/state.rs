@@ -79,6 +79,8 @@ state! {
         pub selectors: [i32; WIPER_SWITCHES],
         /// The valve of a wiper is shut.
         pub cut_off: [bool; WIPER_SWITCHES],
+        /// How far the knob of the reducer of a pneumatic wiper is open, 0 to 1.
+        pub reducers: [f64; WIPER_SWITCHES] = [1.0; WIPER_SWITCHES],
         /// The lever of a wiper is held.
         pub handle_held: [bool; WIPER_SWITCHES],
     }

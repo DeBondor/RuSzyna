@@ -298,6 +298,8 @@ labels! {
     WiperCutOffSwitch "wiper" "cutoff_sw:" 1..5,
     /// `wiper1drive:` to `wiper4drive:`
     WiperDrive "wiper" "drive:" 1..5,
+    /// `wiper1reducer:` to `wiper4reducer:`
+    WiperReducer "wiper" "reducer:" 1..5,
     // those of a steam locomotive are RuSzyna's own: the original has none
     ; later {
         SteamRegulator "steamregulator:",
@@ -553,6 +555,10 @@ mod tests {
         assert_eq!(
             Control::from_key("wiper2cutoff_sw:"),
             Some(Control::WiperCutOffSwitch(1))
+        );
+        assert_eq!(
+            Control::from_key("wiper4reducer:"),
+            Some(Control::WiperReducer(3))
         );
         assert_eq!(Lamp::from_key("i-scnd:"), Some(Lamp::Scnd));
         assert_eq!(Lamp::from_key("i-scnd4:"), Some(Lamp::ScndStep(3)));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/traction.cpp (InductionMotorTractionForce, InductionMotorSpeedControl, SpeedControlByPosition, SpeedControlByTime, InductionMotorBrakeBlending, InductionMotorDynamicBrakeFlag, InductionMotorBrakeRatio, EDShare, electrodynamicForceDemanded, InductionMotorDrive, InductionMotorOff)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/traction.cpp (InductionMotorTractionForce, InductionMotorSpeedControl, SpeedControlByPosition, SpeedControlByTime, InductionMotorBrakeBlending, InductionMotorDynamicBrakeFlag, InductionMotorBrakeRatio, EDShare, electrodynamicForceDemanded, InductionMotorDrive, InductionMotorOff), inductionmotor.h (DriverLimitShare)
 //! Asynchronous motors fed by inverters. The motors themselves are in `rsz_dynamics::induction_motor`; here is what the
 //! vehicle asks of them: the controller and the speed control, the electrodynamic brake with its share of the pneumatic one,
 //! and the force taken off a slipping wheel.
@@ -12,6 +12,7 @@ use rsz_vehicle_def::fiz::SourceKind;
 
 use super::cut;
 use super::switches::{dynamic_brake_available, lever_ratio};
+use super::train_power;
 use crate::air::levers::local_brake_ratio;
 use crate::body::sand;
 use crate::definition::VehicleDefinition;
@@ -49,6 +50,7 @@ pub(super) fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) {
     let braking = state.air.brakes.electrodynamic.on;
     // the sand by itself while the wheels slip, along the whole unit
     sand::sandbox_auto(turn, slipping, Scope::Unit);
+    let train_power = train_power::limit(turn);
 
     let Own {
         definition, state, ..
@@ -59,7 +61,7 @@ pub(super) fn traction_force(turn: &mut Turn<'_, '_>, dt: f64) {
     ) {
         motor.follow(config, share, braking, slipping, dt);
     }
-    drive(definition, state, genset_power, dt);
+    drive(definition, state, genset_power, train_power, dt);
 }
 
 /// The drive without power, or blocked by the security system (`InductionMotorOff`).
@@ -234,7 +236,8 @@ fn level_share(config: &InductionMotorConfig, state: &VehicleState) -> f64 {
 }
 
 /// The share of the electrodynamic brake, under 0, and the distributor told how much of the air to let out of the cylinders;
-/// none where the air brake cuts the electrodynamic one off, or with an inverter out (`InductionMotorBrakeRatio`).
+/// none where the air brake or an emergency braking cuts the electrodynamic one off, or with an inverter out if the others
+/// don't brake on (`InductionMotorBrakeRatio`).
 fn brake_share(
     definition: &VehicleDefinition,
     config: &InductionMotorConfig,
@@ -257,6 +260,12 @@ fn brake_share(
     let Some(motor) = &mut state.traction.induction else {
         return 0.0;
     };
+    if config.braking.off_in_emergency(state.air.brake_pipe.pressure) {
+        // all the air to the cylinders at once, whatever the drive still gives while it lets go
+        distributor.set_electrodynamic(0.0);
+        motor.state.force_demand = 0.0;
+        return 0.0;
+    }
 
     // how much of the brake asked for the motors gave in the step before
     let given = if motor.state.max_force * direction < -1.0 {
@@ -267,7 +276,12 @@ fn brake_share(
         } else {
             config.braking.max_force * wanted / most_pressure
         };
-        clamp(-direction * motor.state.force / wanted, 0.0, 1.0)
+        let given = clamp(-direction * motor.state.force / wanted, 0.0, 1.0);
+        // with the limit of the driver the motors which brake with all of it have done their part: the air doesn't make up for it
+        match motor.driver_limit(config) {
+            Some(limit) => max(given, clamp(motor.state.force.abs() / limit, 0.0, 1.0)),
+            None => given,
+        }
     } else {
         0.0
     };
@@ -279,7 +293,10 @@ fn brake_share(
     distributor.set_electrodynamic(max(0.0, min(given, 1.0)));
 
     let inverters = config.inverter_count as usize;
-    if (asked > 0.25 && gain < 0.001) || active_inverters < inverters {
+    let working = config
+        .braking
+        .working_share(active_inverters as f64 / inverters.max(1) as f64);
+    if (asked > 0.25 && gain < 0.001) || (active_inverters < inverters && working == 0.0) {
         motor.state.force_demand = 0.0;
         return 0.0;
     }
@@ -306,7 +323,7 @@ fn brake_share(
     }
 }
 
-/// The limits of the drive only some vehicles have.
+/// The limits of the drive only some vehicles have, but for that of the power of the whole train.
 fn limits(
     definition: &VehicleDefinition,
     config: &InductionMotorConfig,
@@ -330,18 +347,28 @@ fn limits(
         never_negative: setting > 0.0 || !definition.supply_systems.is_empty(),
         brake_power: Some(braking.power_limit(braking.resistor_share(traction.resistor_share, on_genset))),
         brake_level: braking.levels.defined().then(|| level_share(config, state)),
+        train_power: None,
     }
 }
 
 /// The motors and their inverters in the step, and the current of the line: the energy of the brake goes back to it while its
 /// voltage lets it, the rest to the resistors (`InductionMotorDrive`).
-fn drive(definition: &VehicleDefinition, state: &mut VehicleState, genset_power: Option<f64>, dt: f64) {
+fn drive(
+    definition: &VehicleDefinition,
+    state: &mut VehicleState,
+    genset_power: Option<f64>,
+    train_power: Option<f64>,
+    dt: f64,
+) {
     state.air.brakes.blending.age_fading(dt);
     let Some(config) = definition.drive(state.traction.supply_system) else {
         return;
     };
     let on_genset = genset_power.is_some();
-    let limits = limits(definition, config, state, on_genset);
+    let limits = DriveLimits {
+        train_power,
+        ..limits(definition, config, state, on_genset)
+    };
     let most_voltage = if definition.fiz.power.engine.kind == SourceKind::CurrentCollector {
         electrics::collector_max_voltage(definition, state)
     } else {
@@ -353,6 +380,7 @@ fn drive(definition: &VehicleDefinition, state: &mut VehicleState, genset_power:
     };
     let transmission = &definition.fiz.engine.transmission;
     let voltage = traction.engine_voltage;
+    motor.follow_supply(config, voltage, dt);
     let output = motor.update(
         config,
         &DriveInput {

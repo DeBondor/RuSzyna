@@ -69,7 +69,8 @@ pub(super) fn increase(turn: &mut Turn<'_, '_>, speed: i32) -> bool {
             && (no_power
                 || field_shunting::of_diesel_electric(definition, state) != FieldShunting::Manual
                 || state.controllers.shunt_mode
-                || !state.traction.main.line_breaker.closed))
+                || !state.traction.main.line_breaker.closed
+                || !field_shunting::button_closes(definition, state)))
     {
         let last = control.second_positions;
         let second = &mut turn.state_mut().controllers.second;

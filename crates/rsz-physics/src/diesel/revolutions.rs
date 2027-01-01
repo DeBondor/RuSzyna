@@ -254,7 +254,8 @@ fn heating_voltage_share(definition: &VehicleDefinition, state: &VehicleState) -
 }
 
 /// The engine is held at the revolutions of no power whatever the controller: by the pressure switch of the brake pipe,
-/// unless it takes only the excitation, by its temperatures or by the main circuit (`dieselEngineHeldIdle`).
+/// unless it takes only the excitation, by its temperatures, by the security system braking or by the main circuit
+/// (`dieselEngineHeldIdle`).
 ///
 /// This isn't what holds the excitation of the circuit back ([`crate::traction::circuits::CircuitInputs::excitation_held`]),
 /// on purpose. Made one, the ST44, whose `PressureSwitchExcitation=Yes` and `OilExcitationPressure` take only the
@@ -270,6 +271,7 @@ pub(super) fn is_held_idle(definition: &VehicleDefinition, state: &VehicleState)
         .and_then(|circuit| CircuitView::new(definition, circuit));
     by_brake_pipe
         || state.diesel.guard.load_shed
+        || state.traction.excitation.security_idling
         || circuit.is_some_and(|circuit| circuit.is_engine_held_idling())
 }
 

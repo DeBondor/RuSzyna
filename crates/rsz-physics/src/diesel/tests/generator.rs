@@ -46,6 +46,8 @@ fn balance(table: &[(f64, f64)], stage: usize, motor_omega: f64) -> Balance {
         brush_drop: generator::BRUSH_DROP,
         efficiency: 0.975,
         motor_omega,
+        series_motor: None,
+        field_share: 1.0,
     })
 }
 
@@ -111,6 +113,8 @@ fn there_is_no_balance_without_motors_voltage_or_a_table() {
         brush_drop: 2.0,
         efficiency: 0.975,
         motor_omega: 10.0,
+        series_motor: None,
+        field_share: 1.0,
     };
     assert!(balance_current(&input).current > 0.0);
     for none in [
@@ -158,6 +162,7 @@ fn input(position: i32, motor: &MotorCurve) -> GeneratorInput<'_> {
         towards_minimum: false,
         emergency: false,
         shunted: false,
+        field_share: 1.0,
         at_set_speed: true,
         speed_shortfall: 0.0,
         set_power: 811.0,

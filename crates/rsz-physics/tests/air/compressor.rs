@@ -251,6 +251,87 @@ fn the_compressors_of_a_unit_stop_with_the_governor_of_the_next_one() {
     assert!(works(&train));
 }
 
+// the second compressor of MinCP2: tests/unit/test_second_compressor.cpp
+
+/// A governor from 8.3 to 10.2 bar and a second compressor, or none (0).
+fn two(second: f64) -> Text {
+    text(0.0)
+        .set("Brake:", "MinCP", 8.3)
+        .set("Brake:", "MaxCP", 10.2)
+        .set("Brake:", "CompressorSpeed", 0.03)
+        .set("Brake:", "MinCP2", second)
+}
+
+/// It put down with so much in the reservoir and its power on.
+fn two_at(text: &Text, pressure: f64) -> Train {
+    let mut train = put_down(text);
+    power(&mut train, true);
+    fill(&mut train, pressure);
+    train
+}
+
+fn second_works(train: &Train) -> bool {
+    train.air(0).supply.compressor.second_running
+}
+
+#[test]
+fn under_its_pressure_the_second_compressor_helps_the_first_one() {
+    for (pressure, times) in [(7.4, 2.0), (7.6, 1.0)] {
+        // the pressure gained over a second
+        let gain = |second: f64| {
+            let mut train = two_at(&two(second), pressure);
+            run(&mut train, STEP);
+            let before = train.air(0).supply.compressed_volume;
+            run(&mut train, 1.0);
+            let gained = train.air(0).supply.compressed_volume - before;
+            (gained, second_works(&train))
+        };
+        let (single, alone) = gain(0.0);
+        assert!(single > 0.0 && !alone);
+        let (both, helps) = gain(7.5);
+        assert!((both / single - times).abs() < 0.1, "{both} and {single}");
+        assert_eq!(helps, times > 1.5);
+    }
+}
+
+#[test]
+fn both_compressors_work_until_the_governor_stops_them() {
+    let mut train = two_at(&two(7.5), 7.0);
+    run(&mut train, STEP);
+    for _ in 0..60_000 {
+        if !works(&train) {
+            break;
+        }
+        assert!(second_works(&train));
+        run(&mut train, STEP);
+    }
+    assert_near(train.air(0).supply.main_reservoir_pressure, 10.2, 0.01);
+    assert!(!second_works(&train));
+    // then one starts again
+    fill(&mut train, 8.0);
+    run(&mut train, STEP);
+    assert!(works(&train) && !second_works(&train));
+}
+
+#[test]
+fn the_second_compressor_stops_over_the_top_where_the_first_one_goes_on() {
+    // one driven by the engine, and one without a hysteresis
+    for (supply, least) in [("Engine", 8.3), ("Main", 10.2)] {
+        let text = two(7.5)
+            .set("Brake:", "CompressorPower", supply)
+            .set("Brake:", "MinCP", least);
+        let mut train = two_at(&text, 7.0);
+        run(&mut train, STEP);
+        assert!(second_works(&train), "{supply}");
+        fill(&mut train, 10.3);
+        run(&mut train, STEP);
+        assert!(!second_works(&train), "{supply}");
+        fill(&mut train, 8.0);
+        run(&mut train, STEP);
+        assert!(works(&train) && !second_works(&train), "{supply}");
+    }
+}
+
 /// A vehicle whose compressor runs from the 110 V of the converter, which starts with the main circuit after a while of its own.
 fn on_the_converter(converter_delay: f64, compressor_delay: f64) -> Train {
     let text = Text::wagon()

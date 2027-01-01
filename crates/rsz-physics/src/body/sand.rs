@@ -38,8 +38,14 @@ pub fn sandbox_manual(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> bool {
     dose(turn, Who::Driver, on, scope)
 }
 
-/// The vehicle strews the sand against a slip, if it may (`SandboxAuto`). Returns whether that changed.
+/// The vehicle strews the sand against a slip, if it may (`SandboxAuto`). Returns whether that changed. One which doesn't sand by
+/// itself (`AutoSand=No`) doesn't stop it either: the sand is the driver's, by the button or of the AI.
 pub fn sandbox_auto(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> bool {
+    if !turn.definition().fiz.body.sands_by_slip {
+        // a game saved before the vehicle got the key may bring it back on, and the button couldn't take that sand off
+        turn.state_mut().body.sand.automatic = false;
+        return false;
+    }
     let allowed = turn.state().body.sand.automatic_allowed;
     dose(turn, Who::Vehicle, on && allowed, scope)
 }

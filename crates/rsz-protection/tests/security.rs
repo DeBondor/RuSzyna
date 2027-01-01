@@ -478,3 +478,51 @@ fn the_state_of_the_whole_protection_saved_and_read_back_goes_on_the_same() {
         serde_json::to_string(&protection).unwrap()
     );
 }
+
+/// As that of the SM42 the newer original proposes (`tests/unit/test_sm42.cpp`).
+#[test]
+fn a_passive_vigilance_device_is_held_and_brakes_once_let_go_but_in_neutral() {
+    let line = "AwareSystem=Passive AwareDelay=6.5 AwareMinSpeed=0 SoundSignalDelay=0 EmergencyBrakeDelay=0 \
+                AwareOffInShuntMode=Yes";
+    let config = configured(line).security;
+    assert!(config.vigilance && config.passive);
+    assert!(!configured("AwareSystem=Active").security.passive);
+    let run = |security: &mut SecuritySystem, seconds: f64, speed: f64, neutral: bool| {
+        let inputs = SecurityInputs {
+            speed,
+            powered: true,
+            cab: Some(End::Front),
+            neutral,
+            ..SecurityInputs::default()
+        };
+        for _ in 0..(seconds / 0.1).round() as i32 {
+            security.update(&inputs, 0.1);
+        }
+    };
+    let mut security = SecuritySystem::new(config);
+    security.set_enabled(true);
+    // in neutral it needs no hand
+    run(&mut security, 60.0, 0.0, true);
+    assert!(!security.is_blinking() && !security.is_braking());
+    // held it stays quiet however long
+    security.acknowledge_press();
+    run(&mut security, 300.0, 20.0, false);
+    assert!(!security.is_blinking() && !security.is_braking());
+    // let go it brakes after its time, standing as well
+    for speed in [20.0, 0.0] {
+        security.acknowledge_release();
+        run(&mut security, 6.0, speed, false);
+        assert!(!security.is_braking(), "{speed}");
+        run(&mut security, 1.0, speed, false);
+        assert!(security.is_braking(), "{speed}");
+        security.acknowledge_press();
+        run(&mut security, 0.1, speed, false);
+        assert!(!security.is_braking(), "{speed}");
+    }
+    // the reverser put to neutral takes an alarm away
+    security.acknowledge_release();
+    run(&mut security, 7.0, 20.0, false);
+    assert!(security.is_braking());
+    run(&mut security, 0.1, 20.0, true);
+    assert!(!security.is_blinking() && !security.is_braking());
+}

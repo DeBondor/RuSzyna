@@ -14,6 +14,10 @@ use crate::config::{ConfigFault, Keys};
 pub struct SecurityConfig {
     /// `AwareSystem=Active`: the vigilance device.
     pub vigilance: bool,
+    /// `AwareSystem=Passive`: a vigilance device which is held pressed all the time, as the WNC-5 of the SM42 (S. Bolewski,
+    /// E. Kowalczyk, "Lokomotywy spalinowe serii SM42", p. 10, 128): let go for [`Self::aware_delay`] with the direction
+    /// controller out of neutral it alarms, at any speed. Needs [`Self::vigilance`] with it.
+    pub passive: bool,
     /// `AwareSystem=CabSignal`: the cab signal, which the SHP points along the track set off.
     pub cab_signal: bool,
     /// `AwareSystem=Sifa`: a Sifa-like pedal, with inverted input for convenient keyboard usage.
@@ -50,6 +54,7 @@ impl Default for SecurityConfig {
     fn default() -> Self {
         Self {
             vigilance: false,
+            passive: false,
             cab_signal: false,
             sifa: false,
             separate_acknowledge: false,
@@ -79,7 +84,8 @@ impl SecurityConfig {
         let default = Self::default();
         let system = keys.text("AwareSystem");
         let config = Self {
-            vigilance: system.contains("Active"),
+            vigilance: system.contains("Active") || system.contains("Passive"),
+            passive: system.contains("Passive"),
             cab_signal: system.contains("CabSignal"),
             sifa: system.contains("Sifa"),
             separate_acknowledge: system.contains("SeparateAcknowledge"),
@@ -271,16 +277,38 @@ impl SecuritySystem {
             }
         } else {
             let moving = self.velocity > self.config.aware_min_speed;
-            if self.config.vigilance && moving {
-                self.vigilance_timer += dt;
-            }
+            self.count_vigilance(moving, dt);
             self.reset_standing(dt);
-            if self.pressed && (!self.config.sifa || moving) {
+            // a passive device is meant to be held: there is no alarm of it held too long
+            if self.pressed && !self.config.passive && (!self.config.sifa || moving) {
                 self.press_timer += dt;
             }
         }
         if self.vigilance_alarm() || self.cab_signal_active {
             self.alert_timer += dt;
+        }
+    }
+
+    /// The time since the vigilance was last answered (`count_vigilance`).
+    fn count_vigilance(&mut self, moving: bool, dt: f64) {
+        if !self.config.passive {
+            if self.config.vigilance && moving {
+                self.vigilance_timer += dt;
+            }
+            return;
+        }
+        if self.neutral {
+            // its valve and its relay are fed past the button (the contacts K11-K12 of the SM42), so it resets, an alarm on
+            // included
+            self.vigilance_timer = 0.0;
+            if !self.cab_signal_active {
+                self.alert_timer = 0.0;
+            }
+        } else if !self.pressed {
+            self.vigilance_timer += dt;
+        } else if self.vigilance_timer <= self.config.aware_delay {
+            // an alarm already on stays until it's acknowledged, pressing again
+            self.vigilance_timer = 0.0;
         }
     }
 

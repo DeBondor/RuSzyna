@@ -86,6 +86,8 @@ data! {
         pub power: f64,
         /// The sand the boxes hold [kg].
         pub sand_capacity: f64,
+        /// Slipping wheels of an induction drive get sand by themselves; the newer original has a key against it.
+        pub sands_by_slip: bool = true,
         /// The power the lights take [kW].
         pub light_power: f64,
         /// The length over the buffers [m].
@@ -250,6 +252,7 @@ pub(super) fn param(def: &mut FizDef, line: &Line) {
     body.max_speed = line.or("Vmax", 0.0);
     body.power = line.or("PWR", 0.0);
     body.sand_capacity = line.or("SandCap", 0.0);
+    line.set(&mut body.sands_by_slip, "AutoSand");
     def.heating.power = line.or("HeatingP", 0.0);
     body.light_power = line.or("LightP", 0.0);
 

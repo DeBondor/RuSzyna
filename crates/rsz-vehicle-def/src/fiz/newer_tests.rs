@@ -289,3 +289,235 @@ fn the_sizes_of_the_tables_of_the_inverters_are_checked() {
         );
     }
 }
+
+#[test]
+fn without_their_keys_the_brake_the_sand_and_the_valve_are_as_before() {
+    let def = drive("", "");
+    let braking = &def.induction.braking;
+    assert!(!braking.goes_on_with_inverters_out && braking.force_by_speed.is_empty());
+    assert_eq!((braking.driver_limit, braking.emergency_pressure), (0.0, 0.0));
+    assert!(def.induction.power_by_voltage.is_empty());
+    assert_eq!(def.induction.traction.train_max_power, 0.0);
+    assert!(def.body.sands_by_slip);
+    assert_eq!(def.air.compressor.second_pressure, 0.0);
+    let valve = &def.brakes.handle_settings;
+    assert_eq!((valve.automatic_overload_pressure, valve.fill_rate), (0.0, 0.0));
+    assert_eq!(def.control.universal_emergency_positions(), 0);
+}
+
+#[test]
+fn the_options_of_the_electrodynamic_brake_are_read() {
+    let keys = "EDInverterLoss=Proportional EDLimitPN=102 EDEmergencyOff=3.0 TrainPmax=4000";
+    let def = drive(keys, "EDFList: Size=2\n120 60\n60 150\nEND-EDF");
+    let braking = &def.induction.braking;
+    assert!(braking.goes_on_with_inverters_out);
+    assert_eq!((braking.driver_limit, braking.emergency_pressure), (102.0, 3.0));
+    assert_eq!(def.induction.traction.train_max_power, 4000.0);
+    assert_eq!(braking.force_by_speed.points(), [(60.0, 150.0), (120.0, 60.0)]);
+
+    assert!(
+        !drive("EDInverterLoss=Off", "")
+            .induction
+            .braking
+            .goes_on_with_inverters_out
+    );
+    let (def, faults) = read(&format!("{WAGON}{ENGINE} EDInverterLoss=Half EDLimitPN=-5\n"));
+    let braking = &def.induction.braking;
+    assert!(!braking.goes_on_with_inverters_out && braking.driver_limit == 0.0);
+    assert_eq!(faults.len(), 2, "{faults:?}");
+}
+
+#[test]
+fn rows_of_the_curves_which_cannot_be_ones_are_left_out() {
+    let curves = "EDFList: Size=4\n0 150\n-5 100\n50 -1\n100 50\nEND-EDF\n\
+                  PvsU: Size=4\n2000 0\n2500 1.5\n3000 1\n3500\nEND-PVU";
+    let (def, faults) = read(&format!("{WAGON}{ENGINE}\n{curves}\n"));
+    let motors = &def.induction;
+    assert_eq!(
+        motors.braking.force_by_speed.points(),
+        [(0.0, 150.0), (100.0, 50.0)]
+    );
+    assert_eq!(motors.power_by_voltage.points(), [(2000.0, 0.0), (3000.0, 1.0)]);
+    assert!(faults.len() >= 4, "{faults:?}");
+}
+
+#[test]
+fn a_second_compressor_and_the_sand_are_read() {
+    let text = WAGON
+        .replacen("Param.", "Param. AutoSand=No", 1)
+        .replacen("Brake:", "Brake: MinCP2=7.5", 1);
+    let (def, faults) = read(&text);
+    assert!(faults.is_empty(), "{faults:?}");
+    assert!(!def.body.sands_by_slip);
+    assert_eq!(def.air.compressor.second_pressure, 7.5);
+}
+
+#[test]
+fn only_a_k5p_valve_has_the_keys_of_its_release() {
+    let valve = |kind: &str| {
+        let keys = format!("Cntrl. BrakeHandle={kind} OMPAuto=0.2 BPFillRate=0.28");
+        read(&WAGON.replacen("Cntrl.", &keys, 1))
+    };
+    let (def, faults) = valve("MHZ_K5P");
+    let settings = &def.brakes.handle_settings;
+    assert_eq!(
+        (settings.automatic_overload_pressure, settings.fill_rate),
+        (0.2, 0.28)
+    );
+    assert!(faults.is_empty(), "{faults:?}");
+    let (_, faults) = valve("FV4a");
+    assert!(
+        faults
+            .iter()
+            .any(|fault| fault.contains("only BrakeHandle=MHZ_K5P")),
+        "{faults:?}"
+    );
+}
+
+#[test]
+fn the_emergency_position_needs_one_without_power_above_it() {
+    let brakes = "0 0 -1 -1 -1 1.0 1.0 0 1 0";
+    let holds = "2 0 -1 0 0 0.0 0.0 2 3 1";
+    let drives = |row: i32| format!("{row} 0 0 1 1 0.15 0.0 1 2 1");
+    let universal = |motor: &str, kind: i32, key: &str, rows: &[&str]| {
+        let last = rows.len() - 1;
+        let keys = format!("Cntrl. EIMCtrlType={kind} MCPN={last} UniCtrlEmergency={key}");
+        let text = WAGON.replacen("Cntrl.", &keys, 1);
+        let rows = rows.join("\n");
+        let more = format!("Engine: EngineType={motor}\nUCList: Size={last}\n{rows}\nEND-UCL\n");
+        let (def, faults) = read(&format!("{text}{more}"));
+        (def.control, faults)
+    };
+    let motors = "ElectricInductionMotor";
+    let rows = [brakes, "1 0 -1 0 -1 0.0 0.25 2 2 0", holds, &drives(3)];
+    for (motor, key, kind) in [
+        (motors, "BrakePipe", UniversalEmergency::BrakePipe),
+        (motors, "Blending", UniversalEmergency::Blending),
+        // nothing blends the brakes of these
+        ("None", "Blending", UniversalEmergency::BrakePipe),
+        ("DieselEngine", "Blending", UniversalEmergency::BrakePipe),
+    ] {
+        let (read, faults) = universal(motor, 3, key, &rows);
+        assert_eq!(read.universal.emergency, kind, "{motor} {key}");
+        assert_eq!(read.universal_emergency_positions(), 1);
+        assert_eq!(read.universal.no_power_position, 2);
+        // a car without an engine has the key as a part of its unit
+        let told = faults.iter().any(|fault| fault.contains("taken as BrakePipe"));
+        assert_eq!(told, motor == "DieselEngine", "{faults:?}");
+    }
+    // another controller, a word which isn't one, and a row 1 which gives power
+    let first = drives(1);
+    for (kind, key, rows) in [
+        (2, "BrakePipe", &rows[..]),
+        (3, "Yes", &rows[..]),
+        (3, "BrakePipe", &[brakes, &first, &first][..]),
+    ] {
+        let (read, faults) = universal(motors, kind, key, rows);
+        assert_eq!(read.universal_emergency_positions(), 0, "{kind} {key}");
+        assert!(
+            faults.iter().any(|fault| fault.contains("UniCtrlEmergency")),
+            "{faults:?}"
+        );
+    }
+}
+
+/// A diesel-electric with more keys in `Cntrl.` and `Engine:` and more lines after it.
+fn diesel_electric(switches: &str, drive: &str, more: &str) -> (FizDef, Vec<String>) {
+    let switches = format!("Cntrl. BrakeSystem=Pneumatic MCPN=11 {switches}");
+    let drive = format!("Engine: EngineType=DieselElectric {drive}");
+    read(&format!("{WAGON}{switches}\n{drive}\n{more}\n"))
+}
+
+#[test]
+fn the_motor_and_the_shunted_curves_of_a_generator_are_read() {
+    let more = "DEMotor: FluxSat=13.371 FluxKnee=192.84 Resistance=0.2088 BrushDrop=0 FieldShare1=0.285\n\
+                DEGenUI:\n6 0 365.7\n6 1686 0\nEND-DGU\nDEGenUIShunt:\n6 1686 0\n6 0 378.5\nEND-DGUS\n\
+                DEGenUIEmergency:\n6 0 274.3\nEND-DGUE";
+    let keys = "ShuntButtonFirst=6 ShuntButtonLast=7 SecurityEngineIdle=Yes";
+    let (def, faults) = diesel_electric("SCPN=1 AutoRelay=No", keys, more);
+    let told: Vec<_> = faults
+        .iter()
+        .filter(|fault| fault.contains("DEMotor") || fault.contains("Shunt"))
+        .collect();
+    assert!(told.is_empty(), "{told:?}");
+    assert!(def.diesel_electric.security_engine_idle);
+    assert_eq!(
+        (def.control.shunt_button_first, def.control.shunt_button_last),
+        (6, 7)
+    );
+    let generator = &def.diesel_electric.generator;
+    assert_eq!(generator.curves[6], [(0.0, 365.7), (1686.0, 0.0)]);
+    assert_eq!(generator.shunted_curves[6], [(0.0, 378.5), (1686.0, 0.0)]);
+    assert_eq!(generator.emergency_curves[6], [(0.0, 274.3)]);
+    assert!(generator.motor.is_defined());
+    assert_eq!(generator.field_shares, [0.285]);
+    let (plain, _) = diesel_electric("", "", "");
+    assert!(!plain.diesel_electric.security_engine_idle);
+    assert_eq!(plain.diesel_electric.generator, DieselGenerator::default());
+}
+
+#[test]
+fn what_the_keys_of_the_shunting_and_of_the_motor_need_is_told() {
+    let button = "ShuntButtonFirst=6 ShuntButtonLast=7";
+    let curve = "DEGenUI:\n6 0 365.7\nEND-DGU";
+    for (switches, drive, more, wanted) in [
+        (
+            "SCPN=1",
+            "ShuntButtonFirst=6 ShuntButtonLast=5",
+            "",
+            "ShuntButtonFirst=6 ShuntButtonLast=5",
+        ),
+        ("SCPN=1 AutoRelay=Yes", button, "", "expected AutoRelay=No"),
+        ("SCPN=1 CoupledCtrl=Yes", button, "", "with CoupledCtrl=Yes"),
+        ("SCPN=0", button, "", "no stage of field shunting"),
+        (
+            "SCPN=1",
+            "ShuntButtonFirst=6 ShuntButtonLast=12",
+            "",
+            "over the last position",
+        ),
+        (
+            "SCPN=1",
+            "",
+            "DEGenUIShunt:\n6 0 378.5\nEND-DGUS",
+            "DEGenUIShunt: without DEGenUI",
+        ),
+        (
+            "SCPN=1",
+            "",
+            "DEMotor: FluxSat=13 Resistance=0.2 FieldShare1=0.3",
+            "DEMotor: without DEGenUI",
+        ),
+        ("SCPN=1", "", "DEMotor: FluxSat=13", "DEMotor: needs a curve"),
+        (
+            "SCPN=1",
+            "",
+            "DEMotor: FluxSat=13 Resistance=0.2 FieldShare1=1.5",
+            "DEMotor: FieldShare1=1.5",
+        ),
+    ] {
+        let more = if wanted.contains("without DEGenUI") {
+            more.to_owned()
+        } else {
+            format!("{more}\n{curve}")
+        };
+        let (_, faults) = diesel_electric(switches, drive, &more);
+        assert!(
+            faults.iter().any(|fault| fault.contains(wanted)),
+            "{wanted}: {faults:?}"
+        );
+    }
+}
+
+#[test]
+fn the_reducers_of_the_wipers_are_read() {
+    let wipers = |keys: &str| {
+        wagon(&format!(
+            "WiperList: Size=2 {keys}\n0 1.0 0.0 0.5\n3 1.0 0.0 0.5\nendwl\n"
+        ))
+        .wipers
+    };
+    let reduced = wipers("Drive=Pneumatic MinPress=1.5 ReducerMax=5.0");
+    assert_eq!((reduced.min_pressure, reduced.reducer_max_pressure), (1.5, 5.0));
+    assert_eq!(wipers("Drive=Pneumatic").reducer_max_pressure, 0.0);
+}

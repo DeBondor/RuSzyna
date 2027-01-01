@@ -31,6 +31,7 @@ pub mod state;
 pub mod switches;
 #[cfg(test)]
 mod tests;
+mod train_power;
 
 use rsz_dynamics::induction_motor::InductionMotor;
 

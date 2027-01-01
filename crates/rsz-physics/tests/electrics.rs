@@ -4,18 +4,24 @@
 
 mod support;
 
+#[path = "electrics/auto_sand.rs"]
+mod auto_sand;
 #[path = "electrics/auxiliaries.rs"]
 mod auxiliaries;
 #[path = "electrics/blending.rs"]
 mod blending;
 #[path = "electrics/br189.rs"]
 mod br189;
+#[path = "electrics/brake_options.rs"]
+mod brake_options;
 #[path = "electrics/common.rs"]
 mod common;
 // the trains and the driver of the original's tests, which the tests of the air have too
 #[allow(dead_code)]
 #[path = "air/driven.rs"]
 mod driven;
+#[path = "electrics/ed74.rs"]
+mod ed74;
 #[path = "electrics/elf.rs"]
 mod elf;
 #[path = "electrics/energy.rs"]

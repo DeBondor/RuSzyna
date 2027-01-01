@@ -13,7 +13,7 @@ mod supply;
 pub use energy::{BrakeLevels, EnergyShare};
 pub use supply::{SupplySystem, pick_supply_system};
 
-use crate::num::{max, min};
+use crate::num::{clamp, lerp, max, min};
 use rsz_core::math;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
@@ -106,6 +106,14 @@ pub struct Braking {
     pub losses: bool,
     /// `EimEDLevel:`, the most force by the setting of the brake delays.
     pub levels: BrakeLevels,
+    /// `EDInverterLoss=Proportional`: with some of the inverters out the others go on braking, each with its share of the force
+    /// and of the power; without it one inverter out takes the brake off the whole vehicle.
+    pub goes_on_with_inverters_out: bool,
+    /// `EDLimitPN`: the most force of the vehicle with the limit the driver switches on, kN; 0: there is no such switch.
+    pub driver_limit: f64,
+    /// `EDEmergencyOff`: under this pressure of the brake pipe the braking is an emergency one, by the air alone, bar; 0: the
+    /// electrodynamic brake works in it too.
+    pub emergency_pressure: f64,
 }
 
 impl Default for Braking {
@@ -122,6 +130,9 @@ impl Default for Braking {
             recuperation_max_voltage: 0.0,
             losses: false,
             levels: BrakeLevels::default(),
+            goes_on_with_inverters_out: false,
+            driver_limit: 0.0,
+            emergency_pressure: 0.0,
         }
     }
 }
@@ -133,6 +144,22 @@ impl Braking {
             0.0,
             min(1.0, (speed - self.off_speed) / (self.full_speed - self.off_speed)),
         )
+    }
+
+    /// Whether an emergency braking takes the electrodynamic brake off, with this pressure of the brake pipe \[bar\]
+    /// (`BrakingOffInEmergency`).
+    pub fn off_in_emergency(&self, pipe_pressure: f64) -> bool {
+        self.emergency_pressure > 0.0 && pipe_pressure < self.emergency_pressure
+    }
+
+    /// The share of the electrodynamic brake the working inverters give, of this ratio to all of them: all of it with every one,
+    /// and with some out theirs, or none, by the vehicle (`BrakingShare`).
+    pub fn working_share(&self, inverter_ratio: f64) -> f64 {
+        if inverter_ratio == 1.0 || self.goes_on_with_inverters_out {
+            inverter_ratio
+        } else {
+            0.0
+        }
     }
 }
 
@@ -152,6 +179,11 @@ pub struct InductionMotorConfig {
     pub braking: Braking,
     /// The most power \[kW\] by the speed \[km/h\], sorted by the speed; used with two rows at least.
     pub max_power_table: Vec<(f64, f64)>,
+    /// `PvsU:`, the share of the most power, 0 to 1, by the voltage of the line \[V\], sorted by it; empty: all of it at any.
+    pub power_by_voltage: Vec<(f64, f64)>,
+    /// `EDFList:`, the most force of the electrodynamic brake \[kN\] by the speed \[km/h\], sorted by it, within the most force and
+    /// the most power; empty: just those two.
+    pub braking_force_by_speed: Vec<(f64, f64)>,
     pub inverter_count: u32,
     /// The force follows the share asked by a logarithm of it.
     pub log_force: bool,
@@ -178,6 +210,18 @@ pub fn interpolate(table: &[(f64, f64)], at: f64) -> f64 {
     let (to, to_value) = table.get(above).copied().unwrap_or(last);
     let ratio = (to_value - from_value) / (to - from);
     from_value + (at - from) * ratio
+}
+
+/// The value of a curve sorted by its first column: in straight lines between its points, level past the first and the last; 0
+/// without any (`DriveCurve::At`).
+pub fn level_curve(points: &[(f64, f64)], at: f64) -> f64 {
+    let upper = points.partition_point(|(argument, _)| *argument <= at);
+    let before = upper.checked_sub(1).and_then(|lower| points.get(lower));
+    match (before, points.get(upper)) {
+        (Some((from, low)), Some((to, high))) => lerp(*low, *high, (at - from) / (to - from)),
+        (Some((_, value)), None) | (None, Some((_, value))) => *value,
+        (None, None) => 0.0,
+    }
 }
 
 impl InductionMotorConfig {
@@ -305,6 +349,9 @@ pub struct DriveLimits {
     pub brake_power: Option<f64>,
     /// The share of the most braking force by the setting of the brake delays ([`BrakeLevels::share`]), where there is one.
     pub brake_level: Option<f64>,
+    /// The part of this vehicle in the most power its whole train takes from the line, at the wheels with all its inverters
+    /// working (`TrainTractionPowerLimit`), kW.
+    pub train_power: Option<f64>,
 }
 
 /// What the drive gives in the step.
@@ -335,6 +382,10 @@ pub struct InductionMotor {
     /// The switching frequency of the inverters, for their sound, Hz.
     pub switching_frequency: f64,
     pub inverters: Vec<Inverter>,
+    /// The driver has switched the limit of the electrodynamic brake on ([`Braking::driver_limit`]).
+    pub braking_limited: bool,
+    /// The voltage of the line the power goes by, smoothed, V; kept only with [`InductionMotorConfig::power_by_voltage`].
+    pub supply_voltage: f64,
 }
 
 /// The sign as the original takes it, 1 of 0.
@@ -409,6 +460,55 @@ impl InductionMotor {
         self.force_share += max(min(share - self.force_share, 0.02), -0.02) * 12.0 * rate * dt;
     }
 
+    /// The voltage the power goes by follows that of the line: the force draws the voltage down, so a drive answering each step to
+    /// the one before would swing on a weak supply (`FollowSupply`). Called before [`Self::update`].
+    pub fn follow_supply(&mut self, config: &InductionMotorConfig, voltage: f64, dt: f64) {
+        /// Of the numerical model, not of a vehicle, s.
+        const TIME: f64 = 0.5;
+        if !config.power_by_voltage.is_empty() {
+            self.supply_voltage += (voltage.abs() - self.supply_voltage) * min(1.0, dt / TIME);
+        }
+    }
+
+    /// The limit of the electrodynamic brake the driver has switched on, if it holds now, kN (`DriverLimitOn`).
+    pub fn driver_limit(&self, config: &InductionMotorConfig) -> Option<f64> {
+        let limit = config.braking.driver_limit;
+        (self.braking_limited && limit > 0.0).then_some(limit)
+    }
+
+    /// The driver switches that limit over, on a vehicle which has it (`ToggleBrakingLimit`).
+    pub fn toggle_braking_limit(&mut self, config: &InductionMotorConfig) {
+        self.braking_limited = config.braking.driver_limit > 0.0 && !self.braking_limited;
+    }
+
+    /// The forces of the braking within the most of them \[kN\] (`capBraking`).
+    fn cap_braking(&mut self, most: f64) {
+        let state = &mut self.state;
+        state.full_force = min(state.full_force, most);
+        state.max_force = clamp(state.max_force, -most, most);
+        state.force = clamp(state.force, -most, most);
+    }
+
+    /// What the options of the vehicle take off the forces of its braking at the speed \[km/h\]: the curve, the limit of the
+    /// driver and the inverters out. One with none of them keeps the forces it has (`ApplyBrakingOptions`).
+    fn apply_braking_options(&mut self, config: &InductionMotorConfig, speed: f64) {
+        if !config.braking_force_by_speed.is_empty() {
+            self.cap_braking(level_curve(&config.braking_force_by_speed, speed));
+        }
+        let ratio = self.inverter_ratio;
+        // the limit is of the whole vehicle, so fewer inverters may give more each
+        if let Some(limit) = self.driver_limit(config)
+            && ratio > 0.0
+        {
+            self.cap_braking(limit / ratio);
+        }
+        // the force stays that of all the motors: the drive takes the working ones of it
+        if config.braking.goes_on_with_inverters_out && ratio < 1.0 {
+            self.state.full_force *= ratio;
+            self.state.max_force *= ratio;
+        }
+    }
+
     /// The force the motors give at full and at the setting, braking within the power and the force of the electrodynamic
     /// brake, driving within the power and the starting force.
     fn limit_forces(&mut self, config: &InductionMotorConfig, input: &DriveInput) {
@@ -438,9 +538,10 @@ impl InductionMotor {
                 share
             };
             state.force = against * min(by_power, min(-braking.max_force * share, most));
-            if self.inverter_ratio < 1.0 {
+            if self.inverter_ratio < 1.0 && !braking.goes_on_with_inverters_out {
                 state.full_force = 0.0;
             }
+            self.apply_braking_options(config, input.speed);
         } else {
             let traction = &config.traction;
             state.full_force = min(
@@ -489,10 +590,16 @@ impl InductionMotor {
             } else {
                 limit
             };
-            // on the genset of a dual-mode vehicle the traction takes no more than the genset gives
-            input
-                .genset_power_limit
-                .map_or(limit, |genset| min(limit, genset))
+            let limit = match input.genset_power_limit {
+                // on the genset of a dual-mode vehicle the traction takes no more than the genset gives
+                Some(genset) => min(limit, genset),
+                None if !config.power_by_voltage.is_empty() => {
+                    let share = level_curve(&config.power_by_voltage, self.supply_voltage.abs());
+                    min(limit, config.max_power(input.speed) * share)
+                }
+                None => limit,
+            };
+            limits.train_power.map_or(limit, |train| min(limit, train))
         };
         // a slip share gone astray (no force at all to give) has to find its way back: the order of the arguments counts
         let weakening = min(

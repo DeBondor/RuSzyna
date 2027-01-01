@@ -433,10 +433,9 @@ random; `run.sh <folder>` has the original run them, and `compare --results <fol
 The first row was done again on 26 December 2026 with other dice (seed 2612): 1440 of 1482 are the same to the last bit. Of the 42 others 27
 are furthest apart in the marks of damage, which the dice decide; they weren't sorted further.
 
-With the original of a53a875 and the same dice on 1 January 2027, 1456 of 1493 (11 more are the definitions it proposes) are the
-same to the last bit. Of the 37 others 24 are apart by the dice, 4 have the crane on a gauge of 24 m, 3 a light pair, 2 no numbers
-in the original, 1 a controller of a car without power; 3 are proposed definitions with keys which aren't read here yet (`e6mst`
-of the Dragon, `sm42` by its manual).
+With the original of a53a875 and the same dice on 1 January 2027, 1459 of 1493 (11 more are the definitions it proposes) are the
+same to the last bit. Of the 34 others 24 are apart by the dice, 4 have the crane on a gauge of 24 m, 3 a light pair, 2 no numbers
+in the original, 1 a controller of a car without power.
 
 They were sorted by what else is apart in them, not each by hand: by the dice means that a coupler broke or the wheels wore out in
 one of the two and not in the other, a light pair is one of a hand trolley or of two cars (see below). The rest: a car without
@@ -508,8 +507,18 @@ The physics follows the development version of the original of 29 December 2026 
 supply systems (`SupplySystem1:` to `SupplySystem4:`), the limit of the current of the line (`LineCurrentLimit`), the resistors of the
 electrodynamic brake with a power and fans of their own (`PhRes`, `ResistorFansByCurrent`), `EimEDLevel:`, `EDLosses`, the blending by
 time and the holding brake by the speed (`EdFadeRate`, `HoldingSpeed`, `SBDReleaseDelay`), `HaulSupply`, `MredWeight`, `GensetHeating`,
-`TractionCutZero`, and the motors of an SP32 on their resistors (`RheostaticBrake:`). Vehicles without the keys have the numbers they
-had. These go for every vehicle:
+`TractionCutZero`, and the motors of an SP32 on their resistors (`RheostaticBrake:`). Further keys:
+
+- of induction motors: the power a whole train may take (`TrainPmax`), the power by the voltage of the line (`PvsU:`), and the
+  electrodynamic brake with inverters out (`EDInverterLoss`), by the speed (`EDFList:`), limited by a button (`EDLimitPN`) and off in
+  an emergency braking (`EDEmergencyOff`); `AutoSand=No`, and the emergency position of a universal controller (`UniCtrlEmergency`);
+- of the air: the overcharge of the MHZ_K5P which comes by itself (`OMPAuto`, `BPFillRate`), the second compressor (`MinCP2`), the
+  reducer valves of pneumatic wipers (`ReducerMax`);
+- of a diesel-electric with a shunting button (`ShuntButtonFirst`, `ShuntButtonLast`): its curves with the field shunted
+  (`DEGenUIShunt:`), its motors by their own data (`DEMotor:`), and the engine which idles when the vigilance device brakes
+  (`SecurityEngineIdle`).
+
+Vehicles without the keys have the numbers they had. These go for every vehicle:
 
 - the full braking position of the Elf's controller asks for all of the brake at once;
 - motor blowers switched by hand run in the whole multiple unit, and the pressure switch of the pantographs stops the heating too;

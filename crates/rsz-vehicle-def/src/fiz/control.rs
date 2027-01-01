@@ -51,6 +51,16 @@ words! {
         /// By the positions of `UCList:`.
         List,
     }
+
+    /// How the first position of `UCList:` is the emergency brake.
+    pub enum UniversalEmergency {
+        /// It isn't.
+        None,
+        /// It empties the brake pipe.
+        BrakePipe "BrakePipe",
+        /// The brakes of the unit brake with all they have, the brake pipe charged.
+        Blending "Blending",
+    }
 }
 
 data! {
@@ -210,6 +220,8 @@ data! {
         pub integrated_pneumatic_brake: bool,
         /// The step the demand moves by; 0, it moves smoothly.
         pub step: f64,
+        /// The position 0 is the emergency brake.
+        pub emergency: UniversalEmergency,
         /// The position without power, for [`EimController::List`].
         pub no_power_position: i32,
         /// The positions from 0 on; one which isn't there is all zeros.
@@ -377,6 +389,14 @@ impl Control {
     pub fn eim_emergency_positions(&self) -> i32 {
         i32::from(self.eim_controller == EimController::Elf && self.eim_main_emergency)
     }
+
+    /// How many positions of the emergency brake the controller of `UCList:` has: its first one, or none.
+    pub fn universal_emergency_positions(&self) -> i32 {
+        i32::from(
+            self.eim_controller == EimController::List
+                && self.universal.emergency != UniversalEmergency::None,
+        )
+    }
 }
 
 /// `Cntrl.`
@@ -428,6 +448,8 @@ fn controllers(control: &mut Control, line: &Line) {
         ));
         control.main_positions = needed;
     }
+
+    control.universal.emergency = line.word("UniCtrlEmergency").unwrap_or_default();
 
     line.set(&mut control.shunt_in_series, "ScndS");
     line.set(&mut control.shunt_resistive_lock, "ScndCtrlResistiveLock");

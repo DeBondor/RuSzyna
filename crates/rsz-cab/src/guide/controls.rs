@@ -31,7 +31,8 @@ pub fn control_name(control: Control, language: Language) -> String {
         | C::RelayResetButton(number)
         | C::WiperSwitch(number)
         | C::WiperCutOffSwitch(number)
-        | C::WiperDrive(number) => format!("{name} {}", number.saturating_add(1)),
+        | C::WiperDrive(number)
+        | C::WiperReducer(number) => format!("{name} {}", number.saturating_add(1)),
         _ => name.to_owned(),
     }
 }
@@ -231,6 +232,7 @@ fn control_texts(control: Control) -> Texts {
         C::WiperSwitch(_) => t("Wiper switch", "Przełącznik wycieraczki", "Chooses how fast this wiper goes.", "Wybiera szybkość tej wycieraczki."),
         C::WiperCutOffSwitch(_) => t("Wiper cut-off", "Odcięcie wycieraczki", "Cuts this wiper off its drive.", "Odłącza tę wycieraczkę od napędu."),
         C::WiperDrive(_) => t("Wiper handle", "Rączka wycieraczki", "Hold it to move the wiper by hand.", "Przytrzymaj, by ręcznie poruszyć wycieraczką."),
+        C::WiperReducer(_) => t("Wiper air valve", "Zawór wycieraczki", "Lets less or more air to this wiper: the more, the faster it goes.", "Dopuszcza mniej lub więcej powietrza do tej wycieraczki: im więcej, tym szybciej chodzi."),
         C::CouplingDisconnectSwitch => t("Front uncoupling", "Rozprzęganie z przodu", "Uncouples the vehicle ahead of the cab.", "Odczepia pojazd przed kabiną."),
         C::CouplingDisconnectBackSwitch => t("Rear uncoupling", "Rozprzęganie z tyłu", "Uncouples the vehicle behind.", "Odczepia pojazd z tyłu."),
         C::Universal(_) => t("Cab fitting", "Element wyposażenia kabiny", "Something of the cab which does nothing to the train, such as a window or a blind.", "Coś z wyposażenia, co nie wpływa na pociąg, na przykład okno lub roleta."),

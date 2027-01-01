@@ -376,6 +376,8 @@ pub enum VehicleCommand {
     ToggleWiperCutOff { wiper: u8 },
     /// The lever of a wiper held or let go.
     HoldWiperHandle { wiper: u8, held: bool },
+    /// The knob of the reducer of a pneumatic wiper, 0 closed to 1 fully open.
+    SetWiperReducer { wiper: u8, setting: f64 },
     /// The distance the vehicle has run in its life, from an earlier session.
     SetOdometer(Box<Odometer>),
     /// A cab shows the odometer.

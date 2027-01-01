@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use rsz_core::End;
-use rsz_physics::controllers::{field_shunting, positions, rows};
+use rsz_physics::controllers::{check_eimic, check_speed_ctrl, field_shunting, positions, rows};
 use rsz_physics::electrics::collector_min_voltage;
 use rsz_physics::electrics::train_line::trainset_high_voltage;
 use rsz_physics::state::VehicleState;
@@ -322,17 +322,24 @@ pub fn unblended(driven: &mut Driven) {
     state.controllers.shunt_mode_allowed = false;
 }
 
-/// So many steps of it with the speed held \[km/h\]. What the vehicle then knows of the pipe of its train is its own.
+/// What the vehicle with the driver counts in a frame, but for the blending: what it knows of the pipe of its train is its own,
+/// and what the controller asks of the motors (`test::vehicle::step`).
+pub fn count_alone(driven: &mut Driven) {
+    let (pipe, dt) = (driven.train.pipe(0), driven.train.dt);
+    driven.train.turn(0, |turn| {
+        turn.state_mut().air.brakes.equivalent_pipe_pressure = pipe;
+        check_eimic(turn, dt);
+        check_speed_ctrl(turn, dt);
+        let controllers = &mut turn.state_mut().controllers;
+        let demand = controllers.integrated.demand;
+        controllers.integrated.effective = demand.min(controllers.speed_control.limit);
+    });
+}
+
+/// So many steps of it with the speed held \[km/h\].
 pub fn hold_alone(driven: &mut Driven, speed: f64, steps: u32) {
     for _ in 0..steps {
-        let pipe = driven.train.pipe(0);
-        driven
-            .train
-            .vehicle_mut(0)
-            .state
-            .air
-            .brakes
-            .equivalent_pipe_pressure = pipe;
+        count_alone(driven);
         hold(driven, speed, 1);
     }
 }

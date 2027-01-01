@@ -559,6 +559,9 @@ impl Work<'_> {
             self.put(Control::WiperSwitch(at as u8), position as f32);
             self.put(Control::WiperCutOffSwitch(at as u8), on(cut_off));
         }
+        for (at, setting) in wipers.reducers.into_iter().enumerate() {
+            self.put(Control::WiperReducer(at as u8), setting as f32);
+        }
     }
 
     fn set_engine_controls(&mut self) {

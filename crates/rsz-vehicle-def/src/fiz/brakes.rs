@@ -289,6 +289,11 @@ data! {
         pub overload_max_pressure: f64 = 1.0,
         /// How fast the pressure of the overcharge falls [bar/s].
         pub overload_pressure_decrease: f64 = 0.002,
+        /// The overcharge an `MHZ_K5P` lets in by itself when it releases after a braking [bar]; 0, none. This and the next one are in
+        /// the newer original only.
+        pub automatic_overload_pressure: f64,
+        /// How fast an `MHZ_K5P` raises the pressure it sets when it releases [bar/s]; 0, by the difference of the pressures.
+        pub fill_rate: f64,
     }
 
     /// The pressures at a position of the driver's valve.
@@ -649,6 +654,8 @@ const TRAIN_BRAKE_KEYS: &[&str] = &[
     "HGDP2",
     "OMP",
     "OPD",
+    "OMPAuto",
+    "BPFillRate",
     "LocBrakeHandle",
     "MaxBPMass",
     "ASB",
@@ -680,6 +687,13 @@ fn train_brake(brakes: &mut Brakes, line: &Line) {
     line.set(&mut settings.parameter2, "HGDP2");
     line.set(&mut settings.overload_max_pressure, "OMP");
     line.set(&mut settings.overload_pressure_decrease, "OPD");
+    line.not_negative(&mut settings.automatic_overload_pressure, "OMPAuto");
+    line.not_negative(&mut settings.fill_rate, "BPFillRate");
+    let given = settings.automatic_overload_pressure > 0.0 || settings.fill_rate > 0.0;
+    if given && brakes.handle != HandleKind::MHZ_K5P {
+        line.at()
+            .warning("Cntrl. OMPAuto and BPFillRate ignored: only BrakeHandle=MHZ_K5P has them");
+    }
 
     brakes.independent_handle = line.word("LocBrakeHandle").unwrap_or_default();
     if !matches!(

@@ -591,6 +591,7 @@ pub fn security(seed: i32, steps: i32, every: i32, mut take: impl FnMut(Line)) {
         stand_aware_delay: r.pick([0.0, 4.0, 15.0]),
         stand_max_speed: r.pick([0.0, 30.0]),
         magnet_location: 0.0,
+        passive: false,
     });
     let mut inputs = SecurityInputs {
         powered: true,

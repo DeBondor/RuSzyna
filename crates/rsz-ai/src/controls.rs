@@ -18,6 +18,7 @@ use crate::math::lerp;
 use crate::orders::Orders;
 use crate::scene::{Body, Scene};
 use crate::state::NO_MOVEMENT;
+use crate::universal_positions;
 
 /// The positions of the train brake as he counts them, whatever valve there is: cut off, filling, running, and the last one
 /// (`gbh_NP`, `gbh_FS`, `gbh_RP`, `gbh_MAX`).
@@ -383,7 +384,8 @@ impl Driver {
                 self.controller_down_to(scene, brake)
             }
             EimController::List if control.universal.integrated_local_brake => {
-                self.controller_down_to(scene, 0)
+                let brake = universal_positions::full_brake(own.definition);
+                self.controller_down_to(scene, brake)
             }
             EimController::List => scene.command(self.vehicle, C::IncLocalBrakeLevel { speed: 1.0 }),
         }

@@ -186,11 +186,30 @@ impl Driver {
         let handle = self.braking.handle;
         // one on the move keeps its brake with little in the reservoir too: let go each time, it never got past the first step
         let ends = (reservoir < 5.0 && (handle < RUNNING || stands))
-            || (handle < RUNNING && (pipe > full || self.is_filling_done(scene, &vehicles)));
+            || (handle < RUNNING
+                && (pipe > full || self.is_filling_done(scene, &vehicles))
+                && !self.holds_unlocking(scene));
         let (hold, charged) = (self.braking.charge_hold, self.train.charged);
         if ends && !brake_charge::holds_application(hold, charged, stands, handle) {
             self.cue(scene, Hint::TrainBrakeRelease, 0.0);
         }
+    }
+
+    /// The handle he fills the pipe with has yet to unlock it (`holds_handle_unlocking_pipe`).
+    fn holds_unlocking(&self, scene: &Scene<'_, '_>) -> bool {
+        scene.body(self.vehicle).is_some_and(|own| {
+            let brakes = &own.definition.fiz.brakes;
+            let unlock = UniversalButtons::UNLOCK_PIPE.bits();
+            let button = brakes
+                .universal_buttons
+                .iter()
+                .any(|action| action.cast_unsigned() & unlock != 0);
+            let (locked, position) = (
+                own.state.air.brakes.pipe_lock.locked,
+                brakes.pipe_lock.unlock_position,
+            );
+            brake_charge::holds_unlocking(locked, button, self.braking.handle, position, RUNNING)
+        })
     }
 
     /// Since when he fills the pipe, and which vehicles have too much (`update_brake_charging`).

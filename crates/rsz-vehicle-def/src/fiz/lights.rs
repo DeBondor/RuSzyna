@@ -90,6 +90,8 @@ data! {
         pub manual_stroke_time: f64 = 1.0,
         /// How many of the wipers are of the front cab.
         pub cab_wipers: i32,
+        /// What the reducer valves of pneumatic wipers, one for each, let through with the knob fully open [bar]; 0 without them.
+        pub reducer_max_pressure: f64,
     }
 
     /// What a position of the switch of the wipers does.
@@ -177,6 +179,7 @@ pub(super) fn wipers(def: &mut FizDef, line: &Line) {
     }
     line.set(&mut wipers.min_pressure, "MinPress");
     line.set(&mut wipers.cab_wipers, "CabWipers");
+    line.set(&mut wipers.reducer_max_pressure, "ReducerMax");
     // without any time the arm would jump
     if let Some(time) = line.get::<f64>("ManualTime")
         && time > 0.0

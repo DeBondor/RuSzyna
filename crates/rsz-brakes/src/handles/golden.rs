@@ -49,6 +49,7 @@ impl Scenario {
                     1 => 0.045,
                     _ => random.unit() * 0.1,
                 },
+                ..HandleParams::default()
             });
         }
         let start = random.unit() * 6.0;

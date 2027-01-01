@@ -8,12 +8,18 @@
 //! excitation of the generator lags behind its exciter, the load regulator moves its rheostat at a limited speed, as the
 //! Woodward PGEV of the SM31 (S. Węclewski, "Lokomotywy spalinowe serii SM31", ch. 3.4, 3.10.12).
 //!
+//! The motors are those of `MotorParamTable:`, or of `DEMotor:` by their curve of magnetisation, their losses and their
+//! resistance. With their field shunted the generator may have a characteristic of its own (`DEGenUIShunt:`), as that of the
+//! SM42, whose contactors of the shunting raise its excitation too.
+//!
 //! What the generator keeps is in [`GeneratorState`].
 
+use rsz_dynamics::series_motor::SeriesMotor;
 use rsz_vehicle_def::fiz::{DieselGenerator, MotorCurve};
 
 use super::state::GeneratorState;
 use crate::numbers::{clamp, lerp, max, min};
+use crate::traction::circuits::groups::motor_of;
 
 /// How many positions of the controller there are at most.
 pub const POSITIONS: usize = 33;
@@ -62,6 +68,10 @@ pub struct BalanceInput<'a> {
     pub efficiency: f64,
     /// The angular speed of the motors \[rad/s\], under 0 when they turn against the direction they drive in.
     pub motor_omega: f64,
+    /// The motor of `DEMotor:`, in place of `motor`, `motor_resistance` and `brush_drop`.
+    pub series_motor: Option<&'a SeriesMotor>,
+    /// Of the current in the field of that motor, by the stage of shunting.
+    pub field_share: f64,
 }
 
 /// What the generator gives.
@@ -111,6 +121,14 @@ pub fn table_voltage(table: &[(f64, f64)], current: f64) -> f64 {
 /// What is left of the voltage of the generator past the motors at the current: falls as the current grows.
 fn balance_margin(input: &BalanceInput<'_>, current: f64) -> f64 {
     let motor_current = current / f64::from(input.motors);
+    if let Some(motor) = input.series_motor {
+        // by its own curve: its electromotive force and the drop on its circuit and its brushes
+        let resistance = motor.resistance(input.field_share, motor.resistance_temperature);
+        return input.voltage_scale * table_voltage(input.table, current)
+            - motor.flux(motor_current, input.field_share) * input.motor_omega
+            - resistance * motor_current
+            - motor.brush_drop(motor_current);
+    }
     let flux_constant = if motor_current > 0.0 {
         motor_moment(input.motor, motor_current) / (motor_current * input.efficiency)
     } else {
@@ -155,10 +173,17 @@ pub fn balance_current(input: &BalanceInput<'_>) -> Balance {
     if current <= 0.0 {
         return Balance::default();
     }
+    let motor_current = current / f64::from(input.motors);
     Balance {
         current,
         voltage: input.voltage_scale * table_voltage(input.table, current),
-        motor_moment: motor_moment(input.motor, current / f64::from(input.motors)),
+        // the moments of MotorParamTable include the efficiency of the transmission, that of DEMotor: is the one of the shaft
+        motor_moment: match input.series_motor {
+            Some(motor) => {
+                motor.moment(motor_current, input.motor_omega, input.field_share) * input.efficiency
+            }
+            None => motor_moment(input.motor, motor_current),
+        },
     }
 }
 
@@ -173,6 +198,22 @@ pub fn has_emergency_tables(generator: &DieselGenerator) -> bool {
     generator.emergency_curves.iter().any(|points| !points.is_empty())
 }
 
+/// It has the characteristic for the field of the motors shunted (`HasShuntTables`).
+pub fn has_shunted_tables(generator: &DieselGenerator) -> bool {
+    generator.shunted_curves.iter().any(|points| !points.is_empty())
+}
+
+/// The share of the current in the field of the motor of `DEMotor:` at a stage of shunting; past its last share, that one
+/// (`FieldShare`).
+pub fn field_share(generator: &DieselGenerator, stage: i32) -> f64 {
+    let shares = &generator.field_shares;
+    let last = shares.len();
+    match usize::try_from(stage).unwrap_or(0).min(last) {
+        0 => 1.0,
+        stage => shares[stage - 1],
+    }
+}
+
 /// The resistance of the circuit of one motor \[ohm\] (`MotorResistance`).
 pub fn motor_resistance(generator: &DieselGenerator, motors: i32) -> f64 {
     if generator.motor_circuit_resistance > 0.0 {
@@ -182,17 +223,25 @@ pub fn motor_resistance(generator: &DieselGenerator, motors: i32) -> f64 {
     }
 }
 
-/// The table of the position, of `DEGenUIEmergency:` running on part of the motors where it has them.
-fn table_of(generator: &DieselGenerator, position: i32, emergency: bool) -> &[(f64, f64)] {
-    let tables = if emergency && has_emergency_tables(generator) {
-        &generator.emergency_curves
-    } else {
-        &generator.curves
+/// The table of the position: of `DEGenUIEmergency:` running on part of the motors, of `DEGenUIShunt:` with the field
+/// shunted, where it has them.
+fn table_of(generator: &DieselGenerator, position: i32, emergency: bool, shunted: bool) -> &[(f64, f64)] {
+    let Ok(position) = usize::try_from(position) else {
+        return &[];
     };
-    usize::try_from(position)
-        .ok()
-        .and_then(|position| tables.get(position))
-        .map_or(&[], Vec::as_slice)
+    if emergency && has_emergency_tables(generator) {
+        return row_of(&generator.emergency_curves, position);
+    }
+    // a position without a row of DEGenUIShunt keeps its own table shunted too
+    let of_shunting = row_of(&generator.shunted_curves, position);
+    if shunted && !of_shunting.is_empty() {
+        return of_shunting;
+    }
+    row_of(&generator.curves, position)
+}
+
+fn row_of(tables: &[Vec<(f64, f64)>], position: usize) -> &[(f64, f64)] {
+    tables.get(position).map_or(&[], Vec::as_slice)
 }
 
 /// What a step of the generator goes by.
@@ -211,8 +260,10 @@ pub struct GeneratorInput<'a> {
     pub towards_minimum: bool,
     /// Running on part of the motors: the tables of `DEGenUIEmergency:`, where it has them.
     pub emergency: bool,
-    /// The field of the motors shunted.
+    /// The field of the motors shunted: the tables of `DEGenUIShunt:`, where it has them.
     pub shunted: bool,
+    /// Of the current in the field of the motor of `DEMotor:`, by the stage of shunting.
+    pub field_share: f64,
     /// The engine is near the revolutions of the position.
     pub at_set_speed: bool,
     /// How far the engine is under its set revolutions \[1/min\], by the governor of `DieselTorqueModel`; 0 without it.
@@ -240,7 +291,7 @@ impl GeneratorState {
         if !usize::try_from(input.position).is_ok_and(|position| position < POSITIONS) {
             return Balance::default();
         }
-        let table = table_of(generator, input.position, input.emergency);
+        let table = table_of(generator, input.position, input.emergency, input.shunted);
         // the generator's electromotive force goes with its speed and with its field, which the exciter driven by the engine
         // gives with the speed too
         let speed_ratio = clamp(input.engine_speed_ratio, 0.0, MAX_SPEED_RATIO);
@@ -258,6 +309,7 @@ impl GeneratorState {
                 ..Balance::default()
             };
         }
+        let series_motor = generator.motor.is_defined().then(|| motor_of(&generator.motor));
         let balance = balance_current(&BalanceInput {
             table,
             voltage_scale,
@@ -267,6 +319,8 @@ impl GeneratorState {
             brush_drop: BRUSH_DROP,
             efficiency: input.efficiency,
             motor_omega: input.motor_omega,
+            series_motor: series_motor.as_ref(),
+            field_share: input.field_share,
         });
         let power = balance.current * balance.voltage / 1000.0;
         self.update_load_regulator(generator, input, table, power);
@@ -304,7 +358,8 @@ impl GeneratorState {
             || self.emergency != input.emergency
             || self.shunted != input.shunted;
         if self.position >= 0 && switched {
-            let before = table_voltage(table_of(generator, self.position, self.emergency), self.current);
+            let old = table_of(generator, self.position, self.emergency, self.shunted);
+            let before = table_voltage(old, self.current);
             let after = table_voltage(table, self.current);
             self.field = if after > 0.0 {
                 self.field * before / after

@@ -11,6 +11,7 @@ use rsz_text::{Diagnostics, Location};
 use serde::{Deserialize, Serialize};
 
 pub use parts::*;
+pub(super) use read::traction_motor;
 pub use selective::*;
 
 use super::line::{At, Line};

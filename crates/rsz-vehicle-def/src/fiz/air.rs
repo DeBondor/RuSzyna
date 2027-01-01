@@ -58,6 +58,9 @@ data! {
         pub min_pressure: f64,
         /// It stops above this pressure [bar].
         pub max_pressure: f64,
+        /// Below this pressure a second compressor, the same as the first one, helps it until they stop [bar]; 0, there is none.
+        /// In the newer original only.
+        pub second_pressure: f64,
         /// `min_pressure` with the front cab occupied, if `cab_dependent`.
         pub min_pressure_cab_a: f64,
         /// `max_pressure` with the front cab occupied, if `cab_dependent`.
@@ -124,6 +127,7 @@ pub(super) fn brake_keys(air: &mut Air, line: &Line) {
     let compressor = &mut air.compressor;
     line.set(&mut compressor.min_pressure, "MinCP");
     line.set(&mut compressor.max_pressure, "MaxCP");
+    line.not_negative(&mut compressor.second_pressure, "MinCP2");
     line.set(&mut compressor.min_pressure_cab_b, "MinCP_B");
     line.set(&mut compressor.max_pressure_cab_b, "MaxCP_B");
     line.set(&mut compressor.tank_valve, "CompressorTankValve");

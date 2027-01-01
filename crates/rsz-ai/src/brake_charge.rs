@@ -92,6 +92,18 @@ pub fn release_waits(charged: bool, standing: bool, train_brake_applied: bool) -
     !charged && standing && !train_brake_applied
 }
 
+/// Whether filling the pipe goes on for the lock of it: locked, with no button which unlocks it, by a position of the handle the
+/// driver is at, under the running one (`holds_unlocking`).
+pub fn holds_unlocking(
+    locked: bool,
+    button: bool,
+    position: f64,
+    unlock_position: f64,
+    running: f64,
+) -> bool {
+    locked && !button && position <= unlock_position && unlock_position < running
+}
+
 #[cfg(test)]
 mod tests {
     //! The cases of `test_brake_charge.cpp`.
@@ -224,6 +236,22 @@ mod tests {
             true
         ));
         assert_eq!(reference(5.4, 5.0, true), 5.0);
+    }
+
+    #[test]
+    fn filling_goes_on_until_the_handle_has_unlocked_the_pipe() {
+        // the 6Dg: HandlePipeUnlockPos=-0.5, filling at -1, running at 0
+        assert!(holds_unlocking(true, false, -1.0, -0.5, 0.0));
+        for (locked, button, position, unlock) in [
+            (false, false, -1.0, -0.5),
+            (true, true, -1.0, -0.5),
+            (true, false, 0.0, -0.5),
+            // the running position unlocks it too, or none does
+            (true, false, -1.0, 0.0),
+            (true, false, -1.0, -3.0),
+        ] {
+            assert!(!holds_unlocking(locked, button, position, unlock, 0.0));
+        }
     }
 
     #[test]

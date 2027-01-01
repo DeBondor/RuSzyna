@@ -158,6 +158,15 @@ impl Curve {
         }
     }
 
+    /// Adds a point; one with the same argument takes the place of the one before.
+    pub fn replace(&mut self, argument: f64, value: f64) {
+        if !self.insert(argument, value)
+            && let Some(known) = self.points.iter_mut().find(|(known, _)| *known == argument)
+        {
+            known.1 = value;
+        }
+    }
+
     /// Adds a point of a row, and tells if it isn't the first one of its argument.
     pub(super) fn add(&mut self, argument: f64, value: f64, row: &Row) {
         if !self.insert(argument, value) {

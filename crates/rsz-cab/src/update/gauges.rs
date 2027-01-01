@@ -304,6 +304,10 @@ impl Work<'_> {
                 let arm = occupied.cab.wipers.arms.get(usize::from(wiper));
                 Shows(arm.map_or(0.0, |arm| arm.position) as f32)
             }
+            C::WiperReducer(wiper) => {
+                let setting = occupied.cab.wipers.reducers.get(usize::from(wiper));
+                Shows(setting.copied().unwrap_or(1.0) as f32)
+            }
             C::ConverterSwitch if self.is_present(control) && !has_impulse_converter(self) => {
                 // it follows the vehicle when somebody else flips it: the program, the other cab, the pressure switch of a unit
                 if self.occupied_kind().fiz.control.starts.converter == Start::Manual {

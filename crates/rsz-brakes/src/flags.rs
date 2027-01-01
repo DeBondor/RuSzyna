@@ -118,6 +118,8 @@ flags! {
         OVERLOAD = 0x08;
         /// The light braking against slipping, of the distributor.
         ANTI_SLIP_BRAKE = 0x10;
+        /// The driver's limit of the electrodynamic brake, switched over by each press; the vehicle acts on it.
+        DYNAMIC_BRAKE_LIMIT = 0x40;
     }
 }
 

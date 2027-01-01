@@ -7,8 +7,9 @@ use std::f64::consts::PI;
 use super::circuit::Vehicle;
 use super::line::At;
 use super::{
-    BrakeSubsystem, BrakeSystem, Circuit, CompressorSupply, DynamicBrakeControl, EimController, EngineKind,
-    FizDef, PowerKind, ShuntModeGenerator, SourceDetails, SourceKind, Start, lights, steam,
+    AutoRelay, BrakeSubsystem, BrakeSystem, Circuit, CompressorSupply, Control, DieselGenerator,
+    DynamicBrakeControl, EimController, EngineKind, FizDef, PowerKind, ShuntModeGenerator, SourceDetails,
+    SourceKind, Start, UniversalEmergency, lights, steam,
 };
 
 /// How many rows `MotorParamTable:` has past the one of the full field.
@@ -55,6 +56,7 @@ fn controls(def: &mut FizDef, at: &At) {
         ));
         control.main_positions = LAST_POSITION;
     }
+    universal_emergency_brake(control, def.engine.kind, at);
     if control.eim_controller == EimController::List {
         let positions = usize::try_from(control.main_positions).unwrap_or(0);
         let first = control
@@ -67,12 +69,120 @@ fn controls(def: &mut FizDef, at: &At) {
             control.universal.no_power_position =
                 i32::try_from(first).unwrap_or(i32::MAX).saturating_sub(1).max(0);
         }
+        universal_emergency_position(control, at);
+    }
+}
+
+/// What the emergency brake position of the universal controller brakes with, on the vehicle there is
+/// (`CheckUniversalEmergencyBrake`).
+fn universal_emergency_brake(control: &mut Control, engine: EngineKind, at: &At) {
+    let emergency = &mut control.universal.emergency;
+    if *emergency == UniversalEmergency::None {
+        return;
+    }
+    if control.eim_controller != EimController::List {
+        at.error("Cntrl. UniCtrlEmergency ignored: it works only with EIMCtrlType=3");
+        *emergency = UniversalEmergency::None;
+    } else if *emergency == UniversalEmergency::Blending && engine != EngineKind::ElectricInductionMotor {
+        // the brakes of a unit are blended only when it is driven from a vehicle with induction motors: elsewhere nothing would
+        // brake with the brake pipe charged. A car without an engine has the key as a part of its unit, which is no mistake
+        if engine != EngineKind::None {
+            at.error(
+                "Cntrl. UniCtrlEmergency=Blending works only with EngineType=ElectricInductionMotor; taken as BrakePipe",
+            );
+        }
+        *emergency = UniversalEmergency::BrakePipe;
+    }
+}
+
+/// That position needs one without power above it: the vehicle would be left in the emergency brake whenever its driver takes
+/// the power off (`CheckUniversalEmergency`).
+fn universal_emergency_position(control: &mut Control, at: &At) {
+    let needed = control.universal_emergency_positions();
+    if needed == 0 {
+        return;
+    }
+    let gives_power = |row: usize| {
+        let position = control.universal.positions.get(row);
+        position.is_some_and(|position| position.max > 0.0)
+    };
+    if control.universal.no_power_position == 0
+        && control.main_positions > 1
+        && !gives_power(0)
+        && !gives_power(1)
+    {
+        // no row under the last gives power, which the search for them leaves out
+        control.universal.no_power_position = control.main_positions - 1;
+    }
+    if control.universal.no_power_position < needed {
+        at.error("Cntrl. UniCtrlEmergency ignored: UCList: has no position without power above the row 0");
+        control.universal.emergency = UniversalEmergency::None;
+    }
+}
+
+/// Tells what of the button of field shunting does nothing (`completeFieldShuntButton`).
+fn shunt_button(control: &Control, at: &At) {
+    let (first, last) = (control.shunt_button_first, control.shunt_button_last);
+    if (first, last) == (0, 0) {
+        return;
+    }
+    if first <= 0 || last < first {
+        at.warning(format!(
+            "Engine: ShuntButtonFirst={first} ShuntButtonLast={last}: there are no positions of the controller between them; the vehicle has no button of field shunting"
+        ));
+        return;
+    }
+    if last > control.main_positions {
+        at.warning(format!(
+            "Engine: ShuntButtonLast={last} is over the last position of the controller, {}",
+            control.main_positions
+        ));
+    }
+    if control.auto_relay != AutoRelay::None {
+        at.warning("Engine: ShuntButtonFirst: expected AutoRelay=No with it; the relays shunt the field, the driver has no button");
+    } else if control.coupled {
+        at.warning("Engine: ShuntButtonFirst: with CoupledCtrl=Yes the master controller shunts the field, the driver has no button");
+    } else if control.second_positions <= 0 {
+        at.warning("Engine: ShuntButtonFirst: the vehicle has no stage of field shunting (SCPN), the button closes nothing");
+    }
+}
+
+/// Tells what of the curves and of the motor of the generator does nothing (`completeDEMotor`).
+fn generator(generator: &DieselGenerator, stages: i32, at: &At) {
+    let has = |curves: &[Vec<(f64, f64)>]| curves.iter().any(|curve| !curve.is_empty());
+    let has_curves = has(&generator.curves);
+    if has(&generator.shunted_curves) && !has_curves {
+        at.warning(
+            "DEGenUIShunt: without DEGenUI: the generator has no characteristic; the table does nothing",
+        );
+    }
+    let motor = &generator.motor;
+    if !motor.is_defined() {
+        if motor.flux_saturation > 0.0 || motor.froelich_slope > 0.0 || motor.resistance > 0.0 {
+            at.warning(
+                "DEMotor: needs a curve (FluxSat or FroelichSlope) and a Resistance; the motors are those of MotorParamTable:",
+            );
+        }
+        return;
+    }
+    if !has_curves {
+        at.warning("DEMotor: without DEGenUI: there is no balance of the generator; the motor does nothing");
+    }
+    let shares = generator.field_shares.len();
+    if usize::try_from(stages).is_ok_and(|stages| shares < stages) {
+        at.warning(format!(
+            "DEMotor: has {shares} shares of the field (FieldShare1 on) for {stages} stages of shunting (SCPN); the others keep the last one"
+        ));
     }
 }
 
 fn diesel_electric(def: &mut FizDef, circuit: Option<Circuit>, at: &At) {
     let last_position = def.control.main_positions;
     let is_one = def.engine.kind == EngineKind::DieselElectric;
+    if is_one {
+        shunt_button(&def.control, at);
+        generator(&def.diesel_electric.generator, def.control.second_positions, at);
+    }
     let electric = &mut def.diesel_electric;
     if is_one {
         // the rows the emergency list lacks are those of the main one

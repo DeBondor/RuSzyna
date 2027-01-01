@@ -21,6 +21,7 @@ use crate::notching::Step;
 use crate::orders::Orders;
 use crate::scene::Scene;
 use crate::state::least_speed;
+use crate::universal_positions;
 
 /// So long he holds the controller of a multiple unit after each position \[s\].
 const HOLDS: f64 = 5.0;
@@ -546,7 +547,7 @@ impl Driver {
             EngineKind::None => {
                 self.flags.power_on = false;
                 if force && has_controller {
-                    self.drive(scene, C::DecMainCtrl { speed: power.min(2) });
+                    self.step_down(scene, power.min(2));
                 }
                 false
             }
@@ -556,7 +557,7 @@ impl Driver {
             }
             EngineKind::Dumb | EngineKind::DieselElectric => {
                 let speed = power.min(2 + power / 2);
-                self.drive(scene, C::DecScndCtrl { speed: 2 }) || self.drive(scene, C::DecMainCtrl { speed })
+                self.drive(scene, C::DecScndCtrl { speed: 2 }) || self.step_down(scene, speed)
             }
             EngineKind::ElectricInductionMotor => self.dec_speed_eim(scene),
             EngineKind::WheelsDriven => {
@@ -685,8 +686,9 @@ impl Driver {
         if motors.definition.fiz.control.main_positions <= 0 {
             return;
         }
+        let off = universal_positions::power_off(motors.definition);
         if !self.flags.power_on {
-            while main(scene) != 0 && self.drive(scene, C::DecMainCtrl { speed: 1 }) {}
+            self.switch_power_off(scene);
             if self.timers.action >= 0.0 {
                 self.timers.action = -HOLDS;
             }
@@ -702,11 +704,12 @@ impl Driver {
             // to the high start
             scene.command(self.vehicle, C::DirectionForward);
         }
-        let position = main(scene);
+        self.up_to_power_off(scene);
+        let position = main(scene) - off;
         if position > 0 && !contactors {
             // back to 0, until the camshaft has turned
-            self.drive(scene, C::DecMainCtrl { speed: 2 });
-        } else if position != 0 || shaft == 0 {
+            self.step_down(scene, 2);
+        } else if position > 0 || (position == 0 && shaft <= off) {
             let up = [
                 (0, f64::NEG_INFINITY),
                 (1, 20.0),
@@ -721,7 +724,7 @@ impl Driver {
                 }
             }
         }
-        if main(scene) != 0 {
+        if main(scene) != off {
             self.timers.action = -HOLDS;
         }
     }
@@ -752,11 +755,11 @@ impl Driver {
         };
         if speed > 0.75 * gear.mfi {
             if has_next {
-                self.drive(scene, C::DecMainCtrl { speed: 2 });
+                self.step_down(scene, 2);
                 while self.drive(scene, C::IncScndCtrl { speed: 1 }) && look(scene).1 {}
             }
         } else if speed < gear.fi && controllers.second > 1 {
-            self.drive(scene, C::DecMainCtrl { speed: 2 });
+            self.step_down(scene, 2);
             while look(scene).0 > 1 && self.drive(scene, C::DecScndCtrl { speed: 1 }) && look(scene).1 {}
         }
     }

@@ -166,7 +166,7 @@ impl ConsistBlending {
                 };
             }
         }
-        if emergency_loop(lead) {
+        if emergency_loop(lead) || (lead.controller_in_emergency && lead.cylinder_pressure_gain < 0.001) {
             step.ed_demand = 0.0;
             step.wanted_ed = 0.0;
         }
@@ -208,7 +208,10 @@ impl ConsistBlending {
         }
         // not while the ED brake is handed over: the EP one has to give the whole demand until it comes back
         let by_share = lead.force_share_control && self.ed_fade.is_none();
-        if by_share && lead.unit.speed > lead.ed_full_speed && step.max_ed > 0.0 {
+        if lead.controller_in_emergency {
+            // the friction brakes without the limit of the service braking
+            step.demand = max(step.demand, step.max_pneumatic / step.max_mass * step.mass);
+        } else if by_share && lead.unit.speed > lead.ed_full_speed && step.max_ed > 0.0 {
             // the second one is never over zero, so nothing is demanded: such a drive goes by the share of its force, which it
             // gets as its ED position, and the air stays out of it
             step.demand = min(step.braking * step.max_ed, step.full_ed);
@@ -245,10 +248,12 @@ fn set_control(step: &mut Step, lead: &LeadInput, output: &mut LeadOutput) {
     output.controller = step.controller;
     output.consist_power = max(0.0, step.controller);
     step.braking = max(-step.controller, 0.0);
-    step.local_brake = if lead.ai_driving || !lead.unit.traxx_independent_brake {
-        0.0
-    } else {
-        lead.local_brake
+    // the AI asks with the handle for a share of the braking, not for its three positions: that goes to the motors, or straight to
+    // the air where they have a lever of their own
+    step.local_brake = match (lead.unit.traxx_independent_brake, lead.ai_driving) {
+        (true, false) => lead.local_brake,
+        (true, true) if lead.ed_lever => max(0.0, min(lead.independent_position, 1.0)),
+        _ => 0.0,
     };
 }
 
@@ -280,7 +285,7 @@ fn sum_forces(step: &mut Step, consist: &[UnitInput]) {
             );
         }
         if unit.drive_ready && unit.ed_max_force * f64::from(unit.powered_axles) > 0.0 {
-            step.max_ed += unit.ed_max_force * 1000.0;
+            step.max_ed += unit.ed_max_force * 1000.0 * unit.ed_share;
         }
         if unit.ed_max_force * f64::from(unit.powered_axles) > 0.0 {
             step.fade_speed = max(step.fade_speed, unit.ed_full_speed);
@@ -345,7 +350,7 @@ fn distribute_forces(
     };
     outputs.clear();
     outputs.extend(consist.iter().map(|unit| UnitOutput {
-        ed_position: if lead.force_share_control && !ed_fading {
+        ed_position: if lead.force_share_control && !lead.controller_in_emergency && !ed_fading {
             step.braking
         } else {
             f64::from(ed_share)

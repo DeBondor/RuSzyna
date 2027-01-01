@@ -376,6 +376,189 @@ fn the_overcharge_of_a_timed_mhz_handle_stays_while_it_brakes() {
     assert!((cab.pipe.pressure() - 5.0).abs() < 0.02);
 }
 
+// how the K5P releases with the keys of the newer original: tests/unit/test_handle_release.cpp
+
+const RELEASE: f64 = 0.0;
+const HOLD: f64 = 1.0;
+const BRAKE: f64 = 2.0;
+
+/// A handle with a full pipe, which follows it as that of a lone locomotive does.
+struct Releasing {
+    handle: AnyHandle,
+    pipe: f64,
+    highest: f64,
+}
+
+impl Releasing {
+    fn new(overcharge: f64, rate: f64) -> Self {
+        Self::with(HandleParams {
+            overpressure: 0.4,
+            overload_max: 0.4,
+            release_overcharge: overcharge,
+            release_rate: rate,
+            ..HandleParams::default()
+        })
+    }
+
+    fn with(params: HandleParams) -> Self {
+        let mut handle = AnyHandle::new(HandleKind::MHZ_K5P, &params);
+        handle.init(5.0);
+        Self {
+            handle,
+            pipe: 5.0,
+            highest: 0.0,
+        }
+    }
+
+    fn run(&mut self, position: f64, seconds: f64) {
+        let dt = 0.01;
+        for _ in 0..(seconds / dt).round() as usize {
+            let flow = self.handle.step(&HandleInput {
+                position,
+                pipe: self.pipe,
+                supply: 8.0,
+                dt,
+                train_pipe: 0.0,
+            });
+            self.pipe -= flow * 0.2;
+            self.highest = self.highest.max(self.pipe);
+        }
+    }
+
+    fn full_braking(mut self) -> Self {
+        while self.handle.control_pressure() > 3.5 {
+            self.run(BRAKE, 0.01);
+        }
+        self
+    }
+
+    /// How long the pressure it sets takes to rise to this one \[s\].
+    fn time_to(&mut self, pressure: f64) -> f64 {
+        let mut steps = 0;
+        while self.handle.control_pressure() < pressure && steps < 6000 {
+            self.run(RELEASE, 0.01);
+            steps += 1;
+        }
+        f64::from(steps) * 0.01
+    }
+
+    fn overcharge(&self) -> f64 {
+        self.handle.running_pressure() - 5.0
+    }
+}
+
+#[test]
+fn a_k5p_raises_its_pressure_at_the_rate_of_the_key() {
+    let mut plain = Releasing::new(0.0, 0.0).full_braking();
+    let mut quick = Releasing::new(0.0, 0.28).full_braking();
+    assert!(plain.time_to(4.9) > 6.0);
+    assert_near(quick.time_to(4.9), 5.0, 0.01);
+    quick.run(RELEASE, 5.0);
+    let reached = quick.handle.control_pressure();
+    assert!(reached <= 5.0 && reached > 4.99, "{reached}");
+    // the braking and the hold aren't touched
+    for handle in [&mut plain, &mut quick] {
+        handle.run(RELEASE, 60.0);
+        handle.run(BRAKE, 3.0);
+    }
+    let held = quick.handle.control_pressure();
+    assert_near(held, plain.handle.control_pressure(), 0.001);
+    quick.run(HOLD, 5.0);
+    assert_eq!(quick.handle.control_pressure(), held);
+}
+
+#[test]
+fn a_k5p_lets_its_overcharge_in_after_a_braking_once() {
+    let mut handle = Releasing::new(0.2, 0.0);
+    handle.run(RELEASE, 30.0);
+    assert_near(handle.overcharge(), 0.0, 1e-5);
+    let mut handle = handle.full_braking();
+    assert_near(handle.overcharge(), 0.0, 1e-5);
+    handle.run(HOLD, 10.0);
+    assert_near(handle.overcharge(), 0.0, 1e-5);
+    let mut most = 0.0_f64;
+    for _ in 0..20 {
+        handle.run(RELEASE, 1.0);
+        most = most.max(handle.overcharge());
+    }
+    assert!((most - 0.2).abs() < 0.004, "{most}");
+    assert!(handle.highest <= 5.21, "{}", handle.highest);
+    // once it is in, it falls and isn't let in again
+    let at = handle.overcharge();
+    handle.run(RELEASE, 50.0);
+    assert!((handle.overcharge() - (at - 0.1)).abs() < 0.002);
+    handle.run(RELEASE, 100.0);
+    assert!(handle.overcharge().abs() < 0.001);
+}
+
+#[test]
+fn a_k5p_lets_the_whole_overcharge_in_after_a_quick_release_too() {
+    let mut handle = Releasing::new(0.2, 0.28).full_braking();
+    handle.run(RELEASE, 4.0);
+    assert_eq!(handle.overcharge(), 0.0);
+    handle.run(RELEASE, 9.0);
+    let at = handle.overcharge();
+    assert!((at - 0.2).abs() < 0.01, "{at}");
+    handle.run(RELEASE, 50.0);
+    assert!((handle.overcharge() - (at - 0.1)).abs() < 0.002);
+}
+
+#[test]
+fn a_braking_ends_at_the_same_pressure_with_the_overcharge_and_without() {
+    let mut plain = Releasing::new(0.0, 0.28).full_braking();
+    let mut charged = Releasing::new(0.2, 0.28).full_braking();
+    // short of 4.9 bar, and with some of the overcharge in
+    for seconds in [3.0, 3.0, 8.0, 12.0] {
+        for handle in [&mut plain, &mut charged] {
+            handle.run(RELEASE, seconds);
+            handle.run(BRAKE, 30.0);
+        }
+        assert_eq!(charged.overcharge(), 0.0);
+        assert_eq!(charged.handle.control_pressure(), plain.handle.control_pressure());
+        assert_near(charged.pipe, plain.pipe, 0.001);
+    }
+}
+
+#[test]
+fn the_overcharge_of_a_release_stays_within_that_of_the_button_and_of_the_wave() {
+    let mut handle = Releasing::new(0.2, 0.0).full_braking();
+    handle.handle.base_mut().buttons = UniversalButtons::OVERLOAD;
+    handle.run(RELEASE, 30.0);
+    assert!(
+        (handle.overcharge() - 0.4).abs() < 0.008,
+        "{}",
+        handle.overcharge()
+    );
+    handle.handle.base_mut().buttons = UniversalButtons::NONE;
+    handle.run(RELEASE, 1.0);
+    assert!(handle.overcharge() > 0.38);
+
+    for overcharge in [0.0, 0.2] {
+        let mut handle = Releasing::with(HandleParams {
+            manual_overload: true, // the wave is there without its button
+            overpressure: 0.4,
+            overload_max: 0.4,
+            release_overcharge: overcharge,
+            ..HandleParams::default()
+        })
+        .full_braking();
+        handle.handle.base_mut().buttons = UniversalButtons::HIGH_PRESSURE;
+        handle.run(-1.0, 20.0);
+        assert_near(handle.pipe, 5.4, 0.005);
+    }
+}
+
+#[test]
+fn a_six_position_handle_has_no_such_release() {
+    let params = HandleParams {
+        release_overcharge: 0.2,
+        release_rate: 0.28,
+        ..HandleParams::default()
+    };
+    let made = |params: &HandleParams| AnyHandle::new(HandleKind::MHZ_6P, params);
+    assert_eq!(made(&params), made(&HandleParams::default()));
+}
+
 // the Matrosov
 
 #[test]

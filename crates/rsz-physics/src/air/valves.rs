@@ -202,11 +202,14 @@ fn own_emergency(definition: &VehicleDefinition, state: &VehicleState) -> bool {
     let cab = &state.cab;
     let protection = &state.security.protection;
     let too_fast = definition.fiz.brakes.spring.drive_emergency_speed;
-    // the position of the controller of the Elf counts only in the vehicle driven from, whatever the others show
+    // the emergency brake position of the controller counts only in the vehicle driven from, whatever the others show, and not where
+    // it leaves the brake pipe charged
     let cab_master = cab.active == cab.occupied && cab.master;
     protection.radio_stop_state().is_braking()
         || (definition.fiz.control.eim_emergency && brakes.levers.independent >= 1.0)
-        || (positions::is_emergency(definition, state) && cab_master)
+        || (positions::is_emergency(definition, state)
+            && !positions::in_emergency_loop(definition, state)
+            && cab_master)
         || protection.security.is_braking()
         || protection.atp.demand().emergency_brake
         || (too_fast >= 0.0 && state.body.speed > too_fast && brakes.spring.active)

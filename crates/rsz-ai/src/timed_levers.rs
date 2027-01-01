@@ -11,6 +11,7 @@ use crate::controls::{CUT_OFF, FILLING, RUNNING};
 use crate::driver::Driver;
 use crate::scene::Scene;
 use crate::state::least_speed;
+use crate::universal_positions;
 
 /// A brake under this is off \[positions\].
 const NO_BRAKE: f64 = 0.1;
@@ -53,7 +54,9 @@ impl Driver {
             own.definition.fiz.control.universal.integrated_local_brake
                 && own.state.air.brakes.levers.independent > 0.95
         });
-        if braked_by_lever {
+        // not while the buffers are pressed in to uncouple: he has just taken this brake off, and with it put back on the locomotive
+        // never reaches the wagons
+        if braked_by_lever && !self.flags.press {
             while self.inc_brake_eim(scene) {}
         }
         self.set_speed_buttons(scene);
@@ -188,15 +191,11 @@ impl Driver {
         let actual = demand_percent(motors.state.controllers.integrated.effective);
         if wanted != actual {
             let up = fiz.control.main_positions;
-            let lowers = |position: &i32| {
-                let row = rows::universal(motors.definition, *position);
-                row.target <= 0.0 && row.speed_down > 0.01
+            let down = if actual - wanted > 50 || (wanted == 0 && actual > 10) {
+                universal_positions::power_down_fast(motors.definition)
+            } else {
+                universal_positions::power_down(motors.definition)
             };
-            let mut down = (0..=up).rev().find(lowers).unwrap_or(0);
-            if down > 0 && (actual - wanted > 50 || (wanted == 0 && actual > 10)) {
-                // the one before it lowers it faster
-                down -= 1;
-            }
             self.step_controller(scene, if wanted > actual { up } else { down });
         }
         if self.braking.handle < NO_BRAKE {
@@ -241,27 +240,14 @@ impl Driver {
             return;
         }
         let up = motors.definition.fiz.control.main_positions;
-        let (mut keep, mut down) = (0, 0);
-        for position in (0..=up).rev() {
-            let row = rows::universal(motors.definition, position);
-            if row.target > 0.0 {
-                continue;
-            }
-            if row.speed_down == 0.0 {
-                keep = position;
-            }
-            if row.speed_down > 0.01 {
-                down = position;
-                break;
-            }
-        }
+        let settling = universal_positions::power_settling(motors.definition);
         let actual = self.train.acceleration;
         let position = if wanted > actual + 0.05 {
             up
         } else if wanted < actual - 0.05 {
-            down
+            settling.down
         } else {
-            keep
+            settling.keep
         };
         self.step_controller(scene, position);
     }
@@ -353,12 +339,7 @@ impl Driver {
         {
             return;
         }
-        let last = control.main_positions;
-        let keeps = |position: &i32| {
-            let row = rows::universal(motors.definition, *position);
-            row.target <= 0.0 && row.speed_down < 0.01
-        };
-        let neutral = (0..=last).rev().find(keeps).unwrap_or(last - 1);
+        let neutral = universal_positions::power_hold(motors.definition);
         let actual = demand_percent(motors.state.controllers.integrated.effective);
         let wanted = self.power.diesel_percent_for_speed;
         let main = motors.state.controllers.main;

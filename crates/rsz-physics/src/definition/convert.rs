@@ -105,8 +105,13 @@ pub(super) fn induction(induction: &Induction) -> InductionMotorConfig {
                 passenger: induction.braking.levels.passenger,
                 rapid: induction.braking.levels.rapid,
             },
+            goes_on_with_inverters_out: induction.braking.goes_on_with_inverters_out,
+            driver_limit: induction.braking.driver_limit,
+            emergency_pressure: induction.braking.emergency_pressure,
         },
         max_power_table: induction.max_power.points().to_vec(),
+        power_by_voltage: induction.power_by_voltage.points().to_vec(),
+        braking_force_by_speed: induction.braking.force_by_speed.points().to_vec(),
         inverter_count: u32::try_from(inverter.count).unwrap_or_default(),
         log_force: induction.log_force,
         switching: switching(&induction.frequencies, induction.frequencies_size),
@@ -178,7 +183,8 @@ pub(super) fn protection(fiz: &FizDef) -> ProtectionConfig {
     let security = &fiz.control.security;
     ProtectionConfig {
         security: SecurityConfig {
-            vigilance: security.vigilance,
+            vigilance: security.vigilance || security.passive,
+            passive: security.passive,
             cab_signal: security.cab_signal,
             sifa: security.sifa,
             separate_acknowledge: security.separate_acknowledge,

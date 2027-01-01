@@ -274,9 +274,11 @@ impl Cab {
                 )
             }
             C::RadioChannelSwitch => Condition::Position(self.radio_channel, 10),
-            C::RadioVolumeSwitch | C::FmRadioVolumeSwitch | C::ShuntModePower | C::WiperDrive(_) => {
-                Condition::Percent(percent(gauge.target().into()))
-            }
+            C::RadioVolumeSwitch
+            | C::FmRadioVolumeSwitch
+            | C::ShuntModePower
+            | C::WiperDrive(_)
+            | C::WiperReducer(_) => Condition::Percent(percent(gauge.target().into())),
             C::Universal(_) => match percent(gauge.target().into()) {
                 0 => Condition::Off,
                 100 => Condition::On,

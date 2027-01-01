@@ -11,6 +11,7 @@ mod installed;
 mod proposed;
 mod runs;
 mod sm31;
+mod sm42;
 mod st44;
 mod steam;
 mod transmission;

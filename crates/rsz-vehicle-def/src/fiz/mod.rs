@@ -143,12 +143,15 @@ enum Table {
     Revolutions,
     Converter,
     MaxPower,
+    PowerByVoltage,
+    BrakingForce,
     Frequencies,
     BrakingFrequencies,
     Positions,
     EmergencyPositions,
     Curves,
     EmergencyCurves,
+    ShuntedCurves,
     FullLoad,
     PartLoad,
     FillSteps,
@@ -160,7 +163,7 @@ enum Table {
 }
 
 /// The marks which end the tables. A mark which begins with another one stands before it.
-const ENDS: [(&str, &[Table]); 21] = [
+const ENDS: [(&str, &[Table]); 24] = [
     ("END-MPT", &[Table::Motor, Table::Motor0]),
     ("END-RL", &[Table::Resistors]),
     ("END-UCL", &[Table::Universal]),
@@ -169,12 +172,15 @@ const ENDS: [(&str, &[Table]); 21] = [
     ("END-V2NL", &[Table::Revolutions]),
     ("END-HTCL", &[Table::Converter]),
     ("END-PML", &[Table::MaxPower]),
+    ("END-PVU", &[Table::PowerByVoltage, Table::BrakingForce]),
+    ("END-EDF", &[Table::PowerByVoltage, Table::BrakingForce]),
     ("endff", &[Table::Frequencies, Table::BrakingFrequencies]),
     ("endwl", &[Table::Wipers]),
     ("endDimmerList", &[Table::Dimmer]),
     ("END-WWLE", &[Table::EmergencyPositions]),
     ("END-WWL", &[Table::Positions]),
     ("END-DGUE", &[Table::EmergencyCurves]),
+    ("END-DGUS", &[Table::ShuntedCurves]),
     ("END-DGU", &[Table::Curves]),
     ("END-DFL", &[Table::FullLoad]),
     ("END-DPL", &[Table::PartLoad, Table::FillSteps]),
@@ -188,13 +194,14 @@ const ENDS: [(&str, &[Table]); 21] = [
 type Section = fn(&mut FizDef, &Line);
 
 /// The sections of values.
-const SECTIONS: [(&str, Section); 41] = [
+const SECTIONS: [(&str, Section); 42] = [
     ("Param.", body::param),
     ("Load:", body::load),
     ("Dimensions:", body::dimensions),
     ("Wheels:", body::wheels),
     ("Polach:", body::polach),
     ("Cooling:", dieselelectric::cooling),
+    ("DEMotor:", dieselelectric::generator_motor),
     ("Brake:", brakes::brake),
     ("Doors:", doors::doors),
     ("BuffCoupl.", |def, line| couplers::couplers(def, line, None)),
@@ -245,7 +252,7 @@ const SECTIONS: [(&str, Section); 41] = [
 ];
 
 /// The sections which open a table.
-const TABLES: [(&str, Table, Section); 22] = [
+const TABLES: [(&str, Table, Section); 25] = [
     ("MotorParamTable:", Table::Motor, engine::clutch),
     ("MotorParamTable0:", Table::Motor0, |_, _| {}),
     ("RList:", Table::Resistors, electric::resistors),
@@ -254,6 +261,13 @@ const TABLES: [(&str, Table, Section); 22] = [
     ("DMList:", Table::Moments, |_, _| {}),
     ("HTCList:", Table::Converter, |_, _| {}),
     ("PmaxList:", Table::MaxPower, |_, _| {}),
+    // given again, these two take the place of the ones before
+    ("PvsU:", Table::PowerByVoltage, |def, _| {
+        def.induction.power_by_voltage = Curve::default();
+    }),
+    ("EDFList:", Table::BrakingForce, |def, _| {
+        def.induction.braking.force_by_speed = Curve::default();
+    }),
     ("V2NList:", Table::Revolutions, |_, _| {}),
     ("ffList:", Table::Frequencies, electric::frequencies),
     (
@@ -265,6 +279,7 @@ const TABLES: [(&str, Table, Section); 22] = [
     ("WWListEmergency:", Table::EmergencyPositions, |_, _| {}),
     ("DEGenUI:", Table::Curves, |_, _| {}),
     ("DEGenUIEmergency:", Table::EmergencyCurves, |_, _| {}),
+    ("DEGenUIShunt:", Table::ShuntedCurves, |_, _| {}),
     ("DieselFullLoad:", Table::FullLoad, |_, _| {}),
     ("DieselPartLoad:", Table::PartLoad, |def, line| {
         dieselelectric::part_load(&mut def.diesel_electric.governor, line);
@@ -427,6 +442,8 @@ impl Parser {
         match table {
             Table::PartLoad => _ = self.open.remove(&Table::FillSteps),
             Table::FillSteps => _ = self.open.remove(&Table::PartLoad),
+            Table::PowerByVoltage => _ = self.open.remove(&Table::BrakingForce),
+            Table::BrakingForce => _ = self.open.remove(&Table::PowerByVoltage),
             _ => {}
         }
         self.open.insert(*table);
@@ -465,8 +482,11 @@ impl Parser {
             Table::Revolutions => engine::revolutions_row(def, row),
             Table::Converter => engine::converter_row(def, row),
             Table::MaxPower => electric::power_row(def, row),
+            Table::PowerByVoltage => electric::power_share_row(def, row),
+            Table::BrakingForce => electric::braking_force_row(def, row),
             Table::Curves => dieselelectric::curve_row(&mut generator.curves, row),
             Table::EmergencyCurves => dieselelectric::curve_row(&mut generator.emergency_curves, row),
+            Table::ShuntedCurves => dieselelectric::curve_row(&mut generator.shunted_curves, row),
             Table::FullLoad => dieselelectric::full_load_row(governor, row),
             Table::PartLoad => dieselelectric::part_load_row(governor, row),
             Table::FillSteps => dieselelectric::fill_step_row(governor, row),

@@ -14,7 +14,7 @@ use rsz_vehicle_def::fiz::{self, Couplings};
 
 use crate::commands::relay::send_ctrl_to_next;
 use crate::commands::wire::WireCommand;
-use crate::controllers;
+use crate::controllers::{self, positions};
 use crate::definition::VehicleDefinition;
 use crate::fleet::Turn;
 use crate::state::VehicleState;
@@ -34,7 +34,12 @@ fn next(turn: &Turn<'_, '_>, id: VehicleId, end: End, couplings: Couplings) -> O
 
 /// The vehicles from one on, itself first, out of an end of it and on, as far as these couplings go. The second value is the
 /// end of the last one the way goes on by.
-fn line(turn: &Turn<'_, '_>, first: VehicleId, end: End, couplings: Couplings) -> (Vec<VehicleId>, End) {
+pub(crate) fn line(
+    turn: &Turn<'_, '_>,
+    first: VehicleId,
+    end: End,
+    couplings: Couplings,
+) -> (Vec<VehicleId>, End) {
     let mut vehicles = vec![first];
     let (mut here, mut out) = (first, end);
     while vehicles.len() < LONGEST_TRAIN
@@ -144,7 +149,9 @@ fn unit_input(definition: &VehicleDefinition, state: &VehicleState) -> UnitInput
     let base = state.air.brakes.distributor.base();
     let friction: FrictionPair = base.friction;
     let motor = state.traction.induction.as_ref();
-    let all_inverters = motor.is_some_and(|motor| motor.inverter_ratio == 1.0);
+    let drive = definition
+        .drive(state.traction.supply_system)
+        .map(|drive| &drive.braking);
     UnitInput {
         rigging: rigging(definition, state),
         friction,
@@ -162,7 +169,10 @@ fn unit_input(definition: &VehicleDefinition, state: &VehicleState) -> UnitInput
         max_ep_deceleration: fiz.induction.braking.max_ep_deceleration,
         drive_ready: state.traction.main.line_breaker.closed
             && state.controllers.direction != 0
-            && all_inverters,
+            && !drive.is_some_and(|drive| drive.off_in_emergency(state.air.brake_pipe.pressure)),
+        ed_share: drive
+            .zip(motor)
+            .map_or(0.0, |(drive, motor)| drive.working_share(motor.inverter_ratio)),
         drive_force: motor.map_or(0.0, |motor| motor.state.max_force),
         full_drive_force: motor.map_or(0.0, |motor| motor.state.full_force),
         ep_correction_timer: state.air.brakes.blending.ep_correction_timer,
@@ -231,6 +241,9 @@ fn lead_input(vehicle: &Vehicle) -> LeadInput {
         speed_control: controllers.speed_control.limit,
         ai_driving: !state.driver.is_some_and(|driver| driver.person),
         local_brake: controllers.integrated.local_brake,
+        ed_lever: config.dynamic.split_from_pneumatic,
+        independent_position: brakes.levers.independent,
+        controller_in_emergency: positions::in_emergency_loop(definition, state),
         available_delays: definition.brakes.available_delays,
         delay: brakes.delay_setting,
         rapid_ratio: config.rapid_ratio,

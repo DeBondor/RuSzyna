@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 const DELAY: f64 = 100.0;
 /// The speed of the main valve.
 const SPEED: f64 = 4.0;
+/// How fast an overcharge comes in, by the button and by itself, bar/s.
+const CHARGE_RATE: f64 = 0.03;
 
 /// How the handles of the combined brake overcharge the pipe, from the definition.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -252,6 +254,39 @@ impl MhzLayout {
     }
 }
 
+/// How an `MHZ_K5P` releases with the keys of the newer original (`SetRelease`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Release {
+    /// The overcharge let in by itself after a braking, bar; 0, none (`ReleaseOvercharge`).
+    overcharge: f64,
+    /// How fast the pressure set rises, bar/s; 0, by the difference of the pressures (`ReleaseFillRate`).
+    rate: f64,
+    /// The overcharge let in, apart from that of the button and of the wave, bar (`ReleaseCharge`).
+    charge: f64,
+    /// From a braking until its release has let the overcharge in (`ReleaseOverchargeDue`).
+    due: bool,
+}
+
+impl Release {
+    /// Lets the overcharge in once the control reservoir is back at the working pressure, as fast as the button does; it goes
+    /// down from there as any other. A braking lets it out, so that it ends at the pressure it would without it
+    /// (`ChargeAfterBraking`).
+    fn charge(&mut self, control: f64, releasing: bool, decrease: f64, dt: f64) {
+        if self.overcharge <= 0.0 {
+            return;
+        }
+        if control < 4.9 {
+            self.due = true;
+            self.charge = max(0.0, self.charge - CHARGE_RATE * dt);
+        } else if releasing && self.due {
+            self.charge = min(self.charge + CHARGE_RATE * dt, self.overcharge);
+            self.due = self.charge < self.overcharge;
+        } else {
+            self.charge = max(0.0, self.charge - decrease * dt);
+        }
+    }
+}
+
 /// A handle which brakes and releases for as long as it is held (`TMHZ_K5P` and `TMHZ_6P`, the same but for their
 /// positions).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -269,6 +304,8 @@ pub struct MhzTimed {
     overload: Overload,
     /// How much further the main valve opens in a filling stroke without it (`FillingStrokeFactor`).
     filling_factor: f64,
+    /// Only of an `MHZ_K5P`.
+    release: Release,
 }
 
 impl MhzTimed {
@@ -283,6 +320,7 @@ impl MhzTimed {
             wave: false,
             overload: Overload::new(0.002),
             filling_factor: 1.0,
+            release: Release::default(),
         }
     }
 
@@ -327,7 +365,17 @@ impl DriverHandle for MhzTimed {
             5.0
         };
         let limit = min(limit, supply); // so it doesn't hold with less in the main pipe
-        self.control += 9.0 * min((limit - self.control).abs(), 0.05) * pr(self.control, limit) * dt;
+        let releasing = position <= holding - 0.5;
+        let rate = self.release.rate;
+        if rate > 0.0 && releasing && self.control < limit {
+            // evenly, slower over the last 0.05 bar
+            let slowed = min(1.0, (limit - self.control) / 0.05);
+            self.control = min(limit, self.control + rate * slowed * dt);
+        } else {
+            self.control += 9.0 * min((limit - self.control).abs(), 0.05) * pr(self.control, limit) * dt;
+        }
+        self.release
+            .charge(self.control, releasing, self.overload.decrease, dt);
 
         let overpressure = self.overload.overpressure(&mut self.base);
         let mut target = min(supply, self.control + self.timed + self.adjustment);
@@ -340,10 +388,15 @@ impl DriverHandle for MhzTimed {
                 speed *= self.filling_factor;
             }
         }
+        if self.release.charge > 0.0 {
+            // within the overcharge of the button or of the wave, not over it
+            let charged = self.control + self.adjustment + self.release.charge;
+            target = max(target, min(supply, charged));
+        }
         let mut flow = main_valve(target, pipe, supply, speed);
 
         if overcharging(&self.base, position) && self.timed < self.overload.highest {
-            self.timed += 0.03 * dt;
+            self.timed += CHARGE_RATE * dt;
         }
 
         if in_detent(position, emergency) {
@@ -360,7 +413,12 @@ impl DriverHandle for MhzTimed {
     }
 
     fn running_pressure(&self) -> f64 {
-        5.0 + self.timed + self.adjustment
+        let overcharge = if self.release.charge > 0.0 {
+            max(self.timed, self.release.charge)
+        } else {
+            self.timed
+        };
+        5.0 + overcharge + self.adjustment
     }
 
     fn position(&self, position: HandlePosition) -> f64 {
@@ -380,5 +438,9 @@ impl DriverHandle for MhzTimed {
         self.overload.set(params);
         self.wave = params.overpressure > 0.01;
         self.filling_factor = 1.0 + params.filling_stroke;
+        if self.layout == MhzLayout::K5P {
+            self.release.overcharge = params.release_overcharge;
+            self.release.rate = params.release_rate;
+        }
     }
 }

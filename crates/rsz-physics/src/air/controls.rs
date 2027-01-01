@@ -175,7 +175,9 @@ pub fn universal_brake_button(turn: &mut Turn<'_, '_>, button: usize, on: bool) 
     let voltage = &own.state.electrics.low_voltage;
     let powered = voltage.power_24v || voltage.power_110v;
     let brakes = &mut own.state.air.brakes;
+    let mut pressed_now = false;
     if let Some(pressed) = brakes.universal_buttons.get_mut(button) {
+        pressed_now = on && !*pressed;
         *pressed = on;
     }
     let mut asked = UniversalButtons::NONE;
@@ -190,6 +192,17 @@ pub fn universal_brake_button(turn: &mut Turn<'_, '_>, button: usize, on: bool) 
     brakes.handle.base_mut().buttons = asked;
     brakes.independent_handle.base_mut().buttons = asked;
     brakes.pipe_lock.unlock_pressed = asked.contains(UniversalButtons::UNLOCK_PIPE);
+
+    // each press switches the limit over, holding the button doesn't
+    let own_action = known_buttons(actions.get(button).copied().unwrap_or(0));
+    if pressed_now
+        && powered
+        && own_action.contains(UniversalButtons::DYNAMIC_BRAKE_LIMIT)
+        && let Some(config) = own.definition.drive(own.state.traction.supply_system)
+        && let Some(motor) = &mut own.state.traction.induction
+    {
+        motor.toggle_braking_limit(config);
+    }
 
     // the original pulls the releaser only if all three buttons have it among their actions
     let common = known_buttons(actions[0] & actions[1] & actions[2]);
@@ -207,6 +220,7 @@ fn known_buttons(action: i32) -> UniversalButtons {
         UniversalButtons::HIGH_PRESSURE,
         UniversalButtons::OVERLOAD,
         UniversalButtons::ANTI_SLIP_BRAKE,
+        UniversalButtons::DYNAMIC_BRAKE_LIMIT,
     ]
     .into_iter()
     .filter(|button| button.bits() & action.cast_unsigned() != 0)

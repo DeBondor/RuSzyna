@@ -57,6 +57,35 @@ pub fn angle(config: &Wipers, wiper: usize) -> f64 {
     }
 }
 
+/// The slowest stroke of a wiper on the air of a reducer, times the stroke of its row (`slowestStroke`).
+const SLOWEST_STROKE: f64 = 10.0;
+
+/// Whether the wipers go on the air of reducer valves (`HasReducer`). One giving no more than the least pressure counts as none.
+pub fn has_reducer(config: &Wipers) -> bool {
+    config.drive == WiperDrive::Pneumatic && config.reducer_max_pressure > config.min_pressure
+}
+
+/// How many times longer than its row says a stroke of a pneumatic wiper takes at the pressure of its air, 0 when it stands
+/// (`StrokeSlowdown`).
+///
+/// With a reducer the air works against the friction of the drive and the drag of the blade: the stroke of the row at the full
+/// outlet, twice as long at half the pressure over `MinPress=`, and under a tenth of it the wiper stalls.
+fn stroke_slowdown(config: &Wipers, pressure: f64) -> f64 {
+    let over = pressure - config.min_pressure;
+    if over <= 0.0 {
+        return 0.0;
+    }
+    if !has_reducer(config) {
+        return 1.0;
+    }
+    let range = config.reducer_max_pressure - config.min_pressure;
+    // the knob opened a little gives just this pressure, whatever the rounding
+    if over * SLOWEST_STROKE < range * (1.0 - 1e-9) {
+        return 0.0;
+    }
+    (range / over).max(1.0)
+}
+
 /// Moves a switch within the rows of the definition. Returns whether it moved.
 fn step_switch(config: &Wipers, position: &mut i32, step: i32) -> bool {
     let last = config.positions.saturating_sub(1).max(0);
@@ -132,13 +161,30 @@ impl WiperState {
         self.cut_off.get(wiper).copied().unwrap_or_default()
     }
 
+    /// The pressure the air drives a pneumatic wiper with \[bar\]: that of the main reservoir, through its reducer if it has one
+    /// (`DrivePressure`). The knob spans the pressures the drive works at, so its whole turn sets the speed.
+    fn drive_pressure(&self, config: &Wipers, wiper: usize, main_reservoir_pressure: f64) -> f64 {
+        if !has_reducer(config) {
+            return main_reservoir_pressure;
+        }
+        // a wiper past the knobs goes on a reducer open fully
+        let setting = self.reducers.get(wiper).copied().unwrap_or(1.0);
+        if setting <= 0.0 {
+            return 0.0;
+        }
+        let full = config.reducer_max_pressure;
+        let stall = config.min_pressure + (full - config.min_pressure) / SLOWEST_STROKE;
+        let lowest = stall.min(full);
+        (lowest + setting * (full - lowest)).min(main_reservoir_pressure)
+    }
+
     /// The drive of a wiper is switched on and has its power (`isActive`).
-    fn is_active(&self, config: &Wipers, wiper: usize, supply: &WiperSupply) -> bool {
+    fn is_active(&self, config: &Wipers, wiper: usize, supply: &WiperSupply, slowdown: f64) -> bool {
         if self.is_cut_off(wiper) {
             return false;
         }
         let power = match config.drive {
-            WiperDrive::Pneumatic => supply.main_reservoir_pressure > config.min_pressure,
+            WiperDrive::Pneumatic => slowdown > 0.0,
             WiperDrive::Electric => supply.battery_on,
         };
         let mask = u32::from(scheme(config, self.selector_of(config, wiper)).mask);
@@ -160,7 +206,9 @@ impl WiperState {
         self.motions.clear();
         self.motions.resize_with(self.arms.len(), WiperMotion::default);
         for wiper in 0..self.arms.len() {
-            let active = self.is_active(config, wiper, supply);
+            let pressure = self.drive_pressure(config, wiper, supply.main_reservoir_pressure);
+            let slowdown = stroke_slowdown(config, pressure);
+            let active = self.is_active(config, wiper, supply, slowdown);
             let cut_off = self.is_cut_off(wiper);
             let held = self.handle_held.get(wiper).copied().unwrap_or_default();
             let selector = self.selector_of(config, wiper);
@@ -171,7 +219,7 @@ impl WiperState {
             if !by_hand {
                 arm.handle = WiperStroke::None;
                 if !cut_off {
-                    *motion = arm.driven(config, selector, active, dt);
+                    *motion = arm.driven(config, selector, active, dt, slowdown);
                     continue;
                 }
                 // the isolating switch takes the supply of the park circuit too: it stops where it is, as the air does
@@ -188,10 +236,17 @@ impl WiperState {
 
 impl WiperArm {
     /// A stroke on the drive: out after the interval in the park position, back after the wait at the far end (`stepDriven`).
-    fn driven(&mut self, config: &Wipers, selector: i32, active: bool, dt: f64) -> WiperMotion {
+    fn driven(
+        &mut self,
+        config: &Wipers,
+        selector: i32,
+        active: bool,
+        dt: f64,
+        slowdown: f64,
+    ) -> WiperMotion {
         let pneumatic = config.drive == WiperDrive::Pneumatic;
         // an electric wiper finishes a stroke by the position it started it in, the air follows the switch at once
-        let scheme = scheme(
+        let mut scheme = scheme(
             config,
             if pneumatic {
                 selector
@@ -199,6 +254,9 @@ impl WiperArm {
                 self.working_position
             },
         );
+        if pneumatic && slowdown > 1.0 {
+            scheme.stroke_time *= slowdown;
+        }
         let mut motion = WiperMotion::default();
         self.out_timer += dt;
         self.park_timer += dt;
@@ -298,6 +356,15 @@ pub fn hold_wiper_handle(turn: &mut Turn<'_, '_>, wiper: usize, held: bool) -> C
         return Ok(false);
     };
     Ok(std::mem::replace(handle, held) != held)
+}
+
+/// [`crate::VehicleCommand::SetWiperReducer`]: the knob of the reducer of a pneumatic wiper (`SetReducer`).
+pub fn set_wiper_reducer(turn: &mut Turn<'_, '_>, wiper: usize, setting: f64) -> CommandResult {
+    let Some(reducer) = turn.state_mut().cab.wipers.reducers.get_mut(wiper) else {
+        return Ok(false);
+    };
+    let setting = setting.clamp(0.0, 1.0);
+    Ok(std::mem::replace(reducer, setting) != setting)
 }
 
 #[cfg(test)]
@@ -621,6 +688,84 @@ mod tests {
             held.update(&config, &FRONT, 0.02);
             reference.update(&config, &FRONT, 0.02);
             assert_eq!(held.position(0), reference.position(0));
+        }
+    }
+
+    /// Pneumatic wipers which move above 1.5 bar, with reducers of 5 bar.
+    fn reduced() -> (Wipers, WiperState) {
+        let (mut config, state) = common(WiperDrive::Pneumatic);
+        config.min_pressure = 1.5;
+        config.reducer_max_pressure = 5.0;
+        (config, state)
+    }
+
+    fn near(value: f64, wanted: f64, share: f64) {
+        assert!((value - wanted).abs() <= share * wanted, "{value} for {wanted}");
+    }
+
+    #[test]
+    fn the_reducer_sets_the_pressure_and_the_pressure_the_speed() {
+        let (config, mut state) = reduced();
+        let mut pressure = |setting, main| {
+            state.reducers[0] = setting;
+            state.drive_pressure(&config, 0, main)
+        };
+        assert_eq!(pressure(0.0, 8.0), 0.0);
+        near(pressure(0.001, 8.0), 1.85, 0.002);
+        near(stroke_slowdown(&config, pressure(0.001, 8.0)), 10.0, 0.02); // it moves, slowest
+        near(pressure(0.5, 8.0), 3.425, 1e-9);
+        assert_eq!(pressure(0.5, 2.0), 2.0); // never above the main reservoir
+        assert_eq!(pressure(1.0, 8.0), 5.0);
+        assert_eq!(stroke_slowdown(&config, 5.0), 1.0);
+        near(stroke_slowdown(&config, 3.25), 2.0, 1e-9);
+        near(stroke_slowdown(&config, 1.85), 10.0, 1e-9);
+        assert_eq!([1.8, 1.0].map(|bar| stroke_slowdown(&config, bar)), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_wiper_strokes_slower_with_its_reducer_turned_down_and_stands_with_it_closed() {
+        let time_to_end = |setting| {
+            let (config, mut state) = reduced();
+            state.reducers[0] = setting;
+            state.step_selector(&config, None, 3); // 0.5 s a stroke at the full outlet, after 0.5 s parked
+            let mut steps = 0;
+            while state.position(0) < 1.0 && steps < 2000 {
+                state.update(&config, &FRONT, 0.01);
+                steps += 1;
+            }
+            f64::from(steps) * 0.01
+        };
+        near(time_to_end(1.0), 1.0, 0.03);
+        near(time_to_end(1.4 / 3.15), 1.5, 0.03); // 3.25 bar: the stroke twice as long
+        assert!(time_to_end(0.0) >= 20.0);
+
+        let (config, mut state) = reduced();
+        state.step_selector(&config, None, 3);
+        state.reducers[1] = 0.0; // each has its own
+        run(&config, &mut state, &FRONT, 0.8, 0.02);
+        let stopped = state.position(0);
+        assert!(stopped > 0.0 && stopped < 1.0);
+        assert_eq!(state.position(1), 0.0);
+        state.reducers[0] = 0.0; // it stops where it is
+        run(&config, &mut state, &FRONT, 2.0, 0.02);
+        assert_eq!(state.position(0), stopped);
+    }
+
+    #[test]
+    fn without_a_reducer_the_knob_changes_nothing() {
+        let (mut config, mut state) = common(WiperDrive::Pneumatic);
+        assert_eq!(state.reducers, [1.0; WIPER_SWITCHES]);
+        state.reducers[0] = 0.1;
+        // one giving no more than the least pressure counts as none, nor has an electric wiper any
+        for (drive, min_pressure, reducer) in [
+            (WiperDrive::Pneumatic, 3.0, 0.0),
+            (WiperDrive::Pneumatic, 5.0, 5.0),
+            (WiperDrive::Electric, 0.0, 5.0),
+        ] {
+            (config.drive, config.min_pressure, config.reducer_max_pressure) = (drive, min_pressure, reducer);
+            assert!(!has_reducer(&config));
+            assert_eq!(state.drive_pressure(&config, 0, 8.0), 8.0);
+            assert_eq!(stroke_slowdown(&config, min_pressure + 0.1), 1.0);
         }
     }
 

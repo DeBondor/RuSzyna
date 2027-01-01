@@ -37,6 +37,11 @@ pub struct HandleParams {
     pub overload_max: f64,
     /// How fast the overcharge goes away, bar/s (`OPD`).
     pub overload_decrease: f64,
+    /// The overcharge an `MHZ_K5P` lets in by itself when it releases after a braking, bar; 0, none (`OMPAuto`).
+    pub release_overcharge: f64,
+    /// How fast an `MHZ_K5P` raises the pressure it sets when it releases, bar/s; 0, by the difference of the pressures
+    /// (`BPFillRate`).
+    pub release_rate: f64,
 }
 
 impl Default for HandleParams {
@@ -49,6 +54,8 @@ impl Default for HandleParams {
             filling_stroke: 0.0,
             overload_max: 1.0,
             overload_decrease: 0.002,
+            release_overcharge: 0.0,
+            release_rate: 0.0,
         }
     }
 }

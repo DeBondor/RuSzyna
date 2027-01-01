@@ -141,6 +141,9 @@ data! {
         pub braking: InductionBraking,
         /// The most power [kW] by the speed [km/h].
         pub max_power: Curve,
+        /// The share of the most power, from 0 to 1, by the voltage of the line [V] (`PvsU:`), level past its ends; empty, all of
+        /// it at any voltage. In the newer original only.
+        pub power_by_voltage: Curve,
         /// The frequency of the sound of the inverters by the speed, in the drive.
         pub frequencies: Vec<FrequencyPoint>,
         /// How many of `frequencies` there are, as given by `Size`.
@@ -269,6 +272,9 @@ data! {
         pub max_power: f64,
         /// The most current of the motors [A].
         pub max_current: f64,
+        /// The most power all the vehicles coupled in multiple take from the line together, their auxiliaries among it [kW]; 0, no
+        /// limit (`TrainPmax`). In the newer original only.
+        pub train_max_power: f64,
     }
 
     /// The electrodynamic brake of induction motors.
@@ -296,6 +302,16 @@ data! {
         pub losses: bool,
         /// The most force by the setting of the brake delays (`EimEDLevel:`).
         pub levels: ElectrodynamicLevels,
+        /// With some of the inverters out the others go on braking, each with its share of the force and of the power
+        /// (`EDInverterLoss=Proportional`); without it one inverter out takes the brake off the whole vehicle.
+        pub goes_on_with_inverters_out: bool,
+        /// The most force [kN] by the speed [km/h] (`EDFList:`), level past its ends, within `max_force` and `max_power`.
+        pub force_by_speed: Curve,
+        /// The most force of the vehicle with the limit the driver switches on [kN]; 0, there is no such switch (`EDLimitPN`).
+        pub driver_limit: f64,
+        /// Under this pressure of the brake pipe the braking is an emergency one, by the air alone [bar]; 0, the electrodynamic
+        /// brake works in it too (`EDEmergencyOff`).
+        pub emergency_pressure: f64,
     }
 
     /// The most force of the electrodynamic brake by the setting of the brake delays [kN]; 0, the most the brake has.
@@ -531,6 +547,7 @@ pub(super) fn induction(def: &mut FizDef, line: &Line) {
     line.set(&mut traction.force_drop, "a1");
     line.set(&mut traction.max_power, "Pmax");
     line.set(&mut traction.max_current, "Imax");
+    line.set(&mut traction.train_max_power, "TrainPmax");
     let braking = &mut motors.braking;
     line.set(&mut braking.max_force, "Fh");
     line.set(&mut braking.max_power, "Ph");
@@ -542,6 +559,17 @@ pub(super) fn induction(def: &mut FizDef, line: &Line) {
     line.set(&mut braking.recuperation_off, "RecupOff");
     line.not_negative(&mut braking.recuperation_max_voltage, "RecupVMax");
     line.set(&mut braking.losses, "EDLosses");
+    if let Some(loss) = line.text("EDInverterLoss") {
+        if loss.eq_ignore_ascii_case("proportional") {
+            braking.goes_on_with_inverters_out = true;
+        } else if !loss.eq_ignore_ascii_case("off") {
+            line.at().warning(format!(
+                "Engine: EDInverterLoss={loss}: expected Off or Proportional; Off is kept"
+            ));
+        }
+    }
+    line.not_negative(&mut braking.driver_limit, "EDLimitPN");
+    line.not_negative(&mut braking.emergency_pressure, "EDEmergencyOff");
     line.set(&mut motors.log_force, "eimclf");
     line.set(&mut inverter.count, "InvNo");
     line.set(&mut inverter.control_couplings, "InvCtrCplFlag");
@@ -673,6 +701,27 @@ pub(super) fn frequency_row(table: &mut Vec<FrequencyPoint>, row: &mut Row, line
         frequency: row.number(),
     };
     row.place(table, line, 33, |slot| *slot = point);
+}
+
+/// A row of `PvsU:`: the voltage of the line and the share of the power.
+pub(super) fn power_share_row(def: &mut FizDef, row: &mut Row) {
+    drive_curve_row(&mut def.induction.power_by_voltage, 1.0, row);
+}
+
+/// A row of `EDFList:`: the speed and the most force of the electrodynamic brake.
+pub(super) fn braking_force_row(def: &mut FizDef, row: &mut Row) {
+    drive_curve_row(&mut def.induction.braking.force_by_speed, f64::MAX, row);
+}
+
+fn drive_curve_row(curve: &mut Curve, most: f64, row: &mut Row) {
+    match row.numbers().as_slice() {
+        [argument, value, ..] if *argument >= 0.0 && *value >= 0.0 && *value <= most => {
+            curve.replace(*argument, *value);
+        }
+        _ => row
+            .at()
+            .warning("a row of PvsU: or EDFList: is left out, its numbers are missing or out of range"),
+    }
 }
 
 /// A row of `PmaxList:`

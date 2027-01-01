@@ -191,10 +191,21 @@ fn update(config: &fiz::Air, supply: &mut AirSupply, inputs: &Inputs, dt: f64) -
         switched: compressor.running != was_running,
         vented: false,
     };
+    let second_pressure = preset.min_factor * config.second_pressure;
+    compressor.second_running = config.second_pressure > 0.0
+        && compressor.running
+        && !locked
+        && !too_high
+        && (compressor.second_running || pressure < second_pressure);
     if !compressor.running {
         return outcome;
     }
 
+    let speed = if compressor.second_running {
+        2.0 * speed
+    } else {
+        speed
+    };
     let added = speed * (2.0 * max_pressure - pressure) / max_pressure;
     supply.compressed_volume += if by_engine {
         // the faster the engine, the more air; locked by the governor the compressor lets it out again

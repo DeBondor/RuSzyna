@@ -2,7 +2,7 @@
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/controllers.cpp (IsMainCtrlNoPowerPos and the others)
 //! What a position of a controller means. Everybody asks this, so it depends on the definition and the state alone.
 
-use rsz_vehicle_def::fiz::EimController;
+use rsz_vehicle_def::fiz::{EimController, UniversalEmergency};
 
 use crate::definition::VehicleDefinition;
 use crate::state::VehicleState;
@@ -44,6 +44,18 @@ pub fn emergency_positions(definition: &VehicleDefinition) -> i32 {
     i32::from(control.eim_controller == EimController::Elf && control.eim_main_emergency)
 }
 
+/// How many of the first positions of the universal controller are the emergency brake (`UniCtrlEmergencyPositions`).
+pub fn universal_emergency_positions(definition: &VehicleDefinition) -> i32 {
+    definition.fiz.control.universal_emergency_positions()
+}
+
+/// The universal controller stands in an emergency brake position which leaves the brake pipe charged: the brakes of the unit
+/// brake with all they have (`IsMainCtrlEmergencyLoop`).
+pub fn in_emergency_loop(definition: &VehicleDefinition, state: &VehicleState) -> bool {
+    state.controllers.main < universal_emergency_positions(definition)
+        && definition.fiz.control.universal.emergency == UniversalEmergency::Blending
+}
+
 /// The highest position of the master controller which gives no power (`MainCtrlNoPowerPos`).
 pub fn no_power(definition: &VehicleDefinition) -> i32 {
     let control = &definition.fiz.control;
@@ -78,7 +90,7 @@ pub fn power_position(definition: &VehicleDefinition, state: &VehicleState) -> i
 
 /// The master controller asks for the emergency brake (`IsMainCtrlEmergencyPos`).
 pub fn is_emergency(definition: &VehicleDefinition, state: &VehicleState) -> bool {
-    state.controllers.main < emergency_positions(definition)
+    state.controllers.main < emergency_positions(definition) + universal_emergency_positions(definition)
 }
 
 /// The position sent to the other vehicles of the train (`MainCtrlPosForCoupled`). The emergency brake itself reaches them

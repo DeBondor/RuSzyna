@@ -193,8 +193,11 @@ pub struct UnitInput {
     pub powered_axles: u32,
     /// The most the EP brake may decelerate it before the force goes to the others, m/s^2 (`edep`).
     pub max_ep_deceleration: f64,
-    /// The drive can brake: the line breaker is closed, a direction is set and all the inverters work.
+    /// The drive can brake: the line breaker is closed, a direction is set, and it isn't an emergency braking by the air alone.
     pub drive_ready: bool,
+    /// The share of its most force the inverters at work can brake with: 1 with all of them; with some out theirs, or none, by
+    /// the vehicle (`BrakingShare`).
+    pub ed_share: f64,
     /// The force of the drive at its present setting, kN, under zero in braking (`Fmax`).
     pub drive_force: f64,
     /// The same at a full setting, kN (`Fful`).
@@ -274,6 +277,13 @@ pub struct LeadInput {
     pub ai_driving: bool,
     /// The setting of that brake, 0 to 1 (`eim_localbrake`).
     pub local_brake: f64,
+    /// Its motors have a brake lever of their own (`SplitEDPneumaticBrake`), so a Traxx-like independent brake the AI sets goes
+    /// straight to the air.
+    pub ed_lever: bool,
+    /// Where the lever of the independent brake stands, 0 to 1 (`IndependentPosition`).
+    pub independent_position: f64,
+    /// The controller stands in an emergency brake position which leaves the brake pipe charged (`IsMainCtrlEmergencyLoop`).
+    pub controller_in_emergency: bool,
     /// The delay settings of its distributor.
     pub available_delays: BrakeDelays,
     /// The one set.

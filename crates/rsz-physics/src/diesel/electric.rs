@@ -12,7 +12,7 @@ use super::circuit_step::electric_circuit_step;
 use super::engine::is_digital;
 use super::generator::{self, GeneratorInput, RAISE_SPEED_BAND};
 use super::rows;
-use crate::controllers::field_shunting::{self, FieldShunting};
+use crate::controllers::field_shunting::{self, FieldShunting, ShuntButton};
 use crate::controllers::positions;
 use crate::controllers::rows::motor;
 use crate::definition::VehicleDefinition;
@@ -116,6 +116,7 @@ fn protect_excitation(definition: &VehicleDefinition, state: &mut VehicleState, 
         }
     }
     excitation.security_braking = config.security_excitation_off && braking;
+    excitation.security_idling = config.security_engine_idle && braking;
     if excitation.overspeed_tripped {
         state.traction.main.contactors.closed = false;
     }
@@ -372,6 +373,24 @@ fn control_field_shunting(turn: &mut Turn<'_, '_>, speed: f64, demand: &Demand, 
     } else if state.controllers.auto_relay {
         traction::shunt_field_relays_check(turn, speed, demand.position_ratio, demand.power, dt);
         return;
+    } else if definition.fiz.diesel_electric.current_relay.block > 0.0
+        && ShuntButton::of(definition).is_some()
+    {
+        // the driver's button: the current relay, picked up, opens the contactors the button closed, and the field is full again
+        let config = &definition.fiz.diesel_electric.current_relay;
+        let axles = f64::from(state.controllers.disconnector.powered_axles.max(1));
+        let current = state.traction.motor_current.abs() / axles;
+        let relay = &mut state.traction.shunt_current_relay;
+        if current >= config.block {
+            relay.blocked = true;
+        } else if current <= config.release {
+            relay.blocked = false;
+        }
+        if relay.blocked {
+            state.controllers.second = 0;
+        }
+        state.traction.shunt_resistance_timer = 0.0;
+        return;
     }
     // the driver sets it, or nobody: nothing is left waiting from the relays
     let relay = &mut state.traction.shunt_current_relay;
@@ -417,6 +436,7 @@ fn balance(turn: &mut Turn<'_, '_>, dt: f64) {
         towards_minimum: at_minimum,
         emergency: on_part,
         shunted: state.controllers.second > 0,
+        field_share: generator::field_share(config, state.controllers.second),
         at_set_speed: engine_rpm >= row.rpm - RAISE_SPEED_BAND,
         speed_shortfall: if governor.engaged {
             60.0 * governor.set_revolutions - engine_rpm
@@ -442,7 +462,7 @@ fn balance(turn: &mut Turn<'_, '_>, dt: f64) {
     let result = state.diesel.generator.update(config, &input);
     state.traction.motor_current = result.current;
     state.traction.engine_voltage = result.voltage;
-    // the moments of MotorParamTable include the efficiency of the transmission
+    // the moments of both kinds of motors include the efficiency of the transmission
     let force = f64::from(axles) * result.motor_moment * ratio * 2.0 / definition.wheel_diameter()
         * f64::from(direction);
     set_force(definition, state, force);

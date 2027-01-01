@@ -11,7 +11,7 @@ use rsz_events::crew::{Decision, Request};
 use rsz_physics::types::{Horns, Scope};
 use rsz_physics::{VehicleCommand as C, VehicleState};
 use rsz_vehicle::world::placing::{Order, Seat};
-use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, FizDef, HandleKind, LocalBrakeKind};
+use rsz_vehicle_def::fiz::{BrakeSystem, Couplings, EngineKind, FizDef, HandleKind, LocalBrakeKind};
 
 use crate::crews::Drivers;
 use crate::handover::release_controls;
@@ -380,6 +380,33 @@ fn the_reversers_of_the_train_are_as_that_of_who_sits_down() {
     yard.with(first, |driver, _| driver.flags.primary = false);
     yard.act(|around, drivers| drivers.sync_reversers(around, first));
     assert_eq!(reverser(&yard), -1);
+}
+
+/// Not so in the original: there the movement back and forth of the reverser leaves the trolley without an active cab.
+#[test]
+fn who_sits_down_on_a_trolley_keeps_its_cab() {
+    for (cab, direction) in [(1, 1), (1, 0), (-1, 1), (1, -1)] {
+        let mut yard = Yard::new(&track("line", 0.0, 1000.0, ""));
+        let id = yard.put("trolley", "line", 200.0, |fiz| {
+            fiz.engine.kind = EngineKind::WheelsDriven;
+            fiz.control.main_positions = 1;
+        });
+        yard.man(id, true);
+        let own = &mut yard.vehicles.fleet_mut().vehicle_mut(id).expect("there").state;
+        (own.cab.active, own.cab.occupied) = (cab, cab);
+        own.controllers.direction = direction;
+        own.controllers.direction_absolute = direction * cab;
+        yard.act(|around, drivers| drivers.sync_reversers(around, id));
+        let own = state(&yard, id);
+        assert_eq!(
+            (
+                own.cab.active,
+                own.controllers.direction,
+                own.controllers.direction_absolute
+            ),
+            (cab, direction, direction * cab)
+        );
+    }
 }
 
 #[test]

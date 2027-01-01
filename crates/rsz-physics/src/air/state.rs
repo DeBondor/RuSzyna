@@ -32,6 +32,8 @@ state! {
         pub allowed_locally: bool = true,
         /// The governor stopped it: the pressure went over the top and not yet under the bottom (`governorLock`).
         pub governor_locked: bool,
+        /// The second compressor helps it (`secondRunning`).
+        pub second_running: bool,
         /// How long it has had its power \[s\] (`powerTime`).
         pub power_time: f64,
         /// The position of the switch of its presets (`listPosition`).
