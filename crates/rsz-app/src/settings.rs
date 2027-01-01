@@ -10,6 +10,7 @@ use rsz_launcher_core::settings::{
 };
 use rsz_render::sky::Aerosol;
 use rsz_render::upscaling::Method;
+use rsz_sim::planet::PlanetSettings;
 use rsz_track::Buckling;
 use rsz_trees::TreeOptions;
 
@@ -98,6 +99,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     let own = &settings.graphics;
     let mut made = of_level(quality(settings));
     effects(own, &mut made);
+    made.globe = own.globe;
     fine::over(&own.fine, &mut made);
     if let Some(aliasing) = own.anti_aliasing {
         made.anti_aliasing = match aliasing {
@@ -178,6 +180,10 @@ pub fn within_card(
 pub fn loading(wish: crate::content::Wish, settings: &Settings) -> crate::content::Wish {
     crate::content::Wish {
         no_winter: !settings.graphics.winter_textures,
+        planet: PlanetSettings {
+            enabled: settings.graphics.globe,
+            ..PlanetSettings::default()
+        },
         making: making(&settings.graphics),
         buckling: wish.buckling.or(Some(buckling(&settings.realism.fine))),
         ..wish
@@ -267,6 +273,7 @@ pub fn reach(settings: &Settings) -> Reach {
         |level| rsz_render::Settings::of(level_of(level)).nature,
     );
     reach.grass = (graphics.grass_everywhere && nature.grass).then_some(f64::from(nature.grass_reach));
+    reach.far = graphics.far_terrain;
     reach.animals = fine::animals(&graphics.fine, quality(settings));
     reach.air = Air {
         altitude: graphics.altitude as f32,

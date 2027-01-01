@@ -465,6 +465,11 @@ fn the_trees_of_the_original() {
     assert!(graphics.trees_for_flat && graphics.tree_translucency && graphics.tree_detail);
     assert!(graphics.tree_simple_shadows && graphics.tree_fade && !graphics.tree_wind);
     assert_eq!(import_of("treegenx.season soon\n").tree_season, TreeSeason::Auto);
+    assert!(!graphics.far_terrain && !graphics.globe);
+    let far = import_of("gfx.terrain.far yes\n");
+    assert!(far.far_terrain && !far.globe);
+    let round = import_of("world.planet yes\ngfx.terrain.far no\n");
+    assert!(round.globe && !round.far_terrain);
     assert!(graphics.winter_textures && !import_of("seasons.wintertextures no\n").winter_textures);
     assert_eq!(
         import_of("vsync yes\n").tree_leaves,

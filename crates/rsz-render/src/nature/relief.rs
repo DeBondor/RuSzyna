@@ -46,7 +46,7 @@ struct TileData {
 const SLOT: usize = 512;
 
 /// The textures begin anew after so many metres, as long as a pack of squares is in the files: sizes which divide it are seamless.
-const PERIOD: f64 = 4000.0;
+pub(super) const PERIOD: f64 = 4000.0;
 
 const LAYERS: &[ArrayKind] = &[
     ArrayKind {
@@ -205,7 +205,7 @@ fn stride_at(cells: usize, distance: f32, finest: f32) -> usize {
     stride
 }
 
-fn sampler(gpu: &Gpu, mode: wgpu::AddressMode, anisotropy: u16) -> wgpu::Sampler {
+pub(super) fn sampler(gpu: &Gpu, mode: wgpu::AddressMode, anisotropy: u16) -> wgpu::Sampler {
     gpu.device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("ground"),
         address_mode_u: mode,

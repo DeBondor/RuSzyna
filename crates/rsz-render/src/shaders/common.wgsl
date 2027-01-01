@@ -74,7 +74,7 @@ struct Frame {
     // from the place to boxes without rain, which reach from -1 to 1
     shelters: array<mat4x4f, 4>,
     // scale of the projection up the picture; the slope of a pixel, so that at a distance d along the view it is d times that wide;
-    // the finest level of scene_copy, for whoever reads it with levels
+    // the finest level of scene_copy, for whoever reads it with levels; 1 / the radius of the globe up to the camera
     lens: vec4f,
     // small shadows where things touch: length of a ray, how far away there are any, steps towards the sun, steps towards a lamp;
     // lamps a pixel looks to, the part of a step the rays begin with
@@ -106,6 +106,28 @@ const GROUND_ALBEDO = 0.1;
 @group(0) @binding(12) var sky_table: texture_2d_array<f32>;
 // the face of the moon, and the light of the lamps at the head of a train
 @group(0) @binding(16) var light_pictures: texture_2d_array<f32>;
+
+// where a place from the camera lies on the globe: as far along the ground as on the plane of the scenery, and lower by the square of the
+// way. Whatever is drawn farther away than some hundred metres goes through it, so things which lie on each other stay so (globe.rs)
+fn on_globe(place: vec3f) -> vec3f {
+    if (!WITH_GLOBE) {
+        return place;
+    }
+    let curve = frame.lens.w;
+    let along = dot(place.xz, place.xz);
+    let angle = min(along * curve * curve, 1.0);
+    let fall = 0.5 * (1.0 - angle / 12.0);
+    let wide = (1.0 - angle / 6.0 * (1.0 - angle / 20.0)) * (1.0 + place.y * curve);
+    return vec3f(place.x * wide, place.y * (1.0 - angle * fall) - along * curve * fall, place.z * wide);
+}
+
+// a place on the globe with its height over the ground again, for the air, which lies on the globe too
+fn off_globe(place: vec3f) -> vec3f {
+    if (!WITH_GLOBE) {
+        return place;
+    }
+    return vec3f(place.x, place.y + 0.5 * frame.lens.w * dot(place.xz, place.xz), place.z);
+}
 
 fn luminance(colour: vec3f) -> f32 {
     return dot(colour, vec3f(0.2126, 0.7152, 0.0722));
@@ -208,7 +230,8 @@ fn plain_fog(direction: vec3f, far: f32, haze: f32) -> vec4f {
 }
 
 // a surface as it is seen through the air between it and the camera
-fn through_air(colour: vec3f, place: vec3f) -> vec3f {
+fn through_air(colour: vec3f, on_it: vec3f) -> vec3f {
+    let place = off_globe(on_it);
     let far = length(place);
     if (far < 1.0) {
         return colour;
@@ -226,7 +249,8 @@ fn through_air(colour: vec3f, place: vec3f) -> vec3f {
 }
 
 // what the air leaves of a light far away
-fn air_share(place: vec3f) -> f32 {
+fn air_share(on_it: vec3f) -> f32 {
+    let place = off_globe(on_it);
     let far = max(length(place), 1e-3);
     let depth = fog_depth(place.y / far, far, frame.fog.x, frame.fog.z);
     return exp(-(depth.x + depth.y));

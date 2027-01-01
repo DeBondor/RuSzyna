@@ -7,6 +7,7 @@ use crate::buffers::Growing;
 use crate::collect::{Collector, Eye};
 use crate::effects::{Effects, Look};
 use crate::frame::Frame;
+use crate::globe::on_globe;
 use crate::gpu::Gpu;
 use crate::laps::Laps;
 use crate::lights::{self, Clusters, LampData};
@@ -178,6 +179,7 @@ pub(super) fn collect(
     eye: &Eye<'_>,
     mut lamps: Vec<LampData>,
     settings: &Settings,
+    curve: f32,
     first: bool,
     laps: &mut Laps,
 ) {
@@ -215,6 +217,13 @@ pub(super) fn collect(
     laps.lap("sorting");
     lamps.append(&mut collector.lamps);
     lights::choose(&mut lamps, settings.lamps);
+    if curve > 0.0 {
+        // what they light is drawn where it lies on the globe
+        for lamp in &mut lamps {
+            let place = on_globe(lamp.place(), curve).to_array();
+            lamp.place_range[..3].copy_from_slice(&place);
+        }
+    }
     collector.lamps = lamps;
 }
 

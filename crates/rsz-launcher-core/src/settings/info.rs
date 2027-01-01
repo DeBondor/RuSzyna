@@ -140,6 +140,8 @@ pub(super) const SETTINGS: &[Entry] = &[
     ),
     advanced("graphics.grass_everywhere", Kind::Switch),
     advanced("graphics.trees_for_flat", Kind::Switch),
+    advanced("graphics.far_terrain", Kind::Switch),
+    advanced("graphics.globe", Kind::Switch),
     advanced("graphics.winter_textures", Kind::Switch),
     advanced(
         "graphics.tree_season",

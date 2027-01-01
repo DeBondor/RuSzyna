@@ -11,6 +11,7 @@ shaders, and there is no picture in it. The parts:
 | `classic.rs` | grass for old sceneries of plain triangles, and for their crossed pictures of grass |
 | `cache.rs`, `shelf.rs` | the squares on the card; the textures of their materials side by side in arrays |
 | `relief.rs`, `ground.wgsl` | draws the ground |
+| `far.rs`, `far.wgsl` | the ground beyond that, up to the horizon |
 | `sowing.rs`, `meadow.rs`, `sow.wgsl`, `blade.wgsl` | which plants to look at, sowing and drawing them |
 | `press.rs`, `press.wgsl` | grass bent by trains, wheels and feet |
 | `wind.rs`, `gust.wgsl`, `surface.wgsl` | gusts, swaying trees; with `Weather::gusts` the field is that of the simulation, and what falls goes faster in a gust too |
@@ -50,6 +51,15 @@ let frame = Frame { nature: NatureInput { tiles: &tiles, kinds: &kinds, ..Nature
   The light comes from a picture of all normals, whatever the mesh. Skirts hide what is left between squares of different spacing.
 - Up to eight materials on a square, with normals and gloss, or occlusion, roughness and metal; 128 in a scenery.
 - `Ground::keep_away` takes the grass off tracks and roads, thinning out towards them.
+
+### Up to the horizon
+
+`FarTile` is a mesh of ground made by the application (`rsz_scenery::far`), with up to eight materials painted over it and 32 parts. In every frame
+`NatureInput::far` names all tiles which are to stay on the card, `shown` the parts of each to draw. There is no far plane to move: the depth is
+reversed and its far plane lies in infinity, so a place 100 km away takes nothing from the precision of what is near. Parts in `under` lie beneath near
+ground: their depth is that of a place 1.4 times as far, so near ground always hides them, however the two heights differ, and they show only
+through its gaps. Far ground takes fog, the light of the sun and the shade of clouds like all ground; it casts no shadow. The pipelines are made
+when the first tile comes.
 
 ## Grass and crops
 

@@ -110,11 +110,12 @@ fn land_point(index: u32) -> LandPoint {
 @vertex
 fn vs_ground(@builtin(vertex_index) index: u32) -> Land {
     let point = land_point(index);
+    let place = on_globe(point.place);
     var out: Land;
-    out.clip = frame.clip * vec4f(point.place, 1.0);
-    out.place = point.place;
+    out.clip = frame.clip * vec4f(place, 1.0);
+    out.place = place;
     out.local = point.local;
-    out.last = (frame.last_clip * vec4f(point.place + frame.camera_move.xyz, 1.0)).xyw;
+    out.last = (frame.last_clip * vec4f(on_globe(point.place + frame.camera_move.xyz), 1.0)).xyw;
     return out;
 }
 
@@ -126,7 +127,7 @@ struct LandCast {
 @vertex
 fn vs_ground_cast(@builtin(vertex_index) index: u32) -> LandCast {
     let point = land_point(index);
-    let clip = land_view.clip * vec4f(point.place, 1.0);
+    let clip = land_view.clip * vec4f(on_globe(point.place), 1.0);
     return LandCast(vec4f(clip.xy, max(clip.z, 0.0), clip.w), point.local);
 }
 

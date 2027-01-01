@@ -47,3 +47,5 @@ override BARE: bool = false;
 override MILD: bool = false;
 // no lamp is lit in this frame
 override UNLIT: bool = false;
+// the scenery lies on a globe
+override WITH_GLOBE: bool = false;

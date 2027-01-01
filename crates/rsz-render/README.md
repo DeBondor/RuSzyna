@@ -177,6 +177,7 @@ the program of the card.
 | `LAMP_SHADOWS`, `DARKNESS`, `CAB_LIGHT` | `lamp_shade`, `darkness`, `cab_ambient`, `cab_reflection`, `cab_share` | `lamps/surface.wgsl` | uniform 4, `lamp_shadow_maps`, `dark_maps`, `cab_map` |
 | `GLASS` | `glass` | `windscreen/surface.wgsl` | uniform 5, `glass_maps` |
 | `CONTACT` | `contact_of_sun`, `contact_of_lamp` | `contact/surface.wgsl` | `scene_depth`, `Frame::contact` |
+| `GLOBE` | `on_globe`, `off_globe` | `common.wgsl` | `Frame::lens` |
 | `LINE_DUST` | `dusty` | `dust/amount.wgsl`, `dust/surface.wgsl` | `Uniform::LineDust`, `Frame::line_dust` |
 
 The fog function serves transparent things too. A buffer of zeros must mean "nothing": it is
@@ -193,6 +194,14 @@ The fragment stage reads 5 + 15 + 6 = 26 textures, 7 samplers, 9 uniform and 2 s
 of the 8 every card has; a test counts them. More than 16 textures are not promised by WebGPU, though every card for DirectX 12,
 Vulkan on a computer or Metal takes them. A card which does not (`Gpu::takes_effects`) gets the files of `shaders/nothing`, whose
 functions must have the same heads as the real ones: a test compares them. `GpuOptions::modest` makes any card such a one.
+
+### A scenery on a globe
+
+With `Settings::globe` and a radius in `Frame::globe` the vertex programs of ground, rails, models, people, wires and lamps lay each corner on a
+globe around the camera (`src/globe.rs`): under the camera nothing changes, and a place `d` away lies `d² / 2r` lower. The application goes on giving
+places on the plane, and things which lie on each other stay so. Culling and the pyramid of the depth count with the same places.
+`Sky::north` turns the sun, the moon and the stars to the north of the globe. Blades of grass, particles, the maps of what is over the ground near
+the camera and the normals stay as on the plane, where the difference is less than a centimetre or half of a degree. `tests/far.rs`.
 
 ### Adding an effect
 

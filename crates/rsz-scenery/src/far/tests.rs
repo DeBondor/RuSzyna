@@ -161,6 +161,50 @@ fn a_tile_stands_in_until_its_quarters_are_made() {
 }
 
 #[test]
+fn the_quarters_stand_in_until_their_tile_is_made() {
+    let mut far = far(20_000.0);
+    let (none, camera) = (DrawnSections::default(), at(10_000.0, 150.0, 10_000.0));
+    // nobody makes a tile with near ground in it: there are its quarters from the beginning
+    let mut near = DrawnSections::around(camera, 2_000.0);
+    near.mark_square(((camera.x / CELL).floor() as i32, (camera.z / CELL).floor() as i32));
+    settle(&mut far, camera, &near);
+    // the camera goes up so far that only the coarsest tiles are wanted, which nobody has made
+    let above = at(10_000.0, 300_000.0, 10_000.0);
+    let walk = far.walk(above, &none, ALL);
+    assert!(
+        walk.pieces
+            .iter()
+            .all(|piece| piece.tile.level() > COARSEST_LEVEL)
+    );
+    let wanted: Vec<TileId> = walk.requests.iter().map(|request| request.tile).collect();
+    assert!(wanted.iter().all(|tile| tile.level() == COARSEST_LEVEL));
+    // the land touches the edges of its neighbours too, which are made and have nothing to draw
+    let around_camera = |tile: &TileId| {
+        let low = corner_of(*tile);
+        let high = low + DVec2::splat(side_of(tile.level()));
+        let place = DVec2::new(camera.x, camera.z);
+        place.cmpge(low).all() && place.cmplt(high).all()
+    };
+    assert!(
+        wanted
+            .iter()
+            .any(|tile| around_camera(tile) && far.made(*tile).is_none())
+    );
+    for x in (0..20_000).step_by(700) {
+        for z in (0..20_000).step_by(700) {
+            let point = DVec2::new(CORNER + f64::from(x) + 3.0, CORNER + f64::from(z) + 3.0);
+            let count = over(&far, &walk, point);
+            // what was near ground may be missing
+            let is_near = near.covers(point, point + DVec2::ONE);
+            assert!(count == 1 || is_near && count == 0, "{x} {z}: {count}");
+        }
+    }
+    let (walk, _) = settle(&mut far, above, &none);
+    assert!(!walk.pieces.is_empty());
+    assert!(walk.pieces.iter().all(|piece| wanted.contains(&piece.tile)));
+}
+
+#[test]
 fn a_task_is_given_no_more_often_than_asked_and_the_views_of_a_picture_share_them() {
     let mut far = far(20_000.0);
     let none = DrawnSections::default();

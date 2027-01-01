@@ -85,7 +85,7 @@ impl FrameData {
         let (width, height) = (size.0 as f32, size.1 as f32);
         self.size = Vec4::new(width, height, 1.0 / width, 1.0 / height);
         let scale = view.projection.y_axis.y;
-        self.lens = Vec4::new(scale, 2.0 / (scale * height), self.lens.z, 0.0);
+        self.lens = Vec4::new(scale, 2.0 / (scale * height), self.lens.z, view.curve);
     }
 
     /// The air, the clouds and what falls.

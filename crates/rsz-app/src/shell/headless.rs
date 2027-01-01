@@ -347,7 +347,9 @@ fn settle(game: &mut Game, target: &Offscreen, tools: &mut Tools) -> bool {
             return false;
         }
         game.frame(&target.target(), FRAME, &[]);
-        let waiting = game.play().map_or(0, |play| play.stage.progress().1);
+        let waiting = game.play().map_or(0, |play| {
+            play.stage.progress().1 + usize::from(play.stage.waits_for_far_ground())
+        });
         let busy = game.renderer().resources.holdings().busy || game.stats().uploaded > 0;
         calm = if waiting == 0 && !busy { calm + 1 } else { 0 };
         if calm > 12 {

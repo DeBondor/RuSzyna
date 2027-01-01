@@ -51,6 +51,8 @@ switches! {
     CONTACT = 13,
     /// `plant_shade`.
     PLANTS = 14,
+    /// `on_globe`.
+    GLOBE = 15,
     /// `dusty`.
     LINE_DUST = 16,
 }

@@ -286,6 +286,22 @@ impl Growth {
         self.gather();
     }
 
+    /// Whether a square of a kilometre has ground of heights.
+    pub fn has_heights(&self, square: Square) -> bool {
+        self.squares.iter().any(|own| own.contains_key(&square))
+    }
+
+    /// Whether ground of heights in a square of a kilometre isn't made, neither as a whole nor in small ones.
+    pub fn waits_for(&self, square: Square) -> bool {
+        let is_there = |piece: Piece| matches!(self.held.get(&piece), Some(Held::There(_) | Held::Empty));
+        (0..).zip(&self.squares).any(|(map, own)| {
+            own.get(&square).is_some_and(|tiles| {
+                !is_there(Piece::Large(map, square))
+                    && !tiles.iter().all(|key| is_there(Piece::Small(map, *key)))
+            })
+        })
+    }
+
     /// Whether something is still being made.
     pub fn is_waiting(&self) -> bool {
         self.held.values().any(|held| matches!(held, Held::Asked))

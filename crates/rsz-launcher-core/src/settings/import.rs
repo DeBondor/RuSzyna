@@ -266,6 +266,8 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
     );
     take("graphics.reflections", switch("gfx.envmap.enabled"));
     take("graphics.trees_for_flat", switch("treegenx.classic"));
+    take("graphics.far_terrain", switch("gfx.terrain.far"));
+    take("graphics.globe", switch("world.planet"));
     take("graphics.winter_textures", switch("seasons.wintertextures"));
     // the original takes any other word for the first
     let season = ini.word("treegenx.season").map(|season| {

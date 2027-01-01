@@ -399,6 +399,10 @@ sections! {
         grass_everywhere: bool = false,
         /// Old flat trees are drawn as generated ones.
         trees_for_flat: bool = false,
+        /// The ground goes on beyond the near one up to the horizon, coarser the farther it is.
+        far_terrain: bool = false,
+        /// The scenery lies on a globe: far things sink behind the horizon, and the sun stands as it does where the camera is.
+        globe: bool = false,
         /// In winter the textures of winter are taken. Otherwise it is the autumn with the snow on it, and the spring from February.
         winter_textures: bool = true,
         /// The time of the year of the generated trees.

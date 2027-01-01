@@ -36,6 +36,8 @@ pub struct Sky {
     pub snow: bool,
     /// Height of the land over the sea, metres.
     pub altitude: f32,
+    /// How far the north of the earth is turned from the `z` of the world towards its `x`, radians: for a scenery on a globe.
+    pub north: f32,
 }
 
 impl Default for Sky {
@@ -55,6 +57,7 @@ impl Default for Sky {
             aerosol: Aerosol::Rural,
             snow: false,
             altitude: 200.0,
+            north: 0.0,
         }
     }
 }
@@ -62,7 +65,12 @@ impl Default for Sky {
 impl Sky {
     /// The bodies on this sky.
     pub fn bodies(&self) -> Bodies {
-        Bodies::at(self.moment, self.place, f64::from(self.temperature))
+        let bodies = Bodies::at(self.moment, self.place, f64::from(self.temperature));
+        if self.north == 0.0 {
+            bodies
+        } else {
+            bodies.turned(self.north)
+        }
     }
 
     fn air(&self) -> Air {

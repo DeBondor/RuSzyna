@@ -28,7 +28,7 @@ use crate::sound::Sound;
 use crate::stage::figures::Look;
 use crate::stage::lights::Around;
 use crate::stage::pick::{Picked, into_box};
-use crate::stage::{Reach, Stage, people, sky};
+use crate::stage::{Reach, Stage, globe, people, sky};
 use crate::world::runner::{Happened, Order, Runner};
 use crate::world::running::facts::steps::Mark;
 use crate::world::scene::{Looked, PlayerScene, Scene, Usable};
@@ -923,6 +923,15 @@ impl Play {
         let weather = sky::weather(&scene.weather, self.shot.position, self.stage.shelters());
         let effects = self.stage.effects();
         let emitters = effects.emitters();
+        let mut over = sky::sky_as(
+            &scene.weather,
+            renderer.settings().look.fixed_daylight,
+            self.stage.air(),
+        );
+        let planet = self.stage.content().planet.filter(|_| renderer.settings().globe);
+        if let Some(planet) = &planet {
+            over = globe::sky(planet, self.shot.position, over);
+        }
         let picture = Picture {
             camera: Camera {
                 position: self.shot.position,
@@ -939,11 +948,8 @@ impl Play {
             time: self.time,
             elapsed: seconds as f32,
             stands: scene.pace.paused || scene.pace.speed == 0.0,
-            sky: sky::sky_as(
-                &scene.weather,
-                renderer.settings().look.fixed_daylight,
-                self.stage.air(),
-            ),
+            sky: over,
+            globe: planet.map(|planet| globe::radius(&planet, self.shot.position)),
             fog: sky::fog(&scene.weather),
             weather,
             shade: OPEN,

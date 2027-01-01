@@ -60,8 +60,8 @@ fn vs_wire(wire: Wire, @builtin(vertex_index) number: u32) -> WireShown {
     let side = f32(index & 1u) * 2.0 - 1.0;
     let place = mix(a, b, along);
     let nearest = wire.to_nearest.w;
-    let ca = frame.clip * vec4f(a, 1.0);
-    let cb = frame.clip * vec4f(b, 1.0);
+    let ca = frame.clip * vec4f(on_globe(a), 1.0);
+    let cb = frame.clip * vec4f(on_globe(b), 1.0);
     let pa = ca.xy / ca.w * frame.size.xy * 0.5;
     let pb = cb.xy / cb.w * frame.size.xy * 0.5;
     let run = pb - pa;
@@ -75,8 +75,8 @@ fn vs_wire(wire: Wire, @builtin(vertex_index) number: u32) -> WireShown {
     // half a pixel more on each side for the soft edge
     let reach = max(half_pixels, 0.5) + 0.75;
     out.clip = vec4f(clip.xy + normal * side * reach / (frame.size.xy * 0.5) * clip.w, clip.zw);
-    out.place = place;
-    out.last = (frame.last_clip * vec4f(place + frame.camera_move.xyz, 1.0)).xyw;
+    out.place = on_globe(place);
+    out.last = (frame.last_clip * vec4f(on_globe(place + frame.camera_move.xyz), 1.0)).xyw;
     out.across = vec2f(side * reach, 1.0) * clip.w;
     out.half_pixels = half_pixels;
     out.colour = vec4f(wire.colour.rgb, nearest);

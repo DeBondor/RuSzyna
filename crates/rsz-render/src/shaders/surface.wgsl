@@ -130,7 +130,7 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
     let instance = instances[order[index]];
     var out: Shown;
     let at = corner_of(corner, instance);
-    let place = move_point(instance.now, at.position);
+    let place = on_globe(move_point(instance.now, at.position));
     out.clip = frame.clip * vec4f(place, 1.0);
     out.place = place;
     out.normal = turn_normal(instance.now, at.normal);
@@ -140,7 +140,7 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
         // red and green are in the place in the texture, the root of blue is where the texture would run to
         out.tangent = vec4f(turn(instance.now, vec3f(1.0, 0.0, 0.0)), corner.tangent.x * corner.tangent.x);
     }
-    out.last = (frame.last_clip * vec4f(move_point(instance.last, at.last), 1.0)).xyw;
+    out.last = (frame.last_clip * vec4f(on_globe(move_point(instance.last, at.last)), 1.0)).xyw;
     out.colour = instance.colour;
     out.fade_emission = vec2f(instance.fade, instance.emission);
     out.flags = instance.flags;
@@ -151,7 +151,7 @@ fn vs_model(corner: Corner, @builtin(instance_index) index: u32) -> Shown {
 // `vs_model`, for the depth has to be the same to the last bit
 @vertex
 fn vs_laid(@location(0) position: vec3f, @builtin(instance_index) index: u32) -> @invariant @builtin(position) vec4f {
-    return frame.clip * vec4f(move_point(instances[order[index]].now, position), 1.0);
+    return frame.clip * vec4f(on_globe(move_point(instances[order[index]].now, position)), 1.0);
 }
 
 // ---- people
@@ -175,7 +175,7 @@ fn bone(first: u32, corner: SkinCorner) -> array<vec4f, 3> {
 
 fn person(corner: SkinCorner, instance: Instance) -> vec4f {
     let palette = bones[instance.bones + corner.bones.w];
-    let place = move_point(instance.now, move_point(bone(instance.bones + REGIONS, corner), corner.position));
+    let place = on_globe(move_point(instance.now, move_point(bone(instance.bones + REGIONS, corner), corner.position)));
     // what is not worn goes to one point, so nothing is drawn of it
     return vec4f(select(vec3f(0.0), place, palette.a > 0.5), palette.a);
 }
@@ -192,7 +192,7 @@ fn vs_person(corner: SkinCorner, @builtin(instance_index) index: u32) -> Shown {
     out.normal = turn_normal(instance.now, turn(now, corner.normal));
     out.tangent = vec4f(1.0, 0.0, 0.0, 1.0);
     out.uv = vec2f(0.0);
-    out.last = (frame.last_clip * vec4f(move_point(instance.last, move_point(last, corner.position)), 1.0)).xyw;
+    out.last = (frame.last_clip * vec4f(on_globe(move_point(instance.last, move_point(last, corner.position))), 1.0)).xyw;
     out.colour = vec4f(bones[instance.bones + corner.bones.w].rgb, 0.5);
     out.fade_emission = vec2f(instance.fade, 0.0);
     out.flags = instance.flags;
@@ -224,7 +224,7 @@ fn pressed(clip: vec4f) -> vec4f {
 fn vs_cast(corner: Corner, @builtin(instance_index) index: u32) -> Cast {
     let instance = instances[order[index]];
     var out: Cast;
-    out.clip = pressed(pass_view.clip * vec4f(move_point(instance.now, corner_of(corner, instance).position), 1.0));
+    out.clip = pressed(pass_view.clip * vec4f(on_globe(move_point(instance.now, corner_of(corner, instance).position)), 1.0));
     out.uv = corner.uv;
     out.fade = instance.fade;
     return out;
@@ -232,7 +232,7 @@ fn vs_cast(corner: Corner, @builtin(instance_index) index: u32) -> Cast {
 
 @vertex
 fn vs_cast_laid(@location(0) position: vec3f, @builtin(instance_index) index: u32) -> @builtin(position) vec4f {
-    return pressed(pass_view.clip * vec4f(move_point(instances[order[index]].now, position), 1.0));
+    return pressed(pass_view.clip * vec4f(on_globe(move_point(instances[order[index]].now, position)), 1.0));
 }
 
 @vertex

@@ -132,6 +132,8 @@ const GROUPS: &[(&str, &[Group])] = &[
                 Some("settings.group.trees"),
                 &[
                     "graphics.trees_for_flat",
+                    "graphics.far_terrain",
+                    "graphics.globe",
                     "graphics.tree_season",
                     "graphics.tree_leaves",
                     "graphics.tree_detail",

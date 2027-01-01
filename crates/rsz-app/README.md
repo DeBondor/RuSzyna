@@ -183,6 +183,14 @@ still; in the original they shake as well. The setting `general.cab_shake` goes 
 - **Disconnectors** of an overhead line (`stage::line::levers`) have a blade each, drawn apart from the pole: it goes over in 1.5 s. One points at it
   from as far as one sees it, the label says how it stands and what a click does, and the click is `Action::Disconnector`, also of a guest in a session.
 - **Ground of heights** is `rsz_render::nature::GroundTile`: squares of 250 m nearer than 700 m, of a kilometre beyond. The feet walk on the same heights.
+- **Ground up to the horizon** (`stage::far`) is `graphics.far_terrain`, off by default as in the original. A thread makes its heights once the scenery is there,
+  from the files of terrain (`_ter.scm`, `.txtf`) or the ground of heights, and keeps them in `cache/far` of the player; sceneries with their ground
+  in other files have none. Tiles are made on the threads of the stage. Which parts are drawn is worked out anew when the camera has gone 20 m, a square
+  of near ground came or went, or a tile came. Far ground is left out where all nine squares around a place are drawn from near; under the
+  outermost squares it lies behind them, so nothing shows through where the two meet.
+- **A globe** (`stage::globe`) is `graphics.globe`, off by default. The world stays on the plane; the renderer lays the picture on the globe of
+  `Content::planet`, and the sun, the moon and the stars are those of the place of the camera. Each player of a session has the own wish, and
+  it counts from the next loading. What is under the pointer and the names over heads go by the plane: 1 m of height at 4 km.
 - **Grass in every scenery** is `graphics.grass_everywhere`, off by default as in the original. Trees sway by the names of their models.
 - **Generated trees** (`content::trees`, the crate `rsz-trees`). A model named `treegenx/<species>_h<height>_<form>_v<number>` has no file: all such trees
   of a scenery are grown while it loads, on all processors, and kept in `cache/trees` of the player, 256 MB at most; the stage reads

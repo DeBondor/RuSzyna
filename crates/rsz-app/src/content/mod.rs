@@ -35,6 +35,7 @@ use rsz_model::Conditions;
 use rsz_scenery::heightmap::Heightmap;
 use rsz_scenery::{Entry, Header, Item, LineLook, Lines, Model, Name, Node, Traction};
 use rsz_sim::load::start::{Asked, Settings};
+use rsz_sim::planet::{Planet, PlanetSettings};
 use rsz_text::{Diagnostics, Location, Severity};
 use rsz_track::Network;
 use rsz_track::look::{Look, SleeperKind, Sleepers, Sources};
@@ -91,6 +92,8 @@ pub struct Wish {
     pub no_winter: bool,
     /// Bytes of the ground kept in memory, if not the usual.
     pub ground_in_memory: Option<usize>,
+    /// The globe the scenery lies on, if the player wants one.
+    pub planet: PlanetSettings,
     /// Which tracks buckle in the heat. None: as the player has set it, and for a guest and a saved drive it is told.
     pub buckling: Option<rsz_track::Buckling>,
     /// What the player chose for how it is made.
@@ -149,6 +152,7 @@ impl Wish {
             temperature: self.temperature,
             now: self.now,
             script_data: self.script_data.clone(),
+            planet: self.planet,
             rail_joints: self.making.rail_joints,
             buckling: self.buckling.unwrap_or_default(),
             ..Default::default()
@@ -232,6 +236,8 @@ pub struct Content {
     pub along: Found,
     /// The profiles of rails, by their names, and the usual one where the installation has it.
     pub profiles: HashMap<Name, RailProfile>,
+    /// The globe the scenery lies on. Nothing for a flat one.
+    pub planet: Option<Planet>,
     /// The trains, and the vehicles by themselves.
     pub trains: Vec<TrainEntry>,
     /// Finds materials.
@@ -358,6 +364,7 @@ impl Content {
         let trains = take_trains(&entries);
         let wires = take_wires(&entries);
         let weather = setup(wish, &header, &entries);
+        let planet = Planet::new(&wish.planet, &header);
         let named = entries
             .iter()
             .chain(&classic)
@@ -453,6 +460,7 @@ impl Content {
             conditions,
             no_winter: wish.no_winter,
             making: wish.making,
+            planet,
             seed: wish.seed,
             diagnostics,
             report: Report::default(),

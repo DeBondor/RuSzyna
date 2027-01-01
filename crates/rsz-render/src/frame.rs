@@ -53,6 +53,9 @@ pub struct Frame<'a> {
     /// The picture has nothing to do with the last one: a cut of the camera, another vehicle, the end of loading. Nothing of the last
     /// frames is blended in, and nothing moved.
     pub cut: bool,
+    /// The scenery lies on a globe with this radius up to its height 0, metres; all places are those on its plane. It counts only with
+    /// [`Settings::globe`](crate::Settings::globe).
+    pub globe: Option<f64>,
     /// Correction of the exposure, in steps of twice the light.
     pub exposure: f32,
     /// For ambient occlusion, reflections, motion blur.
@@ -92,6 +95,7 @@ impl Default for Frame<'_> {
             avatars: &[],
             overlay: None,
             cut: false,
+            globe: None,
             exposure: 0.0,
             picture: PictureInput::default(),
             upscaling: UpscalingInput::default(),

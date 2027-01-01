@@ -6,6 +6,8 @@
 
 use glam::{DMat4, DQuat, DVec3, Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
 
+use crate::globe::on_globe;
+
 /// Where the picture is taken from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
@@ -170,6 +172,8 @@ pub struct View {
     pub jitter: Vec2,
     /// Where in the clip space the way the camera looks is, with the jitter: 0 unless the picture is off its middle.
     pub ahead: Vec2,
+    /// 1 over the radius of the globe the scenery lies on, up to the camera; 0 for a plane.
+    pub curve: f32,
 }
 
 /// A projection with the far plane at infinity and reversed depth: the depth is `near / distance`. The steps of an `f32` get
@@ -204,12 +208,16 @@ impl View {
             steady_clip: steady * view,
             jitter,
             ahead: off + jitter,
+            curve: 0.0,
         }
     }
 
     /// The planes of what is seen.
     pub fn frustum(&self) -> Frustum {
-        Frustum::of(&self.clip)
+        Frustum {
+            curve: self.curve,
+            ..Frustum::of(&self.clip)
+        }
     }
 }
 
@@ -232,6 +240,8 @@ pub fn jitter(frame: u64, length: u32) -> Vec2 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frustum {
     planes: [Vec4; 5],
+    /// That of [`View::curve`].
+    curve: f32,
 }
 
 impl Frustum {
@@ -250,11 +260,26 @@ impl Frustum {
                 plane(rows.w_axis - rows.y_axis),
                 plane(rows.w_axis - rows.z_axis),
             ],
+            curve: 0.0,
+        }
+    }
+
+    /// A ball as it lies on the globe, if there is one.
+    fn laid(&self, centre: Vec3, radius: f32) -> (Vec3, f32) {
+        if self.curve > 0.0 {
+            // its ends sink a little more than its middle
+            (
+                on_globe(centre, self.curve),
+                radius + radius * radius * self.curve,
+            )
+        } else {
+            (centre, radius)
         }
     }
 
     /// Whether a ball may be seen.
     pub fn sees(&self, centre: Vec3, radius: f32) -> bool {
+        let (centre, radius) = self.laid(centre, radius);
         self.planes
             .iter()
             .all(|plane| plane.xyz().dot(centre) + plane.w > -radius)
@@ -262,6 +287,7 @@ impl Frustum {
 
     /// Whether a ball is seen whole, so that nothing in it needs asking.
     pub fn holds(&self, centre: Vec3, radius: f32) -> bool {
+        let (centre, radius) = self.laid(centre, radius);
         self.planes
             .iter()
             .all(|plane| plane.xyz().dot(centre) + plane.w >= radius)

@@ -98,6 +98,8 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
             "graphics.air_kind",
             json!("urban"),
         ),
+        ("gfx.terrain.far yes", "graphics.far_terrain", json!(true)),
+        ("world.planet yes", "graphics.globe", json!(true)),
         (
             "seasons.wintertextures no",
             "graphics.winter_textures",

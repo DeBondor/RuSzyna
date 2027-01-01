@@ -464,11 +464,16 @@ impl Effects {
             .each()
             .map(|effect| effect.needs(gpu, settings))
             .fold(Needs::default(), Needs::and);
+        let globe = if settings.globe {
+            Switches::GLOBE
+        } else {
+            Switches::NONE
+        };
         Needs {
             switches: if gpu.takes_effects() {
-                all.switches
+                all.switches | globe
             } else {
-                Switches::NONE
+                globe
             },
             ..all
         }

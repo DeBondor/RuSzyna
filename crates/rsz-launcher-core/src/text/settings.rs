@@ -776,6 +776,22 @@ pub(super) const TEXTS: super::Table = &[
         "Zimą sceneria ma zimowe tekstury i modele. Wyłączone: jesienne, a od lutego wiosenne; leżący śnieg jest ten sam. Działa od następnego wczytania scenerii.",
     ),
     (
+        "setting.graphics.far_terrain",
+        "Terrain to the horizon",
+        "Teren aż po horyzont",
+    ),
+    (
+        "setting.graphics.far_terrain.help",
+        "The ground doesn't end a few kilometres away: it goes on up to the horizon, coarser the farther it is. The first time a scenery is played its terrain is prepared in the background, which can take a minute on a large one and up to 200 MB of the disk. It needs more memory of the graphics card. Sceneries with no files of terrain stay as they are.",
+        "Ziemia nie kończy się po kilku kilometrach: ciągnie się aż po horyzont, tym mniej dokładna, im dalej. Przy pierwszej grze na scenerii jej teren jest przygotowywany w tle, co na dużej może potrwać minutę i zająć do 200 MB dysku. Potrzeba na to więcej pamięci karty graficznej. Scenerie bez plików terenu zostają takie, jakie są.",
+    ),
+    ("setting.graphics.globe", "Round Earth", "Okrągła Ziemia"),
+    (
+        "setting.graphics.globe.help",
+        "The scenery lies on a globe instead of a plane: what is far away sinks behind the horizon, 2 m at 5 km and 30 m at 20 km, and the sun and the moon stand as they do where you are. Trains run as before. It counts from the next loading of a scenery.",
+        "Sceneria leży na kuli, a nie na płaszczyźnie: to, co daleko, chowa się za horyzontem, 2 m przy 5 km i 30 m przy 20 km, a słońce i księżyc stoją tak, jak w miejscu, w którym jesteś. Pociągi jeżdżą tak samo. Działa od następnego wczytania scenerii.",
+    ),
+    (
         "setting.graphics.tree_season",
         "Season of the trees",
         "Pora roku drzew",

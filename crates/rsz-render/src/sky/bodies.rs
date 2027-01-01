@@ -117,6 +117,15 @@ impl Bodies {
             ),
         }
     }
+
+    /// The same over a world whose `z` isn't the north: that lies so many radians from it towards `x`.
+    pub(crate) fn turned(mut self, north: f32) -> Self {
+        let turn = Mat3::from_rotation_y(north);
+        self.sun.direction = turn * self.sun.direction;
+        self.moon.direction = turn * self.moon.direction;
+        self.equatorial = turn * self.equatorial;
+        self
+    }
 }
 
 /// Mean anomaly and mean longitude of the sun, degrees.
@@ -388,5 +397,30 @@ mod tests {
         assert_eq!(day(2024, 1, 1), 1.0);
         assert_eq!(day(2024, 12, 31), 366.0);
         assert_eq!(day(2023, 12, 31), 365.0);
+    }
+
+    /// Where the `z` of the world points a bit to the west of the north, all of the sky is turned the other way.
+    #[test]
+    fn the_sky_turns_to_the_north_of_the_globe() {
+        let moment = Moment {
+            year: 2024,
+            month: 6,
+            day: 21,
+            hours: 10.7,
+        };
+        let plain = Bodies::at(moment, Place::default(), 15.0);
+        // the north lies towards -x now
+        let turned = plain.turned(-0.1);
+        let azimuth = |way: Vec3| way.x.atan2(way.z);
+        for (before, after) in [
+            (plain.sun.direction, turned.sun.direction),
+            (plain.moon.direction, turned.moon.direction),
+            (plain.equatorial.z_axis, turned.equatorial.z_axis),
+        ] {
+            assert!((before.y - after.y).abs() < 1e-6, "as high as before");
+            let way = (azimuth(after) - azimuth(before)).rem_euclid(std::f32::consts::TAU);
+            assert!((way - (std::f32::consts::TAU - 0.1)).abs() < 1e-4, "{way}");
+        }
+        assert_eq!(plain.sun.intensity, turned.sun.intensity);
     }
 }

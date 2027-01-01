@@ -470,6 +470,13 @@ impl Resources {
         }
     }
 
+    /// Whether all triangles of a model are on the card.
+    pub fn is_whole(&self, id: ModelId) -> bool {
+        self.models
+            .get(id.index())
+            .is_some_and(|slot| slot.place().is_some())
+    }
+
     /// A ball around a model at rest, if it is known.
     pub fn model_ball(&self, id: ModelId) -> Option<(glam::Vec3, f32)> {
         self.models

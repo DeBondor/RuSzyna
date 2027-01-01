@@ -8,7 +8,9 @@
 pub mod book;
 pub mod controls;
 pub mod effects;
+pub mod far;
 pub mod figures;
+pub mod globe;
 pub mod jobs;
 pub mod land;
 pub mod lights;
@@ -105,6 +107,8 @@ pub struct Reach {
     pub laid: Option<laid::Reach>,
     /// Blades of grass on sceneries which know nothing of them. Nothing: none.
     pub grass: Option<f64>,
+    /// The ground goes on up to the horizon, coarser.
+    pub far: bool,
     /// How many small animals there are.
     pub animals: rsz_wildlife::Budget,
     /// The air the sky is seen through.
@@ -129,6 +133,7 @@ impl Reach {
             rails: rails::Reach::of(quality, factor),
             laid: Some(laid::Reach::of(quality, factor, tracks * factor)),
             grass: None,
+            far: false,
             animals: crate::settings::fine::animals("", quality),
             air: sky::Air::default(),
         }
@@ -196,6 +201,8 @@ enum Answer {
     LaidAll(Box<laid::Made>),
     Laid(usize, Detail, u32, Box<PreparedModel>),
     Growth(Piece, Option<Arc<Ground>>),
+    /// A tile of the far ground.
+    Far(Box<far::Made>),
     /// The tracks were bent: how they look now, and which chunks are others.
     Bent(u32, Arc<Look>, Vec<ChunkId>),
     Skins(Vec<FoundSkin>),
@@ -289,6 +296,7 @@ pub struct Stage {
     /// The dust and the snow on the lines, if the player wants them.
     line_dust: Option<LineDust>,
     growth: Growth,
+    far: far::Far,
     /// Where the player's train goes.
     ahead: Ahead,
     passings: Vec<TrackPassing>,
@@ -361,7 +369,7 @@ impl Stage {
             .collect();
         let materials = rails::Materials::new(&content, &mut book, resources, grey);
         let rails = Rails::new(Arc::clone(&content.look), materials);
-        Self {
+        let mut stage = Self {
             reach,
             jobs: Jobs::new(Jobs::<Answer>::usual_count()),
             book,
@@ -391,6 +399,7 @@ impl Stage {
             line_dust: None,
             levers: Levers::new(content.structures.line.as_ref().map(|line| &line.catenary)),
             growth,
+            far: far::Far::default(),
             ahead: Ahead::default(),
             passings: Vec::new(),
             tables: (content.network.tracks().iter().enumerate())
@@ -425,7 +434,9 @@ impl Stage {
             made: Vec::new(),
             laps: Laps::default(),
             content,
-        }
+        };
+        stage.want_far();
+        stage
     }
 
     /// The scenery it shows.
@@ -451,6 +462,7 @@ impl Stage {
             self.objects.leave_out_parts(reach.rails.is_some());
         }
         self.reach = reach;
+        self.want_far();
         self.looked_from = None;
     }
 
@@ -569,6 +581,9 @@ impl Stage {
             self.keep_ground(renderer, eye);
             self.keep_tracks(renderer, eye);
             self.objects.keep(eye, self.reach.objects, &self.ahead);
+        }
+        if self.far.is_awake() {
+            self.keep_far(renderer, eye, patient);
         }
         self.laps.lap("stage: work of the threads");
         self.growth.push(scene, eye);
@@ -974,6 +989,7 @@ impl Stage {
     pub fn nature(&self) -> NatureInput<'_> {
         NatureInput {
             tiles: self.growth.tiles(),
+            far: self.far.tiles(),
             kinds: self.growth.kinds(),
             pushers: self.growth.pushers(),
             passings: &self.passings,
@@ -1112,6 +1128,7 @@ impl Stage {
                 }
             }
             Answer::Growth(piece, ground) => self.growth.put(piece, ground),
+            Answer::Far(made) => self.far.put(*made),
             Answer::Person(id, look, Some(made)) => {
                 let (figure, loaded) = *made;
                 let named = self.book.of_model(resources, &loaded);

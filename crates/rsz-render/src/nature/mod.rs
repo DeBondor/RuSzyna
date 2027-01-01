@@ -4,6 +4,7 @@
 
 mod cache;
 mod classic;
+mod far;
 mod kinds;
 mod meadow;
 mod press;
@@ -20,6 +21,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec4;
 
 pub use classic::{CLASSIC_SIDE, ClassicGrass, ClassicSquare, ClassicTriangle, Clumps, clump_of};
+pub use far::{FarGround, FarPart, FarPoint, FarTile, MOST_FAR_PARTS};
 pub use kinds::{GrassKind, Plant, Season};
 pub use press::Pusher;
 pub use tiles::{BadGround, Ground, GroundLayer, GroundTile, MOST_CELLS, MOST_KINDS, MOST_LAYERS, Strip};
@@ -35,6 +37,7 @@ use crate::resources::Resources;
 use crate::settings::{Quality, Settings};
 use crate::shaders::Program;
 use cache::Cache;
+use far::Far;
 use kinds::Reach;
 use meadow::{Meadow, Weather};
 use press::Press;
@@ -177,6 +180,8 @@ pub struct NatureInput<'a> {
     /// The squares of the ground which are there now: all within the distance one sees, and with nothing but grass on them those
     /// within its reach. A square which is no longer in the list leaves the card.
     pub tiles: &'a [GroundTile],
+    /// The ground beyond the squares, up to the horizon. A tile which is no longer in the list leaves the card.
+    pub far: &'a [FarTile],
     /// The kinds of grass the squares name, 64 at most. When the numbers of the kinds change, the versions of the squares do too.
     pub kinds: &'a [GrassKind],
     /// What goes through the grass and past it.
@@ -213,6 +218,7 @@ pub(crate) struct Nature {
     wind: Wind,
     cache: Cache,
     relief: Option<Relief>,
+    far: Option<Far>,
     meadow: Option<Meadow>,
     press: Option<Press>,
     shared: Option<Shared>,
@@ -236,6 +242,7 @@ pub(crate) fn see(frame: &Frame<'_>, resources: &mut Resources, settings: &Natur
             resources.see_material(ground, nearest);
         }
     }
+    far::see(input.far, camera, resources);
     for passing in input.passings {
         for (material, distance) in passing.materials(camera) {
             if distance < 1000.0 {
@@ -274,6 +281,10 @@ impl Effect for Nature {
             Some(relief) => relief.set(setup),
             None => self.relief = Some(Relief::new(setup)),
         }
+        match &mut self.far {
+            Some(far) => far.set(setup),
+            None => self.far = Some(Far::new(setup)),
+        }
         match &mut self.meadow {
             Some(meadow) if settings.grass => meadow.set(setup),
             None if settings.grass => {
@@ -302,6 +313,8 @@ impl Effect for Nature {
         let input = &look.frame.nature;
         !self.cache.tiles.is_empty()
             || !input.tiles.is_empty()
+            || !input.far.is_empty()
+            || self.far.as_ref().is_some_and(Far::is_there)
             || self.shared.is_some()
                 && (look.settings.nature.sway && look.frame.weather.wind != glam::Vec2::ZERO
                     || !input.passings.is_empty())
@@ -357,6 +370,11 @@ impl Effect for Nature {
             };
             relief.prepare(work, &mut self.cache, &far);
             work.timers.stop(work.encoder, mark);
+        }
+        if let Some(far) = &mut self.far
+            && (!input.far.is_empty() || far.is_there())
+        {
+            far.prepare(work, input.far);
         }
         if let Some(meadow) = &mut self.meadow {
             let grows =
@@ -444,6 +462,9 @@ impl Effect for Nature {
         if let Some(relief) = &self.relief {
             relief.depth(scene, &self.cache, pass);
         }
+        if let Some(far) = &self.far {
+            far.depth(scene, pass);
+        }
         if let Some(meadow) = &self.meadow {
             meadow.depth(pass);
         }
@@ -466,12 +487,16 @@ impl Effect for Nature {
         if let Some(relief) = &self.relief {
             relief.opaque(scene, &self.cache, pass);
         }
+        if let Some(far) = &self.far {
+            far.opaque(scene, pass);
+        }
     }
 }
 
 /// The programs of this effect.
 pub(crate) const PROGRAMS: &[Program] = &[
     relief::LAND,
+    far::FAR,
     meadow::SOW,
     meadow::BLADES,
     press::PRESS,

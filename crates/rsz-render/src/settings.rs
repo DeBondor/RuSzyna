@@ -75,6 +75,8 @@ pub struct Settings {
     pub auto_exposure: bool,
     /// Samples along a texture seen at an angle, 1 to 16.
     pub anisotropy: u16,
+    /// The scenery is laid on the globe of [`Frame::globe`](crate::Frame::globe), if there is one.
+    pub globe: bool,
     /// Distances the levels of detail change at are multiplied by this.
     pub detail_distance: f32,
     /// Things smaller than this many pixels on the screen are left out.
@@ -148,6 +150,7 @@ impl Settings {
             bloom: true,
             auto_exposure: true,
             anisotropy: 8,
+            globe: false,
             detail_distance: 1.0,
             smallest: 1.0,
             precipitation: 16_000,

@@ -64,6 +64,7 @@ mod effects;
 mod font;
 pub mod frame;
 mod geometry;
+mod globe;
 pub mod gpu;
 pub mod ground;
 mod guard;

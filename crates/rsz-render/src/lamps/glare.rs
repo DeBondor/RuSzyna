@@ -13,6 +13,7 @@ use glam::{DVec3, IVec3, Mat4, Vec3, Vec4};
 
 use crate::buffers::Growing;
 use crate::effects::{Look, Scene, Setup, Work};
+use crate::globe::on_globe;
 use crate::gpu::Gpu;
 use crate::layouts::OWN;
 use crate::lights::GlowData;
@@ -323,7 +324,9 @@ impl Fading {
             .iter()
             .zip(&slots)
             .map(|(glow, &(slot, new))| Point {
-                place: Vec3::from_slice(&glow.place_size).extend(LENS).to_array(),
+                place: on_globe(Vec3::from_slice(&glow.place_size), look.view.curve)
+                    .extend(LENS)
+                    .to_array(),
                 slot: [slot, u32::from(new), 0, 0],
             })
             .collect();

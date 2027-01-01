@@ -204,6 +204,8 @@ impl FarTerrain {
             walker.walk.requests.push(request);
             if let Some(made) = made {
                 Self::draw(tile, made, walker);
+            } else {
+                self.stand_in(tile, walker);
             }
             return;
         };
@@ -228,6 +230,25 @@ impl FarTerrain {
         }
         for child in children {
             self.visit(child, walker);
+        }
+    }
+
+    /// Draws what there is of the finer tiles in the place of one which isn't made yet: the camera goes away from it.
+    fn stand_in(&self, tile: TileId, walker: &mut Walker<'_>) {
+        if tile.level() >= FINEST_LEVEL {
+            return;
+        }
+        for finer in self.tiles.keys().filter(|finer| finer.level() > tile.level()) {
+            // of two which lie over each other the coarser one
+            let mut between = tile.level() + 1..finer.level();
+            let mut is_hidden =
+                || between.any(|level| finer.parent_at(level).is_some_and(|it| self.made(it).is_some()));
+            if finer.parent_at(tile.level()) == Some(tile)
+                && let Some(made) = self.made(*finer)
+                && !is_hidden()
+            {
+                Self::draw(*finer, made, walker);
+            }
         }
     }
 

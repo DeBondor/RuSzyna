@@ -24,7 +24,8 @@ fn glow_shown(glow: Glow, index: u32, share: f32, over: bool) -> GlowShown {
     var out: GlowShown;
     let corner = vec2f(f32(index & 1u), f32(index >> 1u)) * 2.0 - 1.0;
     // a little towards the camera, so that the lens it stands on doesn't cut it
-    let place = glow.place_size.xyz * (1.0 - min(0.02, 0.15 / max(length(glow.place_size.xyz), 0.2)));
+    let there = on_globe(glow.place_size.xyz);
+    let place = there * (1.0 - min(0.02, 0.15 / max(length(there), 0.2)));
     let centre = frame.clip * vec4f(place, 1.0);
     if (centre.w <= frame.misc.x || share <= 0.0) {
         out.clip = vec4f(2.0, 2.0, 2.0, 1.0);
@@ -34,7 +35,7 @@ fn glow_shown(glow: Glow, index: u32, share: f32, over: bool) -> GlowShown {
     let depth = select(centre.z, centre.w, over);
     out.clip = vec4f(centre.xy + corner * glow.place_size.w * 2.0 * frame.size.zw * centre.w, depth, centre.w);
     out.at = corner;
-    out.colour = vec4f(glow.colour.rgb * (share * glow_air(glow.place_size.xyz)), glow.colour.a);
+    out.colour = vec4f(glow.colour.rgb * (share * glow_air(there)), glow.colour.a);
     return out;
 }
 

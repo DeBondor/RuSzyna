@@ -55,11 +55,12 @@ fn vs_sheet(@builtin(vertex_index) index: u32, part: Block) -> Sheet {
     let least = 0.04 + length(flat_place) * 0.0006;
 
     var out: Sheet;
-    out.clip = frame.clip * vec4f(place, 1.0);
-    out.place = place;
+    let there = on_globe(place);
+    out.clip = frame.clip * vec4f(there, 1.0);
+    out.place = there;
     out.normal = vec3f(-east / span, 1.0, -north / span);
     out.snow = vec4f(cell.y, cell.w, select(0.0, 1.0, known && cell.y * edge > least), select(0.0, 1.0, known));
-    out.last = (frame.last_clip * vec4f(place + frame.camera_move.xyz, 1.0)).xyw;
+    out.last = (frame.last_clip * vec4f(on_globe(place + frame.camera_move.xyz), 1.0)).xyw;
     out.tracked = select(0.0, 1.0, way.x < NO_CEILING);
     return out;
 }

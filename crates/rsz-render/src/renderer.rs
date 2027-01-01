@@ -23,6 +23,7 @@ use crate::collect::{Collector, Counts, Eye};
 use crate::effects::slots::Binder;
 use crate::effects::{Effects, Look, Needs, Scene, Setup};
 use crate::frame::Frame;
+use crate::globe::curve;
 use crate::gpu::Gpu;
 use crate::ids::TextureId;
 use crate::kept::Kept;
@@ -638,7 +639,10 @@ impl Renderer {
         let (width, height) = (drawn.0 as f32, drawn.1 as f32);
         let aspect = camera.aspect_in(drawn);
         // the jitter is in pixels with y down
-        let view = View::new(&camera, aspect, offset * Vec2::new(2.0 / width, -2.0 / height));
+        let view = View {
+            curve: curve(frame.globe.filter(|_| settings.globe), camera.position.y),
+            ..View::new(&camera, aspect, offset * Vec2::new(2.0 / width, -2.0 / height))
+        };
         let moved = past.map_or(Vec3::ZERO, |past| (camera.position - past.position).as_vec3());
         let last_clip = past.map_or(view.steady_clip, |past| past.steady_clip);
         self.past = Some(Past {
@@ -744,6 +748,7 @@ impl Renderer {
             &eye,
             lamps,
             &settings,
+            view.curve,
             turn.first,
             &mut self.laps,
         );

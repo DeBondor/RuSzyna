@@ -23,6 +23,7 @@ use glam::{DVec3, Mat3, Mat4, Vec2, Vec3};
 
 use super::numbers;
 use crate::effects::{Look, Work};
+use crate::globe::on_globe;
 use crate::gpu::Gpu;
 use crate::layouts::{EXACT, picture_entry, uniform_entry};
 use crate::pipelines::module;
@@ -511,6 +512,8 @@ pub(crate) struct Occluders {
     rests_until: u64,
     /// The ball which was let through last, for the parts of what is in it.
     let_through: Cell<Option<(Vec3, f32)>>,
+    /// That of the view: the depth has things where they lie on the globe.
+    curve: f32,
 }
 
 impl Occluders {
@@ -542,6 +545,7 @@ impl Occluders {
     /// Before anything is asked: takes what has come from the card, and finds how the camera went since.
     pub fn look(&mut self, look: &Look<'_>) {
         self.frame = look.number;
+        self.curve = look.view.curve;
         if look.cut {
             // another place
             (self.idle, self.rests_until) = (0, 0);
@@ -593,6 +597,11 @@ impl Occluders {
             return false;
         };
         self.asked.set(self.asked.get() + 1);
+        let centre = if self.curve > 0.0 {
+            on_globe(centre, self.curve)
+        } else {
+            centre
+        };
         if !depth.hides(shift, centre, radius) {
             return false;
         }
