@@ -106,6 +106,8 @@ pub struct Power {
     pub induction: Option<[f64; 2]>,
     /// The revolutions of the blowers of the motors \[1/min\].
     pub blowers: ByEnd<f64>,
+    /// Which of them are switched on; the others run down.
+    pub blowers_on: ByEnd<bool>,
     /// Those of the fans of the resistors \[1/s\] (`RventRot`).
     pub resistor_fan: f64,
     /// Those of the fans of both radiators \[1/min\] (`rpmw`, `rpmw2`).
@@ -313,6 +315,7 @@ fn power_of(definition: &VehicleDefinition, state: &VehicleState, heard: &Heard)
             f64::from(blowers[End::Front].revolutions),
             f64::from(blowers[End::Rear].revolutions),
         ),
+        blowers_on: ByEnd::new(blowers[End::Front].active, blowers[End::Rear].active),
         resistor_fan: traction.resistor_fan_revolutions,
         radiator_fans: [diesel.heat.fan, diesel.heat.auxiliary_fan].map(f64::from),
         positions: [

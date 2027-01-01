@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What the devices have to know about the cab the player sits in.
 
+use crate::command::Command;
 use crate::drag::DragDirection;
 
-/// One of the 30 universal controls of a cab.
+/// A control of a cab which the mouse can drag: one of the 30 universal ones, or one of a wiper.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UniversalControl {
     /// How the mouse drags it. [`DragDirection::None`] for those which are only clicked.
@@ -36,9 +37,31 @@ pub struct CabState {
     pub dynamic_brake: f64,
     /// The universal controls by number, starting with 0. Those missing can't be dragged.
     pub universals: Vec<UniversalControl>,
+    /// The handles on the drives of the wipers, each where its wiper is.
+    pub wiper_handles: [UniversalControl; 4],
+    /// The knobs of the reducers of the wipers.
+    pub wiper_reducers: [UniversalControl; 4],
 }
 
 impl CabState {
+    /// The handle or the knob of a wiper a click with this command is for, and the command which sets it.
+    pub fn of_wiper(&self, command: Command) -> Option<(UniversalControl, Command)> {
+        use Command as C;
+        let families = [
+            (C::Wiper1Handle, C::Wiper1HandleSet, &self.wiper_handles),
+            (
+                C::Wiper1ReducerIncrease,
+                C::Wiper1ReducerSet,
+                &self.wiper_reducers,
+            ),
+        ];
+        families.into_iter().find_map(|(first, set, controls)| {
+            let wiper = command.id().checked_sub(first.id())?;
+            let control = controls.get(usize::from(wiper))?;
+            Some((*control, Command::from_id(set.id() + wiper)?))
+        })
+    }
+
     /// Position and number of positions of what the main controller moves.
     pub(crate) fn power(&self) -> (f64, f64) {
         if self.coupled_controllers {

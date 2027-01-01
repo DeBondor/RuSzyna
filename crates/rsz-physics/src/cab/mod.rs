@@ -21,7 +21,8 @@ pub use driving::{
     direction_backward, direction_forward, mirrors_fold, pullee_mode_switch, sounding_horns,
 };
 pub use wipers::{
-    hold_wiper_handle, set_wiper_reducer, step_wiper_selector, toggle_wiper_cut_off, update_wipers,
+    drag_wiper_handle, hold_wiper_handle, set_wiper_reducer, step_wiper_selector, toggle_wiper_cut_off,
+    update_wipers,
 };
 
 /// The cabs of a vehicle as it is put down.

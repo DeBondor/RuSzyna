@@ -6,7 +6,7 @@ use rsz_brakes::HandleKind;
 use rsz_physics::body::braking::force_at_ratio;
 use rsz_vehicle::world::network::VALVE_SOUNDS;
 use rsz_vehicle_def::cab::CabSound;
-use rsz_vehicle_def::sound::Formula;
+use rsz_vehicle_def::sound::{Choice, Formula};
 
 use super::Surroundings;
 use crate::commands::is_radio_powered;
@@ -15,6 +15,10 @@ use crate::work::Work;
 
 /// The slip alarm sounds from this speed \[km/h\].
 const MOVING: f64 = 1.0;
+/// The air of the driver's valve which isn't let through any more dies away in this time, to a third or so \[s\].
+const FADING: f64 = 0.1;
+/// Quieter than this it has ended.
+const SILENCE: f64 = 0.01;
 /// Riding is heard from this speed \[km/h\].
 const RIDING: f64 = 0.5;
 
@@ -29,6 +33,19 @@ struct Figures {
     frequency: Formula,
     /// It is made of recordings for the values of a quantity, which the pitch gives instead.
     is_combined: bool,
+    /// It has a recording of its own to end with.
+    has_end: bool,
+}
+
+/// Whether a name drawn for a sound can be of the kind `begin|main|end` with something of its own for the end.
+fn names_end(choice: &Choice) -> bool {
+    match choice {
+        Choice::One(name) => {
+            let mut parts = name.split('|').filter(|part| !part.is_empty()).skip(1);
+            matches!((parts.next(), parts.next()), (Some(main), Some(end)) if main != end)
+        }
+        Choice::Any(choices) => choices.iter().any(names_end),
+    }
 }
 
 impl Figures {
@@ -44,7 +61,7 @@ impl Figures {
 impl Work<'_> {
     pub(super) fn update_sounds(&mut self, around: &Surroundings, dt: f64) {
         self.hear_local_brake(dt);
-        self.hear_brake_valve(around);
+        self.hear_brake_valve(around, dt);
         self.hear_blocks(around);
         self.hear_riding(around);
         self.hear_devices(around);
@@ -59,6 +76,8 @@ impl Work<'_> {
             is_combined: definition.main.is_none()
                 && definition.set.is_none()
                 && !definition.chunks.is_empty(),
+            has_end: definition.end.is_some() && definition.end != definition.main
+                || definition.set.as_ref().is_some_and(names_end),
         })
     }
 
@@ -69,6 +88,16 @@ impl Work<'_> {
             pitch: 1.0,
         });
         self.cab.noise.hold(sound, state);
+    }
+
+    /// Keeps the air of the driver's valve going while it is louder than a threshold. Then it fades out, or ends with its own recording.
+    fn hold_above(&mut self, sound: CabSound, definition: &Figures, gain: f64, threshold: f64, dt: f64) {
+        if gain > threshold {
+            return self.hold(sound, Some(gain));
+        }
+        let before = self.cab.noise.looping(sound).filter(|_| !definition.has_end);
+        let gain = before.map(|now| f64::from(now.gain) * rsz_core::math::exp(-dt.max(0.0) / FADING));
+        self.hold(sound, gain.filter(|gain| *gain > SILENCE));
     }
 
     /// The independent brake lets its air out or in.
@@ -103,7 +132,7 @@ impl Work<'_> {
     }
 
     /// The driver's valve. Two kinds tell their flows one by one.
-    fn hear_brake_valve(&mut self, around: &Surroundings) {
+    fn hear_brake_valve(&mut self, around: &Surroundings, dt: f64) {
         let kind = self.occupied_kind().brakes.handle;
         let flow = self.occupied().air.brakes.handle_flow;
         if matches!(kind, HandleKind::FV4a | HandleKind::FVel6) {
@@ -129,7 +158,7 @@ impl Work<'_> {
                 } else {
                     0.0
                 };
-                self.hold(sound, Some(gain).filter(|gain| *gain > 0.05));
+                self.hold_above(sound, &definition, gain, 0.05, dt);
             }
             return;
         }
@@ -143,7 +172,7 @@ impl Work<'_> {
             } else {
                 0.0
             };
-            self.hold(CabSound::BrakeValveAir, Some(gain).filter(|gain| *gain > 0.05));
+            self.hold_above(CabSound::BrakeValveAir, &definition, gain, 0.05, dt);
         }
         if let Some(definition) = self.definition_of(CabSound::BrakeValveFilling) {
             let gain = if filling < 0.0 {
@@ -151,10 +180,7 @@ impl Work<'_> {
             } else {
                 0.0
             };
-            self.hold(
-                CabSound::BrakeValveFilling,
-                Some(gain).filter(|gain| *gain > 0.01),
-            );
+            self.hold_above(CabSound::BrakeValveFilling, &definition, gain, 0.01, dt);
         }
     }
 

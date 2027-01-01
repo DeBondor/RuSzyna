@@ -388,3 +388,50 @@ fn the_switch_of_each_wiper_shows_the_one_they_share() {
         assert_eq!(targets(&bench), expected, "{control:?}");
     }
 }
+
+#[test]
+fn the_air_of_the_drivers_valve_dies_away_unless_it_has_an_end_of_its_own() {
+    use rsz_vehicle_def::fiz::HandleKind;
+    use rsz_vehicle_def::sound::Choice;
+
+    let air = CabSound::BrakeValveEmergency;
+    let with_end = SoundDef {
+        end: Some(Choice::One("end.wav".into())),
+        ..SoundDef::single("air.wav")
+    };
+    let of_a_set = SoundDef {
+        set: Some(Choice::One("begin.wav|air.wav|end.wav".into())),
+        ..SoundDef::default()
+    };
+    for (definition, fades) in [
+        (SoundDef::single("air.wav"), true),
+        (with_end, false),
+        (of_a_set, false),
+    ] {
+        let mut bench = Bench::changed(|fiz, mmd| {
+            fiz.brakes.handle = HandleKind::FV4a;
+            mmd.cab_sounds.insert(air, definition.clone());
+        });
+        let mut hear = |flow: f64| {
+            let around = Surroundings {
+                heard: Some(Heard {
+                    valve: [0.0, 0.0, flow, 0.0, 0.0],
+                    ..Heard::default()
+                }),
+                ..Surroundings::default()
+            };
+            bench.cab.update(&mut bench.rig.fleet, &around, 0.05);
+            bench.cab.noise().loops().get(&air).map(|own| own.gain)
+        };
+        assert_eq!(hear(0.0), None, "it doesn't begin by itself");
+        assert_eq!(hear(1.0), Some(0.5));
+        if !fades {
+            assert_eq!(hear(0.0), None);
+            continue;
+        }
+        // to a third or so in a tenth of a second, and then it is gone
+        let faded: Vec<f32> = std::iter::from_fn(|| hear(0.0)).take(100).collect();
+        assert!((faded[1] - 0.5 * (-1.0_f32).exp()).abs() < 1e-4, "{faded:?}");
+        assert_eq!(faded.len(), 7, "{faded:?}");
+    }
+}

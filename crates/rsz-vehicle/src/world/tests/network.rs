@@ -576,6 +576,70 @@ fn everybody_sees_the_same_wipers() {
 }
 
 #[test]
+fn everybody_sees_the_knobs_and_the_handles_of_pneumatic_wipers() {
+    use rsz_vehicle_def::fiz::WiperDrive;
+
+    let put = |scene: &mut Scene| {
+        scene.put_with("wagon", "line", 100.0, |placing| {
+            let mut stock =
+                (*super::super::testing::stock_with(|fiz| fiz.wipers.drive = WiperDrive::Pneumatic)).clone();
+            stock.parts.wipers = 4;
+            placing.stock = std::sync::Arc::new(stock);
+        })
+    };
+    let (mut host, mut guest) = (Scene::line(500.0), Scene::line(500.0));
+    let id = put(&mut host);
+    assert_eq!(put(&mut guest), id);
+    guest.world.set_replica(id, true);
+    for command in [
+        VehicleCommand::SetWiperReducer {
+            wiper: 1,
+            setting: 0.4,
+        },
+        VehicleCommand::SetWiperReducer {
+            wiper: 3,
+            setting: 0.0,
+        },
+        VehicleCommand::ToggleWiperCutOff { wiper: 2 },
+        VehicleCommand::HoldWiperHandle { wiper: 0, held: true },
+        VehicleCommand::DragWiperHandle {
+            wiper: 3,
+            position: Some(0.5),
+        },
+    ] {
+        host.world.command(id, command).expect("it can");
+    }
+    let tell = |host: &Scene, guest: &mut Scene| {
+        assert!(guest.world.show_switched(id, &host.world.switched(id)));
+        guest.state(id).cab.wipers.clone()
+    };
+    let seen = tell(&host, &mut guest);
+    assert_eq!(
+        (seen.reducers[0], seen.reducers[2], seen.reducers[3]),
+        (1.0, 1.0, 0.0)
+    );
+    assert!((seen.reducers[1] - 0.4).abs() < 0.005, "{:?}", seen.reducers);
+    assert_eq!(seen.cut_off, [false, false, true, false]);
+    assert_eq!(seen.handle_held, [true, false, false, false]);
+    assert_eq!(seen.handle_dragged, [None, None, None, Some(0.5)]);
+    for _ in 0..40 {
+        host.frame();
+        guest.frame();
+    }
+    for wiper in 0..4 {
+        let [own, seen] = [&host, &guest].map(|scene| scene.state(id).cab.wipers.position(wiper));
+        assert!((own - seen).abs() < 1e-9, "{wiper}: {own} is seen as {seen}");
+    }
+    assert_eq!(guest.state(id).cab.wipers.position(3), 0.5);
+    let command = VehicleCommand::DragWiperHandle {
+        wiper: 3,
+        position: None,
+    };
+    host.world.command(id, command).expect("it can");
+    assert_eq!(tell(&host, &mut guest).handle_dragged, [None; 4]);
+}
+
+#[test]
 fn wipers_of_a_car_without_a_battery_have_the_voltage_of_the_train() {
     use rsz_vehicle_def::fiz::{Start, Wipers};
 

@@ -36,9 +36,8 @@ pub struct Settings {
     /// Jointed track has its joints where they are drawn (`gfx.railjoints`), see [`crate::rail_joints`].
     #[serde(default = "yes")]
     pub rail_joints: bool,
-    /// Switches have theirs by the distance of their entry. Only for who hands on that distance: a switch read with 10 m, whatever its
-    /// entry says, would have some it shouldn't.
-    #[serde(default)]
+    /// Switches have theirs too, by the distance of their entry. Without [`Settings::rail_joints`] there are none.
+    #[serde(default = "yes")]
     pub switch_joints: bool,
 }
 
@@ -51,7 +50,7 @@ impl Default for Settings {
             buckling: Buckling::Scenery,
             seed: 0,
             rail_joints: true,
-            switch_joints: false,
+            switch_joints: true,
         }
     }
 }

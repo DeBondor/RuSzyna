@@ -1007,6 +1007,32 @@ fn a_person_walked_by_the_game_is_told_of_as_they_are() {
 }
 
 #[test]
+fn a_torch_is_seen_by_the_others() {
+    use rsz_sim::net::parcel::has_torch;
+
+    let mut play = Play::new(&[]);
+    let [one, other] = [0, 1].map(|_| play.join(LineQuality::GOOD));
+    assert!(play.run_until(20.0, |play| is_playing(one)(play) && is_playing(other)(play)));
+    play.run(2.0);
+    let (host, lit) = (PlayerId(0), play.player(one));
+    for on in [true, false] {
+        play.simulation.set_torch(host, on);
+        play.clients[one]
+            .simulation_mut()
+            .expect("it plays")
+            .set_torch(lit, on);
+        play.run(1.0);
+        let seen = |id| {
+            let board = play.net.clients[other].session.replicas();
+            let shown = board.walkers().find(|(walker, _)| *walker == walker_of(id));
+            has_torch(shown.expect("they are seen").1.action)
+        };
+        assert_eq!((seen(host), seen(lit)), (on, on));
+        assert!(!play.of(other).folk().has_torch(walker_of(play.player(other))));
+    }
+}
+
+#[test]
 fn a_map_works_a_switch_for_all_and_only_for_who_may() {
     let mut play = Play::new(&[]);
     let index = play.join(LineQuality::GOOD);

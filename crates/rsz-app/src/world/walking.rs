@@ -233,6 +233,7 @@ impl Walking {
             state: walker.copied().unwrap_or_else(|| self.at_home()).state(),
             driving: walker.and_then(|walker| self.driving(walker)),
             waits: false,
+            torch: self.controls.torch,
         }
     }
 

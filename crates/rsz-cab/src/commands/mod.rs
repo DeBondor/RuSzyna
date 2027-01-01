@@ -378,7 +378,7 @@ fn dispatch(work: &mut Work, input: &CabInput, dt: f64) {
         // what is left is of the lights and of the equipment, or nothing for a cab
         _ => {
             if !steam::handle(work, input) && !lights::handle(work, input) {
-                equipment::handle(work, input);
+                equipment::handle(work, input, dt);
             }
         }
     }

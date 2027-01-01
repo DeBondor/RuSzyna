@@ -130,6 +130,61 @@ impl Value for EtcsCalls {
     }
 }
 
+/// Switches, the first one by the lowest bit.
+impl<const COUNT: usize> Value for [bool; COUNT] {
+    fn get(&self) -> f64 {
+        let bits = self
+            .iter()
+            .rev()
+            .fold(0_u32, |bits, on| bits << 1 | u32::from(*on));
+        f64::from(bits)
+    }
+    fn set(&mut self, value: f64) {
+        let bits = value as u32;
+        for (at, on) in self.iter_mut().enumerate() {
+            *on = bits >> at & 1 != 0;
+        }
+    }
+}
+
+/// The bits of a knob from 0 to 1 among others, and the number of its end.
+const KNOB_BITS: usize = 7;
+const KNOB_END: u32 = (1 << KNOB_BITS) - 1;
+
+/// Four knobs from 0 to 1, the first one in the lowest bits.
+impl Value for [f64; 4] {
+    fn get(&self) -> f64 {
+        let write = |knob: f64| (knob.clamp(0.0, 1.0) * f64::from(KNOB_END)).round() as u32;
+        let bits = self
+            .iter()
+            .rev()
+            .fold(0, |bits, knob| bits << KNOB_BITS | write(*knob));
+        f64::from(bits)
+    }
+    fn set(&mut self, value: f64) {
+        let bits = value as u32;
+        for (at, knob) in self.iter_mut().enumerate() {
+            *knob = f64::from(bits >> (at * KNOB_BITS) & KNOB_END) / f64::from(KNOB_END);
+        }
+    }
+}
+
+/// The same of knobs which may have no place: 0 stands for that, and their places begin with 1.
+impl Value for [Option<f64>; 4] {
+    fn get(&self) -> f64 {
+        let write = |place: f64| (place.clamp(0.0, 1.0) * f64::from(KNOB_END - 1)).round() as u32 + 1;
+        let knobs = self.iter().rev();
+        f64::from(knobs.fold(0, |bits, knob| bits << KNOB_BITS | knob.map_or(0, write)))
+    }
+    fn set(&mut self, value: f64) {
+        let bits = value as u32;
+        for (at, knob) in self.iter_mut().enumerate() {
+            let place = (bits >> (at * KNOB_BITS) & KNOB_END).checked_sub(1);
+            *knob = place.map(|place| f64::from(place) / f64::from(KNOB_END - 1));
+        }
+    }
+}
+
 /// How a number is sent: whole, so many to the unit, and no farther than these.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Scale {
@@ -402,10 +457,10 @@ numbers! {
         ValveTimed = 79, 100.0, (-1000.0, 1000.0), [heard.valve[4]];
         /// How often its relays and what sounds like them were heard: counts, not a level, but a lost one does no harm either.
         RelayCounts = 80, 1.0, (0.0, 1_073_741_823.0), [tally.relays];
-        /// The same of its front end.
-        FrontCouplerCounts = 81, 1.0, (0.0, 1_048_575.0), [tally.ends.0[0]];
-        /// Of its rear end.
-        RearCouplerCounts = 82, 1.0, (0.0, 1_048_575.0), [tally.ends.0[1]];
+        /// The same of its front end, and of the permit of its left doors.
+        FrontCouplerCounts = 81, 1.0, (0.0, 33_554_431.0), [tally.ends.0[0]];
+        /// Of its rear end and its right doors.
+        RearCouplerCounts = 82, 1.0, (0.0, 33_554_431.0), [tally.ends.0[1]];
         /// The boiler of a steam locomotive \[bar\].
         BoilerPressure = 83, 100.0, (-1.0, 100.0), [steam.boiler_pressure];
         /// Its steam chests \[bar\].
@@ -658,6 +713,14 @@ numbers! {
         Injectors = 108, 5.0, (0.0, 100.0), [steam.injectors];
         /// The gases in its firebox, in steps of 20 degrees \[degrees C\].
         FireTemperature = 109, 0.05, (-300.0, 3000.0), [steam.fire_temperature];
+        /// Its wipers cut off their drives, as bits.
+        WiperCutOffs = 110, 1.0, (0.0, 15.0), [body.cab.wipers.cut_off];
+        /// The handles of its wipers held, as bits.
+        WiperHandles = 111, 1.0, (0.0, 15.0), [body.cab.wipers.handle_held];
+        /// The knobs of the reducers of its wipers, seven bits each.
+        WiperReducers = 112, 1.0, (0.0, 268_435_455.0), [body.cab.wipers.reducers];
+        /// Where the handles of its wipers are dragged to, seven bits each.
+        WiperDrags = 113, 1.0, (0.0, 268_435_455.0), [body.cab.wipers.handle_dragged];
     }
 }
 
@@ -900,6 +963,10 @@ mod tests {
         assert_eq!(
             (Switched::TenderWater.id(), Switched::FireTemperature.id()),
             (106, 109)
+        );
+        assert_eq!(
+            (Switched::WiperCutOffs.id(), Switched::WiperDrags.id()),
+            (110, 113)
         );
     }
 

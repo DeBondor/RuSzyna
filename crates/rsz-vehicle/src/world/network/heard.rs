@@ -3,9 +3,9 @@
 //! the devices, on the others, where the devices stand still, they are what was told.
 
 use rsz_brakes::{BrakeStatus, HandleSound};
-use rsz_core::{ByEnd, VehicleId};
+use rsz_core::{ByEnd, End, VehicleId};
 use rsz_physics::event::{CouplerSound, VehicleSound};
-use rsz_physics::types::BySide;
+use rsz_physics::types::{BySide, Side};
 use rsz_physics::{Event, VehicleEvent, VehicleState};
 use rsz_protection::etcs::EtcsCalls;
 
@@ -21,12 +21,11 @@ pub const VALVE_SOUNDS: [HandleSound; 5] = [
 ];
 
 /// The sounds of a vehicle which are counted, in the order of their places in the number.
-const RELAYS: [VehicleSound; 6] = [
+const RELAYS: [VehicleSound; 5] = [
     VehicleSound::Relay,
     VehicleSound::Parallel,
     VehicleSound::ShuntField,
     VehicleSound::Pneumatic,
-    VehicleSound::DoorPermit,
     VehicleSound::BrakeAccelerator,
 ];
 /// The same of an end. What is coupled and parted sounds with the change of the couplings, which every machine does by itself.
@@ -36,6 +35,9 @@ const COUPLERS: [CouplerSound; 4] = [
     CouplerSound::AdapterAttached,
     CouplerSound::AdapterRemoved,
 ];
+/// The place behind those in the number of an end, for the permit of the doors: the number of the vehicle has no room for one of each
+/// side. That of the left ones is counted with the front end, that of the right ones with the rear end.
+const PERMIT: usize = COUPLERS.len();
 /// Bits a sound has in the number: four for how often it was begun, and one for how loud it was the last time.
 const BITS: usize = 5;
 /// The bits of the count.
@@ -49,8 +51,16 @@ const LOUD: i32 = 0b1_0000;
 pub(in crate::world) struct Tally {
     /// Of the vehicle.
     pub relays: i32,
-    /// Of its ends.
+    /// Of its ends, and of the permits of its doors ([`PERMIT`]).
     pub ends: ByEnd<i32>,
+}
+
+/// The side whose permit is counted with an end.
+fn side_of(end: End) -> Side {
+    match end {
+        End::Front => Side::Left,
+        End::Rear => Side::Right,
+    }
 }
 
 /// Counts a sound at a place of a number.
@@ -73,6 +83,14 @@ impl Tally {
     /// Counts what happened, if it is one of these sounds.
     pub fn count(&mut self, event: &Event) {
         match event {
+            Event::Sound {
+                sound: VehicleSound::DoorPermit(side),
+                loud,
+            } => {
+                for end in End::BOTH.into_iter().filter(|end| side_of(*end) == *side) {
+                    count(&mut self.ends[end], PERMIT, *loud);
+                }
+            }
             Event::Sound { sound, loud } => {
                 if let Some(at) = RELAYS.iter().position(|own| own == sound) {
                     count(&mut self.relays, at, *loud);
@@ -94,12 +112,14 @@ impl Tally {
             loud,
         });
         let mut events: Vec<Event> = relays.collect();
-        for end in rsz_core::End::BOTH {
-            let of_end = begun(before.ends[end], self.ends[end], COUPLERS.len());
-            events.extend(of_end.map(|(at, loud)| Event::CouplerSound {
-                end,
-                sound: COUPLERS[at],
-                loud,
+        for end in End::BOTH {
+            let of_end = begun(before.ends[end], self.ends[end], COUPLERS.len() + 1);
+            events.extend(of_end.map(|(at, loud)| match COUPLERS.get(at) {
+                Some(&sound) => Event::CouplerSound { end, sound, loud },
+                None => Event::Sound {
+                    sound: VehicleSound::DoorPermit(side_of(end)),
+                    loud,
+                },
             }));
         }
         events
@@ -258,7 +278,6 @@ impl VehicleWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rsz_core::End;
 
     #[test]
     fn a_sound_is_told_by_its_count() {
@@ -288,12 +307,15 @@ mod tests {
         }
         assert_eq!(told.relays & COUNT, 0);
         here = told;
-        let permit = Event::Sound {
-            sound: VehicleSound::DoorPermit,
+        let permit = |side| Event::Sound {
+            sound: VehicleSound::DoorPermit(side),
             loud: false,
         };
-        told.count(&permit);
-        assert_eq!(told.since(&here), [permit]);
+        for side in Side::BOTH {
+            told.count(&permit(side));
+            assert_eq!(told.since(&here), [permit(side)], "of its own side only");
+            here = told;
+        }
         // the last one has room beside them, in the number as it is sent as well
         here = told;
         let gulp = Event::Sound {
@@ -304,7 +326,7 @@ mod tests {
             told.count(&gulp);
             assert_eq!(told.since(&here), std::slice::from_ref(&gulp));
         }
-        assert!(told.relays > 33_554_431 && told.relays <= 1_073_741_823);
+        assert!(told.relays > 1_048_575 && told.relays <= 1_073_741_823);
         // what is coupled sounds here by itself
         here = told;
         told.count(&Event::CouplerSound {

@@ -296,6 +296,8 @@ pub struct PersonScene {
     pub state: WalkState,
     /// How they move.
     pub avatar: Avatar,
+    /// Their torch is lit.
+    pub torch: bool,
     /// What they do in the session, which is seen by what they wear.
     pub role: Role,
 }

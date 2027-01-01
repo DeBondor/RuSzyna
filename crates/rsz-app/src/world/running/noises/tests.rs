@@ -15,6 +15,7 @@ fn of_the_relays_of_a_frame_the_first_is_heard_and_a_file_is_drawn_once() {
             (true, true),
             (true, false),
             (false, false),
+            (true, false),
         ],
     );
     noises.tell_relays(1.0);
@@ -24,10 +25,11 @@ fn of_the_relays_of_a_frame_the_first_is_heard_and_a_file_is_drawn_once() {
         [
             Noise::Relays(id, VehicleSound::Parallel, true),
             Noise::Relays(id, VehicleSound::Pneumatic, false),
+            Noise::Relays(id, VehicleSound::DoorPermit(Side::Right), false),
         ]
     );
     let numbers: Vec<u64> = noises.kept.iter().map(|(_, own)| own.number).collect();
-    assert_eq!(numbers, [1, 2]);
+    assert_eq!(numbers, [1, 2, 3]);
 
     let all: Vec<usize> = (0..40).map(|sound| drawn(7, SoundId(sound), 3)).collect();
     assert!((0..3).all(|file| all.contains(&file)) && all.iter().all(|file| *file < 3));

@@ -78,7 +78,7 @@ pub struct WalkerMotion {
     pub pitch: f64,
     /// Standing, crouching, sitting and so on: a number of the game.
     pub posture: u8,
-    /// What they are doing: a number of the game.
+    /// What they are doing: a number of the game. The simulations have the number of a seat or a ladder in it, and whether a torch is lit.
     pub action: u8,
 }
 

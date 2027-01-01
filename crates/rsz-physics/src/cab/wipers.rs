@@ -211,6 +211,7 @@ impl WiperState {
             let active = self.is_active(config, wiper, supply, slowdown);
             let cut_off = self.is_cut_off(wiper);
             let held = self.handle_held.get(wiper).copied().unwrap_or_default();
+            let dragged = self.handle_dragged.get(wiper).copied().flatten();
             let selector = self.selector_of(config, wiper);
             let (Some(arm), Some(motion)) = (self.arms.get_mut(wiper), self.motions.get_mut(wiper)) else {
                 continue;
@@ -228,7 +229,11 @@ impl WiperState {
             arm.park_timer += dt;
             if by_hand {
                 // the air stops it where it is; its handle moves it then
-                arm.by_hand(held, dt / config.manual_stroke_time);
+                let step = dt / config.manual_stroke_time;
+                match dragged {
+                    Some(goal) => arm.dragged(goal, step),
+                    None => arm.by_hand(held, step),
+                }
             }
         }
     }
@@ -290,6 +295,22 @@ impl WiperArm {
         }
         motion.moved_by_air = pneumatic && (motion.stroke_out || motion.stroke_back);
         motion
+    }
+
+    /// A pneumatic wiper whose handle is dragged: towards the place of the handle, no faster than a stroke by hand, and it stays where
+    /// it is when it gets there (`stepDragged`).
+    fn dragged(&mut self, goal: f64, step: f64) {
+        self.handle = WiperStroke::None;
+        let goal = goal.clamp(0.0, 1.0);
+        if goal == self.position {
+            return;
+        }
+        self.returning = goal < self.position;
+        self.position = if self.returning {
+            (self.position - step).max(goal)
+        } else {
+            (self.position + step).min(goal)
+        };
     }
 
     /// A pneumatic wiper moved by the handle on its drive: out to the far end and back, again while the handle is held
@@ -356,6 +377,16 @@ pub fn hold_wiper_handle(turn: &mut Turn<'_, '_>, wiper: usize, held: bool) -> C
         return Ok(false);
     };
     Ok(std::mem::replace(handle, held) != held)
+}
+
+/// [`crate::VehicleCommand::DragWiperHandle`]: the handle on the drive of a pneumatic wiper dragged with the mouse. The wiper stays where
+/// it is let go (`DragHandle`).
+pub fn drag_wiper_handle(turn: &mut Turn<'_, '_>, wiper: usize, position: Option<f64>) -> CommandResult {
+    let Some(dragged) = turn.state_mut().cab.wipers.handle_dragged.get_mut(wiper) else {
+        return Ok(false);
+    };
+    let position = position.map(|position| position.clamp(0.0, 1.0));
+    Ok(std::mem::replace(dragged, position) != position)
 }
 
 /// [`crate::VehicleCommand::SetWiperReducer`]: the knob of the reducer of a pneumatic wiper (`SetReducer`).
@@ -688,6 +719,50 @@ mod tests {
             held.update(&config, &FRONT, 0.02);
             reference.update(&config, &FRONT, 0.02);
             assert_eq!(held.position(0), reference.position(0));
+        }
+    }
+
+    #[test]
+    fn a_dragged_handle_takes_a_wiper_without_its_air_to_its_place_and_leaves_it_there() {
+        let (config, mut state) = common(WiperDrive::Pneumatic);
+        let no_air = WiperSupply {
+            main_reservoir_pressure: 0.0,
+            ..FRONT
+        };
+        state.handle_dragged[0] = Some(0.4);
+        run(&config, &mut state, &no_air, 0.2, 0.01);
+        assert!((state.position(0) - 0.2).abs() < 0.02, "no faster than by hand");
+        assert!(!state.is_returning(0));
+        run(&config, &mut state, &no_air, 1.0, 0.01);
+        assert_eq!([0, 1].map(|wiper| state.position(wiper)), [0.4, 0.0]);
+        state.handle_dragged[0] = Some(0.1);
+        run(&config, &mut state, &no_air, 1.0, 0.01);
+        assert!((state.position(0) - 0.1).abs() < 1e-9 && state.is_returning(0));
+        // let go
+        state.handle_dragged[0] = None;
+        run(&config, &mut state, &no_air, 3.0, 0.01);
+        assert!((state.position(0) - 0.1).abs() < 1e-9);
+        // beyond the end: to the end
+        state.handle_dragged[0] = Some(1.7);
+        run(&config, &mut state, &no_air, 2.0, 0.01);
+        assert_eq!(state.position(0), 1.0);
+    }
+
+    #[test]
+    fn a_dragged_handle_doesnt_move_a_wiper_with_a_working_drive() {
+        let (config, mut electric) = common(WiperDrive::Electric);
+        electric.handle_dragged[0] = Some(0.5);
+        run(&config, &mut electric, &FRONT, 1.0, 0.02);
+        assert_eq!(electric.position(0), 0.0);
+
+        let (config, mut reference) = common(WiperDrive::Pneumatic);
+        reference.step_selector(&config, None, 1);
+        let mut dragged = reference.clone();
+        dragged.handle_dragged[0] = Some(0.5);
+        for _ in 0..200 {
+            dragged.update(&config, &FRONT, 0.02);
+            reference.update(&config, &FRONT, 0.02);
+            assert_eq!(dragged.position(0), reference.position(0));
         }
     }
 

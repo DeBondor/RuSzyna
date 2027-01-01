@@ -550,6 +550,22 @@ commands! {
     Wiper2Handle "wiper2handle" Vehicle OneOff Hold Extras;
     Wiper3Handle "wiper3handle" Vehicle OneOff Hold Extras;
     Wiper4Handle "wiper4handle" Vehicle OneOff Hold Extras;
+    Wiper1HandleSet "wiper1handleset" Vehicle OneOff Value Extras;
+    Wiper2HandleSet "wiper2handleset" Vehicle OneOff Value Extras;
+    Wiper3HandleSet "wiper3handleset" Vehicle OneOff Value Extras;
+    Wiper4HandleSet "wiper4handleset" Vehicle OneOff Value Extras;
+    Wiper1ReducerIncrease "wiper1reducerincrease" Vehicle Continuous Repeat Extras;
+    Wiper2ReducerIncrease "wiper2reducerincrease" Vehicle Continuous Repeat Extras;
+    Wiper3ReducerIncrease "wiper3reducerincrease" Vehicle Continuous Repeat Extras;
+    Wiper4ReducerIncrease "wiper4reducerincrease" Vehicle Continuous Repeat Extras;
+    Wiper1ReducerDecrease "wiper1reducerdecrease" Vehicle Continuous Repeat Extras;
+    Wiper2ReducerDecrease "wiper2reducerdecrease" Vehicle Continuous Repeat Extras;
+    Wiper3ReducerDecrease "wiper3reducerdecrease" Vehicle Continuous Repeat Extras;
+    Wiper4ReducerDecrease "wiper4reducerdecrease" Vehicle Continuous Repeat Extras;
+    Wiper1ReducerSet "wiper1reducerset" Vehicle OneOff Value Extras;
+    Wiper2ReducerSet "wiper2reducerset" Vehicle OneOff Value Extras;
+    Wiper3ReducerSet "wiper3reducerset" Vehicle OneOff Value Extras;
+    Wiper4ReducerSet "wiper4reducerset" Vehicle OneOff Value Extras;
     LightsSet "lightsset" Vehicle OneOff Order Orders;
     FmRadioToggle "fmradiotoggle" Vehicle OneOff Press Radio;
     FmRadioVolumeIncrease "fmradiovolumeincrease" Vehicle OneOff Repeat Radio;
@@ -752,15 +768,15 @@ mod tests {
     #[test]
     fn numbers_are_those_of_the_cpp() {
         assert_eq!(Command::AiDriverEnable.id(), 0);
-        assert_eq!(Command::RadiatorFanToggle.id(), 460);
+        assert_eq!(Command::RadiatorFanToggle.id(), 476);
         // and those of our own after them, all of the steam locomotive
-        let own = &Command::ALL[461..];
+        let own = &Command::ALL[477..];
         assert_eq!(own.len(), 28);
         assert!(own.iter().all(|command| command.name().starts_with("steam")));
     }
 
     #[test]
-    fn only_the_brakes_are_continuous() {
+    fn only_the_brakes_and_the_reducers_of_the_wipers_are_continuous() {
         let continuous: Vec<_> = Command::ALL
             .iter()
             .filter(|c| c.info().mode == Mode::Continuous)
@@ -771,7 +787,15 @@ mod tests {
                 &Command::IndependentBrakeIncrease,
                 &Command::IndependentBrakeDecrease,
                 &Command::TrainBrakeIncrease,
-                &Command::TrainBrakeDecrease
+                &Command::TrainBrakeDecrease,
+                &Command::Wiper1ReducerIncrease,
+                &Command::Wiper2ReducerIncrease,
+                &Command::Wiper3ReducerIncrease,
+                &Command::Wiper4ReducerIncrease,
+                &Command::Wiper1ReducerDecrease,
+                &Command::Wiper2ReducerDecrease,
+                &Command::Wiper3ReducerDecrease,
+                &Command::Wiper4ReducerDecrease,
             ]
         );
     }

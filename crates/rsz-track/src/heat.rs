@@ -33,6 +33,11 @@ impl Network {
         self.heat.rails = Some(celsius);
     }
 
+    /// How warm the rails are, degrees Celsius, as far as it was told.
+    pub fn rail_temperature(&self) -> Option<f64> {
+        self.heat.rails
+    }
+
     /// The tracks the heat can buckle, once they have been looked for.
     pub fn weak_spots(&self) -> &[TrackId] {
         self.heat.sites.as_deref().unwrap_or_default()

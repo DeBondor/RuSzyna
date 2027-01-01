@@ -41,6 +41,8 @@ enum Handle {
     Notched { last: f64, inverted: bool },
     /// A universal control and its number.
     Universal { index: u8, drag: Drag },
+    /// The handle or the knob of a wiper.
+    Wiper(Drag),
 }
 
 /// A control following the moves of the hidden cursor.
@@ -121,12 +123,21 @@ impl Slider {
         }
     }
 
+    fn of_wiper(command: Command, drag: Drag) -> Self {
+        Self {
+            command,
+            handle: Handle::Wiper(drag),
+            cursor: 0.0,
+            value: drag.position,
+        }
+    }
+
     /// Follows a move of the cursor. Returns whether the value changed.
     fn move_by(&mut self, x: f64, y: f64, size: f64) -> bool {
         // The C++ lets the hidden cursor run far beyond the end of the travel, from where it first has to come back.
         let step = if size > 0.0 { -y / size } else { 0.0 };
         let value = match &mut self.handle {
-            Handle::Universal { drag, .. } => {
+            Handle::Universal { drag, .. } | Handle::Wiper(drag) => {
                 drag.move_by(x, y, size);
                 drag.position
             }
@@ -298,6 +309,14 @@ impl CabMouse {
             } else {
                 toggle(index, out);
             }
+            return;
+        }
+        if request.button == MouseButton::Left
+            && let Some((control, set)) = cab.of_wiper(command)
+            && control.drag != crate::drag::DragDirection::None
+        {
+            // a click alone does nothing: there is nothing to toggle
+            self.slider = is_down.then(|| Slider::of_wiper(set, Drag::new(control.drag, control.position)));
             return;
         }
         if command.info().response == Response::Value {
@@ -593,5 +612,38 @@ mod tests {
             f.events(),
             [(C::GenericToggle3, Press, 0.0), (C::GenericToggle3, Release, 0.0)]
         );
+    }
+
+    #[test]
+    fn the_handle_and_the_knob_of_a_wiper_are_dragged_where_the_cab_says_so() {
+        let mut f = Fixture::new();
+        for (label, held, set) in [
+            ("wiper2drive:", C::Wiper2Handle, C::Wiper2HandleSet),
+            ("wiper2reducer:", C::Wiper2ReducerIncrease, C::Wiper2ReducerSet),
+        ] {
+            let dragged = UniversalControl {
+                drag: DragDirection::Up,
+                position: 0.25,
+            };
+            (f.cab.wiper_handles[1], f.cab.wiper_reducers[1]) = Default::default();
+            f.click(label, Left, false, true);
+            f.mouse.motion(0.0, -150.0, &mut f.out);
+            f.mouse.release(Left, &mut f.out);
+            assert_eq!(f.events(), [(held, Press, 0.0), (held, Release, 0.0)], "{label}");
+            (f.cab.wiper_handles[1], f.cab.wiper_reducers[1]) = (dragged, dragged);
+            f.click(label, Left, false, true);
+            assert_eq!(f.events(), [], "the press alone does nothing");
+            assert!(f.mouse.holds_cursor());
+            f.mouse.motion(0.0, -150.0, &mut f.out);
+            f.mouse.release(Left, &mut f.out);
+            assert_eq!(f.events(), [(set, Press, 0.5), (set, Release, 0.0)], "{label}");
+            // let go before the control was found under the cursor
+            f.click(label, Left, false, false);
+            assert!(!f.mouse.holds_cursor());
+            assert_eq!(f.events(), []);
+        }
+        // the other button still turns the knob back while held
+        f.click("wiper2reducer:", Right, false, true);
+        assert_eq!(f.events(), [(C::Wiper2ReducerDecrease, Press, 0.0)]);
     }
 }

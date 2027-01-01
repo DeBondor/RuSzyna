@@ -612,6 +612,7 @@ impl RunningWorld {
             let mut state = me.state;
             rsz_sim::net::fit_seat(self.simulation.folk().world(), &mut state);
             self.simulation.show_person(self.me, &state);
+            self.simulation.set_torch(self.me, me.torch);
             if let Some(pose) = self.simulation.view().frame(me.state.frame) {
                 self.place = pose.0.to_parent(me.state.position);
                 if self.drive.is_some() {
@@ -625,7 +626,8 @@ impl RunningWorld {
         self.moved = self.simulation.step() > 0;
         self.me = self.simulation.me();
         self.follow_desk();
-        self.company.follow(self.simulation.people());
+        self.company
+            .follow(self.simulation.people(), self.simulation.torches());
         for command in std::mem::take(&mut self.pressed) {
             self.attempt(&Action::cab(command, Phase::Release));
         }

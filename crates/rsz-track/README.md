@@ -30,7 +30,8 @@ and the roads of newer sceneries (`Road*.cpp`). The crate has no hidden state, r
   (`road::busbay`) and the bridges under a road (`road::bridge`) as triangles, `road::crosswalk` and `road::stop_lines` what is painted at crossings.
 - `rail_joints`: where the joints of the rails are, running on through joined tracks: `Follower::joint_phase` how far an axle is past the last one,
   `Follower::joint_of_switch` the joints of the blades and the frog, `gap` and `clatter` how wide they are and how loud by the heat of the rails.
-  `Settings::rail_joints` turns the joints running on off. The physics of the vehicles still goes by `Follower::rail_phase`.
+  `Settings::rail_joints` turns the joints running on off, `Settings::switch_joints` those of the switches. The wheels are heard by them;
+  the physics of the vehicles still goes by `Follower::rail_phase`.
 - `power_lines` has what belongs to the power lines of `catenary::powerline` besides: the catalogues beside the models of a set, the lamps
   drawn with models of the game and how those are hung, and `findings`, which tells lines hanging too low, poles bent too much and
   lamps running into each other.

@@ -520,7 +520,7 @@ In the measurement before that one, flying 600 m at 60 m/s, no picture took long
 - **Of the headset**: a try with a real one. Marks and names over things lie on the sheet of the interface, so near things have them a little beside
   for each eye. Nobody is turned or moved by a stick: the mouse and the keys do that. There is no way to open a page by a controller.
   A headset which was lost or switched on comes with the next start only.
-- **Of the effects**: only the player has a torch, for a `PersonScene` doesn't say who else has one. The glass gets no dirt but insects. A
+- **Of the effects**: the glass gets no dirt but insects. A
   vehicle whose load changes its kind keeps the old model. Models of the scenery come and go at the ends of their
   ranges at once, those of vehicles fade.
 - **Of the side views**: a picture whose longer side is over 8192 pixels is refused, which is a vehicle of 100 m at 80 pixels a metre. A window with something behind it (a wall of the

@@ -109,7 +109,7 @@ pub fn permit_doors_local(turn: &mut Turn<'_, '_>, side: Side, on: bool) {
     let given = on && !door.open_permit;
     door.open_permit = on;
     if given {
-        turn.sound(VehicleSound::DoorPermit);
+        turn.sound(VehicleSound::DoorPermit(side));
     }
 }
 
@@ -207,4 +207,35 @@ pub fn signal_departure(turn: &mut Turn<'_, '_>, on: bool, scope: Scope) -> Comm
     *signal = on;
     notify(turn, scope, WireCommand::DepartureSignal, on_off(on));
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::event::{Event, VehicleSound};
+    use crate::types::{Scope, Side};
+    use crate::{VehicleCommand, rig::Rig};
+
+    #[test]
+    fn a_permit_is_heard_once_and_at_its_side() {
+        let mut rig = Rig::new();
+        let wagon = rig.wagon("wagon");
+        let mut heard = |side, on| {
+            let scope = Scope::Local;
+            let command = VehicleCommand::PermitDoors { side, on, scope };
+            rig.fleet.command(wagon, command).expect("a wagon takes it");
+            let events = rig.vehicle_mut(wagon).state.outbox.take_events();
+            let permit = |event| match event {
+                Event::Sound {
+                    sound: VehicleSound::DoorPermit(side),
+                    ..
+                } => Some(side),
+                _ => None,
+            };
+            events.into_iter().filter_map(permit).collect::<Vec<Side>>()
+        };
+        assert_eq!(heard(Side::Left, true), [Side::Left]);
+        assert_eq!(heard(Side::Left, true), []);
+        assert_eq!(heard(Side::Right, true), [Side::Right]);
+        assert_eq!(heard(Side::Right, false), []);
+    }
 }

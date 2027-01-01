@@ -261,6 +261,30 @@ mod tests {
     }
 
     #[test]
+    fn what_somebody_wears_is_drawn_from_a_set_by_the_seed_of_the_game() {
+        use rsz_vfs::{Layer, LayerSource, Vfs};
+
+        let worn = VESTS[0].texture.expect("a vest has a texture of its own");
+        let folder = tempfile::tempdir().expect("a folder");
+        let textures = folder.path().join(TEXTURES);
+        std::fs::create_dir_all(&textures).expect("a folder in it");
+        for name in ["a", "b", "c"] {
+            std::fs::write(textures.join(format!("{name}.dds")), "").expect("a texture");
+        }
+        let set = format!("texture1: [ {TEXTURES}a {TEXTURES}b {TEXTURES}c ]");
+        std::fs::write(textures.join(format!("{worn}.mat")), set).expect("a material");
+        let layer = Layer::scan(LayerSource::installation(folder.path())).expect("a layer");
+        let files = Vfs::new(vec![layer.into()]).expect("one layer");
+        let drawn = |seed| {
+            let materials = Materials::new(files.clone(), Default::default(), Arc::default()).with_seed(seed);
+            let spec = materials.find(TEXTURES, worn).expect("it is there");
+            spec.colour_texture().expect("one of them").to_owned()
+        };
+        assert_eq!((0..40).map(drawn).collect::<HashSet<_>>().len(), 3);
+        assert_eq!(drawn(7), drawn(7));
+    }
+
+    #[test]
     #[ignore = "needs a MaSzyna installation"]
     fn everybody_of_the_wardrobe_is_in_the_installation() {
         let Some(game) = std::env::var_os("RSZ_MASZYNA_DIR").map(std::path::PathBuf::from) else {
@@ -268,7 +292,8 @@ mod tests {
         };
         let files = crate::content::files::mount(&game, None, None, false).expect("the installation");
         let diagnostics = Arc::<Diagnostics>::default();
-        let materials = Materials::new(files.clone(), Default::default(), Arc::clone(&diagnostics));
+        let materials =
+            Materials::new(files.clone(), Default::default(), Arc::clone(&diagnostics)).with_seed(1);
         for look in [&VESTS[..], &SUITS, &PLAIN].concat() {
             let (figure, loaded) = look
                 .read(&files, &materials, &diagnostics)

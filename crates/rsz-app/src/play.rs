@@ -956,6 +956,7 @@ impl Play {
         self.lamps.clear();
         self.lamps.extend_from_slice(self.stage.lamps());
         self.lamps.extend(torch(&scene, &self.controls));
+        self.lamps.extend(torches(&scene));
         let zoom = self.camera.zoom();
         let mut half = (field_of_view * 0.5).tan() / zoom;
         self.shift = Vec2::ZERO;
@@ -1119,9 +1120,24 @@ fn seen_at(place: DVec3, half: Vec2) -> Seen {
 fn torch(scene: &Scene, controls: &Controls) -> Option<Lamp> {
     let player = scene.player.filter(|_| controls.torch)?;
     let of: Pose = scene.pose(player.frame)?;
+    Some(torch_at(of, player.eyes))
+}
+
+/// The torches of the others.
+fn torches(scene: &Scene) -> impl Iterator<Item = Lamp> {
+    let lit = scene.people.iter().filter(|person| person.torch);
+    lit.filter_map(|person| {
+        let of = scene.pose(person.state.frame)?;
+        let walker = rsz_walk::Walker::from_state(&person.state, &rsz_walk::Body::default());
+        Some(torch_at(of, walker.eyes()))
+    })
+}
+
+/// The torch of somebody with these eyes in a frame which is there.
+fn torch_at(of: Pose, eyes: Pose) -> Lamp {
     // the eyes look along `+z`, a camera along `-z`
-    let turned = of.rotation * player.eyes.rotation * DQuat::from_rotation_y(std::f64::consts::PI);
-    Some(Lamp::torch(of.to_parent(player.eyes.position), turned))
+    let turned = of.rotation * eyes.rotation * DQuat::from_rotation_y(std::f64::consts::PI);
+    Lamp::torch(of.to_parent(eyes.position), turned)
 }
 
 /// How far a ray goes before it comes to a wall of a vehicle or to the ground, metres.
@@ -1170,6 +1186,48 @@ fn clear_way(stage: &Stage, scene: &Scene, from: DVec3, way: DVec3) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_torch_of_another_player_shines_where_they_look() {
+        use crate::world::scene::PersonScene;
+
+        let mut walking = crate::world::walking::Walking::new(DVec3::new(5.0, 0.0, 2.0), 0.7);
+        walking.set_controls(Controls {
+            torch: true,
+            ..Controls::default()
+        });
+        let player = walking.show(0.0).expect("the player");
+        let person = |torch| PersonScene {
+            id: rsz_core::WalkerId(1),
+            name: None,
+            state: walking.me().state,
+            avatar: player.avatar,
+            torch,
+            role: rsz_net::roles::Role::Driver,
+        };
+        let mut scene = Scene {
+            player: Some(player),
+            people: vec![person(false), person(true)],
+            ..Scene::default()
+        };
+        let all: Vec<Lamp> = torches(&scene).collect();
+        assert_eq!(all.len(), 1);
+        // as their own one seen by themselves
+        let controls = Controls {
+            torch: true,
+            ..Controls::default()
+        };
+        let own = torch(&scene, &controls).expect("it is lit");
+        assert!(all[0].position.distance(own.position) < 0.02);
+        let way = |lamp: &Lamp| match lamp.shape {
+            rsz_render::frame::LampShape::Cone { direction, .. } => direction,
+            _ => panic!("a torch has a beam"),
+        };
+        assert!(way(&all[0]).dot(way(&own)) > 0.9999);
+        assert!(walking.me().torch, "the session is told of it");
+        scene.people.clear();
+        assert_eq!(torches(&scene).count(), 0);
+    }
 
     #[test]
     fn a_control_is_in_the_picture_or_one_is_told_which_way_to_turn() {

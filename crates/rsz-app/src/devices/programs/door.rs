@@ -458,7 +458,7 @@ mod tests {
             "not_ready"
         );
         let known = guest.ask(r#"{"do": "commands"}"#);
-        assert_eq!(known["commands"].as_array().map(Vec::len), Some(489));
+        assert_eq!(known["commands"].as_array().map(Vec::len), Some(505));
 
         door.board().serve();
         guest.say(r#"{"id": 3, "do": "get", "what": "clock"}"#);

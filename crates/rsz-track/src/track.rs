@@ -26,6 +26,8 @@ use crate::uneven::{Amounts, DIP_SHARE};
 const RAIL_HEIGHT: f64 = 0.18;
 /// Paths whose controls are nearer than that to the thirds are straight, metres.
 const STRAIGHT_WITHIN: f64 = 0.02;
+/// Between the joints of a switch which has none of its own in the picture \[m\].
+const PLAIN_SWITCH_JOINTS: f32 = 10.0;
 
 /// The speed limits of a switch, km/h, as the scenery gives them.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -257,7 +259,12 @@ impl Track {
             width: source.width,
             friction: source.friction,
             friction_cell: None,
-            joint_distance: source.joint_distance,
+            // with the joints of the rails in place a switch clatters by its entry, otherwise by what it always had
+            joint_distance: if source.kind == TrackKind::Switch && !settings.rail_joints {
+                PLAIN_SWITCH_JOINTS
+            } else {
+                source.joint_distance
+            },
             quality: source.quality,
             surroundings: source.surroundings,
             overhead: source.overhead.map_or(-1.0, |overhead| overhead as f32),

@@ -96,10 +96,17 @@ fn joints_of_even_tracks_run_on_and_switches_have_their_own() {
         // nothing dips, so the wheels are told nothing by the older one
         assert_eq!(network.rail_phase(id(&network, name), distance), None);
     }
-    for name in ["welded", "after", "points"] {
+    for name in ["welded", "after"] {
         assert_eq!(network.joint_phase(id(&network, name), 20.0), None, "{name}");
     }
-    assert_eq!(network.joint_of_switch(id(&network, "before"), 0, 59.0), None);
+    // the blades and the frogs have joints unless they are turned off
+    assert!(network.joint_of_switch(id(&network, "before"), 0, 59.0).is_some());
+    let (plain, _) = layout.build_with(Settings {
+        switch_joints: false,
+        ..Settings::default()
+    });
+    assert_eq!(plain.joint_phase(id(&plain, "points"), 20.0), None);
+    assert_eq!(plain.joint_of_switch(id(&plain, "before"), 0, 59.0), None);
     // louder in the cold, and as before where there is none
     let clatter = |name: &str, heat: f64| network.joint_clatter(id(&network, name), heat);
     assert_eq!((clatter("a", 45.0), clatter("welded", -20.0)), (0.5, 1.0));

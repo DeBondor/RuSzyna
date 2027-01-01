@@ -89,6 +89,15 @@ impl Cab {
                 position: f64::from(gauge.target()).clamp(0.0, 1.0),
             })
         };
+        let wipers = &occupied.state.cab.wipers;
+        let of_wiper = |control, position: f64| UniversalControl {
+            drag: self
+                .panel
+                .gauge(control)
+                .map(|gauge| gauge.drag())
+                .unwrap_or_default(),
+            position: position.clamp(0.0, 1.0),
+        };
         rsz_input::CabState {
             master_position: count(state.main),
             master_positions: count(fiz.control.main_positions),
@@ -107,6 +116,14 @@ impl Cab {
                 .controller
                 .clamp(0.0, 1.0),
             universals: (0..UNIVERSALS).map(universal).collect(),
+            wiper_handles: [0, 1, 2, 3].map(|wiper| {
+                let position = wipers.position(usize::from(wiper));
+                of_wiper(Control::WiperDrive(wiper), position)
+            }),
+            wiper_reducers: [0, 1, 2, 3].map(|wiper| {
+                let setting = wipers.reducers.get(usize::from(wiper)).copied();
+                of_wiper(Control::WiperReducer(wiper), setting.unwrap_or(1.0))
+            }),
         }
     }
 

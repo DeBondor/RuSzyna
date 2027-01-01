@@ -72,6 +72,8 @@ pub struct Me {
     pub driving: Option<(VehicleId, u8)>,
     /// They aren't where they are to begin yet, for the vehicle can't be walked in so far.
     pub waits: bool,
+    /// Their torch is lit.
+    pub torch: bool,
 }
 
 /// Something the player looks at or points at.

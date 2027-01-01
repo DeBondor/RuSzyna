@@ -759,3 +759,62 @@ proptest! {
         prop_assert!(bench.state().controllers.main <= 25);
     }
 }
+
+#[test]
+fn the_knobs_and_the_handles_of_pneumatic_wipers_are_worked() {
+    use rsz_vehicle_def::cab::{Drag, Shows};
+    use rsz_vehicle_def::fiz::WiperDrive;
+    let mut bench = Bench::changed(|fiz, mmd| {
+        fiz.wipers.drive = WiperDrive::Pneumatic;
+        for wiper in 0..2 {
+            add(mmd, Control::WiperDrive(wiper), None);
+            add(mmd, Control::WiperReducer(wiper), None);
+        }
+        let front = mmd.cabs.front.as_mut().expect("a cab");
+        for def in &mut front.controls {
+            if def.shows == Shows::Control(Control::WiperReducer(1)) {
+                def.gauge.drag = Drag::Left;
+            }
+        }
+    });
+    bench.state_mut().cab.wipers.fit(4);
+    let reducers = |bench: &Bench| bench.state().cab.wipers.reducers;
+    // held it turns from open to closed in three seconds
+    bench.hold(C::Wiper2ReducerDecrease, 1.5);
+    assert!((reducers(&bench)[1] - 0.5).abs() < 0.03, "{:?}", reducers(&bench));
+    bench.run(1.0);
+    assert!((reducers(&bench)[1] - 0.5).abs() < 0.03, "let go it stays");
+    let knob = f64::from(bench.target(Control::WiperReducer(1)));
+    // a control moves by hundredths
+    assert!(
+        (knob - reducers(&bench)[1]).abs() < 0.011,
+        "{knob} {:?}",
+        reducers(&bench)
+    );
+    bench.hold(C::Wiper2ReducerIncrease, 0.6);
+    assert!((reducers(&bench)[1] - 0.7).abs() < 0.03, "{:?}", reducers(&bench));
+    bench.hold(C::Wiper2ReducerDecrease, 4.0);
+    assert_eq!(reducers(&bench), [1.0, 0.0, 1.0, 1.0]);
+    let set = |bench: &mut Bench, command, position| {
+        let mut input = CabInput::new(command, Phase::Press);
+        input.value = [position, 0.0];
+        bench.send(input);
+    };
+    set(&mut bench, C::Wiper2ReducerSet, 0.25);
+    bench.release(C::Wiper2ReducerSet);
+    assert_eq!(reducers(&bench)[1], 0.25);
+    // the handle takes the wiper along till it is let go
+    set(&mut bench, C::Wiper1HandleSet, 0.4);
+    assert_eq!(bench.state().cab.wipers.handle_dragged[0], Some(0.4));
+    bench.release(C::Wiper1HandleSet);
+    assert_eq!(bench.state().cab.wipers.handle_dragged, [None; 4]);
+    bench.state_mut().cab.wipers.arms[0].position = 0.4;
+    // and the mouse is told where they are and how they are dragged
+    let input = bench.cab.input_state(&bench.rig.fleet);
+    assert_eq!(
+        (input.wiper_handles[0].position, input.wiper_reducers[1].position),
+        (0.4, 0.25)
+    );
+    assert_eq!(input.wiper_handles[0].drag, rsz_input::DragDirection::None);
+    assert_eq!(input.wiper_reducers[1].drag, rsz_input::DragDirection::Left);
+}

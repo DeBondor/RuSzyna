@@ -19,6 +19,7 @@ struct Seen {
     now: WalkState,
     animator: Animator,
     avatar: Avatar,
+    torch: bool,
 }
 
 /// Everybody but the player.
@@ -29,8 +30,8 @@ pub struct Company {
 }
 
 impl Company {
-    /// Takes where they are after a frame.
-    pub fn follow(&mut self, people: &[(WalkerId, WalkState)]) {
+    /// Takes where they are after a frame, and whose torches are lit.
+    pub fn follow(&mut self, people: &[(WalkerId, WalkState)], torches: &[WalkerId]) {
         self.seen
             .retain(|id, _| people.iter().any(|(other, _)| other == id));
         for (id, state) in people {
@@ -39,9 +40,11 @@ impl Company {
                 now: *state,
                 animator: Animator::new(),
                 avatar: Avatar::default(),
+                torch: false,
             });
             seen.before = seen.now;
             seen.now = *state;
+            seen.torch = torches.contains(id);
             seen.avatar = seen.animator.update(state, DVec2::ZERO, FRAME, &self.body);
         }
     }
@@ -62,6 +65,7 @@ impl Company {
                 name: player.map(|player| Name::from(player.name.as_str())),
                 state,
                 avatar: seen.avatar,
+                torch: seen.torch,
                 role: player.map_or(Role::Passenger, |player| player.role),
             }
         };
@@ -93,14 +97,22 @@ mod tests {
     fn somebody_who_walks_moves_their_legs_and_is_seen_between_two_frames() {
         let mut company = Company::default();
         for frame in 0..100 {
-            company.follow(&at(f64::from(frame) * 0.028));
+            company.follow(&at(f64::from(frame) * 0.028), &[]);
         }
         let session = SessionScene::default();
         let half = company.show(0.5, &session);
         assert_eq!(half.len(), 1);
         assert!((half[0].state.position.x - 98.5 * 0.028).abs() < 1e-9);
         assert!(half[0].avatar.walk > 0.5 && half[0].avatar.speed > 1.0);
-        company.follow(&[]);
+        for (torches, lit) in [
+            (vec![], false),
+            (vec![WalkerId(3)], true),
+            (vec![WalkerId(4)], false),
+        ] {
+            company.follow(&at(2.8), &torches);
+            assert_eq!(company.show(1.0, &session)[0].torch, lit, "{torches:?}");
+        }
+        company.follow(&[], &[]);
         assert!(company.show(1.0, &session).is_empty());
     }
 }

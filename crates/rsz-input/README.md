@@ -3,7 +3,7 @@
 Turns the keyboard, the mouse, gamepads, joysticks and home-built desks into what the player wants to do. A part of
 RuSzyna, ported from the input of [MaSzyna](https://github.com/MaSzyna-EU07/maszyna) (MPL-2.0).
 
-- All 461 commands of MaSzyna with their names, and actions for a player with a body: walking, talking, chat, map. Each has a
+- All 477 commands of MaSzyna with their names, and actions for a player with a body: walking, talking, chat, map. Each has a
   name and a description in Polish and English.
 - Two contexts, at the controls and on foot. The same key may do something else in each; `InputConfig::overlaps()` lists where
   it does. Keys which collide within a context are listed by `KeyMap::conflicts()`.

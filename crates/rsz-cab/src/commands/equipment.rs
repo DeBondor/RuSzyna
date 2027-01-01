@@ -17,8 +17,10 @@ use crate::work::{Work, on};
 
 /// How many inverters have switches.
 pub(crate) const INVERTER_SWITCHES: u8 = 12;
+/// The knob of the reducer of a wiper goes from closed to fully open in this time \[s\] (`turnWiperReducers`).
+const REDUCER_TURN: f64 = 3.0;
 
-pub(super) fn handle(work: &mut Work, input: &CabInput) {
+pub(super) fn handle(work: &mut Work, input: &CabInput, dt: f64) {
     let phase = input.phase;
     let command = input.command;
     match command {
@@ -60,7 +62,7 @@ pub(super) fn handle(work: &mut Work, input: &CabInput) {
                 step_wipers(work, None, if command == C::WiperSwitchIncrease { 1 } else { -1 });
             }
         }
-        _ => handle_numbered(work, input),
+        _ => handle_numbered(work, input, dt),
     }
 }
 
@@ -69,7 +71,7 @@ fn is_among(command: C, first: C, last: C) -> bool {
 }
 
 /// The families of commands with numbers.
-fn handle_numbered(work: &mut Work, input: &CabInput) {
+fn handle_numbered(work: &mut Work, input: &CabInput, dt: f64) {
     let (command, phase) = (input.command, input.phase);
     if is_among(command, C::GenericToggle0, C::GenericToggle29) {
         universal(work, phase, number(command, C::GenericToggle0) as u8);
@@ -121,6 +123,34 @@ fn handle_numbered(work: &mut Work, input: &CabInput) {
         work.tell_occupied(V::HoldWiperHandle {
             wiper,
             held: phase == Phase::Press,
+        });
+    } else if is_among(command, C::Wiper1HandleSet, C::Wiper4HandleSet) {
+        // the wiper stays where its handle is let go
+        work.tell_occupied(V::DragWiperHandle {
+            wiper: number(command, C::Wiper1HandleSet) as u8,
+            position: (phase != Phase::Release).then_some(input.value[0]),
+        });
+    } else if is_among(command, C::Wiper1ReducerIncrease, C::Wiper4ReducerIncrease) {
+        turn_reducer(work, phase, number(command, C::Wiper1ReducerIncrease) as u8, dt);
+    } else if is_among(command, C::Wiper1ReducerDecrease, C::Wiper4ReducerDecrease) {
+        turn_reducer(work, phase, number(command, C::Wiper1ReducerDecrease) as u8, -dt);
+    } else if is_among(command, C::Wiper1ReducerSet, C::Wiper4ReducerSet) && phase != Phase::Release {
+        work.tell_occupied(V::SetWiperReducer {
+            wiper: number(command, C::Wiper1ReducerSet) as u8,
+            setting: input.value[0],
+        });
+    }
+}
+
+/// The knob of the reducer of a wiper, held for a time \[s\], below 0 to close it.
+fn turn_reducer(work: &mut Work, phase: Phase, wiper: u8, time: f64) {
+    let reducers = &work.occupied().cab.wipers.reducers;
+    if phase == Phase::Repeat
+        && let Some(setting) = reducers.get(usize::from(wiper)).copied()
+    {
+        work.tell_occupied(V::SetWiperReducer {
+            wiper,
+            setting: setting + time / REDUCER_TURN,
         });
     }
 }

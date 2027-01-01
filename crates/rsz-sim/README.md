@@ -141,6 +141,7 @@ chooses for itself. `Simulation::regions` counts them.
 Every player has a person who walks on the ground and in vehicles, gets in through doors which are open, sits down, and takes a cab from its
 seat. More than one can sit in a cab: the first drives, the others work the same controls. A key somebody holds is let go when they leave.
 On the machine of another player a person is where they say, as long as it can be; the host puts back who can't be there.
+The others see their torch, too: `Simulation::set_torch`, and `net::parcel::has_torch` of what the line tells of them.
 
 Who has read the scenery already hands it over (`Content::of` with a `Read`), and the ground may stay in the cache of the scenery
 (`GroundStore::stored`), from where a square of a kilometre comes when something is near.

@@ -14,7 +14,7 @@ use rsz_dynamics::derailment::{Outcome, Reason};
 use rsz_vehicle_def::fiz::Couplings;
 use serde::{Deserialize, Serialize};
 
-use crate::types::WakeCause;
+use crate::types::{Side, WakeCause};
 
 /// A sound of the vehicle itself (`sound::`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -27,8 +27,8 @@ pub enum VehicleSound {
     ShuntField,
     /// Air let out (`pneumatic`).
     Pneumatic,
-    /// The doors permitted to open (`doorpermit`).
-    DoorPermit,
+    /// The doors of this side permitted to open (`doorpermitleft`, `doorpermitright`).
+    DoorPermit(Side),
     /// The accelerator of the distributor lets a gulp out of the brake pipe (`sf_Acc`).
     BrakeAccelerator,
 }

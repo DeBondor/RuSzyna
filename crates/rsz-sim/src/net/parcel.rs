@@ -34,7 +34,7 @@ pub const PARTS: ChannelId = ChannelId(33);
 /// The clips and channels of a model of the scenery, whenever they change. Who joins has those before with the state of the world.
 pub const MOVEMENTS: ChannelId = ChannelId(34);
 /// The version of all these messages. Raised with every change of what they mean.
-pub const VERSION: u16 = 5;
+pub const VERSION: u16 = 6;
 
 /// The most conductors in a session.
 pub const MOST_CONDUCTORS: usize = 64;
@@ -364,9 +364,18 @@ const LEAST_HEIGHT: f64 = 0.8;
 /// ... over so much.
 const HEIGHTS: f64 = 1.24;
 
+/// The bit of the action of somebody whose torch is lit. The others are the number of the seat or the ladder: a vehicle with more seats
+/// than fit has the right one found by its place ([`fit_seat`]).
+const TORCH: u8 = 0b1000_0000;
+
+/// Whether the torch of somebody with this action is lit.
+pub fn has_torch(action: u8) -> bool {
+    action & TORCH != 0
+}
+
 /// A person for the line. The posture has the kind in its lowest three bits and the height in the others, the action the number of the
-/// seat or the ladder.
-pub fn walker_motion(walker: WalkerId, time: f64, state: &WalkState) -> WalkerMotion {
+/// seat or the ladder and whether the torch is lit.
+pub fn walker_motion(walker: WalkerId, time: f64, state: &WalkState, torch: bool) -> WalkerMotion {
     let (kind, number) = match state.posture {
         Posture::Ground => (0, 0),
         Posture::Air => (1, 0),
@@ -385,7 +394,7 @@ pub fn walker_motion(walker: WalkerId, time: f64, state: &WalkState) -> WalkerMo
         yaw: state.yaw,
         pitch: state.pitch,
         posture: height << 3 | kind,
-        action: number.min(255) as u8,
+        action: number.min((TORCH - 1).into()) as u8 | if torch { TORCH } else { 0 },
     }
 }
 
@@ -397,6 +406,7 @@ pub fn walk_state(
     (yaw, pitch): (f64, f64),
     (posture, action): (u8, u8),
 ) -> Option<WalkState> {
+    let action = action & !TORCH;
     let state = WalkState {
         frame,
         position,
@@ -467,17 +477,20 @@ mod tests {
                 height: 1.8,
                 posture,
             };
-            let sent = walker_motion(WalkerId(2), 7.0, &state);
-            let back = walk_state(
-                sent.frame,
-                sent.position,
-                DVec3::ZERO,
-                (sent.yaw, sent.pitch),
-                (sent.posture, sent.action),
-            )
-            .expect("a posture there is");
-            assert_eq!((back.posture, back.frame), (posture, state.frame));
-            assert!((back.height - 1.8).abs() < 0.021, "{}", back.height);
+            for torch in [false, true] {
+                let sent = walker_motion(WalkerId(2), 7.0, &state, torch);
+                let back = walk_state(
+                    sent.frame,
+                    sent.position,
+                    DVec3::ZERO,
+                    (sent.yaw, sent.pitch),
+                    (sent.posture, sent.action),
+                )
+                .expect("a posture there is");
+                assert_eq!((back.posture, back.frame), (posture, state.frame));
+                assert!((back.height - 1.8).abs() < 0.021, "{}", back.height);
+                assert_eq!(has_torch(sent.action), torch, "{posture:?}");
+            }
         }
         let nobody = walk_state(Frame::World, DVec3::ZERO, DVec3::ZERO, (0.0, 0.0), (7, 0));
         assert!(nobody.is_none());

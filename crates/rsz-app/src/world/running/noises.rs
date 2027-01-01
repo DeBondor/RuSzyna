@@ -175,7 +175,7 @@ pub struct Noises {
     next: u64,
     kept: VecDeque<(f64, Numbered)>,
     /// Those of this frame which are told together at its end.
-    relays: BTreeMap<VehicleId, [(bool, bool); 5]>,
+    relays: BTreeMap<VehicleId, [(bool, bool); RELAYS.len()]>,
     before: BTreeMap<VehicleId, Before>,
     bench: cab::Bench,
     /// How many sounds of each cab were heard.
@@ -189,13 +189,14 @@ pub struct Noises {
     tuned: Option<VehicleId>,
 }
 
-const RELAYS: [VehicleSound; 5] = [
+const RELAYS: [VehicleSound; 6] = [
     // a change of the shunts is heard before that of the groups, and this before any other contactor
     VehicleSound::ShuntField,
     VehicleSound::Parallel,
     VehicleSound::Relay,
     VehicleSound::Pneumatic,
-    VehicleSound::DoorPermit,
+    VehicleSound::DoorPermit(Side::Left),
+    VehicleSound::DoorPermit(Side::Right),
 ];
 
 /// The file of a sound of the scenery which has several is drawn once, the same for whoever asks.

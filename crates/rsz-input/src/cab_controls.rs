@@ -273,6 +273,10 @@ static CONTROLS: &[Entry] = &[
     ("wiper4_sw", Some(C::Wiper4SwitchIncrease), Some(C::Wiper4SwitchDecrease)),
     ("wiper4cutoff_sw", Some(C::Wiper4CutoffToggle), None),
     ("wiper4drive", Some(C::Wiper4Handle), None),
+    ("wiper1reducer", Some(C::Wiper1ReducerIncrease), Some(C::Wiper1ReducerDecrease)),
+    ("wiper2reducer", Some(C::Wiper2ReducerIncrease), Some(C::Wiper2ReducerDecrease)),
+    ("wiper3reducer", Some(C::Wiper3ReducerIncrease), Some(C::Wiper3ReducerDecrease)),
+    ("wiper4reducer", Some(C::Wiper4ReducerIncrease), Some(C::Wiper4ReducerDecrease)),
     // a steam locomotive, which the C++ has no controls for
     ("steamblower", Some(C::SteamBlowerIncrease), Some(C::SteamBlowerDecrease)),
     ("steamdampers", Some(C::SteamDampersIncrease), Some(C::SteamDampersDecrease)),
@@ -309,7 +313,7 @@ mod tests {
     #[test]
     fn controls_give_the_commands_of_the_cpp() {
         // two of them are our own, and the twelve of the steam locomotive
-        assert_eq!(CONTROLS.len(), 275);
+        assert_eq!(CONTROLS.len(), 279);
         assert_eq!(
             cab_control("mainctrl:"),
             Some([Some(C::MasterControllerSet), None])

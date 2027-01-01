@@ -264,7 +264,8 @@ impl Told {
 pub(super) fn tell_person(simulation: &Simulation, line: &mut dyn Line) {
     let id = walker_of(line.me());
     if let Some(state) = simulation.folk().state(id) {
-        line.tell_walker(walker_motion(id, 0.0, &state));
+        let torch = simulation.folk().has_torch(id);
+        line.tell_walker(walker_motion(id, 0.0, &state, torch));
     }
 }
 

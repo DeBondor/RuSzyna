@@ -8,6 +8,7 @@ use rsz_physics::event::VehicleSound;
 use rsz_vehicle_def::fiz::{EngineKind, FizDef};
 use rsz_vehicle_def::mmd::SoundSlot as S;
 
+use super::body::side_of;
 use super::{Rig, Tick, lerp, share_of};
 use crate::world::running::noises::{Power, VehicleNoise};
 
@@ -360,7 +361,10 @@ impl Rig {
                 rsz_core::End::Rear
             };
             let revolutions = power.blowers[end];
-            if revolutions > 1.0 {
+            // one with a recording of its stop is heard running down in that. A table of recordings follows the revolutions by itself
+            let has_own_stop = voice.has_end && !voice.is_combined;
+            let is_heard = revolutions > 1.0 && (power.blowers_on[end] || !has_own_stop);
+            if is_heard {
                 // one of a fixed speed whose sound has a beginning and an end needs no more of it
                 let is_steady = fiz.engine.motor_blowers.speed < 0.0 && voice.has_bookends;
                 let quantity = if is_steady { 1.0 } else { revolutions };
@@ -371,7 +375,7 @@ impl Rig {
                 };
                 voice.set(audio, voice.gain_at(quantity), pitch);
             }
-            voice.hold_if(audio, revolutions > 1.0);
+            voice.hold_if(audio, is_heard);
         }
     }
 
@@ -503,9 +507,13 @@ impl Rig {
                 }
                 return;
             }
-            VehicleSound::DoorPermit => {
-                for voice in self.of(S::DoorPermit) {
-                    voice.exclusive(audio);
+            VehicleSound::DoorPermit(side) => {
+                // from the doors of the side it was given for
+                let doors = &now.stock.mmd.locations.doors;
+                for (at, voice) in self.of(S::DoorPermit).iter_mut().enumerate() {
+                    if doors.get(at).is_some_and(|own| own.side == side_of(side)) {
+                        voice.exclusive(audio);
+                    }
                 }
                 return;
             }
@@ -535,6 +543,12 @@ fn towards(now: f64, goal: f64, up: f64, down: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rsz_audio::{AudioOptions, FolderFiles};
+    use rsz_physics::types::Side as Doors;
+    use rsz_vehicle::world::Stock;
+    use rsz_vehicle_def::VehicleDef;
+    use rsz_vehicle_def::mmd::{DeviceSound, DoorPlace, Mmd, Places, Side};
+    use rsz_vehicle_def::sound::{Choice, SoundDef};
 
     #[test]
     fn a_rise_of_the_revolutions_comes_and_goes() {
@@ -577,5 +591,96 @@ mod tests {
         assert_eq!(of(EngineKind::DieselEngine, &power), Some(0.4));
         power.revolutions = 0.0;
         assert_eq!(of(EngineKind::DieselEngine, &power), None);
+    }
+
+    /// A vehicle with a sound of a device at some places, all of its sources made, and its doors.
+    fn rig(slot: S, sound: SoundDef, places: &[[f32; 3]]) -> (tempfile::TempDir, Audio, Rig, VehicleNoise) {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir(folder.path().join("sounds")).expect("a folder");
+        for (name, level) in [("main", 3000), ("end", 2000)] {
+            let file = rsz_audio::encode_wav(&[level; 2400], 1, 24_000);
+            std::fs::write(folder.path().join(format!("sounds/{name}.wav")), file).expect("a file");
+        }
+        let mut mmd = Mmd::default();
+        mmd.sounds.devices.insert(
+            slot,
+            DeviceSound {
+                sound,
+                places: Places::At(places.to_vec()),
+            },
+        );
+        mmd.locations.doors = [(Side::Left, 1.5), (Side::Right, -1.5)]
+            .map(|(side, across)| DoorPlace {
+                side,
+                place: [across, 2.0, 0.0],
+            })
+            .to_vec();
+        let stock = Stock::new(
+            VehicleDef {
+                folder: String::new(),
+                type_name: "made up".into(),
+                fiz: rsz_physics::rig::wagon(),
+                mmd,
+            },
+            None,
+        )
+        .expect("a vehicle");
+        let mut audio = Audio::new(FolderFiles::new(folder.path()), AudioOptions::default());
+        let mut rig = Rig::new(rsz_core::VehicleId(1), &stock);
+        rig.grow(&mut audio, 0.0, usize::MAX);
+        audio.bank().wait();
+        let now = VehicleNoise {
+            stock,
+            own_train: false,
+            run: Default::default(),
+            power: Power::default(),
+            devices: Default::default(),
+            brakes: Default::default(),
+            doors: Default::default(),
+            locked: false,
+            departure: false,
+            horns: Default::default(),
+            exchange: [false; 2],
+        };
+        (folder, audio, rig, now)
+    }
+
+    fn plays(rig: &mut Rig, slot: S) -> Vec<bool> {
+        rig.of(slot).iter().map(|voice| voice.is_on).collect()
+    }
+
+    #[test]
+    fn a_permit_is_heard_from_the_doors_of_its_side() {
+        for (side, heard) in [(Doors::Left, [true, false]), (Doors::Right, [false, true])] {
+            let places = [[1.5, 2.0, 0.0], [-1.5, 2.0, 0.0]];
+            let (_folder, mut audio, mut rig, now) = rig(S::DoorPermit, SoundDef::single("main"), &places);
+            rig.relay(&mut audio, &now, VehicleSound::DoorPermit(side), false);
+            assert_eq!(plays(&mut rig, S::DoorPermit), heard, "{side:?}");
+        }
+    }
+
+    #[test]
+    fn a_blower_runs_down_in_its_own_recording_of_that_or_else_is_heard_till_it_stands() {
+        let with_end = SoundDef {
+            end: Some(Choice::One("end".into())),
+            ..SoundDef::single("main")
+        };
+        for (sound, has_end) in [(SoundDef::single("main"), false), (with_end, true)] {
+            let (_folder, mut audio, mut rig, now) = rig(S::MotorBlower, sound, &[[0.0, 1.0, 3.0]]);
+            let fiz = now.stock.definition.fiz.clone();
+            let mut hear = |revolutions, on| {
+                let power = Power {
+                    blowers: rsz_core::ByEnd::new(revolutions, 0.0),
+                    blowers_on: rsz_core::ByEnd::new(on, false),
+                    ..Power::default()
+                };
+                rig.blowers(&mut audio, &fiz, &power);
+                plays(&mut rig, S::MotorBlower) == [true]
+            };
+            assert!(!hear(0.0, true), "about to turn");
+            assert!(hear(1310.0, true));
+            assert_eq!(hear(1310.0, false), !has_end, "it runs down");
+            assert!(!hear(0.5, false));
+        }
     }
 }

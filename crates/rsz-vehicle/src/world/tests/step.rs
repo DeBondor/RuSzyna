@@ -237,6 +237,59 @@ fn the_wheels_turn_and_clatter_over_the_joints() {
     assert!(scene.world.vehicle(id).expect("there").state.moves.wheels.driving != 0.0);
 }
 
+/// A wagon with one wheelset goes over a switch at 20 m/s: where it clatters \[m\] and how loud, with the rails as warm as that.
+fn over_a_switch(beside: f32, celsius: f64) -> Vec<(f64, f32)> {
+    let mut layout = Layout::default();
+    layout
+        .plain("before", at(0.0, -200.0), at(0.0, 0.0))
+        .joint_distance = beside;
+    layout.switch("points", at(0.0, 0.0)).joint_distance = 8.0;
+    layout
+        .plain("after", at(0.0, 30.0), at(0.0, 230.0))
+        .joint_distance = beside;
+    let mut scene = Scene::new(&layout);
+    scene.network.set_rail_temperature(celsius);
+    let mut kind = (*stock()).clone();
+    kind.mmd.sounds.wheel_clatter = vec![Default::default()];
+    let id = scene.put_with("wagon", "before", 190.0, |placing| placing.stock = kind.into());
+    scene.push(&[id], 20.0);
+    let mut heard = Vec::new();
+    for _ in 0..200 {
+        for (_, sign) in scene.frame().signs {
+            if let Sign::Clatter(clatter) = sign {
+                heard.push((scene.place(id).z, clatter.volume));
+            }
+        }
+    }
+    heard
+}
+
+/// PR 199: the joints at the ends of a switch and behind its blades are heard, by what lies beside it or not.
+#[test]
+fn the_wheels_clatter_at_the_ends_of_a_switch_and_behind_its_blades() {
+    for beside in [-1.0, 0.0, 999.0] {
+        let heard = over_a_switch(beside, 20.0);
+        let places: Vec<f64> = heard.iter().map(|(place, _)| *place).collect();
+        // the blades take 65 % of 30 m, and a rail of 8 m follows them
+        let expected = [0.0, 19.5, 27.5, 30.0];
+        assert_eq!(places.len(), expected.len(), "{beside}: {places:?}");
+        for (place, joint) in places.iter().zip(expected) {
+            assert!((place - joint).abs() < 0.8, "{beside}: {places:?}");
+        }
+    }
+}
+
+#[test]
+fn the_wheels_are_louder_over_the_gaps_of_a_cold_day() {
+    let [cold, hot] = [-20.0, 50.0].map(|celsius| f64::from(over_a_switch(0.0, celsius)[1].1));
+    let gap = rsz_track::rail_joints::gap(8.0, -20.0);
+    let expected = rsz_track::rail_joints::clatter(gap) / rsz_track::rail_joints::CLOSED_CLATTER;
+    assert!(
+        expected > 1.5 && (cold / hot - expected).abs() < 1e-6,
+        "{cold} {hot}"
+    );
+}
+
 #[test]
 fn coupling_and_parting_keep_the_ids() {
     let mut scene = Scene::line(500.0);

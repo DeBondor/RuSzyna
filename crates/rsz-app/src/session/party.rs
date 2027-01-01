@@ -13,7 +13,7 @@ use rsz_net::packet::{Voice, VoiceWay};
 use rsz_net::radio::{CHANNELS, RadioKind, RadioSet};
 use rsz_net::roles::{Permission, Permissions};
 use rsz_net::session::Replicas;
-use rsz_sim::net::parcel::walk_state;
+use rsz_sim::net::parcel::{has_torch, walk_state};
 use rsz_sim::{Action, Happening, Leaving, Refusal, Simulation, walker_of};
 use rsz_walk::WalkState;
 
@@ -112,6 +112,15 @@ impl Party {
             Link::Alone => &[],
             Link::Leads(lead) => &lead.common.people,
             Link::Visits(visit) => &visit.common.people,
+        }
+    }
+
+    /// Those of them whose torches are lit.
+    pub fn torches(&self) -> &[WalkerId] {
+        match &self.link {
+            Link::Alone => &[],
+            Link::Leads(lead) => &lead.common.torches,
+            Link::Visits(visit) => &visit.common.torches,
         }
     }
 
@@ -241,6 +250,8 @@ pub(super) struct Common {
     pub news: Vec<News>,
     pub scene: Arc<SessionScene>,
     pub people: Vec<(WalkerId, WalkState)>,
+    /// Those of them whose torches are lit.
+    pub torches: Vec<WalkerId>,
     pub voices: VoiceInbox,
     pub pace: Pace,
     pub chat: Arc<Vec<ChatLine>>,
@@ -267,6 +278,7 @@ impl Common {
                 ..SessionScene::default()
             }),
             people: Vec::new(),
+            torches: Vec::new(),
             voices: VoiceInbox::default(),
             pace: Pace::default(),
             chat: Arc::default(),
@@ -289,6 +301,7 @@ impl Common {
     pub fn follow_people(&mut self, replicas: &Replicas) {
         let me = walker_of(self.me);
         self.people.clear();
+        self.torches.clear();
         for (id, shown) in replicas.walkers().filter(|(id, _)| *id != me) {
             let state = walk_state(
                 shown.frame,
@@ -298,6 +311,7 @@ impl Common {
                 (shown.posture, shown.action),
             );
             self.people.extend(state.map(|state| (id, state)));
+            self.torches.extend(has_torch(shown.action).then_some(id));
         }
         self.people.sort_by_key(|(id, _)| *id);
     }

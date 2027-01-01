@@ -42,7 +42,7 @@ pub(super) fn curve(run: &Run) -> f64 {
     run.lateral.abs() * lerp(0.5, 1.0, (run.speed / 40.0).clamp(0.0, 1.0)) * if sharp { 100.0 } else { 1.0 }
 }
 
-fn side_of(side: Side) -> Place {
+pub(super) fn side_of(side: Side) -> Place {
     match side {
         Side::Left => Place::Left,
         Side::Right => Place::Right,

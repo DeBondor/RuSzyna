@@ -313,13 +313,20 @@ fn the_settings_of_a_scenery_hold_in_the_simulation() {
     );
     let made = Made::new("config", &[("made.scn", &scenery)]);
     let content = made.load(Wish::default());
-    let simulation = Simulation::new(&content, Rules::default());
+    let mut simulation = Simulation::new(&content, Rules::default());
     let clock = simulation.sky().world().clock();
     assert_eq!((clock.date().month, clock.date().day), (2, 1));
     let time = simulation.sky().time();
     assert_eq!((time.hour, time.minute), (21, 30));
     assert!((f64::from(simulation.sky().world().temperature()) + 9.0).abs() < 1.0);
     assert!((simulation.vehicles().settings().friction - 0.5).abs() < 1e-6);
+    // the gaps at the joints are wider in the frost, whether or not rails buckle by themselves
+    run(&mut simulation, 1.0);
+    let rails = simulation.network().rail_temperature();
+    assert!(
+        rails.is_some_and(|heat| (-12.0..0.0).contains(&heat)),
+        "{rails:?}"
+    );
     assert!((content.hours_later - 11.5).abs() < 1e-3);
     assert!(content.begins_paused && content.without == [rsz_scenery::config::Runtime::Python]);
     // what the player asks for goes before the scenery

@@ -4,7 +4,8 @@
 
 use rsz_core::glam::Vec2;
 use rsz_input::{
-    Action, CabState, Command, DragDirection, InputConfig, KeyMap, Language, Response, steps_of,
+    Action, CabState, Command, DragDirection, InputConfig, KeyMap, Language, Response, UniversalControl,
+    steps_of,
 };
 
 use crate::ui::canvas::{Rect, colour};
@@ -42,7 +43,11 @@ pub fn tip_of(label: &str, config: &InputConfig, keys: &KeyMap, cab: &CabState, 
     let universal = left
         .and_then(Command::universal_index)
         .and_then(|index| cab.universals.get(usize::from(index)));
-    let drags = steps.is_some() || universal.is_some_and(|control| control.drag != DragDirection::None);
+    let of_wiper = left
+        .and_then(|left| cab.of_wiper(left))
+        .map(|(control, _)| control);
+    let is_dragged = |control: UniversalControl| control.drag != DragDirection::None;
+    let drags = steps.is_some() || universal.copied().or(of_wiper).is_some_and(is_dragged);
     let mouse = left.map(|left| match left.info().response {
         _ if drags => "tip.drag",
         Response::Hold => "tip.hold",

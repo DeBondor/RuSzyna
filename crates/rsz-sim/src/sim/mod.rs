@@ -33,7 +33,7 @@ use rsz_script::ladder::vehicle::Ladders;
 use rsz_text::Diagnostics;
 use rsz_track::buckle::rail_temperature;
 use rsz_track::catenary::{Supply, Weather as LineWeather, WireShape};
-use rsz_track::{Buckling, Network, Turn, Wires};
+use rsz_track::{Network, Turn, Wires};
 use rsz_vehicle::world::{Surroundings, VehicleWorld};
 use rsz_vehicle_def::load::{LOAD_WEIGHTS_FILE, read_load_weights};
 use rsz_walk::{WalkInput, WalkState};
@@ -394,8 +394,8 @@ impl Simulation {
         let physics = self.rail.vehicles.fleet_mut().settings_mut();
         physics.air_temperature = world.temperature();
         let network = &mut self.rail.network;
-        // a rail in the sun takes its time to warm up: once in a while is enough
-        if network.settings().buckling == Buckling::Automatic && self.frame.is_multiple_of(HEAT_EVERY) {
+        // a rail in the sun takes its time to warm up: once in a while is enough, for the heat which buckles them and the gaps at the joints
+        if self.frame.is_multiple_of(HEAT_EVERY) {
             let heat = rail_temperature(
                 world.temperature().into(),
                 world.view().sun.height.into(),
@@ -895,6 +895,11 @@ impl Simulation {
     /// Where the person of a player is, for a game which walks them itself. It is believed.
     pub fn show_person(&mut self, player: PlayerId, state: &WalkState) {
         self.folk.show_own(walker_of(player), state);
+    }
+
+    /// Lights the torch of a player or puts it out: the others see it.
+    pub fn set_torch(&mut self, player: PlayerId, lit: bool) {
+        self.folk.set_torch(player, lit);
     }
 
     /// The next thing a player at a desk has to do to get the train ready or moving. None on foot.

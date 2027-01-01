@@ -68,6 +68,13 @@ fn default_description(command: C) -> &'static str {
     }
 }
 
+/// The number a command had when the C++ test was run: before the sixteen for the handles and the reducers of the wipers were there.
+fn number_then(command: C) -> u16 {
+    let added = C::Wiper1HandleSet.id()..=C::Wiper4ReducerSet.id();
+    assert!(!added.contains(&command.id()));
+    command.id() - if command.id() > *added.end() { 16 } else { 0 }
+}
+
 /// What `RecallKeyboard::read()` of the C++ test writes about a file.
 fn reading_of(text: &str, with_defaults: bool) -> String {
     let mut bindings: BTreeMap<C, IniBinding> = BTreeMap::new();
@@ -90,10 +97,16 @@ fn reading_of(text: &str, with_defaults: bool) -> String {
         let mut code = binding.key.map_or(0, |k| u32::from(k.glfw_code().unwrap()));
         code |= if binding.shift { 0x10000 } else { 0 };
         code |= if binding.ctrl { 0x20000 } else { 0 };
-        writeln!(out, "binding {} {code} [{}]", command.id(), binding.description).unwrap();
+        writeln!(
+            out,
+            "binding {} {code} [{}]",
+            number_then(*command),
+            binding.description
+        )
+        .unwrap();
     }
     for command in recalled {
-        writeln!(out, "recalled {}", command.id()).unwrap();
+        writeln!(out, "recalled {}", number_then(command)).unwrap();
     }
     for warning in ini.warnings {
         writeln!(out, "log {}", warning.text).unwrap();

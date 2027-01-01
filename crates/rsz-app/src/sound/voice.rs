@@ -82,6 +82,8 @@ pub struct Voice {
     pub is_combined: bool,
     /// It has recordings to begin and to end with.
     pub has_bookends: bool,
+    /// It has a recording to end with.
+    pub has_end: bool,
     /// Where it is along the vehicle, metres ahead of its middle.
     pub along: f64,
     /// The volume and the pitch it was given last.
@@ -110,6 +112,7 @@ impl Voice {
             frequency: own.frequency,
             is_combined: audio.is_combined(id),
             has_bookends: audio.has_bookends(id),
+            has_end: audio.has_end(id),
             along,
             level: [1.0, 1.0],
             is_on: false,

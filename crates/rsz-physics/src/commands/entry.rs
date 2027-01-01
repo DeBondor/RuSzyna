@@ -418,6 +418,12 @@ pub(crate) fn execute(turn: &mut Turn<'_, '_>, command: VehicleCommand) -> Comma
         C::HoldWiperHandle { wiper, held } => {
             cab::hold_wiper_handle(turn, index(wiper, cab::state::WIPER_SWITCHES, "wiper")?, held)
         }
+        C::DragWiperHandle { wiper, position } => {
+            let position = position
+                .map(|position| finite(position, "position of the handle"))
+                .transpose()?;
+            cab::drag_wiper_handle(turn, index(wiper, cab::state::WIPER_SWITCHES, "wiper")?, position)
+        }
         C::SetWiperReducer { wiper, setting } => {
             let setting = finite(setting, "setting of the reducer")?;
             cab::set_wiper_reducer(turn, index(wiper, cab::state::WIPER_SWITCHES, "wiper")?, setting)

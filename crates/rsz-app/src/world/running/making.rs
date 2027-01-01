@@ -333,6 +333,44 @@ pub(super) fn read(content: &Arc<Content>, watch: &Watch) -> Result<Arc<rsz_sim:
     if let Some(read) = Arc::get_mut(&mut read) {
         // what the player asked of the day and the weather is worked out once, for the picture
         read.weather = content.weather.clone();
+        // the picture works out how long the blades are, and the joints behind them are heard where they are seen
+        read.network.set_blade_lengths(content.look.blade_lengths());
     }
     Ok(read)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::content::files::{mount, own_world};
+
+    #[test]
+    fn the_joints_behind_the_blades_are_heard_where_they_are_seen() {
+        let folder = tempfile::tempdir().expect("a folder");
+        std::fs::create_dir_all(folder.path().join("scenery")).expect("a folder in it");
+        // the blades of a short curve are far from 65 % of a switch as long as this
+        let switch = "node -1 0 points track switch 66 1.435 0.15 25 20 0 flat vis\nrail 4 none 0.2 0.5 0.5\n\
+                      0 0.2 0 0\n0 0 0\n0 0 0\n0 0.2 66 0\n0\n\
+                      0 0.2 0 0\n0 0 22\n-3.6 0 -22\n7.2 0.2 65.6 0\n300\nendtrack\nFirstInit\n";
+        std::fs::write(folder.path().join("scenery/made.scn"), switch).expect("a scenery");
+        let world = own_world().expect("our own world");
+        let files = mount(&world, Some(folder.path()), None, false).expect("its files");
+        let wish = Wish {
+            scenery: "made.scn".into(),
+            ..Wish::default()
+        };
+        let content = Arc::new(Content::load(files, &wish, &Watch::default()).expect("it can be read"));
+        let simulated = read(&content, &Watch::default()).expect("the simulation can read it");
+        let points = simulated.network.find("points").expect("the switch");
+        let seen = content.look.blade_lengths().find(|(track, _)| *track == points);
+        let [heel, _] = seen.expect("it has joints").1;
+        assert!((heel - 0.65 * 66.0).abs() > 1.0, "{heel}");
+        for path in [0, 1] {
+            let heard = simulated.network.joint_of_switch(points, path, heel + 0.5);
+            let heard = heard.expect("a joint");
+            assert!((heard.at - 0.5).abs() < 1.5, "{path}: {heard:?}");
+        }
+        let past = simulated.network.joint_phase(points, heel + 0.5);
+        assert!(past.is_some_and(|past| (past - 0.5).abs() < 1e-3), "{past:?}");
+    }
 }

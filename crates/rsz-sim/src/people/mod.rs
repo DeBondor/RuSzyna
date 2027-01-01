@@ -70,6 +70,8 @@ pub struct Person {
     shown: bool,
     /// ... and this is how they are, to be told to others: a walker made of it doesn't know that they are getting up or climbing.
     own: Option<WalkState>,
+    /// The torch in their hand is lit.
+    torch: bool,
     checker: Option<Checker>,
     animator: Animator,
     avatar: Avatar,
@@ -155,6 +157,7 @@ impl Folk {
                 waits: true,
                 shown: false,
                 own: None,
+                torch: false,
                 checker: player.remote.then(|| Checker::new(walker.state())),
                 animator: Animator::new(),
                 avatar: Avatar::default(),
@@ -209,6 +212,18 @@ impl Folk {
     pub fn state(&self, id: WalkerId) -> Option<WalkState> {
         let own = self.persons.get(&id).and_then(|person| person.own);
         own.or_else(|| Some(self.people.get(id)?.state()))
+    }
+
+    /// Lights the torch of a player or puts it out, for the others to be told.
+    pub fn set_torch(&mut self, player: PlayerId, lit: bool) {
+        if let Some(person) = self.persons.get_mut(&walker_of(player)) {
+            person.torch = lit;
+        }
+    }
+
+    /// The torch of a person of this machine is lit.
+    pub fn has_torch(&self, id: WalkerId) -> bool {
+        self.persons.get(&id).is_some_and(|person| person.torch)
     }
 
     /// All persons.

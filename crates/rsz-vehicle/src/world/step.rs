@@ -10,6 +10,7 @@ use rsz_physics::cab::mirrors_fold;
 use rsz_physics::collisions::derail::{is_road_wreck, leaves_track};
 use rsz_physics::types::{Damage, Operation, Scope, Side, WakeCause};
 use rsz_physics::{Detail, Event, FrameTime, VehicleCommand, VehicleState};
+use rsz_scenery::TrackKind;
 use rsz_track::Network;
 use rsz_vehicle_def::fiz::Couplings;
 
@@ -18,7 +19,7 @@ use super::report::Sign;
 use super::sweeping::sweep;
 use super::trains::beyond;
 use super::{Report, Surroundings, VehicleWorld, WorldVehicle};
-use crate::joints::{self, Phase, Rails};
+use crate::joints::{self, Phase, Rails, Seen};
 use crate::shake::{Ride, Strength};
 
 /// Road vehicles nearer than this to somebody who watches always go by all the steps \[m\] (`VEHICLE_NEAR`).
@@ -30,6 +31,8 @@ const ROAD: i32 = 2;
 const NEAR_GAP: f64 = 1.0;
 const NEAR_TIME: f64 = 0.5;
 const TAKE_BACK: f64 = 2.0;
+/// The rails are as warm as this until the weather is told \[°C\].
+const USUAL_TEMPERATURE: f64 = 20.0;
 
 /// Whether anything goes on in a frame.
 fn runs(frame: FrameTime) -> bool {
@@ -49,15 +52,34 @@ fn turned(heading: f64, from: f64) -> f32 {
 }
 
 impl WorldVehicle {
-    /// Where the wheels at a place along it are on their rail, by the follower of their side of the vehicle
-    /// (`axle_passed_joint`).
-    fn rail_phase(&self, place: f64, network: &Network) -> Option<Phase> {
+    /// The joints by the wheels at a place along it, by the follower of their side of the vehicle (`axle_passed_joint`,
+    /// `axle_passed_switch_end`).
+    fn joints_at(&self, place: f64, network: &Network) -> Seen {
         let follower = &self.axles()[usize::from(place < 0.0)];
         let ahead = place - f64::copysign(0.5 * self.state.axle_distance, place);
-        Some(Phase {
-            distance: follower.rail_phase(network, ahead)?,
-            rail: f64::from(network.track(follower.track()?)?.joint_distance),
-        })
+        let phase = || {
+            let track = follower.track()?;
+            let rails = network.track(track)?;
+            Some(Phase {
+                distance: follower.joint_phase(network, ahead)?,
+                rail: f64::from(rails.joint_distance),
+                track,
+                in_switch: rails.kind == TrackKind::Switch,
+            })
+        };
+        Seen {
+            phase: phase(),
+            switch: follower.joint_of_switch(network, ahead),
+        }
+    }
+
+    /// How loud the gap between the rails makes the wheels at a place along it.
+    fn gap_volume(&self, place: f64, network: &Network) -> f64 {
+        let follower = &self.axles()[usize::from(place < 0.0)];
+        let warm = network.rail_temperature().unwrap_or(USUAL_TEMPERATURE);
+        follower
+            .track()
+            .map_or(1.0, |track| network.joint_clatter(track, warm))
     }
 
     /// The bogies stay on the track as the body turns over them; off it they stay straight under it (`ABuBogies`).
@@ -439,7 +461,13 @@ impl VehicleWorld {
         let (speed, max_speed) = (body.state.body.speed, body.definition().fiz.body.max_speed);
         let moved = if same_way { distance } else { -distance };
         let mut joints = std::mem::take(&mut vehicle.state.joints);
-        let clatters = joints.step(&rails, moved, speed, |place| vehicle.rail_phase(place, network));
+        let clatters = joints.step(
+            &rails,
+            moved,
+            speed,
+            |place| vehicle.joints_at(place, network),
+            |place| vehicle.gap_volume(place, network),
+        );
         vehicle.state.joints = joints;
         for clatter in clatters {
             let jolt = joints::jolt(&rails, clatter.axle, max_speed, speed);

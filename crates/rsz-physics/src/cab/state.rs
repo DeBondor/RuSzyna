@@ -83,6 +83,8 @@ state! {
         pub reducers: [f64; WIPER_SWITCHES] = [1.0; WIPER_SWITCHES],
         /// The lever of a wiper is held.
         pub handle_held: [bool; WIPER_SWITCHES],
+        /// Where the lever of a wiper is dragged to, 0 parked to 1 at the far end, while somebody drags it.
+        pub handle_dragged: [Option<f64>; WIPER_SWITCHES],
     }
 
     /// The distance the vehicle has run in its life (`odometer::reading`).

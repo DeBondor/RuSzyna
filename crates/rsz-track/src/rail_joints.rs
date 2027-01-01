@@ -7,6 +7,7 @@
 
 use rsz_core::TrackId;
 use rsz_scenery::{TrackKind, Way};
+use serde::{Deserialize, Serialize};
 
 use crate::network::Network;
 use crate::track::Track;
@@ -71,7 +72,7 @@ pub fn places(origin: f64, way: f64, length: f64, rail: f64) -> Vec<f64> {
 }
 
 /// An end of a switch or of its blades, where there always is a joint.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JointOf {
     /// The start of the switch.
     Start,
@@ -82,7 +83,7 @@ pub enum JointOf {
 }
 
 /// A joint of a switch as seen from a place near it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SwitchJoint {
     /// The switch.
     pub switch: TrackId,

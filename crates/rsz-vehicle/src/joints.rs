@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/update.cpp (updateAxleClatter, applyJointJolt), vehicle/dynamic/visual.cpp (axle_passed_joint)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/update.cpp (updateAxleClatter, applyJointJolt), vehicle/dynamic/visual.cpp (axle_passed_joint, axle_passed_switch_end)
 //! The axles which pass the joints of the rails: when each clatters, how loud, and the jolt it gives the vehicle.
 
+use rsz_core::TrackId;
 use rsz_dynamics::joint_jolt;
 use rsz_scenery::{Surroundings, TrackKind};
+use rsz_track::rail_joints::{HALF_PLATE, SwitchJoint};
 use serde::{Deserialize, Serialize};
 
 use crate::num::{circular, lerp};
@@ -17,6 +19,11 @@ struct Axle {
     along: f64,
     /// The distance is that of the joints which are there, not one counted off.
     at_joints: bool,
+    /// The track whose joints these are, and whether it is a switch.
+    track: Option<TrackId>,
+    in_switch: bool,
+    /// The joint of a switch it was last near to.
+    switch: Option<SwitchJoint>,
 }
 
 /// The rails under a vehicle.
@@ -41,6 +48,19 @@ pub struct Phase {
     pub distance: f64,
     /// The length of a rail there \[m\].
     pub rail: f64,
+    /// The track under the axle, which isn't always that of the vehicle.
+    pub track: TrackId,
+    /// It is a switch, whose joints go by its blades.
+    pub in_switch: bool,
+}
+
+/// The joints by an axle.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Seen {
+    /// Where it is on its rail, where the joints are known.
+    pub phase: Option<Phase>,
+    /// The nearest joint at an end of a switch or behind its blades.
+    pub switch: Option<SwitchJoint>,
 }
 
 /// An axle passed a joint.
@@ -83,26 +103,25 @@ impl Joints {
                 .map(|place| Axle {
                     distance: start(place),
                     along: place,
-                    at_joints: false,
+                    ..Axle::default()
                 })
                 .collect(),
             rail: 0.0,
         }
     }
 
-    /// The vehicle went a distance \[m\] at a speed \[km/h\]; `phase` tells where the axle at a place along it is on its rail,
-    /// where the joints are known. Gives the axles which clatter now.
+    /// The vehicle went a distance \[m\] at a speed \[km/h\]; `see` tells which joints are by the axle at a place
+    /// along it, and `gap` how loud the gap between the rails there makes it. Gives the axles which clatter now.
     pub fn step(
         &mut self,
         rails: &Rails,
         distance: f64,
         speed: f64,
-        phase: impl Fn(f64) -> Option<Phase>,
+        see: impl Fn(f64) -> Seen,
+        gap: impl Fn(f64) -> f64,
     ) -> Vec<Clatter> {
-        if rails.joint_distance == -1.0 {
-            return Vec::new();
-        }
-        if rails.joint_distance != self.rail {
+        let counted = rails.joint_distance != -1.0;
+        if counted && rails.joint_distance != self.rail {
             if self.rail > 0.0 {
                 for axle in &mut self.axles {
                     axle.distance = axle.along;
@@ -111,15 +130,25 @@ impl Joints {
             }
             self.rail = rails.joint_distance;
         }
-        if self.rail.is_nan() || self.rail <= 0.0 || speed <= 0.0 {
+        if speed.is_nan() || speed <= 0.0 {
             return Vec::new();
         }
-        let volume = volume(rails) as f32;
+        let volume = volume(rails);
         let rail = self.rail;
+        let counted = counted && rail > 0.0;
         let mut clatters = Vec::new();
         for (index, axle) in self.axles.iter_mut().enumerate() {
-            if axle.pass(phase(axle.along), distance, rail) && speed > 0.1 {
-                clatters.push(Clatter { axle: index, volume });
+            let seen = see(axle.along);
+            // the joint at an end of a switch is there whatever the track beside it has for the sound
+            let at_switch = axle.pass_switch(seen.switch);
+            let at_joint = counted && axle.pass(seen.phase, distance, rail);
+            if (at_switch || at_joint) && speed > 0.1 {
+                // louder over a wider gap between the rails under the axle
+                let gap = if axle.at_joints { gap(axle.along) } else { 1.0 };
+                clatters.push(Clatter {
+                    axle: index,
+                    volume: (volume * gap) as f32,
+                });
             }
         }
         clatters
@@ -127,10 +156,24 @@ impl Joints {
 }
 
 impl Axle {
+    /// Whether it passed a joint of a switch.
+    fn pass_switch(&mut self, joint: Option<SwitchJoint>) -> bool {
+        let passed = joint.is_some_and(|joint| joint.passed_since(self.switch.as_ref()));
+        self.switch = joint;
+        passed
+    }
+
     /// Whether it passed a joint, having moved so far.
     fn pass(&mut self, phase: Option<Phase>, moved: f64, rail: f64) -> bool {
         if let Some(phase) = phase {
-            let passed = self.at_joints && (phase.distance - self.distance).abs() > 0.5 * phase.rail;
+            // the joints of a switch go by its blades, so there is nothing to compare from it to the track beside it
+            let same = self.track == Some(phase.track) || (!phase.in_switch && !self.in_switch);
+            // beside one which is always there no other is laid
+            let by_end = (self.switch).is_some_and(|joint| joint.at.abs() < 2.0 * HALF_PLATE);
+            let jump = (phase.distance - self.distance).abs();
+            let passed = self.at_joints && same && !by_end && jump > 0.5 * phase.rail;
+            self.track = Some(phase.track);
+            self.in_switch = phase.in_switch;
             self.distance = phase.distance;
             self.at_joints = true;
             return passed;
@@ -169,6 +212,8 @@ pub fn jolt(rails: &Rails, axle: usize, max_speed: f64, speed: f64) -> joint_jol
 
 #[cfg(test)]
 mod tests {
+    use rsz_track::rail_joints::JointOf;
+
     use super::*;
 
     const RAILS: Rails = Rails {
@@ -184,7 +229,7 @@ mod tests {
         for _ in 0..metres * 10 {
             passed.extend(
                 joints
-                    .step(rails, 0.1, 36.0, |_| None)
+                    .step(rails, 0.1, 36.0, |_| Seen::default(), |_| 1.0)
                     .iter()
                     .map(|clatter| clatter.axle),
             );
@@ -204,13 +249,87 @@ mod tests {
     #[test]
     fn where_the_joints_are_known_the_axles_go_by_them() {
         let mut joints = Joints::new([0.0], true, 0.0, 25.0);
-        let at = |distance| move |_| Some(Phase { distance, rail: 25.0 });
+        let at = |distance| move |_| on(0, distance, false);
         // the first look only finds out where it is
-        assert!(joints.step(&RAILS, 0.1, 36.0, at(24.0)).is_empty());
-        assert!(joints.step(&RAILS, 0.9, 36.0, at(24.9)).is_empty());
-        assert_eq!(joints.step(&RAILS, 0.2, 36.0, at(0.1)).len(), 1);
+        assert!(joints.step(&RAILS, 0.1, 36.0, at(24.0), |_| 1.0).is_empty());
+        assert!(joints.step(&RAILS, 0.9, 36.0, at(24.9), |_| 1.0).is_empty());
+        assert_eq!(joints.step(&RAILS, 0.2, 36.0, at(0.1), |_| 1.0).len(), 1);
         // backwards over the same one
-        assert_eq!(joints.step(&RAILS, -0.2, 36.0, at(24.9)).len(), 1);
+        assert_eq!(joints.step(&RAILS, -0.2, 36.0, at(24.9), |_| 1.0).len(), 1);
+    }
+
+    fn on(track: u32, distance: f64, in_switch: bool) -> Seen {
+        Seen {
+            phase: Some(Phase {
+                distance,
+                rail: 25.0,
+                track: TrackId(track),
+                in_switch,
+            }),
+            switch: None,
+        }
+    }
+
+    fn by(mut seen: Seen, of: JointOf, at: f64) -> Seen {
+        seen.switch = Some(SwitchJoint {
+            switch: TrackId(7),
+            of,
+            at,
+            solid: false,
+        });
+        seen
+    }
+
+    /// An axle from one place to the next, and how often it clatters there.
+    fn goes(rails: &Rails, from: Seen, to: Seen) -> usize {
+        let mut joints = Joints::new([0.0], true, 0.0, 25.0);
+        joints.step(rails, 0.1, 36.0, |_| from, |_| 1.0);
+        joints.step(rails, 0.1, 36.0, |_| to, |_| 1.0).len()
+    }
+
+    #[test]
+    fn the_joints_of_a_switch_arent_compared_with_those_beside_it() {
+        // from rail to rail over a joint, on the same track or the next one
+        assert_eq!(goes(&RAILS, on(0, 24.9, false), on(1, 0.1, false)), 1);
+        // into a switch and out of it the phase jumps without a joint; within one it is a joint
+        assert_eq!(goes(&RAILS, on(0, 24.9, false), on(7, 0.0, true)), 0);
+        assert_eq!(goes(&RAILS, on(7, 20.0, true), on(0, 1.0, false)), 0);
+        assert_eq!(goes(&RAILS, on(7, 24.9, true), on(7, 0.1, true)), 1);
+        assert_eq!(goes(&RAILS, on(7, 24.9, true), on(8, 0.1, true)), 0);
+    }
+
+    #[test]
+    fn the_joint_at_an_end_of_a_switch_clatters_once_whatever_the_track_beside_it_has() {
+        let start = |seen, at| by(seen, JointOf::Start, at);
+        let (before, after) = (on(0, 24.95, false), on(7, 0.0, true));
+        assert_eq!(goes(&RAILS, start(before, -0.05), start(after, 0.05)), 1);
+        // one of the rails which ends right there is the same joint
+        let here = on(0, 0.02, false);
+        assert_eq!(goes(&RAILS, start(before, -0.05), start(here, -0.01)), 0);
+        // welded rails beside it, and those without any sound of joints
+        for joint_distance in [0.0, -1.0] {
+            let rails = Rails {
+                joint_distance,
+                ..RAILS
+            };
+            let none = Seen::default();
+            assert_eq!(
+                goes(&rails, start(none, -0.05), start(none, 0.05)),
+                1,
+                "{joint_distance}"
+            );
+            assert_eq!(goes(&rails, none, start(none, 0.05)), 0);
+        }
+    }
+
+    #[test]
+    fn a_wider_gap_is_louder_only_where_the_joints_are_known() {
+        let mut joints = Joints::new([0.0], true, 0.0, 25.0);
+        joints.step(&RAILS, 0.1, 36.0, |_| on(0, 24.9, false), |_| 1.5);
+        let known = joints.step(&RAILS, 0.2, 36.0, |_| on(0, 0.1, false), |_| 1.5);
+        assert!((known[0].volume - 1.2 * 1.5).abs() < 1e-6, "{known:?}");
+        let counted = joints.step(&RAILS, 25.0, 36.0, |_| Seen::default(), |_| 1.5);
+        assert!((counted[0].volume - 1.2).abs() < 1e-6, "{counted:?}");
     }
 
     #[test]
@@ -225,18 +344,30 @@ mod tests {
                     },
                     0.1,
                     36.0,
-                    |_| None
+                    |_| Seen::default(),
+                    |_| 1.0
                 )
                 .is_empty()
         );
-        assert!(joints.step(&RAILS, 0.1, 0.0, |_| None).is_empty());
-        assert_eq!(joints.step(&RAILS, 0.1, 36.0, |_| None).len(), 1);
+        assert!(
+            joints
+                .step(&RAILS, 0.1, 0.0, |_| Seen::default(), |_| 1.0)
+                .is_empty()
+        );
+        assert_eq!(
+            joints.step(&RAILS, 0.1, 36.0, |_| Seen::default(), |_| 1.0).len(),
+            1
+        );
         // another length of the rails: they count anew
         let other = Rails {
             joint_distance: 30.0,
             ..RAILS
         };
-        assert!(joints.step(&other, 0.1, 36.0, |_| None).is_empty());
+        assert!(
+            joints
+                .step(&other, 0.1, 36.0, |_| Seen::default(), |_| 1.0)
+                .is_empty()
+        );
         assert!(joints.axles[0].distance < 0.2);
     }
 

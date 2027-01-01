@@ -48,6 +48,11 @@ fn switched(command: Command) -> Option<[Command; 2]> {
         .find_map(|(on, off)| Some([of(on)?, of(off)?]))
 }
 
+/// The command turns the knob of the reducer of a wiper up.
+fn is_reducer(command: Command) -> bool {
+    (Command::Wiper1ReducerIncrease.id()..=Command::Wiper4ReducerIncrease.id()).contains(&command.id())
+}
+
 /// What a notch away from the player (`up`) or towards them does on a control with these commands of the mouse buttons.
 pub(crate) fn notch(controls: [Option<Command>; 2], up: bool, cab: &CabState) -> Option<Notch> {
     use Command as C;
@@ -82,6 +87,12 @@ pub(crate) fn notch(controls: [Option<Command>; 2], up: bool, cab: &CabState) ->
         let is_on = universal.position > 0.5;
         return (is_on != up).then_some(Notch::Press(left));
     }
+    if is_reducer(left)
+        && let Some((knob, set)) = cab.of_wiper(left)
+    {
+        // held it turns in three seconds, which a notch is too short for
+        return Some(Notch::Set(set, moved(knob.position, TENTH)));
+    }
     if let Some(right) = right {
         return Some(Notch::Press(choose([left, right])));
     }
@@ -115,6 +126,7 @@ mod tests {
             drag: DragDirection::Up,
             position: 0.95,
         };
+        cab.wiper_reducers[2].position = 0.8;
         let press = |command| Some(Notch::Press(command));
         assert_eq!(on("mainctrl", true, &cab), press(C::MasterControllerIncrease));
         assert_eq!(on("scndctrl", false, &cab), press(C::SecondControllerDecrease));
@@ -135,6 +147,11 @@ mod tests {
             on("localbrake", true, &cab),
             Some(Notch::Set(C::IndependentBrakeSet, 0.4))
         );
+        let Some(Notch::Set(C::Wiper3ReducerSet, setting)) = on("wiper3reducer", false, &cab) else {
+            panic!("a notch turns the knob");
+        };
+        assert!((setting - 0.7).abs() < 1e-9);
+        assert_eq!(on("wiper3drive", true, &cab), press(C::Wiper3Handle));
         assert_eq!(
             on("brakectrl", false, &cab),
             Some(Notch::Set(C::TrainBrakeSet, 0.0))
