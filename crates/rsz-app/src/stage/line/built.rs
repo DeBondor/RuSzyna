@@ -2,9 +2,10 @@
 //! What was built along the line by a description and not by models: poles, brackets, portals and tensioners of the lines by types, poles
 //! of power lines, and the new roads with their junctions. It is made in squares, each in the detail its distance asks for.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use rsz_core::InstanceId;
 use rsz_core::glam::{DMat4, DQuat, DVec3, Vec3};
 use rsz_render::frame::{Instance, Lamp, LampShape};
 use rsz_render::mesh::MeshVertex;
@@ -20,6 +21,7 @@ use crate::stage::lights::Around;
 use crate::stage::line::lamps::{Body, OnPole, PoleLights, SquareLamps};
 use crate::stage::line::wires::of_solid;
 use crate::stage::line::{dust, levers};
+use crate::world::scene::ModelChange;
 
 /// The side of the squares, metres.
 const SIDE: f64 = 120.0;
@@ -78,6 +80,10 @@ pub struct Built {
     lights: PoleLights,
     /// The player wants dust on the parts of the lines.
     dusty: bool,
+    /// The poles of power lines events name, by the numbers they have for them.
+    named: BTreeMap<InstanceId, usize>,
+    /// Those of them which events hide.
+    hidden: BTreeSet<usize>,
 }
 
 /// The shapes of a square: with shadows and without.
@@ -175,8 +181,18 @@ impl Built {
             asked: None,
             lamps: SquareLamps::default(),
         };
-        let poles = content.structures.power.poles.iter();
+        let power = &content.structures.power;
+        let mut named = BTreeMap::new();
+        for (index, pole) in power.poles.iter().enumerate() {
+            let number = (pole.name.as_deref()).and_then(|name| content.structures.pole_names.get(name));
+            if let Some(number) = number {
+                // of two with a name the first one has it
+                named.entry(content.pole_number(*number)).or_insert(index);
+            }
+        }
+        let poles = power.poles.iter();
         Self {
+            named,
             squares: squares.into_values().map(square).collect(),
             lights: PoleLights::new(poles.map(|pole| pole.what.lights)),
             ..Self::default()
@@ -239,6 +255,27 @@ impl Built {
         build
     }
 
+    /// Takes over what events did to the poles of power lines, out of the models they changed. The squares to be made again for it.
+    pub fn follow(&mut self, models: &BTreeMap<InstanceId, ModelChange>) -> BTreeSet<usize> {
+        let mut stale = BTreeSet::new();
+        for (id, &pole) in &self.named {
+            let change = models.get(id);
+            self.lights.change(pole, change);
+            let changed = if change.is_some_and(|change| change.hidden) {
+                self.hidden.insert(pole)
+            } else {
+                self.hidden.remove(&pole)
+            };
+            if changed {
+                let has_it = |square: &Square| {
+                    (square.items.iter()).any(|item| matches!(item, Item::PowerPole(index) if *index == pole))
+                };
+                stale.extend(self.squares.iter().position(has_it));
+            }
+        }
+        stale
+    }
+
     /// The square is to be made again: the card threw its triangles out.
     pub fn again(&mut self, number: usize) -> Option<(Detail, u32)> {
         let square = self.squares.get_mut(number)?;
@@ -256,7 +293,10 @@ impl Built {
         let square = self.squares.get(number)?;
         Some(Order {
             origin: square.centre,
-            items: square.items.clone(),
+            items: (square.items.iter())
+                .filter(|item| !matches!(item, Item::PowerPole(index) if self.hidden.contains(index)))
+                .copied()
+                .collect(),
             dusty: self.dusty,
         })
     }
@@ -487,16 +527,21 @@ pub fn make(content: &Arc<Content>, order: &Order, detail: Detail) -> Part {
                     placed(&built.shapes, at, &mut solids);
                     if detail != Detail::Far && !built.lights.is_empty() {
                         let lights = built.lights.iter();
-                        let bodies = content.structures.lamps_of(index).iter();
+                        let hung = content.structures.lamps_of(index);
+                        let light_of =
+                            |lamp: usize| OnPole::light_of(lamp, hung.iter().any(|hung| hung.lamp == lamp));
                         lamps.push(OnPole {
                             pole: index,
-                            lights: lights
-                                .map(|light| lamp(light, pole.what.turn(), pole.what.at))
+                            lights: (lights.enumerate())
+                                .map(|(number, light)| {
+                                    (light_of(number), lamp(light, pole.what.turn(), pole.what.at))
+                                })
                                 .collect(),
-                            bodies: bodies
+                            bodies: (hung.iter())
                                 .map(|lamp| Body {
                                     model: lamp.model,
                                     at: lamp.at,
+                                    light: light_of(lamp.lamp),
                                 })
                                 .collect(),
                         });

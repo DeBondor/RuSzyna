@@ -652,6 +652,14 @@ fn take_wires(entries: &[Entry]) -> Vec<Traction> {
     spans.collect()
 }
 
+impl Content {
+    /// The number of a pole of a power line among the things events change, by its place among all poles. To the events it follows the
+    /// models of the entries; here it follows those of our own too, which have taken these numbers.
+    pub fn pole_number(&self, pole: usize) -> InstanceId {
+        InstanceId::from(self.places.models.len() + pole)
+    }
+}
+
 /// Appends the 3D models of track-side protection points (ETCS balises and SHP magnets) after the scenery's own models.
 fn add_point_models(
     files: &Vfs,

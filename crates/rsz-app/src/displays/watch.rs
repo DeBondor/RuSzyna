@@ -229,7 +229,9 @@ impl Watcher {
         let skin = |skin: &Option<Name>| skin.clone().filter(|name| !name.starts_with('*'));
         let given = objects.iter().filter_map(|(id, state)| {
             let skins: GivenSkins = state.skins.each_ref().map(skin);
-            skins.iter().any(Option::is_some).then_some((*id, skins))
+            // the numbers of the poles are those of models of our own here
+            let is_model = simulation.events().program().pole(*id).is_none();
+            (is_model && skins.iter().any(Option::is_some)).then_some((*id, skins))
         });
         let given: BTreeMap<_, _> = given.collect();
         if *self.told.skins != given {

@@ -77,7 +77,7 @@ pub use launcher::{Observer, TrainPlace};
 pub use link::{HasSubmodel, Linker, Options};
 pub use loose::LooseParts;
 pub use motion::MovedPart;
-pub use program::{ChildEvent, Fault, Passage, Problem, Program, Subject, Wanted};
+pub use program::{ChildEvent, Fault, Passage, PowerPole, Problem, Program, Subject, Wanted};
 pub use run::Question;
 pub use section::delay_behind;
 pub use standing::Standing;

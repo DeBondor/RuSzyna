@@ -8,6 +8,7 @@ use rsz_core::{TrackId, VehicleId};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
 use super::*;
+use crate::Action;
 use crate::load::ground::GroundDetail;
 use crate::load::{Watch, Wish};
 use crate::sim::FRAME;
@@ -329,4 +330,34 @@ fn a_drive_without_places_is_for_its_own_scenery_only() {
         matches!(refused, Err(RestoreError::OtherScenery { .. })),
         "{refused:?}"
     );
+}
+
+#[test]
+fn a_lamp_an_event_put_out_stays_out_when_models_and_poles_were_added() {
+    let pole = |name: &str, x: f64| {
+        format!("node -1 0 {name} powerpole {x} 0 9 90 family spun code E10/2 endpowerpole\n")
+    };
+    let mut world = World::default();
+    world.events += &(pole("lampa", 4.0) + "event gas lights 0 lampa 0 1 endevent\n");
+    let content = world.load();
+    let mut simulation = Simulation::new(&content, Rules::default());
+    let event = content.program.event("gas").expect("it is there");
+    let me = simulation.enter_alone("Player", rsz_core::glam::DVec3::new(0.0, 1.0, 0.0), 0.0);
+    simulation.act(me, &Action::Event(event)).expect("alone one may");
+    go(&mut simulation, 0.5);
+    let lights = |simulation: &Simulation| {
+        let id = simulation.content.program.model("lampa").expect("it is there");
+        let state = simulation.objects().get(id).expect("the event reached it");
+        (id.0, [state.lights[0], state.lights[1], state.lights[2]])
+    };
+    let off = [Some(0.0), Some(1.0), None];
+    assert_eq!(lights(&simulation), (1, off));
+    let bytes = simulation.save().expect("it can be saved").to_bytes();
+    let saved = Saved::from_bytes(&bytes.expect("and written")).expect("and read");
+    let same = Simulation::restore(&content, &saved).expect("it goes on");
+    assert_eq!(lights(&same), (1, off));
+    world.first = pole("nowy", 7.0) + "node -1 0 none model 1 0 2 0 inny.t3d none endmodel\n";
+    let (after, _) = Simulation::restore_told(&world.load(), &saved).expect("it goes on");
+    assert_eq!(lights(&after), (3, off), "the number of it is another one now");
+    assert_eq!(after.objects().states().len(), 1, "and nothing else changed");
 }

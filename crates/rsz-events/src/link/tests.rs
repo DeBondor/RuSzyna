@@ -461,3 +461,46 @@ fn a_level_crossing_without_a_cell_gets_one() {
     assert_eq!(program.cell_count(), BUILT_IN.len() + 4);
     assert!(program.is_made(program.cell(BUILT_IN[0]).unwrap()));
 }
+
+#[test]
+fn events_reach_the_poles_of_power_lines_as_they_do_models() {
+    let pole = |name: &str, more: &str| {
+        format!("node -1 0 {name} powerpole 1 2 3 90 family spun code E10/2 {more} endpowerpole ")
+    };
+    let model = |name: &str| format!("node -1 0 {name} model 0 0 0 0 a.t3d none endmodel ");
+    let program = link(
+        &("origin 100 0 0 ".to_owned()
+            + &pole("Lamp", "lights 1")
+            + "endorigin "
+            + &model("both")
+            + &pole("none", "")
+            + &pole("both", "")
+            + &pole("later", "")
+            + &pole("lamp", "lights 0")
+            + &model("later")
+            + "event off lights 0 lamp|both|later 0 1 endevent
+               event gone visible 0 lamp 0 endevent
+               event turn animation 0 lamp rotate arm 0 90 0 10 endevent"),
+    );
+    assert_eq!(problems(&program), [""; 0]);
+    // after the two models, in their order
+    let numbers: Vec<u32> = program.poles().map(|(id, _)| id.0).collect();
+    assert_eq!(numbers, [2, 3, 4, 5, 6]);
+    let (place, lamp) = program.pole(InstanceId(2)).unwrap();
+    assert_eq!(place, 0);
+    assert_eq!((lamp.position, lamp.lights), (DVec3::new(101.0, 2.0, 3.0), 1.0));
+    assert_eq!(program.pole(InstanceId(3)).unwrap().1.lights, 3.0, "on at dusk");
+    assert_eq!(program.pole(InstanceId(1)), None, "a model");
+    assert_eq!(program.pole(InstanceId(7)), None);
+    let act = |name: &str| &program.events[program.event(name).unwrap().index()].act;
+    let Act::Lights(models, lights) = act("off") else {
+        panic!("it is of the lights")
+    };
+    // the first of two poles; the pole after the model; the model after the pole
+    assert_eq!(models, &[InstanceId(2), InstanceId(4), InstanceId(1)]);
+    assert_eq!(lights[..3], [Some(0.0), Some(1.0), None]);
+    for (name, id) in [("lamp", 2), ("both", 4), ("later", 1)] {
+        assert_eq!(program.model(name), Some(InstanceId(id)), "{name} for a script");
+    }
+    assert_eq!(program.hidden_models().collect::<Vec<_>>(), [InstanceId(2)]);
+}

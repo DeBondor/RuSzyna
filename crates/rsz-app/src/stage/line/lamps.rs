@@ -15,9 +15,10 @@ use rsz_render::frame::Lamp;
 use rsz_track::power_lines::LampModel;
 
 use crate::content::materials::Materials;
-use crate::content::models::{LoadedModel, ModelInfo};
+use crate::content::models::{LIGHTS, LoadedModel, ModelInfo};
 use crate::stage::ids;
 use crate::stage::lights::{Around, Lights};
+use crate::world::scene::ModelChange;
 
 /// Names the materials of the skin of a lamp. No file is called that.
 const OF_SKIN: &str = "|skin of the lamp ";
@@ -29,6 +30,8 @@ pub struct Body {
     pub model: usize,
     /// From the model to the world.
     pub at: DMat4,
+    /// Which light of the pole it is lit with.
+    pub light: usize,
 }
 
 /// The lamps of a pole.
@@ -36,17 +39,45 @@ pub struct Body {
 pub struct OnPole {
     /// The number of the pole.
     pub pole: usize,
-    /// Their lights as bright as they get.
-    pub lights: Vec<Lamp>,
+    /// Their lights as bright as they get, each with its number.
+    pub lights: Vec<(usize, Lamp)>,
     /// Those with a model.
     pub bodies: Vec<Body>,
 }
 
-/// The state of the lamps of a pole, as an entry or an event gives it, and how far they are lit.
+impl OnPole {
+    /// The number of the light of a lamp: those drawn with a model have one each, all boxes together have the first.
+    pub fn light_of(lamp: usize, has_model: bool) -> usize {
+        if has_model { lamp + 1 } else { 0 }
+    }
+
+    /// How many lights it has, used or not.
+    fn count(&self) -> usize {
+        self.lights
+            .iter()
+            .map(|(number, _)| number + 1)
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+/// The states of the lights of a pole, as the entry or an event gives them, and how far they are lit.
 #[derive(Clone, Debug, Default)]
 struct Light {
-    state: f32,
+    first: f32,
+    /// What an event made of them, and since when they flash.
+    changed: Option<Arc<[f32]>>,
+    flash_since: Option<Arc<[Option<f64>]>>,
     lights: Lights,
+}
+
+impl Light {
+    /// Those which are on, one bit for each.
+    fn lit(&self, count: usize) -> u32 {
+        (0..count.min(LIGHTS)).fold(0, |lit, number| {
+            lit | u32::from(self.lights.level(number) > 0.0) << number
+        })
+    }
 }
 
 /// The lights of all poles.
@@ -57,25 +88,38 @@ impl PoleLights {
     /// With the states the poles have in the scenery.
     pub fn new(states: impl Iterator<Item = f64>) -> Self {
         let light = |state: f64| Light {
-            state: state as f32,
-            lights: Lights::default(),
+            first: state as f32,
+            ..Light::default()
         };
         Self(states.map(light).collect())
     }
 
-    /// How bright those of a pole are, 0 to 1.
-    pub fn level(&self, pole: usize) -> f32 {
-        self.0.get(pole).map_or(0.0, |light| light.lights.level(0))
+    /// Gives those of a pole the states an event made, or without one those of its entry.
+    pub fn change(&mut self, pole: usize, change: Option<&ModelChange>) {
+        if let Some(light) = self.0.get_mut(pole) {
+            light.changed = change.and_then(|change| change.lights.clone());
+            light.flash_since = change.and_then(|change| change.flash_since.clone());
+        }
     }
 
-    /// Lets time pass for those of a pole. Whether they went on or off.
-    fn step(&mut self, pole: usize, around: Around, dt: f32) -> bool {
+    /// How bright one of a pole is, 0 to 1.
+    fn level(&self, pole: usize, number: usize) -> f32 {
+        self.0.get(pole).map_or(0.0, |light| light.lights.level(number))
+    }
+
+    /// Lets time pass for so many of a pole. Whether any went on or off.
+    fn step(&mut self, pole: usize, count: usize, around: Around, dt: f32) -> bool {
         let Some(light) = self.0.get_mut(pole) else {
             return false;
         };
-        let before = light.lights.level(0) > 0.0;
-        light.lights.step(&[light.state], 1, true, around, dt);
-        before != (light.lights.level(0) > 0.0)
+        let before = light.lit(count);
+        let first = [light.first; LIGHTS];
+        let states = light.changed.as_deref().unwrap_or(&first);
+        if let Some(since) = light.flash_since.as_deref() {
+            light.lights.switched(since);
+        }
+        light.lights.step(states, count, true, around, dt);
+        before != light.lit(count)
     }
 }
 
@@ -103,18 +147,20 @@ impl SquareLamps {
     /// Lets time pass. Whether the bodies have to be put onto the card again.
     pub fn step(&mut self, lights: &mut PoleLights, around: Around, dt: f32) -> bool {
         for pole in &self.on {
-            self.stale |= lights.step(pole.pole, around, dt) && !pole.bodies.is_empty();
+            self.stale |= lights.step(pole.pole, pole.count(), around, dt) && !pole.bodies.is_empty();
         }
         self.stale
     }
 
     /// The lights which are on.
     pub fn lights<'s>(&'s self, lights: &'s PoleLights) -> impl Iterator<Item = Lamp> + 's {
-        let lit = self.on.iter().map(|pole| (pole, lights.level(pole.pole)));
-        lit.filter(|(_, level)| *level > 0.0).flat_map(|(pole, level)| {
-            pole.lights.iter().map(move |lamp| Lamp {
-                colour: lamp.colour * level,
-                ..*lamp
+        self.on.iter().flat_map(|pole| {
+            pole.lights.iter().filter_map(|(number, lamp)| {
+                let level = lights.level(pole.pole, *number);
+                (level > 0.0).then(|| Lamp {
+                    colour: lamp.colour * level,
+                    ..*lamp
+                })
             })
         })
     }
@@ -122,8 +168,8 @@ impl SquareLamps {
     /// The bodies as they are now, each with the number of its instance and whether it is lit.
     pub fn bodies(&self, lights: &PoleLights, mut take: impl FnMut(u64, &Body, bool)) {
         for pole in &self.on {
-            let is_lit = lights.level(pole.pole) > 0.0;
             for (number, body) in pole.bodies.iter().enumerate() {
+                let is_lit = lights.level(pole.pole, body.light) > 0.0;
                 let id = ids::LAMP | (pole.pole as u64) << 8 | number as u64 & 255;
                 take(id, body, is_lit);
             }
@@ -236,10 +282,13 @@ mod tests {
         let body = |model| Body {
             model,
             at: DMat4::IDENTITY,
+            light: OnPole::light_of(model, true),
         };
         OnPole {
             pole,
-            lights: vec![light; 2],
+            lights: (0..2)
+                .map(|lamp| (OnPole::light_of(lamp, lamp < bodies), light))
+                .collect(),
             bodies: (0..bodies).map(body).collect(),
         }
     }
@@ -261,6 +310,20 @@ mod tests {
         assert_eq!(lit.len(), 2);
         assert_eq!([lit[0].2, lit[1].2], [true, false]);
         assert_ne!(lit[0].0, lit[1].0);
+        // an event puts out the lamp with a model, whose light is the second one, and leaves the box as it was
+        let change = ModelChange {
+            lights: Some([3.0, 0.0].into_iter().collect()),
+            ..ModelChange::default()
+        };
+        lights.change(0, Some(&change));
+        square.put(None);
+        for _ in 0..40 {
+            square.step(&mut lights, NIGHT, 0.1);
+        }
+        assert_eq!(square.lights(&lights).count(), 3);
+        lit.clear();
+        square.bodies(&lights, |id, body, is_lit| lit.push((id, body.model, is_lit)));
+        assert!(!lit[0].2, "its model is dark");
         // a square of boxes alone has nothing to put anywhere
         let mut boxes = SquareLamps::default();
         boxes.replace(vec![on_pole(1, 0)]);

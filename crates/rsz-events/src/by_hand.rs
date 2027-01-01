@@ -93,8 +93,11 @@ impl Program {
         Some(PartId(place as u32))
     }
 
-    /// The model of the name; the last one, if there are more.
+    /// The model of the name, or the pole of a power line; the last one, if there are more.
     pub fn model(&self, name: &str) -> Option<InstanceId> {
+        if let Some((id, _)) = self.poles().find(|(_, pole)| pole.name.as_deref() == Some(name)) {
+            return Some(id);
+        }
         let named = |(own, _): &(Option<Name>, DVec3)| own.as_deref() == Some(name);
         Some(InstanceId(self.models.iter().rposition(named)? as u32))
     }

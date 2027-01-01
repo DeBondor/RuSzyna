@@ -1250,6 +1250,11 @@ impl Stage {
             return;
         }
         self.hidden_of = Arc::clone(&scene.models);
+        for number in self.built.follow(&scene.models) {
+            if let Some((detail, version)) = self.built.again(number) {
+                self.ask_built(number, detail, version, 0.0);
+            }
+        }
         let hidden = scene.models.iter().filter(|(_, change)| change.hidden);
         let hidden: HashSet<InstanceId> = hidden.map(|(id, _)| *id).collect();
         if *self.hidden == hidden {

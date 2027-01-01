@@ -19,7 +19,8 @@ use crate::cell::{Cell, Contents};
 use crate::ids::{LauncherId, PartId, PowerSourceId, SectionId, SoundId};
 use crate::launcher::Grid;
 use crate::program::{
-    CellPlace, Fault, LinkedLauncher, LinkedSection, LinkedTrack, Problem, Program, Subject, Wanted,
+    CellPlace, Fault, LinkedLauncher, LinkedSection, LinkedTrack, PowerPole, Problem, Program, Subject,
+    Wanted,
 };
 
 /// The memory cells every scenery has, by which its events learn of the weather and the time.
@@ -94,6 +95,9 @@ pub struct Linker {
     sections: Vec<SectionDraft>,
     /// The level crossings of roads: the names of their cells, and the places.
     crossings: Vec<(Location, Name, DVec3)>,
+    /// The poles of power lines, and which of them has each name.
+    poles: Vec<PowerPole>,
+    pole_names: HashMap<Name, usize>,
     part_ids: HashMap<(InstanceId, Name), PartId>,
 }
 
@@ -165,6 +169,10 @@ impl Linker {
                     .push((model.node.name.clone(), model.position));
                 if let Some(name) = &model.node.name {
                     self.model_names.insert(name.clone(), id);
+                    // the events reach the newest of a name
+                    if let Some(pole) = self.pole_names.remove(name) {
+                        self.poles[pole].name = None;
+                    }
                 }
             }
             Item::Sound(sound) => {
@@ -206,11 +214,29 @@ impl Linker {
                 words,
             } if &**kind == "crossing" => {
                 if let Some(name) = cell_of_crossing(node.name.as_deref(), words) {
-                    let mut numbers = words.iter().map(|word| word.parse().unwrap_or(0.0));
-                    let position = DVec3::from([(); 3].map(|()| numbers.next().unwrap_or(0.0)));
                     self.crossings
-                        .push((entry.at.clone(), name, place.moved(position)));
+                        .push((entry.at.clone(), name, place.moved(first_point(words))));
                 }
+            }
+            Item::Other {
+                kind,
+                node,
+                place,
+                words,
+            } if &**kind == "powerpole" => {
+                // of two poles with a name the first one is shown
+                let name = node
+                    .name
+                    .clone()
+                    .filter(|name| !self.pole_names.contains_key(name));
+                if let Some(name) = &name {
+                    self.pole_names.insert(name.clone(), self.poles.len());
+                }
+                self.poles.push(PowerPole {
+                    name,
+                    position: place.moved(first_point(words)),
+                    lights: lights_of_pole(words),
+                });
             }
             _ => {}
         }
@@ -330,6 +356,7 @@ impl Linker {
         self.make_cells_of_crossings();
         self.link_tracks();
         self.link_sections();
+        self.number_poles();
         self.link_events(has_submodel);
         self.link_launchers();
         self.link_cells();
@@ -352,6 +379,17 @@ impl Linker {
                 };
                 self.add_cell(at, &cell, false);
             }
+        }
+    }
+
+    /// The poles of power lines are models to the events, with the numbers after those of the models.
+    fn number_poles(&mut self) {
+        for pole in std::mem::take(&mut self.poles) {
+            let id = InstanceId((self.program.models.len() + self.program.poles.len()) as u32);
+            if let Some(name) = &pole.name {
+                self.model_names.insert(name.clone(), id);
+            }
+            self.program.poles.push(pole);
         }
     }
 
@@ -538,6 +576,20 @@ fn cell_of_crossing(crossing: Option<&str>, words: &[String]) -> Option<Name> {
     given
         .or_else(|| crossing.map(|name| format!("{name}:block")))
         .map(Into::into)
+}
+
+/// The three numbers a node begins with.
+fn first_point(words: &[String]) -> DVec3 {
+    let mut numbers = words.iter().map(|word| word.parse().unwrap_or(0.0));
+    DVec3::from([(); 3].map(|()| numbers.next().unwrap_or(0.0)))
+}
+
+/// The state all lights of a pole begin with: on at dusk where the entry says nothing.
+fn lights_of_pole(words: &[String]) -> f32 {
+    let mut words = words
+        .iter()
+        .skip_while(|word| !word.eq_ignore_ascii_case("lights"));
+    words.nth(1).and_then(|word| word.parse().ok()).unwrap_or(3.0)
 }
 
 fn missing(wanted: Wanted, name: &Name) -> Problem {

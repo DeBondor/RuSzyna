@@ -350,7 +350,11 @@ impl Linker {
             let known = *self.part_ids.entry((*model, submodel.clone())).or_insert(id);
             parts.push(known);
             if known == id {
-                let name = self.program.models[model.index()].0.clone();
+                let named = self.program.models.get(model.index());
+                let name = match named {
+                    Some((name, _)) => name.clone(),
+                    None => self.program.pole(*model).and_then(|(_, pole)| pole.name.clone()),
+                };
                 let done = name.and_then(|name| self.event_named(&format!("{name}.{submodel}:done")));
                 self.program.parts.push(Part {
                     model: *model,

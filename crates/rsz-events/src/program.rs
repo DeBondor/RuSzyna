@@ -309,6 +309,17 @@ pub struct ChildEvent {
     pub otherwise: bool,
 }
 
+/// A pole of a power line, as far as it is for events.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PowerPole {
+    /// Its name, if events find it by it.
+    pub name: Option<Name>,
+    /// Its foot.
+    pub position: DVec3,
+    /// The state all its lights begin with.
+    pub lights: f32,
+}
+
 /// The events, the memory cells, the launchers and the insulated sections of a scenery.
 #[derive(Debug, Default)]
 pub struct Program {
@@ -326,6 +337,8 @@ pub struct Program {
     pub(crate) tracks: Vec<LinkedTrack>,
     pub(crate) parts: Vec<Part>,
     pub(crate) models: Vec<(Option<Name>, DVec3)>,
+    /// Their numbers follow those of the models.
+    pub(crate) poles: Vec<PowerPole>,
     pub(crate) setup: Vec<Effect>,
     pub(crate) changing_velocity: Vec<TrackId>,
     pub(crate) faults: Vec<Fault>,
@@ -340,6 +353,17 @@ pub struct Program {
 }
 
 impl Program {
+    /// The poles of power lines. Events name them as they do models, and their numbers follow those of the models.
+    pub fn poles(&self) -> impl Iterator<Item = (InstanceId, &PowerPole)> {
+        (self.models.len() as u32..).map(InstanceId).zip(&self.poles)
+    }
+
+    /// A pole by its number, with its place among the poles. None for a model.
+    pub fn pole(&self, id: InstanceId) -> Option<(usize, &PowerPole)> {
+        let place = id.index().checked_sub(self.models.len())?;
+        Some((place, self.poles.get(place)?))
+    }
+
     /// The submodels which events turn or shift, with the models they are of. Each once.
     pub fn moved_submodels(&self) -> impl Iterator<Item = (InstanceId, &Name)> {
         self.parts.iter().map(|part| (part.model, &part.submodel))
@@ -558,6 +582,11 @@ impl Program {
             self.models.len(),
         ] {
             add(&(count as u64).to_le_bytes());
+        }
+        // a scenery without any keeps its number
+        if !self.poles.is_empty() {
+            add(b"poles");
+            add(&(self.poles.len() as u64).to_le_bytes());
         }
         self.fingerprint = hash;
     }

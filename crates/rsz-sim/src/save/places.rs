@@ -111,7 +111,7 @@ fn count(content: &Content, kind: Kind) -> usize {
         Kind::Track => content.network.tracks().len(),
         Kind::Event => content.program.event_count(),
         Kind::Cell => content.program.cell_count(),
-        Kind::Model => content.places.models.len(),
+        Kind::Model => content.places.models.len() + content.program.poles().count(),
         Kind::Sound => content.places.sounds.len(),
         Kind::Launcher => content.program.launcher_count(),
         Kind::Source => content.wires.sources().len(),
@@ -147,7 +147,11 @@ pub(super) fn thing_of(content: &Content, kind: Kind, number: u32) -> Option<Thi
             Thing::at(name, "", &[program.cell_position(cell)?], Vec::new())
         }
         Kind::Model => {
-            let model = content.model(InstanceId(number))?;
+            let Some(model) = content.model(InstanceId(number)) else {
+                let (_, pole) = program.pole(InstanceId(number))?;
+                let name = pole.name.as_ref().map(AsRef::as_ref);
+                return Some(Thing::at(name, "powerpole", &[pole.position], Vec::new()));
+            };
             let angles = model.angles.as_dvec3().to_array().to_vec();
             let position = model.position();
             Thing::at(

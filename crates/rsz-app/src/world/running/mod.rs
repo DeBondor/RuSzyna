@@ -311,7 +311,14 @@ impl RunningWorld {
             } else {
                 Arc::clone(&self.objects)
             };
-            let mut models = changes(&self.content, &self.objects, &last, &self.models, self.simulation.time());
+            let mut models = changes(
+                &self.content,
+                self.simulation.events().program(),
+                &self.objects,
+                &last,
+                &self.models,
+                self.simulation.time(),
+            );
             for (&hidden, &(_, id)) in self.hidden_points.iter().zip(&self.content.point_models) {
                 if hidden {
                     models.insert(
@@ -723,38 +730,45 @@ impl RunningWorld {
 /// for one barrier which turns changes something every frame.
 fn changes(
     content: &Content,
+    program: &rsz_events::Program,
     states: &States,
     last: &States,
     before: &BTreeMap<InstanceId, ModelChange>,
     moment: f64,
 ) -> BTreeMap<InstanceId, ModelChange> {
     let change = |(id, state): (&InstanceId, &Arc<ObjectState>)| {
+        let of_pole;
+        let (number, own_lights): (InstanceId, &[f32]) = match program.pole(*id) {
+            Some((pole, what)) => {
+                of_pole = [what.lights; 8];
+                (content.pole_number(pole), &of_pole)
+            }
+            None => (*id, &content.places.models.get(id.index())?.lights),
+        };
+        let old = before.get(&number);
         if last.get(id).is_some_and(|last| Arc::ptr_eq(last, state))
-            && let Some(before) = before.get(id)
+            && let Some(before) = old
         {
-            return Some((*id, before.clone()));
+            return Some((number, before.clone()));
         }
-        let place = content.places.models.get(id.index())?;
         let last = state.lights.iter().rposition(Option::is_some);
         let lights = last.map(|last| {
-            let count = place.lights.len().max(last + 1);
+            let count = own_lights.len().max(last + 1);
             let lights: Vec<f32> = (0..count)
                 .map(|number| {
-                    let own = place.lights.get(number).copied().unwrap_or(0.0);
+                    let own = own_lights.get(number).copied().unwrap_or(0.0);
                     state.lights.get(number).copied().flatten().unwrap_or(own)
                 })
                 .collect();
-            let old = before.get(id).and_then(|old| old.lights.as_ref());
+            let old = old.and_then(|old| old.lights.as_ref());
             match old.filter(|old| ***old == *lights) {
                 Some(old) => Arc::clone(old),
                 None => lights.into(),
             }
         });
-        let old = before.get(id);
         let flash_since = lights.as_deref().and_then(|lights| {
             crate::stage::lights::flash_since(
-                old.and_then(|old| old.lights.as_deref())
-                    .unwrap_or(&place.lights),
+                old.and_then(|old| old.lights.as_deref()).unwrap_or(own_lights),
                 lights,
                 old.and_then(|old| old.flash_since.as_ref()),
                 moment,
@@ -769,7 +783,7 @@ fn changes(
         });
         let text = state.skins[0].as_ref().filter(|skin| skin.starts_with('*'));
         Some((
-            *id,
+            number,
             ModelChange {
                 lights,
                 flash_since,

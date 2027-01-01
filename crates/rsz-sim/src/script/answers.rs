@@ -67,7 +67,10 @@ impl Asked<'_> {
             }
             Kind::Vehicle => return Some(self.rail.vehicles.vehicle(VehicleId(id))?.name().to_owned()),
             Kind::Cell => program.cell_name(MemCellId(id)),
-            Kind::Model => return content.model(InstanceId(id))?.name.map(|name| name.to_string()),
+            Kind::Model => match content.model(InstanceId(id)) {
+                Some(model) => return model.name.map(|name| name.to_string()),
+                None => program.pole(InstanceId(id))?.1.name.as_ref(),
+            },
             Kind::Sound => content.places.sounds.get(index)?.name.as_ref(),
             Kind::Source => self.rail.wires.sources().get(index)?.name.as_ref(),
             Kind::Wire => self.rail.wires.wire(WireId(id))?.name.as_ref(),
@@ -83,7 +86,10 @@ impl Asked<'_> {
             Kind::Track => Some(self.rail.network.track(TrackId(id))?.middle),
             Kind::Vehicle => Some(self.rail.vehicles.vehicle(VehicleId(id))?.state.frame.position),
             Kind::Cell => self.events.program().cell_position(MemCellId(id)),
-            Kind::Model => Some(content.model(InstanceId(id))?.position()),
+            Kind::Model => match content.model(InstanceId(id)) {
+                Some(model) => Some(model.position()),
+                None => Some(self.events.program().pole(InstanceId(id))?.1.position),
+            },
             Kind::Sound => Some(content.places.sounds.get(id as usize)?.position),
             Kind::Wire => {
                 let [one, other] = self.rail.wires.wire(WireId(id))?.ends;
@@ -106,10 +112,14 @@ impl Asked<'_> {
     fn lights(&self, model: InstanceId) -> Reply {
         let content = &self.rail.content;
         let first = content.model(model);
+        let pole = self.events.program().pole(model).map(|(_, pole)| pole.lights);
         let now = self.rail.objects.get(model).map(|state| state.lights);
         let lights = (0..8).map(|index| {
             let now = now.and_then(|lights| lights[index]);
-            let first = first.as_ref().and_then(|place| place.lights.get(index).copied());
+            let first = first
+                .as_ref()
+                .and_then(|place| place.lights.get(index).copied())
+                .or(pole);
             Told::Number(now.or(first).unwrap_or_default().into())
         });
         Ok(vec![Told::List(lights.collect())])

@@ -384,3 +384,18 @@ mod session {
         );
     }
 }
+
+#[test]
+fn a_script_finds_the_pole_of_a_power_line_as_a_model() {
+    let pole = "node -1 0 Lamp9 powerpole 4 0 7 90 family spun code E10/2 lights 1 endpowerpole";
+    let script = "eu07.launch.every(1, function()
+        local lamp = eu07.model.find('lamp9')
+        print(eu07.name(lamp), eu07.position(lamp))
+        print(unpack(eu07.model.lights(lamp), 1, 2))
+        eu07.model.set_lights(lamp, { 0 })
+        print(unpack(eu07.model.lights(lamp), 1, 2))
+    end)";
+    let mut simulation = start("pole", pole, script);
+    let told = lines(&mut simulation, 1.5);
+    assert_eq!(told[..3], ["lamp9 4 0 7", "1 1", "0 1"]);
+}

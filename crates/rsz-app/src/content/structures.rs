@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Lines made by types with their poles, and power lines, put together as the scenery is read.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use rsz_scenery::{Entry, Item};
+use rsz_scenery::{Entry, Item, Name};
 use rsz_sim::load::line::read_line;
 use rsz_text::Diagnostics;
 use rsz_track::catenary::dust::{Dust, DustRails};
@@ -43,6 +44,8 @@ pub struct Structures {
     pub power: PowerLines,
     /// The models of the lamps on their poles, where the catalogues name some.
     pub lamps: LampModels,
+    /// The places of the poles with a name among all poles of the entries, as events count them. Of two with a name the first has it.
+    pub pole_names: HashMap<Name, usize>,
     /// Those of all poles, in the order of the poles.
     hung: Vec<LampInstance>,
     /// How strongly each span of each of them is drawn, pascals.
@@ -67,6 +70,16 @@ impl Structures {
             }
         });
         let is_power = |entry: &Entry| matches!(&entry.item, Item::Other { kind, .. } if matches!(&**kind, "powerline" | "powerpole"));
+        let poles = entries.iter().filter_map(|entry| match &entry.item {
+            Item::Other { kind, node, .. } if &**kind == "powerpole" => Some(node.name.as_ref()),
+            _ => None,
+        });
+        let mut pole_names = HashMap::new();
+        for (number, name) in poles.enumerate() {
+            if let Some(name) = name {
+                pole_names.entry(name.clone()).or_insert(number);
+            }
+        }
         let (mut power, mut lamps) = (PowerLines::default(), LampModels::default());
         if entries.iter().any(is_power) {
             // the folders of all models are looked through for the catalogues which lie there
@@ -87,6 +100,7 @@ impl Structures {
             line,
             power,
             lamps,
+            pole_names,
             hung,
             stresses,
         }
