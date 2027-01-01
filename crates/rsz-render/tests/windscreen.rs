@@ -87,6 +87,24 @@ fn drops_stand_on_the_glass_only_when_it_rains() {
             reds.count() > 128 * 128 / 2,
             "most of what is behind is still seen"
         );
+        // the seal round a pane has hardly any of the texture along one of its sides: drops would be long bars there
+        let (mut corners, indices) = plate(Vec2::splat(0.6));
+        for corner in &mut corners {
+            corner.uv.x *= 0.02;
+        }
+        let seal = stage.model("seal", (corners, indices), material);
+        let instances = [instances[0].clone(), thing(2, seal, at(0.0, 0.0, 1.2))];
+        let wet = stage.shoot(&Frame {
+            camera: north(),
+            sky: noon(),
+            instances: &instances,
+            weather: Weather {
+                rain: 1.0,
+                ..Weather::default()
+            },
+            ..Frame::default()
+        });
+        assert!(edges(&wet, 25) < 10, "{} edges of bars", edges(&wet, 25));
     }
 }
 

@@ -30,14 +30,26 @@ fn drops(uv: vec2f, grid: f32) -> vec3f {
     return result;
 }
 
+// how alike the texture lies along both of its axes on the surface: 1 is as long as wide. Nearer to 0 it is drawn out, as on the seal round
+// a pane, where drops would be long bars
+fn evenness(spot: Spot) -> f32 {
+    let place = vec3f(dot(spot.place_dx, spot.place_dx), dot(spot.place_dx, spot.place_dy), dot(spot.place_dy, spot.place_dy));
+    let on = vec3f(dot(spot.uv_dx, spot.uv_dx), dot(spot.uv_dx, spot.uv_dy), dot(spot.uv_dy, spot.uv_dy));
+    let both = on.x * place.z - 2.0 * on.y * place.y + on.z * place.x;
+    let areas = (on.x * on.z - on.y * on.y) * (place.x * place.z - place.y * place.y);
+    return 4.0 * max(areas, 0.0) / max(both * both, 1e-30);
+}
+
 // the glass with what is on it and its opacity; `alpha` is that of its texture
 fn plain_glass(given: Surface, spot: Spot, alpha: f32) -> Covered {
     var s = given;
     var cover = alpha;
     s.varnish = true;
     s.reflectivity = max(s.reflectivity, 0.5);
-    let drop = drops(spot.uv, max(material.special.x, 4.0));
+    var drop = drops(spot.uv, max(material.special.x, 4.0));
     if (drop.z > 0.0) {
+        // whole up to some seven times as long as wide, none from fourteen times on
+        drop *= smoothstep(0.02, 0.08, evenness(spot));
         let tilt = length(drop.xy);
         s.normal = normalize(s.normal + (spot.tangent * drop.x + spot.across * drop.y) * 0.8);
         // a bright rim round a clear middle, which shows the sky upside down
