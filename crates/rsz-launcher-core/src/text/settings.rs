@@ -626,6 +626,16 @@ pub(super) const TEXTS: super::Table = &[
         "Lakier, szkło i mokre rzeczy odbijają niebo.",
     ),
     (
+        "setting.graphics.ray_tracing",
+        "Reflections by ray tracing",
+        "Odbicia ze śledzeniem promieni",
+    ),
+    (
+        "setting.graphics.ray_tracing.help",
+        "Shiny trains, water, wet ground and glass mirror also what is behind you and outside of the picture. It needs a graphics card with ray tracing, takes much of its time, and counts from the next start of the game.",
+        "Lśniące pociągi, woda, mokra ziemia i szkło odbijają też to, co jest za tobą i poza obrazem. Wymaga karty graficznej ze śledzeniem promieni, mocno ją obciąża i działa od następnego uruchomienia gry.",
+    ),
+    (
         "setting.graphics.clouds",
         "Clouds with light and shade",
         "Chmury ze światłem i cieniem",

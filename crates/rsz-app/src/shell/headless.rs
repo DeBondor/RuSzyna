@@ -106,13 +106,6 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
     }
     let logs = folders.and_then(|folders| folders.logs().ok());
     let guard = CardGuard::new(logs, start::BUILD);
-    let options = GpuOptions {
-        guard: Some(Arc::clone(&guard) as Arc<dyn rsz_render::DriverGuard>),
-        ..GpuOptions::default()
-    };
-    let gpu = Gpu::headless(&options).map_err(|error| plain(error.to_string()))?;
-    guard.bind(&gpu);
-    println!("{}", gpu.name());
     let mut setup = start::setup(&args.game, folders);
     (setup.sound, setup.threaded, setup.settings_dir) = (false, false, None);
     for (id, value) in [
@@ -128,6 +121,14 @@ pub fn run(args: &Args, folders: Option<&Folders>) -> Result<(), Message> {
         // some are asked for as the scenery is read; those this doesn't know are of a part of the game and are set in it later
         let _ = setup.settings.set(&set.id, &set.value);
     }
+    let options = GpuOptions {
+        guard: Some(Arc::clone(&guard) as Arc<dyn rsz_render::DriverGuard>),
+        rays: setup.settings.graphics.ray_tracing,
+        ..GpuOptions::default()
+    };
+    let gpu = Gpu::headless(&options).map_err(|error| plain(error.to_string()))?;
+    guard.bind(&gpu);
+    println!("{}", gpu.name());
     let begun = Instant::now();
     let begin = start::begin(&args.game, folders, &setup.settings)?;
     let mut game = Game::new(&gpu, setup, begin)?;

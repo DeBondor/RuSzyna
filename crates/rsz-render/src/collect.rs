@@ -19,6 +19,7 @@ use crate::material::Features;
 use crate::mesh::{Part, PartSurface, scale_of};
 use crate::patch::Patch;
 use crate::picture::{OLDEST, Occluders};
+use crate::rays::{Mirrored, Reach};
 use crate::resources::{MaterialLook, Resources};
 use crate::shadows::{Casts, ShadowMap};
 use crate::tint::Tint;
@@ -79,6 +80,8 @@ pub(crate) struct Eye<'a> {
     /// Materials with a higher rank cast no shadows of lamps and the sun.
     pub shadow_rank: i32,
     pub tree_level_fade: bool,
+    /// What is mirrored by rays, if anything is.
+    pub rays: Option<Reach>,
 }
 
 impl Eye<'_> {
@@ -166,6 +169,8 @@ pub(crate) struct Collector {
     /// How many of these batches are farther away than each of [`WIRES_BETWEEN`].
     pub farther: [usize; WIRES_BETWEEN.len()],
     pub casters: Vec<Vec<Batch>>,
+    /// What rays may meet ([`Eye::rays`]).
+    pub mirrored: Vec<Mirrored>,
     pub lamps: Vec<LampData>,
     pub glows: Vec<GlowData>,
     pub counts: Counts,
@@ -232,6 +237,7 @@ impl Collector {
         self.glows.clear();
         self.solid.clear();
         self.glass.clear();
+        self.mirrored.clear();
         self.water = None;
         self.casters.iter_mut().for_each(Vec::clear);
         self.casters.resize_with(shadows, Vec::new);
@@ -369,6 +375,13 @@ impl Collector {
                 }
             }
         }
+        let mirrored = eye
+            .rays
+            .filter(|rays| rays.holds(centre, radius))
+            .and_then(|rays| rays.level(instance, still, distance_squared));
+        if mirrored.is_some() {
+            casts |= Reach::BIT;
+        }
         let shines = !slot.model.lamps.is_empty() && distance < eye.lamp_distance;
         if !seen && casts == 0 && !shines {
             return;
@@ -390,12 +403,24 @@ impl Collector {
         let parts = std::mem::take(&mut resources.models[index].model.parts);
         if resources.models[index].model.tree.is_some() {
             if placed.place.is_some() && (seen || casts != 0) {
+                let level = (level, mirrored);
                 self.tree(eye, resources, &placed, &last, &parts, level, seen, casts);
             }
         } else if placed.place.is_some() && (seen || casts != 0) {
             for (number, part) in parts.iter().enumerate() {
                 let visible = self.shown.get(part.origin as usize).copied().unwrap_or(true);
-                if !visible || level < part.nearest || level >= part.farthest {
+                let within = |level: f32| level >= part.nearest && level < part.farthest;
+                let (seen, casts) = match mirrored {
+                    None if within(level) => (seen, casts),
+                    None => continue,
+                    // as what is mirrored it has a level of its own
+                    Some(own) => {
+                        let bit = if within(own) { Reach::BIT } else { 0 };
+                        let others = if within(level) { casts & !Reach::BIT } else { 0 };
+                        (seen && within(level), others | bit)
+                    }
+                };
+                if !visible || !(seen || casts != 0) {
                     continue;
                 }
                 let number = allowed.map_or(number as u32, |allowed| {
@@ -435,7 +460,7 @@ impl Collector {
         placed: &Placed<'_>,
         last: &Last,
         parts: &[Part],
-        level: f32,
+        (level, mirrored): (f32, Option<f32>),
         seen: bool,
         casts: u64,
     ) {
@@ -462,7 +487,7 @@ impl Collector {
                 _ => {}
             }
         }
-        let casts = casts & !roofs;
+        let casts = casts & !(roofs | Reach::BIT);
         let from_above = level_from_above();
         let shade = shade_at(&placed.instance.transform);
         for (number, part) in parts.iter().enumerate() {
@@ -478,6 +503,9 @@ impl Collector {
             let mut into = 0;
             if within(by_sun) {
                 into |= casts & !above;
+            }
+            if mirrored.is_some_and(within) {
+                into |= Reach::BIT;
             }
             if tree.shelters && within(from_above) {
                 into |= casts & above;
@@ -782,6 +810,19 @@ impl Collector {
             bones: bones.map_or(0, |(first, _, _)| first),
         });
         let model = instance.model.0;
+        if casts & Reach::BIT != 0 && opaque && eye.rays.is_some_and(|rays| rays.holds(centre, radius)) {
+            self.mirrored.push(Mirrored {
+                id: instance.id,
+                model,
+                part: number,
+                material,
+                now: rows(if bones.is_some() { &placed.now } else { &now }),
+                colour: colour.to_array(),
+                glow: emission,
+                bones: bones.map_or(0, |(first, _, _)| first),
+                holes: look.holes,
+            });
+        }
         let page = placed.place.map_or(0, |place| place.page);
         let inside = instance.place == Surrounding::Inside;
         let known = Known::of(look.features, inside, shines, bones.is_some());

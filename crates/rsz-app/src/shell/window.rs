@@ -53,6 +53,7 @@ impl Screen {
         let guard = CardGuard::new(logs, start::BUILD);
         let options = GpuOptions {
             guard: Some(Arc::clone(&guard) as Arc<dyn rsz_render::DriverGuard>),
+            rays: settings.graphics.ray_tracing,
             ..GpuOptions::default()
         };
         let (gpu, surface) =

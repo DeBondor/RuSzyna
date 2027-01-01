@@ -15,6 +15,7 @@ use crate::nature::NatureInput;
 use crate::overlay::Overlay;
 use crate::particles::ParticleInput;
 use crate::picture::PictureInput;
+use crate::rays::RayInput;
 use crate::sky::Sky;
 use crate::sky_volume::SkyVolumeInput;
 use crate::upscaling::UpscalingInput;
@@ -76,6 +77,8 @@ pub struct Frame<'a> {
     pub windscreen: WindscreenInput<'a>,
     /// How dust and snow lie on the overhead lines.
     pub line_dust: Option<&'a LineDust>,
+    /// For reflections followed by rays.
+    pub rays: RayInput,
 }
 
 impl Default for Frame<'_> {
@@ -106,6 +109,7 @@ impl Default for Frame<'_> {
             lamp_effects: LampEffectInput::default(),
             windscreen: WindscreenInput::default(),
             line_dust: None,
+            rays: RayInput::default(),
         }
     }
 }

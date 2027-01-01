@@ -972,6 +972,7 @@ impl Play {
             lamps: &self.lamps,
             avatars: &self.avatars,
             overlay,
+            rays: crate::settings::rays::input(self.shot.inside),
             cut: std::mem::take(&mut self.cut),
             ..Picture::default()
         };

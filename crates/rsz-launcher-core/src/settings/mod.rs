@@ -365,6 +365,8 @@ sections! {
         lamp_shadows: Option<u32> = None,
         /// Smooth things mirror the sky.
         reflections: Option<bool> = None,
+        /// They show what is behind the camera and beside the picture too, followed by rays. It counts from the next start of the game.
+        ray_tracing: bool = false,
         /// Clouds with light and shade.
         clouds: Option<bool> = None,
         /// Beams of headlights in fog.

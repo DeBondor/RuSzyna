@@ -117,6 +117,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     detail("graphics.shadow_distance", Kind::Whole(0, 2000, 50)),
     detail("graphics.lamp_shadows", Kind::Whole(0, 8, 1)),
     detail("graphics.reflections", Kind::Switch),
+    advanced("graphics.ray_tracing", Kind::Switch),
     detail("graphics.clouds", Kind::Switch),
     detail("graphics.beams", Kind::Switch),
     detail("graphics.bloom", Kind::Switch),

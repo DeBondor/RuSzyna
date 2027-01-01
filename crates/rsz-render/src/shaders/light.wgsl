@@ -460,7 +460,7 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
     if (map_share > 0.0) {
         let mirrored = reflect(-view, s.normal);
         around = mirrored_around(s, mirrored, map_roughness, open.x, ambient);
-        if (WITH_REFLECTIONS && !coat_leads) {
+        if ((WITH_REFLECTIONS || WITH_RAYS) && !coat_leads) {
             let found = scene_reflection(s, pixel, mirrored, map_roughness);
             around = mix(around, found.rgb, found.a);
         }
@@ -509,7 +509,7 @@ fn shade(s: Surface, pixel: vec2f, distance: f32) -> vec3f {
         let hidden = level * level
             * clamp(pow(facing + s.occlusion, exp2(-16.0 * s.varnish_roughness - 1.0)) - 1.0 + s.occlusion, 0.0, 1.0);
         var mirrored = mirrored_around(s, way, s.varnish_roughness, open.x, ambient) * (map_light * hidden);
-        if (WITH_REFLECTIONS && coat_leads) {
+        if ((WITH_REFLECTIONS || WITH_RAYS) && coat_leads) {
             let found = scene_reflection(s, pixel, way, s.varnish_roughness);
             mirrored = mix(mirrored, found.rgb, found.a);
         }

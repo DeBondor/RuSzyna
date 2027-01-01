@@ -73,7 +73,7 @@ cargo test --release -p rsz-render --test picture -- --ignored --nocapture
 ## Missing
 
 - What moves by itself and is mirrored is a frame behind unless it is told in `carried` (at most eight boxes, the nearest ones).
-- Reflections show only what is in the picture. Ray tracing, which fills the rest in the original, comes with step G5 of the plan.
+- These reflections show only what is in the picture. Where a card can, [rays](../rays/README.md) fill in the rest, when they are switched on.
 - With a render size that changes from frame to frame the picture of the last frame is lost at each change, and so are the
   reflections on opaque things for that frame.
 - Transparent things, wires and particles are not mirrored.

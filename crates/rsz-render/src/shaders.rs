@@ -49,8 +49,23 @@ impl Program {
         }
     }
 
+    /// Its text for a device with ray queries, which takes the textures of the effects, too.
+    pub fn text_with_rays(&self) -> String {
+        // these lines have to be the first ones of a program
+        const ABLE: &str = "enable wgpu_ray_query;\nenable wgpu_binding_array;\n";
+        if self.base == Base::Lit {
+            ABLE.to_owned() + &self.joined(true, true)
+        } else {
+            self.text(true)
+        }
+    }
+
     /// Its text. `effects`: the card takes the textures of the effects ([`Gpu::takes_effects`](crate::Gpu::takes_effects)).
     pub fn text(&self, effects: bool) -> String {
+        self.joined(effects, false)
+    }
+
+    fn joined(&self, effects: bool, rays: bool) -> String {
         let mut files: Vec<&str> = Vec::new();
         if self.base != Base::None {
             files.extend(AIR);
@@ -59,6 +74,9 @@ impl Program {
         if self.base == Base::Lit {
             files.extend(LIT);
             files.extend(if effects { LIT_EFFECTS } else { LIT_WITHOUT });
+            if effects {
+                files.push(if rays { LIT_RAYS } else { LIT_NO_RAYS });
+            }
         }
         files.extend(if effects { self.effects } else { self.without });
         files.extend(self.own);
@@ -83,6 +101,9 @@ const LIT_EFFECTS: &[&str] = &[
     wgsl!("contact/surface"),
 ];
 const LIT_WITHOUT: &[&str] = &[wgsl!("nothing/lit")];
+/// For devices with ray queries, and what stands in for it on all others.
+const LIT_RAYS: &str = wgsl!("rays/surface");
+const LIT_NO_RAYS: &str = wgsl!("nothing/rays");
 
 /// Models, people and their shadows.
 pub(crate) const SURFACE: Program = Program {
@@ -136,6 +157,7 @@ pub(crate) const ALL: &[&[Program]] = &[
     crate::ground::PROGRAMS,
     crate::lamps::PROGRAMS,
     crate::windscreen::PROGRAMS,
+    crate::rays::PROGRAMS,
 ];
 
 /// The program as naga reads it.
@@ -274,7 +296,7 @@ mod tests {
     fn all_loops_come_to_an_end() {
         let mut count = 0;
         for program in ALL.iter().copied().flatten() {
-            for line in program.text(true).lines() {
+            for line in (program.text(true) + &program.text_with_rays()).lines() {
                 let code = line.split("//").next().unwrap_or_default().trim();
                 let words = || code.split(|letter: char| !letter.is_alphanumeric() && letter != '_');
                 assert!(!words().any(|word| word == "loop"), "{}: {code}", program.name);

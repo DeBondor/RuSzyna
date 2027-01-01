@@ -2,6 +2,7 @@
 //! What the settings of the player mean for the renderer, the window and the sound.
 
 pub mod fine;
+pub mod rays;
 pub mod wishes;
 
 use rsz_launcher_core::run::SafeMode;
@@ -140,6 +141,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     }
     made.lamp_shadows = own.lamp_shadows.unwrap_or(made.lamp_shadows);
     made.reflections = own.reflections.unwrap_or(made.reflections);
+    made.rays.on = own.ray_tracing;
     made.clouds = own.clouds.unwrap_or(made.clouds);
     made.beams = own.beams.unwrap_or(made.beams);
     made.bloom = own.bloom.unwrap_or(made.bloom);

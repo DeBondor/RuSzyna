@@ -202,7 +202,7 @@ impl Renderer {
     pub(crate) fn with(gpu: &Gpu, settings: Settings, mut effects: Effects) -> Self {
         let device = &gpu.device;
         let resources = Resources::new(gpu);
-        let layouts = Layouts::new(gpu, &resources.layout);
+        let layouts = Layouts::new(gpu, &resources.layout, &resources.white);
         let mut made = std::collections::HashSet::new();
         let making::Made {
             settings,
@@ -478,6 +478,7 @@ impl Renderer {
             range: self.follow(frame),
             own_exposure: true,
         };
+        self.resources.ray_bytes = self.effects.rays.bytes();
         let uploaded = self.resources.begin(&self.settings);
         self.resources.weights.send(&self.gpu);
         self.scenery.settle(&self.resources);
@@ -606,6 +607,12 @@ impl Renderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         self.timers.stop(&mut encoder, mark);
         self.hand_in(encoder);
+    }
+
+    /// The effect of the rays, for its tests.
+    #[cfg(test)]
+    pub(crate) fn rays(&self) -> &crate::rays::Rays {
+        &self.effects.rays
     }
 
     fn draw_view(
@@ -743,6 +750,7 @@ impl Renderer {
             tree_shadow_levels: settings.nature.tree_shadow_levels,
             shadow_rank: settings.shadow_rank,
             tree_level_fade: settings.nature.tree_level_fade,
+            rays: self.effects.rays.reach(&look),
         };
         self.collector.lays_depth = self.needs.early_depth;
         gather::collect(
@@ -819,6 +827,7 @@ impl Renderer {
                 first_view: maps.own(),
                 group: early_group,
                 effects: self.binder.nothing(),
+                rays: self.layouts.rays.as_ref().map(|rays| rays.nothing.clone()),
             },
             encoder,
             parts: self.finisher.begin(),

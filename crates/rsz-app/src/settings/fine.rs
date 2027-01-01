@@ -71,6 +71,7 @@ fn set(made: &mut Rendered, key: &str, words: &[&str]) {
         lamp_effects: lamps,
         contact,
         look,
+        rays,
         ..
     } = made;
     match key {
@@ -147,6 +148,10 @@ fn set(made: &mut Rendered, key: &str, words: &[&str]) {
         "gfx.postfx.autoexposure" => made.auto_exposure = on,
         "gfx.postfx.chromaticaberration.enabled" => picture.fringes = if on { FRINGES } else { 0.0 },
         "gfx.postfx.motionblur.enabled" => picture.motion_blur = if on { SHUTTER } else { 0.0 },
+        "gfx.raytracing.range" => rays.range = number,
+        "gfx.reflections.fidelity" => rays.fidelity = number as u32,
+        "gfx.reflections.range_instances" => rays.scenery_range = number,
+        "gfx.reflections.range_vehicles" => rays.vehicle_range = number,
         "gfx.postfx.motionblur.shutter" if picture.motion_blur > 0.0 => picture.motion_blur = number,
         "gfx.postfx.whitebalance" => {
             picture.white = if on {

@@ -107,6 +107,7 @@ the same name in `src/shaders`; its pictures are checked in a test file of the s
 | G | [`lamps`](src/lamps/README.md), [`windscreen`](src/windscreen/README.md) | shadows of all lamps, glare which fades, dark places, light in a cab; water, snow and wipers on the glass | `lamp_effects`, `windscreen` | `tests/lamps.rs`, `tests/windscreen.rs` |
 | H | `contact` | small shadows where things touch, by a ray through the depth of the picture | `contact` | `tests/contact.rs` |
 | | `dust` | dust on the parts of the overhead lines and snow on them in winter; off unless asked for | `line_dust` | `src/dust/tests.rs`, `rsz-app/tests/along` |
+| I | [`rays`](src/rays/README.md) | reflections by ray tracing: what is behind the camera and beside the picture, on cards which can; off at every level | `rays` | `tests/rays.rs` |
 
 `tests/together.rs` draws one yard in six weathers with all of them at each level and with each kind of anti-aliasing, and looks for light
 taken or given twice.
@@ -116,7 +117,7 @@ Everything else in `src` is the core. A change there which only one effect needs
 ### The places
 
 A frame goes through this list. At each place the effects are visited in the order picture, ground, nature, lamps, sky volume,
-particles, windscreen, upscaling, contact, dust; one whose `on` says no is not visited at all.
+particles, windscreen, upscaling, contact, dust, rays; one whose `on` says no is not visited at all.
 
 | Step of the frame | Function of `Effect` | What is there for it |
 | --- | --- | --- |
@@ -181,13 +182,15 @@ the program of the card.
 | `CONTACT` | `contact_of_sun`, `contact_of_lamp` | `contact/surface.wgsl` | `scene_depth`, `Frame::contact` |
 | `GLOBE` | `on_globe`, `off_globe` | `common.wgsl` | `Frame::lens` |
 | `LINE_DUST` | `dusty` | `dust/amount.wgsl`, `dust/surface.wgsl` | `Uniform::LineDust`, `Frame::line_dust` |
+| `RAYS` | `ray_roughest`, `ray_reflection` | `rays/surface.wgsl` | none; the group `RAYS` |
 
 The fog function serves transparent things too. A buffer of zeros must mean "nothing": it is
 what the shaders see while an effect is not on. An effect declares its own uniform buffer in its file:
 `@group(1) @binding(3) var<uniform> ground_data: GroundData;`.
 
 Groups of every program of the scene (`src/layouts.rs`): 0 `FRAME`, 1 `EFFECTS`, 2 `VIEW` (of a map of shadows, or the place of a
-section), 3 `OWN` (the material for models). They go from the one which changes the least to the one which changes the most: `wgpu`
+section), 3 `OWN` (the material for models). On a device made with `GpuOptions::rays` the third one is `RAYS` in all programs which don't ask for
+`VIEW`; without it no program and no layout has a word of rays. They go from the one which changes the least to the one which changes the most: `wgpu`
 binds all groups after a changed one again, and with the material before the effects a frame took up to 4 % longer. It also looks at
 each buffer whose size the layout does not name again for every draw, so all are named; the buffer of an effect has 16 KB
 (`slots::uniform_buffer`). A material has three free numbers for effects, `MaterialDesc::effects`.
@@ -337,7 +340,7 @@ Two builds are compared by drawing their frames in turn in one program: single r
 
 - **Never measured on integrated graphics**: there was none. The software adapter of Windows draws 20 instances at 320x180 in 38 ms at
   Low, which only shows that it works there.
-- What each effect lacks is in its README. Ray tracing, frame generation, ray reconstruction and DLSS on a real card are for later.
+- What each effect lacks is in its README. Shadows and light of the surroundings by ray tracing, frame generation, ray reconstruction and DLSS on a real card are for later.
 - Ice on wires, and wires that sway by themselves.
 - Levels of detail change at once unless the application fades with `Instance::presence`.
 - Finding the thing under the mouse: the application does it with the geometry of `rsz-model`.

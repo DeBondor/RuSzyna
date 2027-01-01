@@ -21,12 +21,13 @@ use crate::gpu::Gpu;
 use crate::ground::Ground;
 use crate::kept::Kept;
 use crate::lamps::Lamps;
-use crate::layouts::{EFFECTS, FRAME, Layouts};
+use crate::layouts::{EFFECTS, FRAME, Layouts, RAYS};
 use crate::lights::{GlowData, LampData};
 use crate::nature::Nature;
 use crate::particles::Particles;
 use crate::picture::Picture;
 use crate::pipelines::{Pipelines, Shape, Surfaces};
+use crate::rays::Rays;
 use crate::renderer::painter::Painter;
 use crate::resources::Resources;
 use crate::settings::Settings;
@@ -204,6 +205,8 @@ pub(crate) struct Scene<'a> {
     /// The group [`EFFECTS`]. Outside of the passes of the scene, and in those of the shadows and the early depth, it holds the buffers of the
     /// effects but not their pictures, which may just be drawn.
     pub effects: wgpu::BindGroup,
+    /// The group [`RAYS`], on a device with rays. Until the opaque things are drawn there is nothing in it.
+    pub rays: Option<wgpu::BindGroup>,
 }
 
 #[allow(dead_code, reason = "each is there for an effect to come")]
@@ -212,10 +215,19 @@ impl<'a> Scene<'a> {
         self.look.gpu
     }
 
-    /// Binds the groups [`FRAME`] and [`EFFECTS`] for a program with the base `Air` or `Lit`.
+    /// Binds the groups [`FRAME`], [`EFFECTS`] and [`RAYS`] for a program with the base `Air` or `Lit`.
     pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
         pass.set_bind_group(FRAME, &self.group, &[]);
         pass.set_bind_group(EFFECTS, &self.effects, &[]);
+        self.bind_rays(pass);
+    }
+
+    /// Binds the group [`RAYS`] for such a program, if the device has one. Who binds the group `VIEW` after [`Scene::bind`] does this before the
+    /// next program without that.
+    pub fn bind_rays(&self, pass: &mut wgpu::RenderPass<'_>) {
+        if let Some(rays) = &self.rays {
+            pass.set_bind_group(RAYS, rays, &[]);
+        }
     }
 
     /// The lamps lit, in the order of the shaders: first those with beams, then the strongest.
@@ -397,6 +409,7 @@ pub(crate) struct Effects {
     pub upscaling: Upscaling,
     pub contact: Contact,
     pub dust: Dust,
+    pub rays: Rays,
     /// Of a test, the last in line.
     #[cfg(test)]
     pub probe: Option<Box<dyn Effect>>,
@@ -414,13 +427,14 @@ impl Effects {
             "particles" => self.particles = Particles::default(),
             "windscreen" => self.windscreen = Windscreen::default(),
             "line dust" => self.dust = Dust::default(),
+            "ray tracing" => self.rays = Rays::default(),
             _ => {}
         }
     }
 
     /// All of them in the order they are visited in at each place.
     pub fn each(&self) -> impl Iterator<Item = &dyn Effect> {
-        let all: [&dyn Effect; 10] = [
+        let all: [&dyn Effect; 11] = [
             &self.picture,
             &self.ground,
             &self.nature,
@@ -431,6 +445,7 @@ impl Effects {
             &self.upscaling,
             &self.contact,
             &self.dust,
+            &self.rays,
         ];
         let all = all.into_iter();
         #[cfg(test)]
@@ -440,7 +455,7 @@ impl Effects {
 
     /// The same to change them.
     pub fn each_mut(&mut self) -> impl Iterator<Item = &mut dyn Effect> {
-        let all: [&mut dyn Effect; 10] = [
+        let all: [&mut dyn Effect; 11] = [
             &mut self.picture,
             &mut self.ground,
             &mut self.nature,
@@ -451,6 +466,7 @@ impl Effects {
             &mut self.upscaling,
             &mut self.contact,
             &mut self.dust,
+            &mut self.rays,
         ];
         let all = all.into_iter();
         #[cfg(test)]

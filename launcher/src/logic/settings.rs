@@ -103,6 +103,7 @@ const GROUPS: &[(&str, &[Group])] = &[
                     "graphics.lamp_light",
                     "graphics.picture",
                     "graphics.reflections",
+                    "graphics.ray_tracing",
                     "graphics.beams",
                     "graphics.bloom",
                 ],

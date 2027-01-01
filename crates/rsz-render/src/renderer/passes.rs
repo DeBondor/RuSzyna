@@ -122,6 +122,10 @@ impl Within<'_> {
                 let first = 4 * band as u32;
                 pass.draw(first..first + 4, 0..section.count);
             }
+            if begun {
+                // the places of the sections were where the other programs look for the rays
+                scene.bind_rays(pass);
+            }
         }
         things(pass, done..painter.lists.blended.len());
         self.visit(pass, |effect, pass| effect.transparent(scene, pass));
@@ -183,6 +187,11 @@ impl<'a> Recorder<'_, 'a> {
             }
         }
         self.scene.effects = self.binder.group(self.scene.gpu(), &slots);
+        if bound != Bound::Buffers
+            && let Some(group) = self.effects.rays.group(self.scene.look)
+        {
+            self.scene.rays = Some(group.clone());
+        }
     }
 
     /// Everything before the first pass, and the map of the sky if `map` says so.

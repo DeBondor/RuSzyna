@@ -269,6 +269,7 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
             .map(|word| json!(word.to_lowercase())),
     );
     take("graphics.reflections", switch("gfx.envmap.enabled"));
+    take("graphics.ray_tracing", switch("gfx.raytracing"));
     take("graphics.trees_for_flat", switch("treegenx.classic"));
     take("graphics.far_terrain", switch("gfx.terrain.far"));
     take("graphics.globe", switch("world.planet"));

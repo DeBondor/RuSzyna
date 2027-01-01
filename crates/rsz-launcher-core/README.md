@@ -350,7 +350,8 @@ their range (`settings::fine`):
   `.temporal.share`; `gfx.grass` and `.crops`, `.density`, `.distance`, `.fadedistance`, `.far`; `gfx.lights` `.glare.fade`, `.range`,
   `.shadows`, `.shadows.lamps`, `.shadows.lamps.range`, `.shadows.lamps.size`; `gfx.particles` `.soft`; `gfx.postfx` `.ao`, `.ao.cab`,
   `.ao.quality`, `.ao.radius`, `.ao.strength`, `.autoexposure`, `.chromaticaberration.enabled`, `.motionblur.enabled`,
-  `.motionblur.shutter`, `.whitebalance`, `.whitebalance.temperature`, `.whitebalance.tint`; `gfx.shadow` `.rank.cutoff`, `.smallcasters`;
+  `.motionblur.shutter`, `.whitebalance`, `.whitebalance.temperature`, `.whitebalance.tint`; `gfx.raytracing` `.range`;
+  `gfx.reflections` `.fidelity`, `.range_instances`, `.range_vehicles`; `gfx.shadow` `.rank.cutoff`, `.smallcasters`;
   `gfx.skyvisibility` and `.fog`; `gfx.smoke` and `.fidelity`; `gfx.snow` and `.wake`; `gfx.ssr` and `.range`, `.roughness`; `gfx.stars`;
   `gfx.water` `.realistic`; `insects`; `insects.density`; `insects.range`; `moths`; `moths.range`; `moths.share`; `ravens`;
   `ravens.flocksize`; `ravens.interval`; `ravens.maxflocks`; `screens.cabframes`; `screens.externalframes`; `sparrows`;

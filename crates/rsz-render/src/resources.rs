@@ -110,6 +110,8 @@ pub(crate) struct ModelSlot {
     /// Its size is known.
     pub known: bool,
     bytes: u64,
+    /// How many times its triangles came to the card.
+    pub sent: u32,
     asked: bool,
     /// Nobody could give it again, so it isn't sent away.
     stays: bool,
@@ -164,12 +166,14 @@ pub struct Resources {
     model_names: HashMap<Arc<str>, ModelId>,
     arriving: Vec<ModelId>,
     model_bytes: u64,
+    /// Bytes the structures for rays take, which share the budget.
+    pub(crate) ray_bytes: u64,
     evicted: u64,
     pub(crate) layout: wgpu::BindGroupLayout,
     samplers: Vec<wgpu::Sampler>,
     sampler_generation: u32,
     anisotropy: u16,
-    white: wgpu::TextureView,
+    pub(crate) white: wgpu::TextureView,
     black: wgpu::TextureView,
     flat: wgpu::TextureView,
     grey: wgpu::TextureView,
@@ -265,6 +269,7 @@ impl Resources {
             model_names: HashMap::new(),
             arriving: Vec::new(),
             model_bytes: 0,
+            ray_bytes: 0,
             evicted: 0,
             layout,
             samplers: Vec::new(),

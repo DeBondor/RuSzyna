@@ -413,7 +413,10 @@ mod tests {
         let Some(gpu) = crate::common::gpu() else {
             return;
         };
-        let layouts = crate::layouts::Layouts::new(&gpu, &crate::resources::Resources::new(&gpu).layout);
+        let layouts = {
+            let resources = crate::resources::Resources::new(&gpu);
+            crate::layouts::Layouts::new(&gpu, &resources.layout, &resources.white)
+        };
         let mut binder = Binder::new(&gpu, &layouts.effects);
         let buffers = [
             uniform_buffer::<glam::Vec4>(&gpu, "one"),

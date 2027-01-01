@@ -8,6 +8,7 @@ use crate::lamps::{LampEffectSettings, LookSettings};
 use crate::nature::NatureSettings;
 use crate::particles::ParticleSettings;
 use crate::picture::PictureSettings;
+use crate::rays::RaySettings;
 use crate::sky_volume::SkyVolumeSettings;
 use crate::upscaling::UpscalingSettings;
 use crate::windscreen::WindscreenSettings;
@@ -121,6 +122,8 @@ pub struct Settings {
     pub contact: ContactSettings,
     /// Dust and snow on the overhead lines: off at every level of quality.
     pub line_dust: LineDustSettings,
+    /// Reflections followed by rays.
+    pub rays: RaySettings,
 }
 
 impl Default for Settings {
@@ -174,6 +177,7 @@ impl Settings {
             windscreen: WindscreenSettings::of(quality),
             contact: ContactSettings::of(quality),
             line_dust: LineDustSettings::default(),
+            rays: RaySettings::nothing(),
         };
         match quality {
             Quality::Low => Self {
@@ -260,6 +264,7 @@ impl Settings {
             }
             "contact shadows" => self.contact = ContactSettings::nothing(),
             "line dust" => self.line_dust = LineDustSettings::default(),
+            "ray tracing" => self.rays = RaySettings::nothing(),
             _ => {}
         }
         self
@@ -278,6 +283,7 @@ impl Settings {
             "upscaling" => format!("{:?} {:?}", self.upscaling, self.anti_aliasing),
             "contact shadows" => format!("{:?}", self.contact),
             "line dust" => format!("{:?}", self.line_dust),
+            "ray tracing" => format!("{:?}", self.rays),
             _ => String::new(),
         }
     }
@@ -314,6 +320,7 @@ impl Settings {
         self.look = self.look.checked();
         self.windscreen = self.windscreen.checked();
         self.contact = self.contact.checked();
+        self.rays = self.rays.checked();
         self
     }
 }

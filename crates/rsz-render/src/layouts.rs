@@ -21,6 +21,11 @@ pub(crate) const EFFECTS: u32 = 1;
 pub(crate) const VIEW: u32 = 2;
 /// The number of the group which is a program's own: the material for models.
 pub(crate) const OWN: u32 = 3;
+/// The number of the group with what rays go through ([`rays`](crate::rays)), which only devices with rays have. It is in the place of [`VIEW`]
+/// in all programs which don't ask for that: none asks for both. After the material it would be bound again with each, and then wgpu goes
+/// through all of its structures and textures: with a thousand draws
+/// the threads which finish the commands took 14 ms longer.
+pub(crate) const RAYS: u32 = VIEW;
 
 pub(crate) fn picture_entry(
     binding: u32,
@@ -76,6 +81,8 @@ pub(crate) struct Layouts {
     pub effects: wgpu::BindGroupLayout,
     /// Of the group [`VIEW`].
     pub pass: wgpu::BindGroupLayout,
+    /// Of the group [`RAYS`], if the device has rays.
+    pub rays: Option<crate::rays::Base>,
 }
 
 fn frame_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
@@ -135,7 +142,8 @@ fn for_compute(entry: wgpu::BindGroupLayoutEntry) -> wgpu::BindGroupLayoutEntry 
 }
 
 impl Layouts {
-    pub fn new(gpu: &Gpu, material: &wgpu::BindGroupLayout) -> Self {
+    /// `white`: a texture which is white.
+    pub fn new(gpu: &Gpu, material: &wgpu::BindGroupLayout, white: &wgpu::TextureView) -> Self {
         let layout = |label, entries: &[_]| {
             gpu.device
                 .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -153,6 +161,7 @@ impl Layouts {
             material: material.clone(),
             effects: layout("effects", &effects),
             pass: layout("pass", &[uniform_entry(0, true, size_of::<Mat4>())]),
+            rays: crate::rays::Base::new(gpu, white),
         }
     }
 
@@ -167,7 +176,11 @@ impl Layouts {
         let groups = [
             Some(&self.frame),
             Some(&self.effects),
-            pass.then_some(&self.pass),
+            if pass {
+                Some(&self.pass)
+            } else {
+                self.rays.as_ref().map(|rays| &rays.layout)
+            },
             own,
         ];
         let used = groups

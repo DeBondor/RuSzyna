@@ -165,7 +165,9 @@ pub(super) fn maps(
             effect.views(look, &lamps, &mut maps.all);
         }
     }
-    maps.all.truncate(MOST);
+    // the last bit is that of what is mirrored
+    let mirrors = effects.rays.reach(look).is_some();
+    maps.all.truncate(MOST - usize::from(mirrors));
     (maps, lamps)
 }
 
@@ -195,7 +197,8 @@ pub(super) fn collect(
             || eye
                 .shadows
                 .iter()
-                .any(|map| map.casts != Casts::Nothing && map.volume.sees(centre, radius));
+                .any(|map| map.casts != Casts::Nothing && map.volume.sees(centre, radius))
+            || eye.rays.is_some_and(|rays| rays.holds(centre, radius));
         if near * near <= section.farthest && seen {
             for instance in &section.instances {
                 collector.add_still(eye, resources, instance, !section.changing);

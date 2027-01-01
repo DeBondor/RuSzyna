@@ -65,6 +65,7 @@ impl Known {
             (lit_from_walls, Switches::CAB_LIGHT),
             (plant, Switches::PLANTS),
             (self.has(Features::LINE_PART), Switches::LINE_DUST),
+            (!lit_from_walls, Switches::RAYS),
         ]
         .into_iter()
         .filter(|(needed, _)| !needed)

@@ -376,7 +376,8 @@ impl Game {
         self.pages.insert(0, Box::new(self.wishes.clone()));
         self.pages.insert(0, Box::new(self.windows.panels.clone()));
         let settings = &self.setup.settings;
-        let sections = settings::all_sections(settings, &self.pages);
+        let mut sections = settings::all_sections(settings, &self.pages);
+        crate::settings::rays::explain(&mut sections, self.renderer.gpu.rays());
         self.pages.drain(..2);
         if let Some(state) = self.keys_state.as_mut().filter(|_| menu == Menu::Keys) {
             state.before(&mut self.ui);

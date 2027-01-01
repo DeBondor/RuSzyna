@@ -79,7 +79,9 @@ const REFLECTION_WHOLE = 0.03;
 
 // rgb: what is mirrored in a surface from that direction, a: how sure it is; the rest is taken from the sky
 fn scene_reflection(s: Surface, pixel: vec2f, direction: vec3f, roughness: f32) -> vec4f {
-    if (picture_data.reflection.x < 1.0 || roughness > picture_data.reflection.z || s.inside || s.sunless) {
+    let by_picture = WITH_REFLECTIONS && picture_data.reflection.x >= 1.0 && roughness <= picture_data.reflection.z;
+    let by_rays = WITH_RAYS && roughness <= ray_roughest();
+    if (!(by_picture || by_rays) || s.inside || s.sunless) {
         return vec4f(0.0);
     }
     let facing = max(dot(s.normal, normalize(-s.place)), 1e-4);
@@ -98,7 +100,16 @@ fn scene_reflection(s: Surface, pixel: vec2f, direction: vec3f, roughness: f32) 
     if (weight < REFLECTION_LEAST) {
         return vec4f(0.0);
     }
-    var found = traced_reflection(s.place, s.flat_normal, direction, roughness);
+    var found = vec4f(0.0);
+    if (by_picture) {
+        found = traced_reflection(s.place, s.flat_normal, direction, roughness);
+    }
+    if (by_rays && weight * (1.0 - found.a) > REFLECTION_LEAST) {
+        // what isn't in the picture, or is hidden in it, is among the things around the camera
+        let met = ray_reflection(s.place, s.flat_normal, direction, roughness);
+        let both = found.a + met.a * (1.0 - found.a);
+        found = vec4f(mix(met.rgb, found.rgb, found.a / max(both, 1e-4)), both);
+    }
     found.a *= smoothstep(REFLECTION_LEAST, REFLECTION_WHOLE, weight);
     if (s.physical) {
         // the ray knows the direction of a mirror alone; what is rougher shows the softened sky

@@ -78,9 +78,14 @@ pub(crate) fn module(gpu: &Gpu, program: &Program) -> wgpu::ShaderModule {
         // what is read from files gets no further than the end of a buffer
         ..wgpu::ShaderRuntimeChecks::checked()
     };
+    let text = if gpu.rays().is_there() {
+        program.text_with_rays()
+    } else {
+        program.text(gpu.takes_effects())
+    };
     let module = wgpu::ShaderModuleDescriptor {
         label: Some(program.name),
-        source: wgpu::ShaderSource::Wgsl(program.text(gpu.takes_effects()).into()),
+        source: wgpu::ShaderSource::Wgsl(text.into()),
     };
     // SAFETY: the programs are our own, no part of them comes from a file of the player, and all of their loops end: a test looks at that.
     unsafe { gpu.device.create_shader_module_trusted(module, checks) }

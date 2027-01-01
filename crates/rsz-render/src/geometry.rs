@@ -157,6 +157,13 @@ impl Geometry {
     }
 }
 
+impl Place {
+    /// How many corners there are.
+    pub fn corners(&self) -> u32 {
+        self.corners
+    }
+}
+
 impl Page {
     fn new(gpu: &Gpu, corners: u32, indices: u32) -> Result<Self, Full> {
         gpu.roomy(|device| {
@@ -169,10 +176,21 @@ impl Page {
                 })
             };
             let (vertex, index) = (wgpu::BufferUsages::VERTEX, wgpu::BufferUsages::INDEX);
+            // the structures for rays are made of them
+            let (read, built) = if gpu.rays().is_there() {
+                (wgpu::BufferUsages::STORAGE, wgpu::BufferUsages::BLAS_INPUT)
+            } else {
+                (wgpu::BufferUsages::empty(), wgpu::BufferUsages::empty())
+            };
             Self {
-                vertices: buffer("corners", corners, size_of::<GpuVertex>(), vertex),
-                places: buffer("places of corners", corners, size_of::<[f32; 3]>(), vertex),
-                indices: buffer("indices", indices, size_of::<u32>(), index),
+                vertices: buffer("corners", corners, size_of::<GpuVertex>(), vertex | read),
+                places: buffer(
+                    "places of corners",
+                    corners,
+                    size_of::<[f32; 3]>(),
+                    vertex | built,
+                ),
+                indices: buffer("indices", indices, size_of::<u32>(), index | read | built),
                 corners: Room::new(corners.max(1)),
                 numbers: Room::new(indices.max(1)),
             }

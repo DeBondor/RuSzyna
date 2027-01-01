@@ -55,6 +55,8 @@ switches! {
     GLOBE = 15,
     /// `dusty`.
     LINE_DUST = 16,
+    /// `ray_reflection`.
+    RAYS = 17,
 }
 
 impl Switches {

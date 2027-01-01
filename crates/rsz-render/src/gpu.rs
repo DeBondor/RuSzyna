@@ -4,6 +4,8 @@
 
 use thiserror::Error;
 
+use crate::rays::RaySupport;
+
 /// What is asked of the graphics card.
 #[derive(Clone, Debug)]
 pub struct GpuOptions {
@@ -21,6 +23,9 @@ pub struct GpuOptions {
     pub modest: bool,
     /// As if the card had room for no more than so many bytes of textures, to see on a large card how a game does on a full one.
     pub room: Option<u64>,
+    /// Make the device so that reflections can be followed by rays ([`RaySettings`](crate::RaySettings)), if the card can do that.
+    /// [`Gpu::rays`] tells what came of it.
+    pub rays: bool,
     /// Writes down what the driver compiles, so that what it crashes on is left out the next time.
     pub guard: Option<std::sync::Arc<dyn crate::DriverGuard>>,
     /// Make the device so that DLSS can work on it, if the card has it. That leaves Vulkan as the only interface, unless there is no
@@ -39,6 +44,7 @@ impl Default for GpuOptions {
             validation: false,
             modest: false,
             room: None,
+            rays: false,
             guard: None,
             #[cfg(feature = "dlss")]
             dlss: false,
@@ -83,6 +89,7 @@ pub struct Gpu {
     pub(crate) guard: Option<std::sync::Arc<dyn crate::DriverGuard>>,
     /// [`GpuOptions::room`]
     pub(crate) room: Option<u64>,
+    pub(crate) rays: RaySupport,
     /// The device was made for DLSS.
     #[cfg(feature = "dlss")]
     pub(crate) dlss: Option<crate::upscaling::dlss::Access>,
@@ -170,6 +177,7 @@ impl Gpu {
                 (device, queue, None)
             }
         };
+        let rays = crate::rays::support::of_device(&adapter, &device, options);
         Ok(Self {
             instance,
             adapter,
@@ -177,6 +185,7 @@ impl Gpu {
             queue,
             guard: options.guard.clone(),
             room: options.room,
+            rays,
             dlss,
         })
     }
@@ -190,6 +199,7 @@ impl Gpu {
         let adapter = Self::adapter(&instance, surface, options)?;
         let descriptor = Self::wishes(&adapter, options)?;
         let (device, queue) = Self::device(&adapter, descriptor, options)?;
+        let rays = crate::rays::support::of_device(&adapter, &device, options);
         Ok(Self {
             instance,
             adapter,
@@ -197,6 +207,7 @@ impl Gpu {
             queue,
             guard: options.guard.clone(),
             room: options.room,
+            rays,
         })
     }
 
@@ -250,12 +261,16 @@ impl Gpu {
         } else {
             wanted & adapter.features()
         };
-        Ok(wgpu::DeviceDescriptor {
+        let mut descriptor = wgpu::DeviceDescriptor {
             label: Some("rsz-render"),
             required_features: features,
             required_limits: limits,
             ..Default::default()
-        })
+        };
+        if options.rays && crate::rays::support::of_adapter(adapter, options.modest) == RaySupport::There {
+            crate::rays::support::ask(adapter, &mut descriptor);
+        }
+        Ok(descriptor)
     }
 
     fn device(
@@ -263,7 +278,24 @@ impl Gpu {
         mut descriptor: wgpu::DeviceDescriptor<'static>,
         options: &GpuOptions,
     ) -> Result<(wgpu::Device, wgpu::Queue), GpuError> {
-        let made = pollster::block_on(adapter.request_device(&descriptor));
+        let mut made = pollster::block_on(adapter.request_device(&descriptor));
+        if let Err(error) = &made
+            && crate::rays::support::asked(&descriptor)
+        {
+            tracing::warn!(%error, "the graphics device is made without ray queries");
+            let plain = Self::wishes(
+                adapter,
+                &GpuOptions {
+                    rays: false,
+                    ..options.clone()
+                },
+            );
+            // what is good for the device with them is good for the one without them
+            if let Ok(plain) = plain {
+                descriptor = plain;
+            }
+            made = pollster::block_on(adapter.request_device(&descriptor));
+        }
         match made {
             Ok(made) => Ok(made),
             Err(error) if !options.wanted.is_empty() => {
@@ -300,6 +332,11 @@ impl Gpu {
     /// Whether the device was made with all of `features`.
     pub fn has(&self, features: wgpu::Features) -> bool {
         self.device.features().contains(features)
+    }
+
+    /// Whether reflections can be followed by rays on this device, and if not, why.
+    pub fn rays(&self) -> RaySupport {
+        self.rays
     }
 
     /// Whether programs may read enough textures for the pictures of the effects. If not, the surfaces of the scene are drawn without

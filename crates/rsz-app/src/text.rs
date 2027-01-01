@@ -6,6 +6,7 @@ use rsz_launcher_core::text::Message;
 
 mod inspect;
 mod portrait;
+mod rays;
 mod windows;
 
 /// The message of a key. One without a text shows its key.
@@ -55,6 +56,7 @@ fn all() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static 
         .chain(windows::TEXTS)
         .chain(inspect::TEXTS)
         .chain(portrait::TEXTS)
+        .chain(rays::TEXTS)
 }
 
 /// Key, English, Polish.

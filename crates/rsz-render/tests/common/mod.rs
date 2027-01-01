@@ -54,6 +54,7 @@ pub fn plain_settings() -> Settings {
         lamp_effects: rsz_render::lamps::LampEffectSettings::nothing(),
         windscreen: rsz_render::windscreen::WindscreenSettings::nothing(),
         contact: rsz_render::contact::ContactSettings::nothing(),
+        rays: rsz_render::RaySettings::nothing(),
         ..Settings::default()
     }
 }

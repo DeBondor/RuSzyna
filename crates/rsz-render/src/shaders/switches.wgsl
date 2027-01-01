@@ -34,6 +34,8 @@ override WITH_CONTACT: bool = false;
 override WITH_PLANTS: bool = false;
 // dust and snow on the parts of the overhead lines
 override WITH_LINE_DUST: bool = false;
+// what the picture doesn't show of the scene is mirrored too, by rays
+override WITH_RAYS: bool = false;
 
 // What a pipeline knows of everything it draws (kinds.rs). It changes no pixel: what would do nothing is left out of the program.
 

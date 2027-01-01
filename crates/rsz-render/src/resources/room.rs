@@ -109,7 +109,7 @@ impl Resources {
 
     /// The card has no room for the next thing, though the settings allow for it: from now on less is kept.
     fn run_short(&mut self) {
-        let held = self.textures.bytes + self.model_bytes;
+        let held = self.textures.bytes + self.model_bytes + self.ray_bytes;
         self.keep_within(held / 4 * 3);
         tracing::warn!(
             held = held >> 20,
@@ -125,7 +125,7 @@ impl Resources {
 
     /// Sends away what wasn't seen for `since` frames, until the rest is within the budget.
     fn make_room(&mut self, budget: u64, since: u64) {
-        let held = self.textures.bytes + self.model_bytes;
+        let held = self.textures.bytes + self.model_bytes + self.ray_bytes;
         // with a gap between the two, so that it doesn't switch back and forth
         self.textures.tight = if self.textures.tight {
             held * 10 > budget * 8
@@ -230,6 +230,7 @@ fn send(
     }
     if *done >= start {
         slot.state = ModelState::Whole(place);
+        slot.sent = slot.sent.wrapping_add(1);
         slot.model.vertices = Vec::new();
         slot.model.places = Vec::new();
         slot.model.indices = Vec::new();

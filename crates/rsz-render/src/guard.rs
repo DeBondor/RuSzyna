@@ -27,6 +27,7 @@ fn list_of(effect: &str) -> usize {
         "ground",
         "lamps",
         "windscreen",
+        "ray tracing",
     ];
     names.iter().position(|name| *name == effect).unwrap_or(0)
 }

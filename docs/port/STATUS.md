@@ -16,7 +16,7 @@ Whoever goes on with the port begins here. The features and their states are in 
 | 3 | What PARITY calls done, compared with the C++; every difference confirmed and repaired | compared; repaired: sound, profiles of tracks and roads, network, cab and computer drivers, world and weather, camera and keys; under way: light and materials; open: nature, settings |
 | 4 | Logic by regions, debug panels, all scenarios of the test mode, headsets, macOS | headsets (`rsz-xr`) and macOS are written and were never tried on the real thing; the debug window is in the game; scenarios under way; regions not begun |
 | 5 | What changed between OLD and NEW, by `docs/behaviour-changes.md`, without the scenery editor | all 237 entries looked at: 115 to port, 68 were here already, 54 don't concern us; tracks, roads, the overhead line, physics, drivers, sceneries and sounds are here; under way: what the picture and the windows need, a few keys of vehicles |
-| 6 | The open rows of PARITY which are left: ray-traced reflections, frame generation, extra windows | not begun |
+| 6 | The open rows of PARITY which are left: ray-traced reflections, frame generation, extra windows | in the game: ray-traced reflections; the rest not begun |
 
 ## Not in the game yet, though its crate can do it
 

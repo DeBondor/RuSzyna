@@ -87,6 +87,12 @@ fn table() -> Vec<(&'static str, &'static str, Json)> {
         ("gfx.clouds no", "graphics.clouds", json!(false)),
         ("gfx.clouds high", "graphics.clouds", json!(true)),
         ("gfx.envmap.enabled no", "graphics.reflections", json!(false)),
+        ("gfx.raytracing yes", "graphics.ray_tracing", json!(true)),
+        (
+            "gfx.raytracing.range 900",
+            "graphics.fine",
+            json!("gfx.raytracing.range 900"),
+        ),
         (
             "gfx.catenary.pole_numbers no",
             "graphics.pole_numbers",
