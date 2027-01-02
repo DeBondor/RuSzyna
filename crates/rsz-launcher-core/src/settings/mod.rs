@@ -275,6 +275,19 @@ impl SoundResampler {
     }
 }
 
+/// What the launcher does about newer versions of RuSzyna.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateChoice {
+    /// Looks for one, fetches it, and puts it in at its next start.
+    #[default]
+    Automatic,
+    /// Looks for one and tells of it.
+    Tell,
+    /// Nothing, until it is asked.
+    Off,
+}
+
 /// Whose physics is written down.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -310,6 +323,8 @@ sections! {
         language: LanguageChoice = LanguageChoice::Auto,
         /// How well the player knows the game.
         experience: Experience = Experience::FirstTime,
+        /// Newer versions of RuSzyna.
+        updates: UpdateChoice = UpdateChoice::Automatic,
         /// Whether the add-ons may run their programs, which draw the screens of vehicles.
         scripts: bool = true,
         /// The player agreed that the game may ask a weather service on the internet for the weather of now.

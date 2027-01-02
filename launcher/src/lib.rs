@@ -20,3 +20,4 @@ pub mod stage;
 pub mod text;
 pub mod theme;
 pub mod ui;
+pub mod updates;

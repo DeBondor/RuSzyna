@@ -31,6 +31,7 @@ use crate::settings::{Experience, Imported, LanguageChoice, Quality, Realism, Se
 use crate::system::Hardware;
 use crate::text::{Failure, Language, Message, Notice};
 use crate::train::{Car, SavedTrain, TrainPlace, TrainReport};
+use crate::updates::UpdatesView;
 
 /// Something to be done or to be told. Those which take long tell how far they are by [`Event`]s and can be stopped.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -420,8 +421,20 @@ pub enum Request {
         /// The zip or its unpacked folder.
         path: PathBuf,
     },
-    /// Goes back to the version before the last update.
+    /// Goes back to the version before the last update. That one isn't put in again by itself.
     RollBackProgram {},
+    /// What is known of newer versions, without asking anybody. Gives [`Response::Updates`], as all about them does.
+    Updates {},
+    /// Asks GitHub for the newest version. An answer of the last hour is good enough, unless it is to be asked `again`.
+    LookForUpdate {
+        /// Whether it is asked in any case.
+        #[serde(default)]
+        again: bool,
+    },
+    /// Fetches the package of the newer version. Nothing of the program is changed by it.
+    FetchUpdate {},
+    /// Puts the fetched version in the place of this one. Gives [`Response::Program`]. The launcher has to be started again after it.
+    InstallUpdate {},
     /// Lets Discord open the launcher when the player goes to a friend's session there and RuSzyna doesn't run, or stops it. Built from
     /// its sources RuSzyna changes nothing.
     DiscordLink {
@@ -729,6 +742,7 @@ pub enum Response {
     Report(String),
     Program(Box<ProgramView>),
     Update(UpdateView),
+    Updates(Box<UpdatesView>),
     Removed(Message),
     Log(Option<LastLog>),
 }

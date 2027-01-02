@@ -101,6 +101,26 @@ pub(super) const TEXTS: super::Table = &[
     ),
     ("show.program.installed", "installed", "zainstalowana"),
     (
+        "show.updates.newest",
+        "RuSzyna {version} is the newest version.",
+        "RuSzyna {version} to najnowsza wersja.",
+    ),
+    (
+        "show.updates.unknown",
+        "Nobody has asked yet whether there is a newer version than {version}.",
+        "Nikt jeszcze nie sprawdzał, czy jest wersja nowsza niż {version}.",
+    ),
+    (
+        "show.updates.offer",
+        "RuSzyna {version} is there ({size}), and here is {here}. What is new: {page}",
+        "Jest RuSzyna {version} ({size}), a tutaj jest {here}. Co nowego: {page}",
+    ),
+    (
+        "show.updates.ready",
+        "It is downloaded and only has to be put in.",
+        "Jest już pobrana, wystarczy ją wgrać.",
+    ),
+    (
         "show.program.previous",
         "One can go back to {version}.",
         "Można wrócić do {version}.",

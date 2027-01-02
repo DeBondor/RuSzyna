@@ -170,6 +170,7 @@ impl SettingsScreen {
         };
         settings.name_fields(window, cx);
         settings.ask_program(cx);
+        settings.desk.update(cx, |desk, cx| desk.know_updates(cx));
         settings
     }
 
@@ -281,6 +282,7 @@ impl SettingsScreen {
     fn go(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         if part == Part::Program {
             self.ask_program(cx);
+            self.desk.update(cx, |desk, cx| desk.know_updates(cx));
         }
         if part == Part::Devices {
             self.devices.update(cx, |devices, cx| devices.load(window, cx));
@@ -435,7 +437,7 @@ impl Render for SettingsScreen {
                 } else if let Some(id) = part.section() {
                     self.section(id, &view, window, cx)
                 } else {
-                    self.program_page(window, cx)
+                    self.program_page(&view, window, cx)
                 };
                 // the words of the rows stand where the large sets begin theirs
                 let content = content.max_w(u(WORK + 38.0)).pl(u(12.0)).pr(u(26.0));

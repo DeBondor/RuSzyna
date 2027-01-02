@@ -22,6 +22,9 @@ use rsz_launcher_core::program::ProgramState;
 use rsz_launcher_core::settings::keys::Place;
 use rsz_launcher_core::text::{Language, Result};
 
+#[path = "flows/updates.rs"]
+mod updates;
+
 /// The launcher in a window of a test.
 struct Look<'a> {
     cx: &'a mut TestAppContext,

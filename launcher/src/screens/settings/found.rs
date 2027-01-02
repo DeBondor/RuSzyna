@@ -75,7 +75,7 @@ impl Own {
             Self::Theme => &["theme.dark", "theme.light", "settings.look"],
             Self::Motion => &["settings.reduced_motion.about"],
             Self::Version => &["program.install", "program.desktop"],
-            Self::Update => &["program.update", "program.update.about"],
+            Self::Update => &["program.update", "updates.look", "updates.known.nothing"],
             Self::Remove => &["program.remove", "program.remove.files"],
             Self::Game => &["settings.game", "settings.choose_game", "settings.find_game"],
             Self::Reload => &["settings.reload", "settings.reload.about"],

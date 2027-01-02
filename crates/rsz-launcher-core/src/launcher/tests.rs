@@ -16,6 +16,7 @@ use crate::profile::{Drive, Drives, ExportFormat};
 use crate::sessions::Server;
 use crate::text::Level;
 use crate::train::{Car, NO_ROOM, TrainPlace};
+use crate::updates::UpdateWay;
 
 const SCENARIO: &str = "//$n The line\n//$d About it\n//$f pl docs/line.txt Read this\ntrainset none t1 0 0\n//$o Morning goods\n\
     node -1 0 loco dynamic made/fox f1 fox 0 headdriver 3 0 enddynamic\nnode -1 0 w dynamic made/box b1 box 0 nobody 0 10 coal enddynamic\n\
@@ -1151,6 +1152,99 @@ fn the_program_itself() {
     assert!(!target.exists() && !folder.path().join("home/data").exists());
     // the folder the player named has something of theirs
     assert!(folder.path().join("home/mine.txt").is_file());
+}
+
+#[test]
+fn it_updates_itself() {
+    use crate::program::{Places as ProgramPlaces, tests_package, tests_zip};
+    let folder = tempfile::tempdir().unwrap();
+    let hub = crate::updates::tests::Hub::open();
+    let program = tests_package(folder.path(), "3.0.0");
+    let next = tempfile::tempdir().unwrap();
+    hub.publish(&[("3.1.0", &tests_zip(next.path(), "3.1.0"))]);
+    let of = |program: &Path| {
+        let options = Options {
+            home: Some(folder.path().join("home")),
+            places: Some(Places::default()),
+            program_folder: Some(program.to_owned()),
+            program_places: Some(ProgramPlaces {
+                folder: Some(folder.path().join("installed")),
+                ..ProgramPlaces::default()
+            }),
+            releases: hub.source(),
+            ..Options::default()
+        };
+        Launcher::open(options).unwrap()
+    };
+    let launcher = of(&program);
+    let ask = |what: Json| launcher.handle(request(what), Asker::new(&Cancel::default(), &|_| {}));
+    let updates = |what: Json| match ask(what).unwrap() {
+        Response::Updates(view) => *view,
+        other => panic!("{other:?}"),
+    };
+    let fault = |what: Json| ask(what).unwrap_err().message.key;
+    let known = updates(json!({"do": "updates"}));
+    assert_eq!(
+        (known.version.as_str(), known.way, known.checked, known.offer),
+        ("3.0.0", UpdateWay::Here, None, None)
+    );
+    assert_eq!(hub.asked(), 0, "nobody is asked before it is wanted");
+    assert_eq!(fault(json!({"do": "install_update"})), "updates.none");
+
+    let offer = updates(json!({"do": "look_for_update"})).offer.unwrap();
+    assert_eq!(
+        (offer.version.as_str(), offer.ready, offer.declined),
+        ("3.1.0", false, false)
+    );
+    assert!(updates(json!({"do": "fetch_update"})).offer.unwrap().ready);
+    // fetching changes nothing, and neither does anything while a game runs or another RuSzyna is at it
+    let logs = launcher.folders().logs().unwrap();
+    let mark = crate::run::RunMark::begin(&logs, "x", "td.scn", crate::run::SafeMode::Off).unwrap();
+    assert_eq!(fault(json!({"do": "install_update"})), "program.playing");
+    mark.end(&logs).unwrap();
+    let other = crate::store::claim(&launcher.folders().cache, "program.lock");
+    let other = other.unwrap().unwrap();
+    assert_eq!(fault(json!({"do": "install_update"})), "program.busy");
+    let seen = data(&ask(json!({"do": "program"})).unwrap());
+    assert_eq!(
+        (&seen["version"], &seen["state"]),
+        (&json!("3.0.0"), &json!("portable"))
+    );
+    drop(other);
+
+    let now = data(&ask(json!({"do": "install_update"})).unwrap());
+    assert_eq!(
+        (&now["version"], &now["previous"]),
+        (&json!("3.1.0"), &json!("3.0.0"))
+    );
+    // the launcher which is opened then tells of it once
+    let known = updates(json!({"do": "updates"}));
+    assert_eq!((known.version.as_str(), known.offer), ("3.1.0", None));
+    assert_eq!(known.installed.as_deref(), Some("3.1.0"));
+    assert_eq!(updates(json!({"do": "updates"})).installed, None);
+
+    // whoever goes back isn't brought forth again, until there is a newer one still
+    ask(json!({"do": "roll_back_program"})).unwrap();
+    assert!(updates(json!({"do": "updates"})).offer.unwrap().declined);
+    hub.publish(&[("3.1.1", &tests_zip(next.path(), "3.1.1"))]);
+    let offer = updates(json!({"do": "look_for_update", "again": true}))
+        .offer
+        .unwrap();
+    assert_eq!((offer.version.as_str(), offer.declined), ("3.1.1", false));
+    // and who wants it after all gets it
+    updates(json!({"do": "fetch_update"}));
+    ask(json!({"do": "install_update"})).unwrap();
+    assert_eq!(updates(json!({"do": "updates"})).version, "3.1.1");
+
+    // built from its sources it may look, but there is nothing it could put in
+    let loose = of(&folder.path().join("home"));
+    let asker = Cancel::default();
+    let ask = |what: Json| loose.handle(request(what), Asker::new(&asker, &|_| {}));
+    assert_eq!(data(&ask(json!({"do": "updates"})).unwrap())["way"], "none");
+    assert_eq!(
+        ask(json!({"do": "fetch_update"})).unwrap_err().message.key,
+        "program.not_released"
+    );
 }
 
 #[test]

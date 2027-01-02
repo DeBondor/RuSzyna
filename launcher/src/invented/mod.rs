@@ -103,6 +103,7 @@ impl Invented {
             of.home.clone_from(folder);
         }
         let game = of.home.join("game");
+        program::publish(&of.home, "0.2.0")?;
         make(&game, of.size).map_err(|error| say("Nie można zapisać gry na niby.", &error.to_string()))?;
         let player = of
             .home
@@ -122,6 +123,7 @@ impl Invented {
             // a folder with an installed package, of which the system isn't told
             program_folder: Some(program::installed(&of.home)?),
             program_places: Some(program::places(&of.home)),
+            releases: program::releases(&of.home),
             devices: DeviceSource::Given {
                 pads: vec![invented_pad(0, PAD)],
                 ports: vec!["COM3".to_owned(), "COM5".to_owned()],
@@ -140,6 +142,16 @@ impl Invented {
             invented.live(&game)?;
         }
         Ok(invented)
+    }
+
+    /// Publishes a version of RuSzyna in the invented world, as the only one.
+    pub fn publish(&self, version: &str) -> Result<()> {
+        program::publish(&self.of.home, version)
+    }
+
+    /// Takes the list of the releases away, as when there is no net.
+    pub fn cut_off(&self) -> std::io::Result<()> {
+        std::fs::remove_file(self.of.home.join("releases").join("list.json"))
     }
 
     /// What the player has done before the window opens.

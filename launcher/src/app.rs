@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use clap::Parser;
+use clap::{Parser, ValueEnum as _};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui_kit::prelude::*;
@@ -135,6 +135,41 @@ pub fn read(words: impl IntoIterator<Item = OsString>, for_development: bool) ->
     }
     let ForDevelopment { cli, looking } = ForDevelopment::try_parse_from(words)?;
     Ok(Cli { looking, ..cli })
+}
+
+/// The options of the player, for a launcher which is opened in the place of this one.
+fn options_again(cli: &Cli) -> Vec<OsString> {
+    let mut words: Vec<OsString> = Vec::new();
+    let paths = [
+        ("--home", &cli.home),
+        ("--game", &cli.game),
+        ("--program", &cli.program),
+    ];
+    for (option, path) in paths {
+        if let Some(path) = path {
+            // one which was given as seen from here
+            let whole = std::path::absolute(path).unwrap_or_else(|_| path.clone());
+            words.extend([option.into(), whole.into_os_string()]);
+        }
+    }
+    if let Some(theme) = cli.theme.and_then(|theme| theme.to_possible_value()) {
+        words.extend(["--theme".into(), theme.get_name().into()]);
+    }
+    if let Some(language) = cli.lang {
+        words.extend(["--lang".into(), language.code().into()]);
+    }
+    if let Some(scale) = cli.scale {
+        words.extend(["--scale".into(), scale.to_string().into()]);
+    }
+    words
+}
+
+/// All it was opened with, when nothing of it was done yet. With a link no option counts.
+fn words_again(cli: &Cli) -> Vec<OsString> {
+    match &cli.link {
+        Some(link) => vec!["--".into(), link.into()],
+        None => options_again(cli),
+    }
 }
 
 fn language(text: &str) -> Result<Language, String> {
@@ -409,9 +444,12 @@ fn open(cli: Cli, mut links: mpsc::UnboundedReceiver<String>, began: Instant, cx
             }
         })
         .detach();
+        desk.update(cx, |desk, _| desk.updates.options = options_again(&cli));
         // whoever only looks at the window, or tries it, is nobody's business
         if !cli.looking.is_on() {
             crate::friends::follow(&desk, window, cx);
+            // whoever wants RuSzyna to go has no use for a newer one
+            crate::updates::follow(&desk, (!cli.remove).then(|| words_again(&cli)), cx);
         }
         act(&cli, &desk, window, cx);
         cx.new(|cx| gpui_kit::base::Root::new(shell, window, cx))
@@ -615,6 +653,30 @@ mod tests {
             let cli = words(&["--program", "a.exe", "--remove"], for_development).unwrap();
             assert_eq!((cli.program, cli.remove), (Some("a.exe".into()), true));
         }
+    }
+
+    /// What a launcher is opened with in the place of this one says the same to it.
+    #[test]
+    fn the_next_launcher_hears_the_same() {
+        let home = std::path::absolute("my home").unwrap();
+        let whole = home.to_string_lossy();
+        let given = [
+            "--home", &*whole, "--theme", "light", "--lang", "en", "--scale", "1.25",
+        ];
+        let cli = words(&given, false).unwrap();
+        let again = words_again(&cli);
+        let again: Vec<_> = again.iter().map(|word| word.to_str().unwrap()).collect();
+        assert_eq!(again, given);
+        assert_eq!(words(&again, false).unwrap(), cli);
+        let near = words(&["--home", "my home"], false).unwrap();
+        assert_eq!(options_again(&near)[1], *home.as_os_str());
+        // an invitation isn't lost by an update, but after it was read it isn't shown once more
+        let invited = words(&["--", "ruszyna://x"], false).unwrap();
+        let again = words_again(&invited);
+        let again: Vec<_> = again.iter().map(|word| word.to_str().unwrap()).collect();
+        assert_eq!(words(&again, false).unwrap(), invited);
+        assert!(options_again(&invited).is_empty());
+        assert!(words_again(&Cli::default()).is_empty());
     }
 
     #[test]

@@ -415,6 +415,19 @@ pub(super) const TEXTS: super::Table = &[
         "When there are more, the oldest are deleted. Those you saved yourself stay.",
         "Gdy jest ich więcej, najstarsze są usuwane. Zapisane przez ciebie pozostają.",
     ),
+    ("setting.general.updates", "New versions", "Nowe wersje"),
+    (
+        "setting.general.updates.help",
+        "The launcher asks GitHub for them. An automatic update is put in when the launcher is opened the next time. Older saved drives may not open in a new version, but you can go back to the one before.",
+        "Launcher pyta o nie GitHuba. Automatyczna aktualizacja wgrywa się przy następnym otwarciu launchera. Starsze zapisy jazd mogą się w nowej wersji nie otworzyć, ale możesz wrócić do poprzedniej.",
+    ),
+    ("setting.general.updates.automatic", "Automatic", "Automatycznie"),
+    (
+        "setting.general.updates.tell",
+        "Only tell me",
+        "Tylko powiadamiaj",
+    ),
+    ("setting.general.updates.off", "Don't look", "Nie sprawdzaj"),
     (
         "setting.general.steam_hours",
         "Playtime on Steam",

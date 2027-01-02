@@ -30,6 +30,7 @@ use crate::memory::{LastDrive, Memory};
 use crate::stage::{Sight, Stage};
 use crate::text::{tr, trf};
 use crate::theme::{self, Air, Look, Palette, ThemeChoice, look};
+use crate::updates::Updates;
 
 /// A place of the launcher.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, clap::ValueEnum)]
@@ -227,6 +228,8 @@ pub struct Desk {
     pub toasts: Vec<Toast>,
     /// What waits for the player.
     pub dialog: Option<Dialog>,
+    /// Newer versions of RuSzyna.
+    pub updates: Updates,
     /// Which way the greys lean: the way of the picture behind the window.
     air: Air,
     forced: Forced,
@@ -263,6 +266,7 @@ impl Desk {
             game: Game::None,
             toasts: Vec::new(),
             dialog: None,
+            updates: Updates::default(),
             air: Air::default(),
             forced,
             system,

@@ -67,6 +67,16 @@ impl Program {
             .handle(request, Asker::new(&Cancel::default(), &|event| self.tell(event)))
     }
 
+    /// Puts in the newest version there is on GitHub, or says that it is here already.
+    fn newest(&self) -> Result<Response> {
+        let found = self.ask(Request::LookForUpdate { again: true })?;
+        if matches!(&found, Response::Updates(view) if view.offer.is_none()) {
+            return Ok(found);
+        }
+        self.ask(Request::FetchUpdate {})?;
+        self.ask(Request::InstallUpdate {})
+    }
+
     /// Does a request about drives, recordings or crashes, and writes the outcome.
     fn record(&self, request: Result<RecordRequest>) -> ExitCode {
         let cancel = Cancel::default();
@@ -370,7 +380,10 @@ fn request(command: Command) -> Result<Request> {
                 Request::InstallProgram { from, to, desktop }
             }
             Some(ProgramCommand::Inspect { file }) => Request::InspectUpdate { path: file },
-            Some(ProgramCommand::Update { file }) => Request::UpdateProgram { path: file },
+            Some(ProgramCommand::Look) => Request::LookForUpdate { again: true },
+            Some(ProgramCommand::Update { file: Some(path) }) => Request::UpdateProgram { path },
+            // the last step of it, after those of `newest`
+            Some(ProgramCommand::Update { file: None }) => Request::InstallUpdate {},
             Some(ProgramCommand::RollBack) => Request::RollBackProgram {},
             Some(ProgramCommand::Remove { player_files }) => Request::RemoveProgram { player_files },
         },
@@ -445,6 +458,9 @@ fn main() -> ExitCode {
             with_program,
             write_to,
         }) => program.classic(drive, with_program, write_to),
+        Command::Program {
+            command: Some(ProgramCommand::Update { file: None }),
+        } => program.newest(),
         other => request(other).and_then(|request| program.ask(request)),
     };
     program.finish(outcome)

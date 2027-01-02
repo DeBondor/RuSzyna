@@ -31,6 +31,22 @@ is to be removed, as the system's list of programs starts it.
 The system opens a link as `ruszyna-launcher -- LINK`. What is in a link is somebody else's, so with one in the command line no option counts,
 and behind `--` only one word is looked at. Links which an earlier version registered without the `--` are registered anew at the start.
 
+### Newer versions
+
+*Settings > RuSzyna and MaSzyna* says whether there is a newer release on [GitHub](https://github.com/DeBondor/RuSzyna/releases), and
+`general.updates` what happens by itself:
+
+| | |
+|---|---|
+| Automatic (the usual) | looked for when the launcher is opened and every six hours, fetched in the background, put in when the launcher is opened the next time |
+| Only tell me | looked for as often; the bar shows it, and it is fetched and put in after a yes |
+| Don't look | GitHub is asked only by the button |
+
+After it was put in the launcher opens itself again with the same options. Nothing is put in while the game runs, and nothing is looked for before
+the questions of the first start are answered. Whoever goes back to the version before doesn't get the newer one again by itself, until there is a
+newer one still. On macOS the page of the release is opened instead, and one built from its sources has nothing to update. How it is fetched and
+checked is told [there](../crates/rsz-launcher-core/README.md#newer-versions).
+
 | Keys | |
 |---|---|
 | Ctrl+1 to Ctrl+9, F1 | the places in the bar, Help |
@@ -52,6 +68,7 @@ and behind `--` only one word is looked at. Links which an earlier version regis
 | `stage` | the picture behind a page, and the train on its rail with the portraits of its vehicles |
 | `friends` | what friends see in Discord while the launcher is open, and the way from there into a session |
 | `text` | all texts in both languages; a test finds missing and unused ones |
+| `updates` | newer versions: when they are looked for, fetched and put in |
 | `invented` | a made-up game, written as files, on which the real launcher works |
 
 What comes from add-ons is always plain text. A web page opens only when it is `https`, has an ordinary address, and after a question. A
@@ -118,8 +135,8 @@ A release build on Windows 11 (i7-13700F, 1280x720), while other programs were b
 - **What others drive in a session** isn't told before one is in it: the launcher asks at the door and hears only who is there and since when.
 - **Pads and desks**: the switches of a desk are taken over from the original and only counted here, axes keep their meaning and get only their
   direction and dead zone. No real gamepad or desk was there to try it.
-- **News, friends, a list of add-ons from the net.** Nothing is fetched from anywhere but the sessions one asks for.
+- **News, friends, a list of add-ons from the net.** Nothing is fetched but newer versions, and what belongs to the sessions one asks for.
 - **A second start** by a `ruszyna://` link opens a second window, it doesn't hand the link to the first.
-- **Updates from the net**: a new version is installed from a file one has downloaded.
+- **What is new** in a release is read on its page, not in the window.
 - Tried on Windows only. The code has nothing of Windows but the icon and the pictures; GPUI also runs on Linux and macOS.
 - Names, roles and states for screen readers are checked by the tests in the tree of GPUI, but nobody has listened to it with a reader yet.

@@ -10,7 +10,9 @@
 //! change which was cut short is undone at the next start. Going back is the same with the version from `.old`, which gets its place there
 //! again if anything fails.
 //!
-//! Nobody signs packages yet, so the sums tell a damaged file but not a forged one. The player is told so before an update.
+//! An unpacked package is updated and taken back in the same way where it lies; only the system isn't told of it.
+//!
+//! Nobody signs packages yet, so the sums tell a damaged file but not a forged one. The player is told so before an update from a file.
 
 #[cfg(test)]
 mod fault;
@@ -38,6 +40,12 @@ use crate::text::{Level, Notice, Result, io_failure, say};
 #[cfg(test)]
 pub(crate) fn tests_package(at: &Path, version: &str) -> PathBuf {
     package::tests::folder(at, version, &[("a.txt", version)])
+}
+
+/// The same as a zip.
+#[cfg(test)]
+pub(crate) fn tests_zip(at: &Path, version: &str) -> PathBuf {
+    package::tests::zipped(&tests_package(at, version))
 }
 
 /// The window, which shortcuts and links open.
@@ -233,15 +241,28 @@ impl Program {
         Ok(package.ok_or_else(|| say!("program.not_installed"))?)
     }
 
+    /// The list of its files, of an installed one and of an unpacked package: both can be updated where they are.
+    fn released(&self) -> Result<Package> {
+        let package = Package::of_folder(&self.folder)?;
+        let package = package.filter(|_| self.is_installed() || self.places.folder.is_some());
+        Ok(package.ok_or_else(|| say!("program.not_released"))?)
+    }
+
     /// How it is. A change which was cut short is undone first.
     pub fn view(&self) -> Result<ProgramView> {
-        let mut notices = Vec::new();
-        if self.is_installed() && self.undo_cut_short()? {
-            notices.push(Notice {
+        let was_cut_short = self.undo_cut_short()?;
+        let mut view = self.seen()?;
+        if was_cut_short {
+            view.notices.push(Notice {
                 level: Level::Warning,
                 message: say!("program.cut_short"),
             });
         }
+        Ok(view)
+    }
+
+    /// How it is, without touching anything: for while another RuSzyna may be changing it.
+    pub fn seen(&self) -> Result<ProgramView> {
         let package = Package::of_folder(&self.folder)?;
         let can_install = self.places.folder.is_some();
         let state = match &package {
@@ -266,7 +287,7 @@ impl Program {
                 .unwrap_or_default(),
             bytes: package.as_ref().map_or(0, Package::bytes),
             previous: previous
-                .filter(|_| state == ProgramState::Installed)
+                .filter(|_| state != ProgramState::Loose)
                 .map(|old| old.version),
             folder: self.folder.clone(),
             link: known.link,
@@ -277,7 +298,7 @@ impl Program {
                 .folder
                 .clone()
                 .filter(|_| state == ProgramState::Portable),
-            notices,
+            notices: Vec::new(),
         })
     }
 
@@ -345,9 +366,10 @@ impl Program {
         })
     }
 
-    /// Puts another version in the place of this one.
+    /// Puts another version in the place of this one, which is installed or an unpacked package.
     pub fn update(&self, from: &Path, go_on: &mut dyn FnMut(u64, u64, &str) -> bool) -> Result<()> {
-        self.installed()?;
+        self.undo_cut_short()?;
+        self.released()?;
         let (package, mut source) = package::open(from)?;
         package.fits_this_computer()?;
         self.change(&package, &mut source, go_on)
@@ -360,7 +382,7 @@ impl Program {
         go_on: &mut dyn FnMut(u64, u64, &str) -> bool,
     ) -> Result<()> {
         self.undo_cut_short()?;
-        let old = self.installed()?;
+        let old = self.released()?;
         enough_room(&self.folder, package.bytes())?;
         let new = self.folder.join(NEW);
         self.clear(&new)?;
@@ -379,7 +401,7 @@ impl Program {
     /// was, and the version before can be tried again.
     pub fn roll_back(&self) -> Result<()> {
         self.undo_cut_short()?;
-        let here = self.installed()?;
+        let here = self.released()?;
         let (old, new) = (self.folder.join(OLD), self.folder.join(NEW));
         let mut before = Package::of_folder(&old)?.ok_or_else(|| say!("program.no_previous"))?;
         // what the player had deleted before the update isn't there to come back
@@ -423,6 +445,10 @@ impl Program {
         // from here on the new version is in its place, and what is left behind does no harm
         let _ = self.clear(&self.folder.join(NEW));
         self.tidy(&moving.out);
+        // the system knows nothing of an unpacked package
+        if !self.is_installed() {
+            return Ok(());
+        }
         let installed: Installed = read_json(&self.folder.join(INSTALLED)).unwrap_or_default();
         self.step("register")?;
         system::register(
@@ -699,7 +725,14 @@ fn clear(folder: &Path, away: &[PathBuf]) -> Result<Vec<PathBuf>> {
     Ok(aside)
 }
 
-fn enough_room(folder: &Path, bytes: u64) -> Result<()> {
+/// The version of a package for this computer.
+pub(crate) fn look_into(path: &Path) -> Result<String> {
+    let (package, _) = package::open(path)?;
+    package.fits_this_computer()?;
+    Ok(package.version)
+}
+
+pub(crate) fn enough_room(folder: &Path, bytes: u64) -> Result<()> {
     let there = folder.ancestors().find(|folder| folder.is_dir());
     match there.and_then(free_space) {
         Some(free) if free < bytes + SPARE => {

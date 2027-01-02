@@ -15,10 +15,14 @@ under Add-ons.
 
 INSTALLING, UPDATING, REMOVING
 
-RuSzyna works from any folder. You can also install it: Settings > Launcher and game > Install. You get
+RuSzyna works from any folder. You can also install it: Settings > RuSzyna and MaSzyna > Install. You get
 shortcuts and the ruszyna:// links with which friends invite you to a common drive. No rights of an
-administrator are needed. In the same place you update it from a downloaded zip, go back to the
-version before, and remove the program, together with saved drives and settings if you wish.
+administrator are needed. In the same place you go back to the version before, and remove the program,
+together with saved drives and settings if you wish.
+
+The launcher asks GitHub for new versions by itself, downloads them in the background and puts them in
+when you open it the next time. In the same settings you can have it only tell you, or switch it off,
+and also update from a zip you have downloaded. On macOS it only opens the page with the new version.
 
 Windows may warn that it doesn't know the publisher: the package isn't signed. To see whether the zip
 is whole, compare its SHA-256 with the .sha256 file beside it:

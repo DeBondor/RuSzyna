@@ -78,10 +78,6 @@ fn installed_updated_taken_back_and_removed() {
         (view.state, view.target),
         (ProgramState::Portable, world.places().folder)
     );
-    assert_eq!(
-        key(portable.update(&first, &mut |_, _, _| true)),
-        "program.not_installed"
-    );
 
     let program = world.install(&first, true);
     let view = program.view().unwrap();
@@ -188,6 +184,65 @@ fn discord_opens_the_launcher_until_the_player_says_no() {
     let loose = Program::at(loose.path(), world.places());
     loose.opens_from_discord(APPLICATION, true).unwrap();
     assert!(!answers(&loose.folder));
+}
+
+#[test]
+fn an_unpacked_package_is_updated_where_it_lies() {
+    let world = World::new();
+    let files = [("content/a.txt", "a1"), ("only-old/b.txt", "b")];
+    let program = Program::at(&world.package("1.0.0", &files), world.places());
+    fs::write(program.folder.join("content/mine.txt"), "mine").unwrap();
+    let next = zipped(&world.package("1.1.0", &[("content/a.txt", "a2")]));
+    program.update(&next, &mut |_, _, _| true).unwrap();
+    let view = program.view().unwrap();
+    assert_eq!(
+        (view.state, view.version.as_str(), view.previous.as_deref()),
+        (ProgramState::Portable, "1.1.0", Some("1.0.0"))
+    );
+    assert_eq!(
+        (read(&program, "content/a.txt"), read(&program, LAUNCHER_FILE)),
+        ("a2".into(), "launcher 1.1.0".into())
+    );
+    assert_eq!(read(&program, "content/mine.txt"), "mine");
+    assert!(!program.folder.join("only-old").exists());
+    // nobody asked for an entry in the menu
+    assert_eq!(all_files(&world.at.path().join("menu")), [""; 0]);
+    assert_eq!(all_files(&world.at.path().join("desktop")), [""; 0]);
+
+    program.roll_back().unwrap();
+    let view = program.view().unwrap();
+    assert_eq!(
+        (view.state, view.version.as_str(), view.previous.as_deref()),
+        (ProgramState::Portable, "1.0.0", Some("1.1.0"))
+    );
+    // it isn't installed, so it isn't removed from here either
+    assert_eq!(key(program.remove()), "program.not_installed");
+
+    // cut short in the middle, when its list is already away
+    let moving = Moving {
+        out: vec![package::MANIFEST.to_owned()],
+        ..Moving::default()
+    };
+    write_json(&program.folder.join(MOVING), &moving).unwrap();
+    clear(&program.folder.join(OLD), &[]).unwrap();
+    let list = program.folder.join(package::MANIFEST);
+    rename(&list, &program.folder.join(OLD).join(package::MANIFEST)).unwrap();
+    assert_eq!(program.seen().unwrap().state, ProgramState::Loose);
+    assert!(program.folder.join(MOVING).exists(), "looking changes nothing");
+    let view = program.view().unwrap();
+    assert_eq!(
+        (view.state, view.version.as_str()),
+        (ProgramState::Portable, "1.0.0")
+    );
+    assert_eq!(view.notices[0].message.key, "program.cut_short");
+
+    // what was built from its sources has no list, and is left alone
+    let loose = Program::at(&world.at.path().join("menu"), world.places());
+    assert_eq!(
+        key(loose.update(&next, &mut |_, _, _| true)),
+        "program.not_released"
+    );
+    assert_eq!(key(loose.roll_back()), "program.not_released");
 }
 
 #[test]

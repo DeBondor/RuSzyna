@@ -25,8 +25,9 @@ use crate::text::tr;
 use crate::theme::{ink, look, palette, u};
 use crate::ui::letters::Letters as _;
 use crate::ui::motion::{Mark, PAGE, appeared};
-use crate::ui::states::failed;
+use crate::ui::states::{failed, waiting};
 use crate::ui::{Kind, button, height, room};
+use crate::updates::Work;
 
 pub use bar::BAR;
 
@@ -134,7 +135,8 @@ impl Shell {
         } else {
             None
         };
-        if let Some(to) = to.filter(|_| !self.desk.read(cx).is_first_start()) {
+        let may_go = |desk: &Desk| !desk.is_first_start() && !desk.updates.is_installing();
+        if let Some(to) = to.filter(|_| may_go(self.desk.read(cx))) {
             cx.stop_propagation();
             self.desk.update(cx, |desk, cx| desk.go(to, cx));
         }
@@ -216,7 +218,18 @@ impl Render for Shell {
                 }
             );
         let under_way = desk.is_playing() && screen != Screen::Drive && !told;
-        let content = if let Some(message) = &problem {
+        let installing = match &desk.updates.work {
+            Work::Installing(progress) => Some(progress.clone()),
+            _ => None,
+        };
+        let is_free = installing.is_none();
+        let content = if let Some(progress) = installing {
+            // the files of the program change places: nothing can be begun meanwhile
+            let words = tr(cx, "updates.installing");
+            let page = div().flex().size_full().items_center().justify_center();
+            page.child(waiting(words, progress.as_ref(), cx).flex_none().w(u(468.0)))
+                .into_any_element()
+        } else if let Some(message) = &problem {
             let again = button("again", Kind::Go, None, tr(cx, "again"), cx).on_click(
                 cx.listener(|shell, _, _, cx| shell.desk.update(cx, |desk, cx| desk.ask_state(cx))),
             );
@@ -274,7 +287,7 @@ impl Render for Shell {
                     .size_full()
                     .child(bar::bar(
                         &self.desk,
-                        !first && problem.is_none(),
+                        !first && is_free && problem.is_none(),
                         &self.mark,
                         window,
                         cx,

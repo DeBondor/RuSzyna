@@ -17,7 +17,8 @@ add-ons, starts RuSzyna or the original game, keeps the settings and the driving
 - **Saved drives** (`saves`): the format of their folders, for the game which writes them and the launcher which lists them.
 - **Gamepads and desks** (`devices`): what is connected, what it does, and changes of it, over `rsz-input`.
 - **Side views** (`portraits`): sharp pictures of vehicles with their skins, drawn in the background by the program of the game and kept.
-- **RuSzyna itself** (`program`): installed for one player without rights of an administrator, updated from a file, taken back, removed.
+- **RuSzyna itself** (`program`): installed for one player without rights of an administrator, updated from a file or from its releases on GitHub
+  (`updates`), taken back, removed.
 - **Settings and keys** (`settings`; `graphics.trees_for_flat` and the `graphics.tree_*` beside it are the generated trees, imported from `treegenx.*`; `general.phone_view` and `general.phone_port` control the phone/tablet server, imported from `remotetimetable.port`), **hardware** (`system`) with a **list of bad graphics drivers** (`system::drivers`), **diagnosis with repairs and a report without personal data** (`diagnosis`).
 - **Player and driving log** (`profile`): marks by the rules of `rsz-record`, details of a drive, a report as a page or as tables.
   **Recordings** of the black box (`recordings`): listed, read, and pruned to the limits of the settings.
@@ -57,7 +58,8 @@ ruszyna join CODE --role dispatcher             # with --look only compares the 
 ruszyna portrait made/fox/fox f1 --turned        # draws the vehicle and gives the file of the picture
 ruszyna saves                                   # then: ruszyna continue ID
 ruszyna devices                                 # then: devices press, devices button south hornlowactivate
-ruszyna program install --desktop               # then: program update FILE, program roll-back, program remove
+ruszyna program install --desktop               # then: program roll-back, program remove
+ruszyna program look                            # then: program update, or from a file: program update FILE
 ruszyna addon inspect trains.zip                # then: addon install trains.zip
 ruszyna classic plan                            # then: classic apply --write-to FOLDER, classic play, classic undo
 ruszyna diagnose                                # and: ruszyna report report.txt
@@ -322,6 +324,25 @@ makes, as a zip or unpacked. Nothing is changed while the game runs. After an up
 {"id":61,"request":{"do":"remove_program","player_files":false}}
 ```
 
+#### Newer versions
+
+```json
+{"id":65,"request":{"do":"look_for_update","again":true}}
+{"id":65,"response":{"is":"updates","data":{"version":"0.1.0","way":"here","checked":1767350000,"installed":null,"offer":{"version":"0.2.0","bytes":79000000,"page":"https://github.com/DeBondor/RuSzyna/releases/tag/v0.2.0","ready":false,"declined":false}}}}
+{"id":66,"request":{"do":"fetch_update"}}
+{"id":67,"request":{"do":"install_update"}}
+```
+
+`updates` tells what is known and asks nobody. `look_for_update` reads the list of releases from `api.github.com`; an answer is good for an hour
+unless one asks `again`. GitHub hears no more than `RuSzyna` as the name of the program. The release with the highest number counts which has a
+package for this system and processor, early releases too, drafts not; its tag is `v` and the number in `Cargo.toml`. `fetch_update` puts the
+package into `cache/updates`, compares it with the SHA-256 GitHub names and looks whether the version in it is the one which was promised.
+`install_update` compares it once more and does what `update_program` does. A version one went back from is `declined`: the core still puts it
+in when asked, and the window doesn't ask by itself.
+
+`way` is `here` for an installed or unpacked package, `page` for the bundle on macOS, where the player takes the new one from the page, and `none`
+for a program built from its sources. `Options::releases` leads to another list, as the tests have it.
+
 An installed RuSzyna is a folder (`%LOCALAPPDATA%\Programs\RuSzyna`, `~/.local/opt/ruszyna`) with `.installed.json`, and `.old` with the version
 before. On Windows the system knows it by `HKCU\Software\Classes\ruszyna`, an entry under `Uninstall` and `RuSzyna.lnk` in the menu and on the
 desktop, on Linux by `ruszyna.desktop`. Only files of its own list are ever replaced or deleted.
@@ -463,8 +484,9 @@ the computer and of the player and the home folder are taken out. Nothing is sen
 | `keys`, `change_keys` | `keys` |
 | `devices`, `change_device` | `devices` |
 | `wait_for_pad` | `pressed` |
-| `program`, `install_program`, `update_program`, `roll_back_program`, `discord_link` (Discord may open the launcher, or not) | `program` |
+| `program`, `install_program`, `update_program`, `install_update`, `roll_back_program`, `discord_link` (Discord may open the launcher, or not) | `program` |
 | `inspect_update` | `update` |
+| `updates`, `look_for_update`, `fetch_update` | `updates` |
 | `remove_program` | `removed` |
 | `profile`, `set_name`, `set_avatar`, `remove_drive` | `profile` |
 | `servers`, `add_server`, `remove_server`, `import_servers` | `servers` |
@@ -488,7 +510,7 @@ In the usual places of the system, or under `--home` in the folders `data`, `set
 - `data/logs`: `game.log` and older ones, `run.json` (the mark of a running game), `failed_runs.json`, `session.json`, `crash.json` (the last crash), `crashes` (the reports), `renderer.txt` (what drew last), `driver_*.txt` (what the
   graphics driver crashed on)
 - `settings`: `settings.toml`, `keys.toml`, `launcher.json`; `drivers.json`, a newer list of bad graphics drivers, if somebody put it there
-- `cache`: lists of files, `library.bin`, `pictures`, `portraits` (vehicles from the side, up to 384 MB), `postcards` (up to 400), `overlay` (changed scenarios). It can be deleted at any time.
+- `cache`: lists of files, `library.bin`, `pictures`, `portraits` (vehicles from the side, up to 384 MB), `postcards` (up to 400), `overlay` (changed scenarios), `updates` (what GitHub answered last, and a fetched package). It can be deleted at any time.
 
 A damaged file is put aside with another name and told of, never overwritten in silence.
 
@@ -515,11 +537,11 @@ With `RSZ_MASZYNA_DIR` set, `-- --ignored --nocapture` measures the real one, wh
 - **A joined session with a changed train**: the guest has the scenery but not the change. It isn't a difference; the game of the host has to send the state.
 - **Looking at a session is a visit**: the host sees it, and one who wants to be asked is asked twice, for the look and for the joining.
 - **Missing add-ons aren't fetched**, only named: there is no catalogue to fetch them from.
-- **Updates** of RuSzyna and add-ons aren't looked for; an update is installed from a file. Packages aren't signed: their sums tell a damaged
-  file but not a forged one.
+- **Updates of add-ons** aren't looked for. **Packages of RuSzyna aren't signed**: their sums tell a damaged file, but whoever could publish a
+  release in our name could also name its sum.
 - **The list of bad graphics drivers** has only four rules, all from what the makers have published and none from crashes of ours. Cards older than
   those named there have no rule, and `driver_below` can't be used on Linux, where only the name of the kernel's driver is known.
-- **An installed program on macOS** is the bundle the player drags; nothing is updated or removed from here.
+- **An installed program on macOS** is the bundle the player drags; nothing is removed from here, and a newer version is only shown on its page.
 - **The low priority of the program which draws** is set on Windows only: elsewhere std has no way to do it.
 - **Old drivers** are recognised on Windows by the date in the registry. Elsewhere it isn't known.
 - **The original through Proton**: on Linux `wine` starts it. The game started by Steam itself isn't tried.

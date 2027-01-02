@@ -10,17 +10,28 @@ use crate::ui::wrap;
 
 impl SettingsScreen {
     /// The part about the program itself and the game it uses.
-    pub(super) fn program_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn program_page(
+        &mut self,
+        view: &SettingsView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let groups = [
             ("program.title", &[Own::Version, Own::Update, Own::Remove][..]),
             ("settings.game", &[Own::Game, Own::Reload, Own::Import]),
             ("settings.files", &[Own::Files, Own::Reset]),
         ];
+        let mut all = view.sections.iter().flat_map(|section| &section.settings);
+        let choice = all.find(|setting| setting.id == "general.updates").cloned();
         parted().children(groups.map(|(heading, rows)| {
-            let rows: Vec<_> = rows
-                .iter()
-                .filter_map(|own| self.own_row(*own, window, cx))
-                .collect();
+            let mut shown = Vec::new();
+            for own in rows {
+                shown.extend(self.own_row(*own, window, cx));
+                // what the launcher does about newer versions by itself stands with them
+                let choice = (*own == Own::Update).then(|| choice.clone()).flatten();
+                shown.extend(choice.map(|choice| any(self.row(&choice, window, cx))));
+            }
+            let rows = shown;
             group(Some(tr(cx, heading)), rows)
         }))
     }

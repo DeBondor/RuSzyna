@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
-//! RuSzyna as a program of this computer: installing, updating from a file, going back and removing.
+//! RuSzyna as a program of this computer: installing, updating from GitHub or from a file, going back and removing.
 
 use std::path::PathBuf;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Context, Div, PathPromptOptions, SharedString, div};
+use gpui_kit::{AnyElement, App, Context, Div, PathPromptOptions, SharedString, div};
 use rsz_launcher_core::launcher::{Request, Response};
 use rsz_launcher_core::program::{ProgramState, ProgramView, UpdateRelation, UpdateView};
 use rsz_launcher_core::text::Level;
+use rsz_launcher_core::updates::UpdateWay;
 
 use super::SettingsScreen;
 use crate::answer;
@@ -21,6 +22,7 @@ use crate::ui::choice::switch;
 use crate::ui::page::row;
 use crate::ui::states::{bar, notice, notices};
 use crate::ui::{Kind, any, button, wrap};
+use crate::updates::{Updates, Work};
 
 /// What the settings know of the program.
 pub struct OwnProgram {
@@ -87,28 +89,20 @@ impl SettingsScreen {
     }
 
     fn offer_restart(&self, view: &ProgramView, done: &'static str, cx: &mut Context<Self>) {
-        let program = view
-            .folder
-            .join(format!("ruszyna-launcher{}", std::env::consts::EXE_SUFFIX));
         let folder = view.folder.display().to_string();
         let words = (
             trf(cx, done, &[("version", &view.version)]),
             trf(cx, "program.restart.body", &[("folder", &folder)]),
             tr(cx, "program.restart"),
         );
-        let of = self.desk.clone();
+        let (of, folder) = (self.desk.clone(), view.folder.clone());
         self.desk.update(cx, |desk, cx| {
-            let deed =
-                move |_: &mut gpui_kit::Window, cx: &mut gpui_kit::App| match std::process::Command::new(
-                    &program,
-                )
-                .spawn()
-                {
-                    Ok(_) => cx.quit(),
-                    Err(error) => {
-                        of.update(cx, |desk, cx| desk.tell(Level::Fault, error.to_string(), cx));
-                    }
-                };
+            let deed = move |_: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+                of.update(cx, |desk, cx| {
+                    let options = desk.updates.options.clone();
+                    desk.open_launcher(&folder, &options, cx);
+                });
+            };
             desk.question(words, false, deed, cx);
         });
     }
@@ -308,20 +302,48 @@ impl SettingsScreen {
         (self.program.working.is_none() && view.state == ProgramState::Installed).then_some(&**view)
     }
 
-    /// Updating from a file, and going back to the version from before.
+    /// What is known of newer versions, and what can be done: looking for one, putting it in, taking one from a file, and going back to the
+    /// version from before.
     pub(super) fn update_row(&self, name: SharedString, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let previous = self.installed()?.previous.clone();
-        let back = previous.map(|previous| {
+        let view = self.program.view.ready()?;
+        let updates = self.desk.read(cx).updates.clone();
+        let here = view.state != ProgramState::Loose;
+        if self.program.working.is_some() || (!here && updates.way() != UpdateWay::Page) {
+            return None;
+        }
+        let about = known(&updates, cx);
+        if let Work::Fetching(progress) = &updates.work {
+            let bar = bar(tr(cx, "updates.on_its_way"), progress.as_ref(), cx);
+            return Some(any(div().id("row-update").py(u(12.0)).child(bar)));
+        }
+        let back = view.previous.clone().filter(|_| here).map(|previous| {
             let words = trf(cx, "program.roll_back", &[("version", &previous)]);
             button("roll-back", Kind::Quiet, None, words, cx).on_click(cx.listener(|settings, _, _, cx| {
                 settings.change_program(Request::RollBackProgram {}, "program.rolled_back", cx);
             }))
         });
-        let deeds = wrap(8.0).children(back).child(
-            button("update", Kind::Plain, None, tr(cx, "program.update"), cx)
-                .on_click(cx.listener(|settings, _, _, cx| settings.choose_update(cx))),
-        );
-        let about = tr(cx, "program.update.about");
+        let from_file = here.then(|| {
+            button("update", Kind::Quiet, None, tr(cx, "program.update"), cx)
+                .on_click(cx.listener(|settings, _, _, cx| settings.choose_update(cx)))
+        });
+        let desk = self.desk.clone();
+        let news = updates.offer().map(|offer| {
+            let (page, desk) = (offer.page.clone(), self.desk.clone());
+            button("news", Kind::Quiet, None, tr(cx, "updates.news"), cx)
+                .on_click(move |_, _, cx| desk.update(cx, |desk, cx| desk.open_page(&page, cx)))
+        });
+        let deed = match updates.offer() {
+            Some(_) => button("take-newer", Kind::Go, None, tr(cx, "updates.take"), cx)
+                .on_click(move |_, _, cx| desk.update(cx, |desk, cx| desk.ask_for_update(cx))),
+            None => button("look-for-newer", Kind::Plain, None, tr(cx, "updates.look"), cx)
+                .disabled(updates.work == Work::Looking)
+                .on_click(move |_, _, cx| desk.update(cx, |desk, cx| desk.look_for_update(true, cx))),
+        };
+        let deeds = wrap(8.0)
+            .children(back)
+            .children(from_file)
+            .children(news)
+            .child(deed);
         Some(any(row("row-update", name, Some(about), deeds, cx)))
     }
 
@@ -344,5 +366,31 @@ impl SettingsScreen {
                     .on_click(cx.listener(|settings, _, _, cx| settings.ask_removal(false, cx))),
             );
         Some(any(row("row-remove", name, None, deeds, cx)))
+    }
+}
+
+/// What is known of newer versions, in a sentence.
+fn known(updates: &Updates, cx: &App) -> SharedString {
+    let language = look(cx).language;
+    if updates.work == Work::Looking {
+        return tr(cx, "updates.looking");
+    }
+    if let Some(offer) = updates.offer() {
+        let size = format::size(offer.bytes, language);
+        let values = [("version", offer.version.as_str()), ("size", size.as_str())];
+        let key = match (offer.ready, offer.declined) {
+            (_, true) => "updates.known.declined",
+            (true, _) => "updates.known.ready",
+            (false, _) => "updates.known.offer",
+        };
+        return trf(cx, key, &values);
+    }
+    match updates.known.as_ref().and_then(|known| known.checked) {
+        Some(at) => {
+            let (today, yesterday) = (tr(cx, "today"), tr(cx, "yesterday"));
+            let day = format::day(at, format::now(), language, &today, &yesterday);
+            trf(cx, "updates.known.newest", &[("day", &day)])
+        }
+        None => tr(cx, "updates.known.nothing"),
     }
 }

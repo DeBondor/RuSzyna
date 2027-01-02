@@ -95,6 +95,7 @@ pub(super) const SETTINGS: &[Entry] = &[
         "general.experience",
         Kind::Choice(&["first_time", "played_a_little", "know_my_way"]),
     ),
+    simple("general.updates", Kind::Choice(&["automatic", "tell", "off"])),
     advanced("general.scripts", Kind::Switch),
     advanced("general.live_weather", Kind::Switch),
     advanced("general.live_weather_interval", Kind::Whole(60, 300, 30)),

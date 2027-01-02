@@ -88,6 +88,10 @@ fn name(request: &Request) -> &'static str {
         InspectUpdate,
         UpdateProgram,
         RollBackProgram,
+        Updates,
+        LookForUpdate,
+        FetchUpdate,
+        InstallUpdate,
         DiscordLink,
         RemoveProgram,
         LastLog

@@ -1,16 +1,50 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Requests about RuSzyna itself: installing, updating, removing.
 
+use std::fs::File;
 use std::path::Path;
 
 use super::{Asker, Launcher, Request, Response, lock};
 use crate::classic::Undone;
-use crate::program::{Places, Program, Removed};
+use crate::program::{Places, Program, ProgramView, Removed};
 use crate::run::is_playing;
+use crate::store::claim;
 use crate::text::{Message, Result, say};
 
+/// Whether this RuSzyna may change its own files now.
+enum Claim {
+    /// Yes, as long as this is kept. Without a file where none can be made.
+    Held(#[allow(dead_code)] Option<File>),
+    /// Another window or a command line is at it.
+    Taken,
+}
+
+impl Claim {
+    /// How the program is. A change which was cut short is undone by this, but not one which another RuSzyna is making right now.
+    fn view(&self, program: &Program) -> Result<ProgramView> {
+        match self {
+            Self::Held(_) => program.view(),
+            Self::Taken => program.seen(),
+        }
+    }
+}
+
 impl Launcher {
-    fn own_program(&self) -> Result<Program> {
+    fn claim(&self) -> Claim {
+        let cache = &self.folders.cache;
+        // after a removal with all files of the player their folder isn't made again
+        if !cache.root().is_dir() {
+            return Claim::Held(None);
+        }
+        match claim(cache, "program.lock") {
+            Ok(Some(file)) => Claim::Held(Some(file)),
+            Ok(None) => Claim::Taken,
+            // a disk which can't do this is no reason never to update
+            Err(_) => Claim::Held(None),
+        }
+    }
+
+    pub(super) fn own_program(&self) -> Result<Program> {
         let places = self.options.program_places.clone();
         let places = places.unwrap_or_else(Places::of_this_computer);
         match &self.options.program_folder {
@@ -47,15 +81,20 @@ impl Launcher {
     pub(super) fn program_request(&self, request: &Request, asker: Asker<'_>) -> Result<Response> {
         let program = self.own_program()?;
         let _one_at_a_time = lock(&self.changing);
+        let claim = self.claim();
         if let Request::DiscordLink { application, opens } = request {
             // it touches no file of the program, so a game may run
             program.opens_from_discord(application, *opens)?;
-            return Ok(Response::Program(Box::new(program.view()?)));
+            return Ok(Response::Program(Box::new(claim.view(&program)?)));
         }
         let looks = matches!(request, Request::Program {} | Request::InspectUpdate { .. });
         if !looks && is_playing(&self.folders.logs()?) {
             return Err(say!("program.playing").into());
         }
+        if !looks && matches!(claim, Claim::Taken) {
+            return Err(say!("program.busy").into());
+        }
+        let before = claim.view(&program)?;
         // a program which runs can't be replaced
         let _hold = (!looks).then(|| self.painter.hold());
         let pace = asker.pace();
@@ -76,14 +115,26 @@ impl Launcher {
             }
             Request::InspectUpdate { path } => return Ok(Response::Update(program.look_at(path)?)),
             Request::UpdateProgram { path } => program.update(path, &mut go_on)?,
+            Request::InstallUpdate {} => {
+                let updates = self.updates()?;
+                let package = updates.package(&before.version)?;
+                program.update(&package, &mut go_on)?;
+                // the next start tells of it, and deletes the package. That it can't be noted is no reason to call the update a failure
+                let _ = updates.was_installed(&program.seen()?.version);
+            }
             Request::RollBackProgram {} => program.roll_back()?,
-            Request::RemoveProgram { player_files } => return self.remove_program(&program, *player_files),
-            _ => {}
+            Request::RemoveProgram { player_files } => {
+                return self.remove_program(&program, *player_files, claim);
+            }
+            _ => return Ok(Response::Program(Box::new(before))),
         }
-        Ok(Response::Program(Box::new(program.view()?)))
+        let now = program.view()?;
+        // the change is made, whether this can be noted or not
+        let _ = self.version_changed(&before.version, &now.version);
+        Ok(Response::Program(Box::new(now)))
     }
 
-    fn remove_program(&self, program: &Program, player_files: bool) -> Result<Response> {
+    fn remove_program(&self, program: &Program, player_files: bool, claim: Claim) -> Result<Response> {
         let folder = program.view()?.folder;
         // the journal of the changes in the folder of the original is among the files of the player, and nobody else can undo them
         if let Some(game) = self.remembered()?.game {
@@ -93,6 +144,8 @@ impl Launcher {
             }
         }
         let removed = program.remove()?;
+        // its file is one of those of the player
+        drop(claim);
         if player_files {
             for dir in [&self.folders.cache, &self.folders.settings, &self.folders.data] {
                 let root = dir.root();

@@ -255,6 +255,7 @@ fn each_line_becomes_its_setting() {
 /// What a player of the original can't bring along, as the original has nothing like it.
 const NEW_HERE: &[&str] = &[
     "general.experience",
+    "general.updates",
     "general.live_weather",
     "general.recordings_kept",
     "general.recordings_size",

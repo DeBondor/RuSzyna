@@ -15,10 +15,14 @@ poprosisz w Dodatkach.
 
 INSTALACJA, AKTUALIZACJA, USUWANIE
 
-RuSzyna działa z każdego folderu. Możesz ją też zainstalować: Ustawienia > Launcher i gra > Zainstaluj.
+RuSzyna działa z każdego folderu. Możesz ją też zainstalować: Ustawienia > RuSzyna i MaSzyna > Zainstaluj.
 Dostaniesz skróty i linki ruszyna://, którymi znajomi zapraszają do wspólnej jazdy. Uprawnienia
-administratora nie są potrzebne. W tym samym miejscu zaktualizujesz ją z pobranego pliku zip, wrócisz
-do poprzedniej wersji i usuniesz program, na życzenie razem z zapisanymi jazdami i ustawieniami.
+administratora nie są potrzebne. W tym samym miejscu wrócisz do poprzedniej wersji i usuniesz program,
+na życzenie razem z zapisanymi jazdami i ustawieniami.
+
+Launcher sam pyta GitHuba o nowe wersje, pobiera je w tle i wgrywa przy następnym otwarciu. W tych
+samych ustawieniach możesz to ograniczyć do powiadomień albo wyłączyć, a także wgrać pobrany plik zip.
+W systemie macOS launcher tylko otwiera stronę z nową wersją.
 
 System Windows może ostrzec, że nie zna wydawcy: paczka nie jest podpisana. Czy plik zip jest cały,
 sprawdzisz, porównując jego sumę SHA-256 z plikiem .sha256 obok niego:

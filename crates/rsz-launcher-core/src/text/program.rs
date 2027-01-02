@@ -34,6 +34,51 @@ pub(super) const TEXTS: super::Table = &[
         "Ta RuSzyna nie jest zainstalowana, tylko rozpakowana albo zbudowana ze źródeł.",
     ),
     (
+        "program.not_released",
+        "This RuSzyna was built from its sources, so it isn't updated from here.",
+        "Ta RuSzyna jest zbudowana ze źródeł, więc nie aktualizuje się jej stąd.",
+    ),
+    (
+        "program.busy",
+        "Another window of RuSzyna is changing its files. Wait a moment and try again.",
+        "Pliki RuSzyny zmienia właśnie inne jej okno. Poczekaj chwilę i spróbuj ponownie.",
+    ),
+    (
+        "work.fetching_update",
+        "Downloading the new version",
+        "Pobieranie nowej wersji",
+    ),
+    (
+        "updates.no_answer",
+        "GitHub couldn't be asked for a newer version: {reason}",
+        "Nie udało się sprawdzić na GitHubie, czy jest nowsza wersja: {reason}",
+    ),
+    (
+        "updates.not_fetched",
+        "RuSzyna {version} couldn't be downloaded: {reason}",
+        "Nie udało się pobrać RuSzyny {version}: {reason}",
+    ),
+    (
+        "updates.damaged",
+        "RuSzyna {version} arrived damaged and was deleted. Nothing was changed; try again.",
+        "Pobrana RuSzyna {version} jest uszkodzona i została usunięta. Nic nie zmieniono, spróbuj ponownie.",
+    ),
+    (
+        "updates.none",
+        "There is no newer version to put in.",
+        "Nie ma nowszej wersji do wgrania.",
+    ),
+    (
+        "updates.busy",
+        "Another window of RuSzyna is downloading the new version.",
+        "Nową wersję pobiera już inne okno RuSzyny.",
+    ),
+    (
+        "updates.by_hand",
+        "On this system the new version is taken from its page: {page}",
+        "W tym systemie nową wersję trzeba pobrać ze strony: {page}",
+    ),
+    (
         "program.no_place",
         "On this system RuSzyna isn't installed from here.",
         "W tym systemie RuSzyny nie instaluje się stąd.",

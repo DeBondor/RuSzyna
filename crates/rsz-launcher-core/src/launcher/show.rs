@@ -301,6 +301,22 @@ pub fn show(response: &Response, language: Language) -> String {
             commit = &update.commit,
             size = size(update.bytes)
         )),
+        Response::Updates(view) => match (&view.offer, view.checked) {
+            (Some(offer), _) => {
+                out.say(say!(
+                    "show.updates.offer",
+                    version = &offer.version,
+                    size = size(offer.bytes),
+                    here = &view.version,
+                    page = &offer.page
+                ));
+                if offer.ready {
+                    out.say(say!("show.updates.ready"));
+                }
+            }
+            (None, Some(_)) => out.say(say!("show.updates.newest", version = &view.version)),
+            (None, None) => out.say(say!("show.updates.unknown", version = &view.version)),
+        },
         Response::Removed(message) => out.say(message.clone()),
         Response::Devices(view) => show_devices(view, out),
         Response::Pressed(None) => out.say(say!("show.nothing")),

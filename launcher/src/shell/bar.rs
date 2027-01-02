@@ -7,11 +7,13 @@ use gpui_kit::{App, Entity, Role, Window, WindowControlArea, div, px, svg};
 
 use crate::assets::{Icon, MARK};
 use crate::desk::{Desk, Screen};
-use crate::text::tr;
-use crate::theme::{CLOSES, ink, palette, u};
+use crate::format::percent;
+use crate::text::{tr, trf};
+use crate::theme::{CLOSES, ink, look, palette, u};
 use crate::ui::letters::Letters as _;
 use crate::ui::motion::{Along, Mark, Shape};
-use crate::ui::{ring, room, silent, tinted, tip_view};
+use crate::ui::{Kind, button, icon_button, ring, room, silent, tinted, tip_view};
+use crate::updates::Work;
 
 /// How high the bar is.
 pub const BAR: f32 = 48.0;
@@ -75,6 +77,36 @@ fn tab(
             this.tooltip(move |_, cx| tip_view(tip.clone(), cx))
                 .child(tinted(picture, 19.0))
         })
+}
+
+/// The newer version there is, and how far it is on its way.
+fn newer(desk: &Entity<Desk>, as_icon: bool, cx: &App) -> Option<Button> {
+    let of = desk.read(cx);
+    let version = of.told_update()?.version.clone();
+    let (words, busy) = match &of.updates.work {
+        Work::Fetching(progress) => {
+            let part = progress.as_ref().and_then(|progress| progress.part());
+            let part = percent(part.unwrap_or_default().into(), look(cx).language);
+            (
+                trf(cx, "updates.fetching", &[("version", &version), ("part", &part)]),
+                true,
+            )
+        }
+        _ => (trf(cx, "updates.there", &[("version", &version)]), false),
+    };
+    let go = desk.clone();
+    let made = if as_icon {
+        icon_button("newer", Icon::Fetch, words, cx)
+    } else {
+        button("newer", Kind::Plain, Some(Icon::Fetch), words, cx)
+    };
+    // the bar behind it moves the window
+    Some(
+        made.occlude()
+            .mx(u(8.0))
+            .disabled(busy)
+            .on_click(move |_, _, cx| go.update(cx, |desk, cx| desk.ask_for_update(cx))),
+    )
 }
 
 /// A button which the system itself presses: it knows where the window can be laid beside others.
@@ -171,6 +203,11 @@ pub fn bar(
         )
         .children(left)
         .child(div().flex_1())
+        .children(
+            with_places
+                .then(|| newer(desk, wide < RIGHT_AS_ICONS, cx))
+                .flatten(),
+        )
         .children(right)
         .when(own_controls, |this| {
             let whole = if window.is_maximized() {

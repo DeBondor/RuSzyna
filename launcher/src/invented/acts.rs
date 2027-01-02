@@ -75,6 +75,10 @@ impl Invented {
             | R::InspectUpdate { .. }
             | R::UpdateProgram { .. }
             | R::RollBackProgram {}
+            | R::Updates {}
+            | R::LookForUpdate { .. }
+            | R::FetchUpdate {}
+            | R::InstallUpdate {}
             | R::DiscordLink { .. }
             | R::RemoveProgram { .. }
             | R::Addons {}

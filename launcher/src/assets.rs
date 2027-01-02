@@ -61,6 +61,7 @@ icons! {
     Down = "down",
     Drive = "drive",
     Fault = "fault",
+    Fetch = "fetch",
     Fog = "fog",
     Folder = "folder",
     Globe = "globe",

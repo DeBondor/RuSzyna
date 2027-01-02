@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Small files of the player's: read with a limit, written in one step, and set aside when they are damaged.
 
+use std::fs::{File, TryLockError};
+
 use rsz_vfs::UserDir;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::text::{Level, Notice, Result, say};
+use crate::text::{Level, Notice, Result, io_failure, say};
 
 /// The largest file read whole.
 const LIMIT: u64 = 64 << 20;
@@ -39,6 +41,24 @@ pub(crate) fn write_json<T: Serialize>(dir: &UserDir, name: &str, value: &T) -> 
     let text = serde_json::to_string_pretty(value)
         .map_err(|error| say!("error.bad_file", file = name, reason = error.to_string()))?;
     Ok(dir.write(name, text.as_bytes())?)
+}
+
+/// Takes a file for this program alone, until what is returned is dropped. Nothing when another one has it.
+pub(crate) fn claim(dir: &UserDir, name: &str) -> Result<Option<File>> {
+    let path = dir.disk_path(name)?;
+    // Windows gives a file to one alone only when it may be read or written anywhere
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(io_failure(&path))?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(io_failure(&path)(error)),
+    }
 }
 
 /// Reads a file with `parse`. A damaged one is put aside, so that nothing of it is lost, and the usual value is given with a

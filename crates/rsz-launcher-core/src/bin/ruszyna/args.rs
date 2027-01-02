@@ -248,8 +248,10 @@ pub enum ProgramCommand {
     },
     /// Say what a package would bring
     Inspect { file: PathBuf },
-    /// Put the version of a package in the place of this one
-    Update { file: PathBuf },
+    /// Ask GitHub whether there is a newer version
+    Look,
+    /// Put the version of a package in the place of this one; without a file the newest one from GitHub
+    Update { file: Option<PathBuf> },
     /// Go back to the version before the last update
     RollBack,
     /// Remove RuSzyna from this computer

@@ -269,8 +269,9 @@ const GROUPS: &[(&str, &[Group])] = &[
     ),
 ];
 
-/// What isn't a row of its own: the sets of quality stand large over the rest, and the height goes with the width.
-const ELSEWHERE: [&str; 2] = ["graphics.quality", "graphics.height"];
+/// What isn't a row of its own there: the sets of quality stand large over the rest, the height goes with the width, and newer versions
+/// stand with the program they are of.
+const ELSEWHERE: [&str; 3] = ["graphics.quality", "graphics.height", "general.updates"];
 
 /// The settings of a section as they stand together, each group with the key of its heading. One nobody has put anywhere stands with the
 /// last ones, so that none is ever missing.

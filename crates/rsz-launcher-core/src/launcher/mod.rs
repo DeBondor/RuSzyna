@@ -17,6 +17,7 @@ mod rooms;
 mod serve;
 mod show;
 mod store;
+mod updates;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -71,6 +72,8 @@ pub struct Options {
     pub program_places: Option<crate::program::Places>,
     /// The folder this program is in. Without it, the one it was started from.
     pub program_folder: Option<PathBuf>,
+    /// Where newer versions are looked for.
+    pub releases: crate::updates::ReleaseSource,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -81,6 +84,8 @@ struct Remembered {
     source: Option<Source>,
     /// The player has answered the questions of the first start.
     begun: bool,
+    /// The version the player went back from. It isn't put in again by itself.
+    declined_update: Option<String>,
 }
 
 /// The files of a game with its add-ons, and the lists made of them.
@@ -295,7 +300,11 @@ impl Launcher {
             | R::UpdateProgram { .. }
             | R::RollBackProgram {}
             | R::DiscordLink { .. }
+            | R::InstallUpdate {}
             | R::RemoveProgram { .. } => self.program_request(&request, asker),
+            R::Updates {} | R::LookForUpdate { .. } | R::FetchUpdate {} => {
+                self.updates_request(&request, asker)
+            }
             R::LastLog { classic } => self.last_log(classic),
         }
     }

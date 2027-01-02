@@ -24,6 +24,7 @@ mod store;
 pub mod system;
 pub mod text;
 pub mod train;
+pub mod updates;
 
 /// The examples of the readme are compiled with the tests.
 #[cfg(doctest)]
