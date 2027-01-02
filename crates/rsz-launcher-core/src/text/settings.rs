@@ -637,6 +637,12 @@ pub(super) const TEXTS: super::Table = &[
         "Twice as many frames",
         "Dwa razy więcej klatek",
     ),
+    #[cfg(target_os = "macos")]
+    (
+        "setting.graphics.frame_generation.metalfx",
+        "Twice as many frames, by Apple MetalFX",
+        "Dwa razy więcej klatek, przez Apple MetalFX",
+    ),
     (
         "setting.graphics.low_latency",
         "Quicker answer to the controls",
@@ -688,6 +694,12 @@ pub(super) const TEXTS: super::Table = &[
         "setting.graphics.upscaling.dlss",
         "NVIDIA DLSS (GeForce RTX)",
         "NVIDIA DLSS (GeForce RTX)",
+    ),
+    #[cfg(target_os = "macos")]
+    (
+        "setting.graphics.upscaling.metalfx",
+        "Apple MetalFX",
+        "Apple MetalFX",
     ),
     ("setting.graphics.sharpness", "Sharpness", "Wyostrzenie"),
     (

@@ -64,7 +64,7 @@ Keys: those of `rsz-input` (W A S D, Shift, Space, C, E, X, F, V, F5 for the vie
 
 With `graphics.frame_generation` the window gets two pictures for a drawn frame: the one between it and the last one, then its own
 (`shell/window/pairs.rs`; how it is made is in [`between`](../rsz-render/src/between/README.md)). The screen keeps the beat (VSync), as `wgpu` has no
-other clock for pictures. `pace/pairing.rs` decides from frame to frame: nothing is made while the computer keeps up with the screen by itself, in menus, in a
+other clock for pictures. `metalfx` instead of `x2` lets Apple's library make them on a Mac with macOS 26; elsewhere it is the same as `x2`. `pace/pairing.rs` decides from frame to frame: nothing is made while the computer keeps up with the screen by itself, in menus, in a
 pause, while loading, after a jump of the camera or the clock, and below 8 frames a second. The counter of frames shows both numbers.
 
 What it costs, by a simulated screen (`pace/pairing/tests.rs`): at most half as many frames are drawn as the screen shows pictures, and what the controls do is seen up to

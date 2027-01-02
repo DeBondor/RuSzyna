@@ -129,6 +129,8 @@ pub struct Settings {
     /// A picture can be made between each two frames, for windows which ask for it ([`Renderer::pair`](crate::Renderer::pair)): off at every
     /// level of quality.
     pub frame_generation: bool,
+    /// Those pictures are made by Apple's MetalFX, where the system and the card have it.
+    pub metalfx_frames: bool,
 }
 
 impl Default for Settings {
@@ -185,6 +187,7 @@ impl Settings {
             line_dust: LineDustSettings::default(),
             rays: RaySettings::nothing(),
             frame_generation: false,
+            metalfx_frames: false,
         };
         match quality {
             Quality::Low => Self {

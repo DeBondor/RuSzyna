@@ -112,6 +112,7 @@ impl ViewState {
         use crate::effects::Effect;
         self.picture.set(setup);
         self.sky_volume.set(setup);
+        self.upscaling.be_beside();
         self.upscaling.set(setup);
         self.glare.set(setup);
     }

@@ -259,14 +259,23 @@ fn temporal(method: Method, scale: f32, sharpness: f32) -> Settings {
 
 const SMALL: (u32, u32) = (320, 180);
 
+/// The ways which put the last frames together on this system.
+fn methods() -> Vec<Method> {
+    let mut methods = vec![Method::Blend, Method::Fsr];
+    if cfg!(target_os = "macos") {
+        methods.push(Method::MetalFx);
+    }
+    methods
+}
+
 #[test]
 fn half_the_size_looks_like_more_than_it_is() {
     let times: Vec<f64> = (WARM..WARM + JUDGED).map(moment).collect();
     // what each has to reach, decibels, a little below what it does
-    for (subject, blend, fsr) in [
-        (Subject::Wires, 25.3, 29.3),
-        (Subject::Train, 24.2, 26.1),
-        (Subject::Text, 32.2, 32.4),
+    for (subject, blend, fsr, metalfx) in [
+        (Subject::Wires, 25.3, 29.3, 29.3),
+        (Subject::Train, 24.2, 26.1, 26.1),
+        (Subject::Text, 32.2, 32.4, 32.4),
     ] {
         let Some(references) = references(SMALL, subject, &times) else {
             return;
@@ -283,7 +292,7 @@ fn half_the_size_looks_like_more_than_it_is() {
             render_scale: 0.5,
             ..plain_settings()
         });
-        for (method, least) in [(Method::Blend, blend), (Method::Fsr, fsr)] {
+        for (method, least) in methods().into_iter().zip([blend, fsr, metalfx]) {
             let upscaled = verdict(temporal(method, 0.5, 0.0));
             println!("{subject:?} {method:?}: {upscaled:?}, stretched {stretched:?}");
             assert!(upscaled.likeness > least, "{subject:?} {method:?} {upscaled:?}");
@@ -300,7 +309,7 @@ fn half_the_size_looks_like_more_than_it_is() {
 
 #[test]
 fn nothing_is_left_behind_a_moving_thing_or_after_a_cut() {
-    for method in [Method::Blend, Method::Fsr] {
+    for method in methods() {
         for scale in [1.0, 0.5] {
             let Some(mut stage) = Stage::new((160, 90), temporal(method, scale, 0.0)) else {
                 return;
@@ -349,8 +358,15 @@ fn nothing_is_left_behind_a_moving_thing_or_after_a_cut() {
 
 #[test]
 fn another_size_from_frame_to_frame_is_hardly_seen() {
-    for method in [Method::Blend, Method::Fsr] {
-        let Some(mut stage) = Stage::new(SMALL, temporal(method, 0.7, 0.0)) else {
+    for method in methods() {
+        // as where the size follows the load, at a limit which leaves no choice
+        let at = |scale| {
+            let mut settings = temporal(method, scale, 0.0);
+            settings.upscaling.frame_time = Some(1000.0);
+            settings.upscaling.least_scale = scale;
+            settings
+        };
+        let Some(mut stage) = Stage::new(SMALL, at(0.7)) else {
             return;
         };
         let world = World::new(&mut stage, Subject::Text);
@@ -360,7 +376,7 @@ fn another_size_from_frame_to_frame_is_hardly_seen() {
         }
         let before = stage.read();
         for (scale, most) in [(0.65, 90), (0.7, 90), (1.0, 90), (0.5, 90)] {
-            stage.renderer.set_settings(temporal(method, scale, 0.0));
+            stage.renderer.set_settings(at(scale));
             let drawn = world.with(0.0, false, |frame| draw(&mut stage, frame)).drawn;
             assert_eq!(drawn.0, (SMALL.0 as f32 * scale).round() as u32);
             let after = stage.read();
@@ -375,7 +391,7 @@ fn another_size_from_frame_to_frame_is_hardly_seen() {
 
 #[test]
 fn sharpness_sets_off_edges_and_leaves_planes_alone() {
-    for method in [Method::Blend, Method::Fsr] {
+    for method in methods() {
         let shoot = |sharpness| {
             let mut stage = Stage::new((160, 90), temporal(method, 1.0, sharpness))?;
             let dark = stage.plate(Vec2::splat(40.0), [70, 70, 70, 255]);
@@ -603,7 +619,7 @@ fn ways() -> Vec<(String, Settings)> {
                 },
             ));
         }
-        for method in [Method::Blend, Method::Fsr] {
+        for method in methods() {
             for sharpness in [0.0, 0.3] {
                 ways.push((
                     format!("{method:?} {scale} sharp {sharpness}"),
@@ -664,7 +680,13 @@ fn cost_of_each_way() {
 #[test]
 #[ignore = "a measurement, not a check"]
 fn cost_of_another_size() {
-    let Some(mut stage) = Stage::new((1920, 1080), temporal(Method::Fsr, 0.8, 0.3)) else {
+    for method in methods() {
+        cost_of_another_size_with(method);
+    }
+}
+
+fn cost_of_another_size_with(method: Method) {
+    let Some(mut stage) = Stage::new((1920, 1080), temporal(method, 0.8, 0.3)) else {
         return;
     };
     let world = World::new(&mut stage, Subject::Train);
@@ -673,7 +695,7 @@ fn cost_of_another_size() {
         let change = number > 20 && number % 10 == 0;
         if change {
             let scale = if number % 20 == 0 { 0.75 } else { 0.8 };
-            stage.renderer.set_settings(temporal(Method::Fsr, scale, 0.3));
+            stage.renderer.set_settings(temporal(method, scale, 0.3));
         }
         let start = std::time::Instant::now();
         world.with(moment(number), number == 0, |frame| draw(&mut stage, frame));
@@ -691,7 +713,7 @@ fn cost_of_another_size() {
     for (name, times) in [("usual", &mut usual), ("with another size", &mut changing)] {
         times.sort_by(f32::total_cmp);
         println!(
-            "{name}: {:.2} ms, the longest {:.2} ms",
+            "{method:?}, {name}: {:.2} ms, the longest {:.2} ms",
             times[times.len() / 2],
             times[times.len() - 1]
         );

@@ -34,6 +34,31 @@ Nothing is made after a cut, for the first frame, and when the size changed: the
 - The field is a buffer of two numbers for each pixel instead of two textures, as WGSL has atomic numbers only in buffers.
 - The movement is that of the scene, as the rest of the renderer has it: in shares of the picture, from the new place to the old one.
 
+## Apple's way
+
+With `Settings::metalfx_frames` the frame interpolator of MetalFX (`MTLFXFrameInterpolator`, macOS 26) makes the pictures on a Mac: `metalfx.rs`. It takes
+the place of the steps 2 to 7 and gets what they get, and what the C++ program gives it (`vulkan14metalfx.mm`): both pictures without the interface, the depth and
+the movement of the new one, the jitter, the field of view. It is used only where it is chosen. The library is looked up while the game runs, so nothing
+of it is needed to start.
+
+Ours takes its place where the system or the card lacks it, once it has failed, and for the first three pictures after a cut, for another size and after frames
+before which none was wanted: Apple's gives back the drawn picture then, until it knows enough. That was measured, its documents don't tell.
+
+Apple M4, macOS 27.3, decibels against the picture truly drawn for that moment (480x270, 30 frames a second, four samples; `tests/between.rs`), and what
+it costs the card in milliseconds:
+
+| | Wires | Fence | Train | Rain | Glass | Cab | Shadow | 1920x1080 | 3840x2160 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ours | 38.8 | 40.6 | 33.5 | 34.1 | 39.8 | 38.7 | 38.6 | 1.4 to 1.5 | 4.9 to 5.2 |
+| MetalFX | 38.8 | 35.9 | 33.1 | 32.4 | 39.4 | 38.5 | 38.6 | 1.0 | 2.8 to 3.1 |
+
+So it is a third to two fifths cheaper and nowhere better. In the fence and between the windows of the train it leaves small wrong spots. With temporal
+anti-aliasing it is the same but for the train and the rain, where it is 3 dB worse. The jitter, the time between the frames and the far end of the
+world made no difference in these scenes.
+
+Seen with a window on the screen it was not: the Mac was locked. Both parts of MetalFX together went through 28 runs of a test without a failure, up to eight
+renderers at a time, with cuts and other sizes all the time. What is told of failures of the scaler in the README of `upscaling` may hold for this, too.
+
 Without the setting there is no program, no picture, no buffer and no pass, and the frame goes straight to its target as before.
 
 ## Missing

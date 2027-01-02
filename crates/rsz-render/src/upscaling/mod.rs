@@ -7,6 +7,8 @@ pub(crate) mod compute;
 pub mod dlss;
 pub(crate) mod finish;
 mod fsr;
+#[cfg(target_os = "macos")]
+mod metalfx;
 mod resolution;
 
 use crate::effects::{Effect, Look, Needs, Setup, Work};
@@ -30,6 +32,8 @@ pub enum Method {
     /// DLSS, and at the full size DLAA, on GeForce RTX cards. Where it can't be had [`Method::Fsr`] takes its place:
     /// [`Method::available`] tells.
     Dlss,
+    /// The temporal scaler of Apple's MetalFX, on a Mac with macOS 13 or newer. Elsewhere [`Method::Fsr`] takes its place.
+    MetalFx,
 }
 
 impl Method {
@@ -43,6 +47,13 @@ impl Method {
                 #[cfg(feature = "dlss")]
                 let there = gpu.dlss.is_some();
                 #[cfg(not(feature = "dlss"))]
+                let there = false;
+                there
+            }
+            Self::MetalFx => {
+                #[cfg(target_os = "macos")]
+                let there = metalfx::is_there(gpu);
+                #[cfg(not(target_os = "macos"))]
                 let there = false;
                 there
             }
@@ -123,8 +134,8 @@ pub struct UpscalingInput<'a> {
     pub nothing: std::marker::PhantomData<&'a ()>,
 }
 
-/// What an upscaler is made for.
-type Wish = (AntiAliasing, Method);
+/// What an upscaler is made for. The last part: the size will change all the time, for a way to which it makes a difference.
+type Wish = (AntiAliasing, Method, bool);
 
 fn wish(settings: &Settings) -> Wish {
     let method = match settings.anti_aliasing {
@@ -132,7 +143,8 @@ fn wish(settings: &Settings) -> Wish {
         // it makes no difference there
         AntiAliasing::None | AntiAliasing::Samples(_) => Method::Blend,
     };
-    (settings.anti_aliasing, method)
+    let follows = method == Method::MetalFx && settings.upscaling.frame_time.is_some();
+    (settings.anti_aliasing, method, follows)
 }
 
 /// The upscaler in use.
@@ -142,9 +154,25 @@ pub(crate) struct Upscaling {
     /// What the upscaler was made for. `None`: the application has put it in, so the settings don't change it.
     made_for: Option<Wish>,
     resolution: Resolution,
+    /// It is for a mirror or another picture beside the first one.
+    beside: bool,
 }
 
 impl Upscaling {
+    /// It is for a picture beside the first one from now on. MetalFX serves the first one only: each scaler takes a share of something of the
+    /// system nobody tells the limits of.
+    pub fn be_beside(&mut self) {
+        self.beside = true;
+    }
+
+    fn wish(&self, settings: &Settings) -> Wish {
+        let (anti_aliasing, method, follows) = wish(settings);
+        match method {
+            Method::MetalFx if self.beside => (anti_aliasing, Method::Fsr, false),
+            _ => (anti_aliasing, method, follows),
+        }
+    }
+
     /// Takes another upscaler in place of the one the settings ask for. `None` goes back to that.
     pub fn replace(&mut self, gpu: &Gpu, settings: &Settings, upscaler: Option<Box<dyn Upscaler>>) {
         self.made_for = None;
@@ -155,12 +183,12 @@ impl Upscaling {
     }
 
     fn make(&mut self, gpu: &Gpu, settings: &Settings) {
-        let sharpness = settings.upscaling.sharpness;
-        self.made_for = Some(wish(settings));
+        let wish = self.wish(settings);
+        self.made_for = Some(wish);
         // the pictures of the old one go first
         self.upscaler = None;
         self.upscaler = Some(match settings.anti_aliasing {
-            AntiAliasing::Temporal => temporal(gpu, settings.upscaling.method, sharpness),
+            AntiAliasing::Temporal => temporal(gpu, settings, wish.1),
             AntiAliasing::None | AntiAliasing::Samples(_) => Box::new(PlainScale::new(gpu)),
         });
     }
@@ -202,23 +230,14 @@ impl Upscaling {
         drawn != shown || self.upscaler.as_ref().is_some_and(|upscaler| upscaler.always())
     }
 
-    /// Makes the picture of the size of the output.
-    pub fn upscale(
-        &mut self,
-        work: &mut Work<'_, '_>,
-        colour: &wgpu::TextureView,
-        output: &wgpu::TextureView,
-    ) {
-        let (Some(upscaler), Some(reactive)) = (&mut self.upscaler, &work.layers.reactive) else {
-            return;
-        };
+    fn inputs<'w>(work: &Work<'w, '_>, colour: &'w wgpu::TextureView) -> Option<UpscaleInputs<'w>> {
         let look: &Look<'_> = work.scene.look;
         let layers = work.layers;
-        let inputs = UpscaleInputs {
+        Some(UpscaleInputs {
             colour,
             depth: &layers.depth,
             motion: &layers.motion,
-            reactive,
+            reactive: layers.reactive.as_ref()?,
             exposure: work.exposure,
             surfaces: layers.normal.as_ref().zip(layers.albedo.as_ref()),
             opaque: work.kept.copy().map(|copy| &copy.whole),
@@ -230,20 +249,46 @@ impl Upscaling {
             fov: look.camera.fov,
             elapsed: look.pace,
             reset: look.cut,
-        };
-        upscaler.upscale(look.gpu, work.encoder, &inputs, output);
+        })
+    }
+
+    /// What goes into a list of commands of its own, after all which is recorded now and before [`Upscaling::upscale`].
+    pub fn apart(&mut self, work: &Work<'_, '_>, colour: &wgpu::TextureView) -> Option<wgpu::CommandEncoder> {
+        let inputs = Self::inputs(work, colour)?;
+        self.upscaler.as_mut()?.apart(work.scene.look.gpu, &inputs)
+    }
+
+    /// Makes the picture of the size of the output.
+    pub fn upscale(
+        &mut self,
+        work: &mut Work<'_, '_>,
+        colour: &wgpu::TextureView,
+        output: &wgpu::TextureView,
+    ) {
+        let inputs = Self::inputs(work, colour);
+        if let (Some(upscaler), Some(inputs)) = (&mut self.upscaler, inputs) {
+            upscaler.upscale(work.scene.look.gpu, work.encoder, &inputs, output);
+        }
     }
 }
 
 /// The upscaler of a method, or the one that takes its place.
-fn temporal(gpu: &Gpu, method: Method, sharpness: f32) -> Box<dyn Upscaler> {
+fn temporal(gpu: &Gpu, settings: &Settings, method: Method) -> Box<dyn Upscaler> {
+    let sharpness = settings.upscaling.sharpness;
     match method.at_hand(gpu) {
         Method::Blend => Box::new(TemporalAa::sharpened(gpu, sharpness)),
         #[cfg(feature = "dlss")]
         Method::Dlss => match dlss::Dlss::new(gpu, sharpness) {
             Some(upscaler) => Box::new(upscaler),
-            None => temporal(gpu, Method::Fsr, sharpness),
+            None => temporal(gpu, settings, Method::Fsr),
         },
+        #[cfg(target_os = "macos")]
+        Method::MetalFx => {
+            match metalfx::MetalFx::new(gpu, sharpness, settings.upscaling.frame_time.is_some()) {
+                Some(upscaler) => Box::new(upscaler),
+                None => temporal(gpu, settings, Method::Fsr),
+            }
+        }
         _ => Box::new(Fsr::new(gpu, sharpness)),
     }
 }
@@ -262,7 +307,7 @@ impl Effect for Upscaling {
 
     fn set(&mut self, setup: &Setup<'_>) {
         let own = self.upscaler.is_some() && self.made_for.is_none();
-        if !own && self.made_for != Some(wish(setup.settings)) {
+        if !own && self.made_for != Some(self.wish(setup.settings)) {
             self.make(setup.gpu, setup.settings);
         }
         if let Some(upscaler) = &mut self.upscaler {
@@ -280,3 +325,42 @@ pub(crate) const PROGRAMS: &[Program] = &[
     fsr::GATHER,
     finish::SHARPEN,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_beside_the_first_one_leaves_metalfx_to_it() {
+        let mut settings = Settings {
+            anti_aliasing: AntiAliasing::Temporal,
+            ..Settings::default()
+        };
+        let (first, mut beside) = (Upscaling::default(), Upscaling::default());
+        beside.be_beside();
+        let ways = |settings: &Settings| (first.wish(settings).1, beside.wish(settings).1);
+        for method in [Method::Blend, Method::Fsr, Method::Dlss] {
+            settings.upscaling.method = method;
+            assert_eq!(ways(&settings), (method, method));
+        }
+        settings.upscaling.method = Method::MetalFx;
+        assert_eq!(ways(&settings), (Method::MetalFx, Method::Fsr));
+        // made anew where the size begins to follow the load, which makes a difference to none of the others
+        let still = first.wish(&settings);
+        settings.upscaling.frame_time = Some(16.0);
+        assert!(first.wish(&settings) != still && !beside.wish(&settings).2);
+    }
+
+    #[test]
+    fn what_a_system_lacks_is_fsr_there() {
+        // a machine without a card can't tell
+        let Ok(gpu) = Gpu::headless(&crate::GpuOptions::default()) else {
+            return;
+        };
+        let apple = gpu.adapter.get_info().backend == wgpu::Backend::Metal;
+        assert!(apple || !Method::MetalFx.available(&gpu));
+        if !Method::MetalFx.available(&gpu) && Method::Fsr.available(&gpu) {
+            assert_eq!(Method::MetalFx.at_hand(&gpu), Method::Fsr);
+        }
+    }
+}

@@ -165,6 +165,9 @@ pub enum FrameGeneration {
     Off,
     /// One between each two: twice as many are shown.
     X2,
+    /// The same, made by Apple's MetalFX on a Mac, where the system has it. As [`FrameGeneration::X2`] elsewhere.
+    #[serde(rename = "metalfx")]
+    MetalFx,
 }
 
 /// How a picture drawn smaller is enlarged. The words are those of `rsz_render`, but for `dlss`, which only some builds have.
@@ -177,6 +180,9 @@ pub enum Upscaling {
     Fsr,
     /// NVIDIA's DLSS, on GeForce RTX cards.
     Dlss,
+    /// Apple's MetalFX, on a Mac.
+    #[serde(rename = "metalfx")]
+    MetalFx,
 }
 
 /// What the sound is mixed for. The words are those of `rsz_audio::OutputMode::name`, by which the game finds its own.

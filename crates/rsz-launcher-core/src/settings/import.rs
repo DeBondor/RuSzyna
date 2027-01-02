@@ -244,6 +244,8 @@ fn counterparts(ini: &Entries) -> Vec<(&'static str, Json)> {
             "taa" => ("temporal", None),
             "fsr" | "fsraa" => ("temporal", Some("fsr")),
             "dlss" | "dlaa" => ("temporal", Some("dlss")),
+            // elsewhere that program leaves it out, too
+            "metalfx" if cfg!(target_os = "macos") => ("temporal", Some("metalfx")),
             _ => return None,
         })
     });

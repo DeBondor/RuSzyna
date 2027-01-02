@@ -613,15 +613,34 @@ impl<'a> Recorder<'_, 'a> {
         let (mut source, mut spare) = match self.canvases.scaled.clone() {
             Some(scaled) => {
                 let mark = self.timers.start(&mut self.encoder, "upscaler");
-                let mut work = Work {
-                    scene: &self.scene,
-                    encoder: &mut self.encoder,
-                    timers: self.timers,
-                    layers: &self.canvases.one,
-                    kept: self.kept,
-                    exposure: &self.post.exposure,
-                };
-                self.effects.upscaling.upscale(&mut work, &colour, &scaled);
+                // one which the library of the system records goes between two parts of the frame
+                let apart = self.effects.upscaling.apart(
+                    &Work {
+                        scene: &self.scene,
+                        encoder: &mut self.encoder,
+                        timers: self.timers,
+                        layers: &self.canvases.one,
+                        kept: self.kept,
+                        exposure: &self.post.exposure,
+                    },
+                    &colour,
+                );
+                if let Some(apart) = apart {
+                    self.cut();
+                    self.parts.give(apart);
+                }
+                self.effects.upscaling.upscale(
+                    &mut Work {
+                        scene: &self.scene,
+                        encoder: &mut self.encoder,
+                        timers: self.timers,
+                        layers: &self.canvases.one,
+                        kept: self.kept,
+                        exposure: &self.post.exposure,
+                    },
+                    &colour,
+                    &scaled,
+                );
                 self.timers.stop(&mut self.encoder, mark);
                 self.canvases.one.colour = colour;
                 (scaled, self.canvases.scaled_spare.take())

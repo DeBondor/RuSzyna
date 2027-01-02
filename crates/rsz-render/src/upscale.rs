@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/temporalaa.h, rendering/common/temporalaa.cpp
-//! From the size the scene is drawn at to the size it is shown at. FSR and DLSS, in [`upscaling`](crate::upscaling), are further kinds
-//! of [`Upscaler`].
+//! From the size the scene is drawn at to the size it is shown at. FSR, DLSS and MetalFX, in
+//! [`upscaling`](crate::upscaling), are further kinds of [`Upscaler`].
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2};
@@ -64,6 +64,12 @@ pub trait Upscaler: std::fmt::Debug + Send {
 
     /// Another sharpness from the next frame on, 0 to 1, if it has any.
     fn set_sharpness(&mut self, _gpu: &Gpu, _sharpness: f32) {}
+
+    /// Work which can't go into the list of commands of the frame but needs one of its own. It is done after all which was recorded so far, and
+    /// before [`Upscaler::upscale`], which is asked for right after this. Most have none.
+    fn apart(&mut self, _gpu: &Gpu, _inputs: &UpscaleInputs<'_>) -> Option<wgpu::CommandEncoder> {
+        None
+    }
 
     /// Records the work. `output` is a picture of the size [`UpscaleInputs::shown`] in the format of the colour.
     fn upscale(

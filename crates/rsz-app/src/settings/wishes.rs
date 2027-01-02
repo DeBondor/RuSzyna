@@ -40,7 +40,11 @@ enum Kind {
 const ALL: [(&str, Kind, bool, bool); 22] = [
     (
         "upscaler",
-        Kind::Choice(&["off", "blend", "fsr", "dlss"]),
+        Kind::Choice(if cfg!(target_os = "macos") {
+            &["off", "blend", "fsr", "dlss", "metalfx"]
+        } else {
+            &["off", "blend", "fsr", "dlss"]
+        }),
         true,
         false,
     ),
@@ -215,6 +219,7 @@ impl Wishes {
             Some("blend") => Some(Method::Blend),
             Some("fsr") => Some(Method::Fsr),
             Some("dlss") => Some(Method::Dlss),
+            Some("metalfx") => Some(Method::MetalFx),
             _ => None,
         };
         let hold = self.number("hold").filter(|frames| *frames > 0.0);
@@ -388,6 +393,11 @@ mod tests {
         ] {
             assert!(wishes.set(id, &value), "{id}");
         }
+        // which a Mac alone has
+        assert_eq!(
+            Wishes::default().set("lens.upscaler", &"metalfx".into()),
+            cfg!(target_os = "macos")
+        );
         assert!(!wishes.set("lens.upscaler", &"xess".into()) && !wishes.set("graphics.bloom", &true.into()));
         let over = |settings: &Settings| wishes.over(settings, super::super::of_renderer(settings));
         let made = over(&settings);

@@ -6,6 +6,8 @@
 //!
 //! It is a port and not AMD's library. What differs is told in the README of this folder.
 
+#[cfg(target_os = "macos")]
+mod metalfx;
 mod pages;
 
 use bytemuck::{Pod, Zeroable};
@@ -209,6 +211,12 @@ pub(crate) struct Moment<'a> {
     pub half: Vec2,
     /// It has nothing to do with the last one.
     pub cut: bool,
+    /// How far the picture was moved for this frame, in pixels of the drawn size, `y` down.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "MetalFX alone asks"))]
+    pub jitter: Vec2,
+    /// Seconds since the last one.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code, reason = "MetalFX alone asks"))]
+    pub elapsed: f32,
     pub timers: &'a Timers,
 }
 
@@ -229,6 +237,9 @@ pub(crate) struct Between {
     shown: Option<Shown>,
     /// Which of the clean pictures was drawn last, and how many were made since the last cut.
     last: Option<(usize, u32)>,
+    /// What does most of the work of the programs on a Mac where the settings want it.
+    #[cfg(target_os = "macos")]
+    metalfx: Option<metalfx::MetalFx>,
 }
 
 impl Between {
@@ -302,7 +313,46 @@ impl Between {
             drawn: None,
             shown: None,
             last: None,
+            #[cfg(target_os = "macos")]
+            metalfx: None,
         }
+    }
+
+    /// Whether Apple's MetalFX makes the pictures, where it is there.
+    pub fn by_metalfx(&mut self, _gpu: &Gpu, _wanted: bool) {
+        #[cfg(target_os = "macos")]
+        if !_wanted {
+            self.metalfx = None;
+        } else if self.metalfx.is_none() {
+            self.metalfx = metalfx::MetalFx::new(_gpu);
+        }
+    }
+
+    /// What the library of the system does for the next [`Between::take`]: a list of commands which has to go to the card before that, and
+    /// after the picture was drawn.
+    pub fn apart(&mut self, _gpu: &Gpu, _moment: &Moment<'_>, _wanted: bool) -> Option<wgpu::CommandEncoder> {
+        #[cfg(target_os = "macos")]
+        if let Some(metalfx) = &mut self.metalfx {
+            if !_wanted {
+                metalfx.leave_out();
+                return None;
+            }
+            let shown = self.shown.as_ref().filter(|shown| shown.size == _moment.shown)?;
+            let last = self.last.filter(|_| !_moment.cut);
+            let new = self.last.map_or(0, |(side, _)| 1 - side);
+            let before = last.map_or(new, |(side, _)| side);
+            let pictures = [before, new].map(|side| &shown.clean[side]);
+            return metalfx.make(_gpu, _moment, pictures, last.is_some());
+        }
+        None
+    }
+
+    /// What the library of the system has made, if it has. The programs do it otherwise.
+    fn made_apart(&self) -> Option<&wgpu::TextureView> {
+        #[cfg(target_os = "macos")]
+        return self.metalfx.as_ref()?.made();
+        #[cfg(not(target_os = "macos"))]
+        None
     }
 
     /// The pair of pictures for a window.
@@ -348,6 +398,11 @@ impl Between {
             return false;
         };
         let uniform = self.uniform(gpu, moment, age);
+        if let Some(made) = self.made_apart() {
+            self.pages
+                .lay(gpu, encoder, &uniform, clean, Some((made, None)), moment.timers);
+            return true;
+        }
         if self.drawn.as_ref().is_none_or(|drawn| drawn.size != moment.drawn) {
             self.drawn = Some(Drawn::new(gpu, moment.drawn));
         }
@@ -449,7 +504,7 @@ impl Between {
             encoder,
             &uniform,
             clean,
-            Some((&shown.made, &levels.whole)),
+            Some((&shown.made, Some(&levels.whole))),
             moment.timers,
         );
         true

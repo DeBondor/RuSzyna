@@ -509,7 +509,7 @@ With `RSZ_MASZYNA_DIR` set, `-- --ignored --nocapture` measures the real one, wh
   tried with a program that stands for it.
 - **What the new settings do** is up to `rsz-app`: the levels of effects, `upscaling`, `sharpness`, `dynamic_fps`, the output of the sound, the size of
   the head, the number of voices, the microphone, the automatic saves and the rules `derailments`, `slippery_rails`, `switch_damage` and
-  `animals` are kept and shown. `dlss` works only in a build with NVIDIA's library, which ours isn't.
+  `animals` are kept and shown. `dlss` works only in a build with NVIDIA's library, which ours isn't. `metalfx` is offered on a Mac only, for `upscaling` and for `frame_generation`.
 - **A crash in a driver** has no stack in its report: a minidump needs `unsafe` or a second program to write it.
 - **A session on a scenario kept beside world packages** compares the texts which are kept, not the packages with the maps.
 - **A joined session with a changed train**: the guest has the scenery but not the change. It isn't a difference; the game of the host has to send the state.

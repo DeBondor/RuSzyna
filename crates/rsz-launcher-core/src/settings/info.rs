@@ -68,6 +68,20 @@ const fn detail(id: &'static str, kind: Kind) -> Entry {
     }
 }
 
+/// The ways to enlarge a picture which may be there on this system.
+const UPSCALERS: Kind = Kind::Choice(if cfg!(target_os = "macos") {
+    &["blend", "fsr", "dlss", "metalfx"]
+} else {
+    &["blend", "fsr", "dlss"]
+});
+
+/// What may make pictures between the drawn ones on this system.
+const GENERATORS: Kind = Kind::Choice(if cfg!(target_os = "macos") {
+    &["off", "x2", "metalfx"]
+} else {
+    &["off", "x2"]
+});
+
 /// The levels of quality, for the whole and for each kind of effects.
 const LEVELS: Kind = Kind::Choice(&["low", "medium", "high", "ultra"]);
 /// The most bytes of a field of finer settings: all of them at once fit.
@@ -110,7 +124,7 @@ pub(super) const SETTINGS: &[Entry] = &[
     advanced("graphics.height", Kind::Whole(0, 16_384, 1)),
     simple("graphics.vsync", Kind::Switch),
     advanced("graphics.max_fps", Kind::Whole(0, 1000, 10)),
-    advanced("graphics.frame_generation", Kind::Choice(&["off", "x2"])),
+    advanced("graphics.frame_generation", GENERATORS),
     advanced("graphics.low_latency", Kind::Switch),
     simple("graphics.field_of_view", Kind::Number(10.0, 75.0, 1.0)),
     simple("graphics.headset", Kind::Switch),
@@ -119,7 +133,7 @@ pub(super) const SETTINGS: &[Entry] = &[
         "graphics.anti_aliasing",
         Kind::Choice(&["none", "samples2", "samples4", "samples8", "temporal"]),
     ),
-    detail("graphics.upscaling", Kind::Choice(&["blend", "fsr", "dlss"])),
+    detail("graphics.upscaling", UPSCALERS),
     detail("graphics.sharpness", Kind::Number(0.0, 1.0, 0.05)),
     advanced("graphics.dynamic_fps", Kind::Whole(0, 240, 5)),
     detail("graphics.render_scale", Kind::Number(0.25, 1.0, 0.05)),

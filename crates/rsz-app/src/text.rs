@@ -845,6 +845,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("lens.upscaler.blend", "RuSzyna's own", "Własne RuSzyny"),
     ("lens.upscaler.fsr", "FSR", "FSR"),
     ("lens.upscaler.dlss", "DLSS", "DLSS"),
+    ("lens.upscaler.metalfx", "MetalFX", "MetalFX"),
     ("lens.sharpness", "Sharpness", "Ostrość"),
     (
         "lens.sharpness.help",

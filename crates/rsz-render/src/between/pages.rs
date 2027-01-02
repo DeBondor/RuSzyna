@@ -162,14 +162,15 @@ impl Pages {
         })
     }
 
-    /// Writes the pages from pictures which are [`PLAIN`]: the drawn one, and the made one with the levels its gaps are filled from.
+    /// Writes the pages from pictures which are [`PLAIN`]: the drawn one, and the made one with the levels its gaps are filled from, if it
+    /// has gaps.
     pub fn lay(
         &self,
         gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
         uniform: &wgpu::Buffer,
         drawn: &wgpu::TextureView,
-        made: Option<(&wgpu::TextureView, &wgpu::TextureView)>,
+        made: Option<(&wgpu::TextureView, Option<&wgpu::TextureView>)>,
         timers: &Timers,
     ) {
         let (Some(pair), Some(ways)) = (&self.pair, &self.ways) else {
@@ -179,8 +180,9 @@ impl Pages {
         let group = self.group(gpu, uniform, drawn, &self.nothing);
         fill_timed(encoder, &ways.lay, &group, &pair.drawn, black, timers.ends());
         if let Some((made, levels)) = made {
-            let group = self.group(gpu, uniform, made, levels);
-            fill_timed(encoder, &ways.mend, &group, &pair.made, black, timers.ends());
+            let way = if levels.is_some() { &ways.mend } else { &ways.lay };
+            let group = self.group(gpu, uniform, made, levels.unwrap_or(&self.nothing));
+            fill_timed(encoder, way, &group, &pair.made, black, timers.ends());
         }
     }
 

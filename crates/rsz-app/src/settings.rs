@@ -117,6 +117,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
             Upscaling::Blend => Method::Blend,
             Upscaling::Fsr => Method::Fsr,
             Upscaling::Dlss => Method::Dlss,
+            Upscaling::MetalFx => Method::MetalFx,
         };
         // it needs the last frames, unless the player wants another way against the stairs
         if own.anti_aliasing.is_none() {
@@ -144,6 +145,7 @@ pub fn of_renderer(settings: &Settings) -> rsz_render::Settings {
     made.reflections = own.reflections.unwrap_or(made.reflections);
     made.rays.on = own.ray_tracing;
     made.frame_generation = own.frame_generation != FrameGeneration::Off;
+    made.metalfx_frames = own.frame_generation == FrameGeneration::MetalFx;
     made.clouds = own.clouds.unwrap_or(made.clouds);
     made.beams = own.beams.unwrap_or(made.beams);
     made.bloom = own.bloom.unwrap_or(made.bloom);
@@ -374,6 +376,20 @@ mod tests {
         let made = of_renderer(&settings);
         assert_eq!((made.bloom, made.shadow_cascades), (false, 0));
         assert_eq!(made.anti_aliasing, rsz_render::AntiAliasing::Temporal);
+    }
+
+    #[test]
+    fn each_way_to_make_pictures_between_makes_them() {
+        let mut settings = Settings::default();
+        for (way, wanted) in [
+            (FrameGeneration::Off, (false, false)),
+            (FrameGeneration::X2, (true, false)),
+            (FrameGeneration::MetalFx, (true, true)),
+        ] {
+            settings.graphics.frame_generation = way;
+            let made = of_renderer(&settings);
+            assert_eq!((made.frame_generation, made.metalfx_frames), wanted, "{way:?}");
+        }
     }
 
     #[test]

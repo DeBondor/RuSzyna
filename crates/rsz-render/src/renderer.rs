@@ -907,17 +907,25 @@ impl Renderer {
                 size: shown,
             };
             recorder.finish(&clean, exposure, settings.bloom);
+            let layers = &recorder.canvases.one;
+            let (depth, motion) = (layers.depth.clone(), layers.motion.clone());
             let moment = Moment {
                 drawn,
                 shown,
-                depth: &recorder.canvases.one.depth,
-                motion: &recorder.canvases.one.motion,
+                depth: &depth,
+                motion: &motion,
                 near: camera.near,
                 half: Vec2::new(half * aspect, half),
                 cut: look.cut,
+                jitter: look.jitter,
+                elapsed: look.pace,
                 timers: &self.timers,
             };
             let mark = recorder.timers.start(&mut recorder.encoder, "between");
+            if let Some(apart) = between.apart(&gpu, &moment, wanted) {
+                recorder.cut();
+                recorder.parts.give(apart);
+            }
             self.pairs.made = between.take(&gpu, &mut recorder.encoder, &moment, wanted);
             recorder.timers.stop(&mut recorder.encoder, mark);
             if let Some(made) = between.pages().made().filter(|_| self.pairs.made) {

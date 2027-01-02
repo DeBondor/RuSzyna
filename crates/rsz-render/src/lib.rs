@@ -81,6 +81,8 @@ mod lights;
 pub mod material;
 mod memory;
 pub mod mesh;
+#[cfg(target_os = "macos")]
+mod metalfx;
 pub mod nature;
 pub mod overlay;
 pub mod particles;

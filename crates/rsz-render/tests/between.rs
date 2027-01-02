@@ -18,10 +18,18 @@ use subjects::Subject;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-fn with_pairs() -> Settings {
+/// Whether Apple's MetalFX makes the pictures: each way this system may have. It isn't on every Mac, and ours takes its place there.
+const WAYS: &[bool] = if cfg!(target_os = "macos") {
+    &[false, true]
+} else {
+    &[false]
+};
+
+fn with_pairs(metalfx: bool) -> Settings {
     Settings {
         anti_aliasing: AntiAliasing::Samples(4),
         frame_generation: true,
+        metalfx_frames: metalfx,
         ..plain_settings()
     }
 }
@@ -84,20 +92,24 @@ fn red_middle(picture: &Picture) -> (Vec2, usize) {
 
 #[test]
 fn what_moves_evenly_stands_in_the_middle() {
+    WAYS.iter().for_each(|&metalfx| moves_evenly(metalfx));
+}
+
+fn moves_evenly(metalfx: bool) {
     let size = (320, 180);
     // metres from frame to frame: 2, 6 and 22 pixels at that distance, and nothing
     for step in [0.0, 0.1, 0.28, 1.0] {
-        let Some(mut stage) = Stage::new((8, 8), with_pairs()) else {
+        let Some(mut stage) = Stage::new((8, 8), with_pairs(metalfx)) else {
             return;
         };
         let models = plates(&mut stage);
         let mut last = None;
-        for number in 0..6 {
-            let x = 3.0 - f64::from(number) * step;
-            let made = with_plate(models, x, number == 0, |frame| {
-                draw(&mut stage, size, true, frame)
-            });
-            assert_eq!(made, number > 0, "the first frame has nothing to go on from");
+        // with a cut in the middle, and later a frame before which none is wanted
+        for number in 0..16 {
+            let (x, cut) = (3.0 - f64::from(number % 8) * step, number % 8 == 0);
+            let wanted = number != 10;
+            let made = with_plate(models, x, cut, |frame| draw(&mut stage, size, wanted, frame));
+            assert_eq!(made, wanted && !cut, "the first frame has nothing to go on from");
             let [between, drawn] = read(&mut stage, size);
             let here = red_middle(&drawn);
             if let Some((before, count)) = last
@@ -106,7 +118,7 @@ fn what_moves_evenly_stands_in_the_middle() {
                 let (middle, size) = red_middle(&between);
                 let wanted = (before + here.0) * 0.5;
                 println!(
-                    "step {step} m: from {before} to {}, made at {middle}, wanted {wanted}; {size} pixels for {count}",
+                    "{metalfx} step {step} m: from {before} to {}, made at {middle}, wanted {wanted}; {size} pixels for {count}",
                     here.0
                 );
                 assert!(middle.distance(wanted) < 0.35, "{middle} {wanted}");
@@ -149,13 +161,13 @@ struct Verdict {
 }
 
 /// Draws a scene at so many frames a second, and judges the pictures between.
-fn judge(scene: Scene, size: (u32, u32), rate: f64, frames: u32) -> Option<Verdict> {
+fn judge(metalfx: bool, scene: Scene, size: (u32, u32), rate: f64, frames: u32) -> Option<Verdict> {
     let plain = Settings {
         frame_generation: false,
-        ..with_pairs()
+        ..with_pairs(metalfx)
     };
     let mut truth = Stage::new(size, plain)?;
-    let mut stage = Stage::new((8, 8), with_pairs())?;
+    let mut stage = Stage::new((8, 8), with_pairs(metalfx))?;
     let worlds = [&mut truth, &mut stage].map(|stage| Moving::new(stage, scene));
     let mut sums = [0.0; 3];
     let mut last: Option<Picture> = None;
@@ -188,7 +200,10 @@ fn judge(scene: Scene, size: (u32, u32), rate: f64, frames: u32) -> Option<Verdi
             }
             if number == first + frames - 1 {
                 for (picture, name) in [(&between, "made"), (&wanted, "drawn"), (last, "last")] {
-                    picture.save(&format!("between {scene:?} {name}"));
+                    picture.save(&format!(
+                        "between {scene:?} {name}{}",
+                        if metalfx { " metalfx" } else { "" }
+                    ));
                 }
             }
         }
@@ -200,11 +215,13 @@ fn judge(scene: Scene, size: (u32, u32), rate: f64, frames: u32) -> Option<Verdi
 
 #[test]
 fn a_made_picture_is_near_the_one_which_would_have_been_drawn() {
-    for scene in SCENES.into_iter().chain([Scene::Shadow]) {
-        let Some(verdict) = judge(scene, (480, 270), 30.0, 4) else {
+    let scenes = SCENES.into_iter().chain([Scene::Shadow]);
+    for (scene, &metalfx) in scenes.flat_map(|scene| WAYS.iter().map(move |way| (scene, way))) {
+        let Some(verdict) = judge(metalfx, scene, (480, 270), 30.0, 4) else {
             return;
         };
-        println!("{scene:?}: {verdict:.1?}");
+        let name = if metalfx { "MetalFX" } else { "ours" };
+        println!("{scene:?}, {name}: {verdict:.1?}");
         assert!(verdict.made > verdict.again + 1.0, "{scene:?} {verdict:?}");
         // nobody tells how a shadow moves: it lies in both places there, half as dark
         let least = verdict.mixed + if scene == Scene::Shadow { -0.2 } else { 3.0 };
@@ -213,9 +230,48 @@ fn a_made_picture_is_near_the_one_which_would_have_been_drawn() {
 }
 
 #[test]
+fn another_size_of_the_scene_leaves_no_gap() {
+    let size = (320, 180);
+    for &metalfx in WAYS {
+        let Some(mut stage) = Stage::new((8, 8), with_pairs(metalfx)) else {
+            return;
+        };
+        let models = plates(&mut stage);
+        let mut last = Vec2::ZERO;
+        for (number, scale) in [1.0, 1.0, 1.0, 1.0, 0.8, 0.8, 0.8, 0.8, 1.0, 0.9]
+            .into_iter()
+            .enumerate()
+        {
+            let mut settings = with_pairs(metalfx);
+            settings.render_scale = scale;
+            stage.renderer.set_settings(settings);
+            let x = 2.0 - number as f64 * 0.28;
+            let made = with_plate(models, x, number == 0, |frame| {
+                draw(&mut stage, size, true, frame)
+            });
+            assert_eq!(made, number > 0);
+            let [between, drawn] = read(&mut stage, size);
+            let here = red_middle(&drawn).0;
+            if made {
+                let (middle, wanted) = (red_middle(&between).0, (last + here) * 0.5);
+                assert!(
+                    middle.distance(wanted) < 0.7,
+                    "{metalfx} {number}: {middle} {wanted}"
+                );
+            }
+            last = here;
+        }
+    }
+}
+
+#[test]
 fn nothing_of_the_last_picture_is_left_after_a_cut() {
+    WAYS.iter().for_each(|&metalfx| nothing_is_left(metalfx));
+}
+
+fn nothing_is_left(metalfx: bool) {
     let size = (160, 90);
-    let Some(mut stage) = Stage::new((8, 8), with_pairs()) else {
+    let Some(mut stage) = Stage::new((8, 8), with_pairs(metalfx)) else {
         return;
     };
     let models = plates(&mut stage);
@@ -255,8 +311,12 @@ fn nothing_of_the_last_picture_is_left_after_a_cut() {
 
 #[test]
 fn the_interface_lies_on_both_as_it_is() {
+    WAYS.iter().for_each(|&metalfx| interface_lies_on_both(metalfx));
+}
+
+fn interface_lies_on_both(metalfx: bool) {
     let size = (320, 180);
-    let Some(mut stage) = Stage::new((8, 8), with_pairs()) else {
+    let Some(mut stage) = Stage::new((8, 8), with_pairs(metalfx)) else {
         return;
     };
     let models = plates(&mut stage);
@@ -295,7 +355,7 @@ fn without_the_setting_nothing_is_there_and_every_byte_is_the_same() {
         let settings = Settings {
             frame_generation: generation.is_some(),
             picture: Settings::default().picture,
-            ..with_pairs()
+            ..with_pairs(true)
         };
         let mut stage = Stage::new(size, settings)?;
         if generation == Some(false) {
@@ -338,8 +398,12 @@ fn without_the_setting_nothing_is_there_and_every_byte_is_the_same() {
 
 #[test]
 fn a_page_comes_to_the_window_as_it_is() {
+    WAYS.iter().for_each(|&metalfx| page_comes_as_it_is(metalfx));
+}
+
+fn page_comes_as_it_is(metalfx: bool) {
     let size = (160, 90);
-    let Some(mut stage) = Stage::new(size, with_pairs()) else {
+    let Some(mut stage) = Stage::new(size, with_pairs(metalfx)) else {
         return;
     };
     let models = plates(&mut stage);
@@ -361,9 +425,13 @@ fn a_page_comes_to_the_window_as_it_is() {
 #[test]
 #[ignore = "measures the card, which has to have nothing else to do"]
 fn the_cost() {
+    WAYS.iter().for_each(|&metalfx| cost(metalfx));
+}
+
+fn cost(metalfx: bool) {
     for size in [(1920, 1080), (3840, 2160)] {
         for scene in [Scene::Of(Subject::Train), Scene::Cab, Scene::Of(Subject::Fence)] {
-            let Some(mut stage) = Stage::new((8, 8), with_pairs()) else {
+            let Some(mut stage) = Stage::new((8, 8), with_pairs(metalfx)) else {
                 return;
             };
             let world = Moving::new(&mut stage, scene);
@@ -394,7 +462,7 @@ fn the_cost() {
             }
             card.sort_by(f32::total_cmp);
             println!(
-                "{scene:?} {size:?}: card {:.2} ms (best tenth {:.2}), processor {:.2} ms without and {:.2} ms with it",
+                "{scene:?} {size:?}, MetalFX {metalfx}: card {:.2} ms (best tenth {:.2}), processor {:.2} ms without and {:.2} ms with it",
                 card[card.len() / 2],
                 card[card.len() / 10],
                 processor[0],

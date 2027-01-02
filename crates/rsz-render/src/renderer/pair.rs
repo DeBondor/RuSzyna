@@ -31,6 +31,9 @@ impl Pairs {
         if self.between.is_none() {
             self.between = gpu.guarded(|| guard::key(NAME, ""), || Between::new(gpu));
         }
+        if let Some(between) = &mut self.between {
+            between.by_metalfx(gpu, settings.metalfx_frames);
+        }
         self.between.is_none()
     }
 
