@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/shadowcascades.cpp in what it does, written anew
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/shadowfit.cpp in what it does, written anew
 //! The maps of the shadows: where each looks and what may cast a shadow into it.
 
 use glam::{DVec3, Mat4, Vec2, Vec3, Vec4};

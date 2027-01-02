@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/vulkan14/vulkan14raytracing.cpp,
-// shaders/vk14/rt_reflections.glsl, and how scenewalk.cpp gathers things for reflections
+// shaders/vk14/rt_reflections.glsl, and how rendering/common/scenewalk.cpp gathers things for reflections
 //! Reflections followed by rays: shiny trains, water, wet ground and glass show what is behind the camera, beside the picture or hidden in it.
 //!
 //! What the picture itself can give comes from there ([`picture`](crate::picture)), for that is as sharp and as well lit as the picture.

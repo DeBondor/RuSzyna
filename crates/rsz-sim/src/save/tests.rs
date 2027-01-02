@@ -84,7 +84,7 @@ impl World {
         for kind in ["wagon", "inny"] {
             write(
                 &format!("dynamic/zmyslone/{kind}.fiz"),
-                include_str!("../../tests/steam/wagon.fiz"),
+                include_str!("../../tests/fixtures/steam/wagon.fiz"),
             );
             write(
                 &format!("dynamic/zmyslone/{kind}.mmd"),

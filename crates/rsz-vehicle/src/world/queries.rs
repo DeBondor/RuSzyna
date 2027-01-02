@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/DynObj.h (TDynamicObject), vehicle/dynamic/visual.cpp, vehicle/dynamic/lights.cpp, vehicle/dynamic/consist.cpp, vehicle/dynamic/doors.cpp, world/Event.cpp (whois_event)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/DynObj.h (TDynamicObject), vehicle/dynamic/visual.cpp, vehicle/dynamic/lights.cpp, vehicle/dynamic/consist.cpp, world/Event.cpp (whois_event)
 //! What the rest of the simulator asks of the vehicles: the events, the drivers, the cab, the renderer, the sounds, the people who
 //! walk in them, the map.
 

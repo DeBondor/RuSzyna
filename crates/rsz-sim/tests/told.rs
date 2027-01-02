@@ -8,7 +8,7 @@ use rsz_record::trial::TestOptions;
 use rsz_sim::trial::{TrialConfig, run_scenery};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
-const WAGON: &str = include_str!("steam/wagon.fiz");
+const WAGON: &str = include_str!("fixtures/steam/wagon.fiz");
 const SCRIPT: &str =
     "eu07.events.event_create('throw', 0, 0, function() eu07.events.writelog('the script ran') end)";
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/bloom_downsample.frag, shaders/ogl46/bloom_upsample.frag
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/vk14/postfx_bloom_down.frag, shaders/vk14/postfx_bloom_up.frag
 // Pictures made smaller, larger and softer.
 
 @group(0) @binding(0) var source: texture_2d<f32>;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/skydome.frag
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/vk14/sky_weather.frag
 // What all programs know about clouds, and flat clouds with light and shade: a layer of drops in the noise, seen from below.
 
 // ---- clouds and fog in depth: what the shaders of the scene and those which make their pictures both know (sky_volume/data.rs)

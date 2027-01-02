@@ -10,6 +10,8 @@ use crate::workspace::{Result, Workspace};
 const SPDX: &str = "SPDX-License-Identifier: MPL-2.0";
 /// The licence of code of others which may go into ours. Its text is in the file, or in the one it names; `dist` gives it on.
 const TAKEN_OVER: &str = "SPDX-License-Identifier: MIT";
+/// What its authors gave to everybody. It may be shortened code, so nothing else is asked of it.
+const GIVEN_AWAY: &str = "SPDX-License-Identifier: Unlicense";
 const PORTED: &str = "Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): ";
 /// Kinds of files that only a MaSzyna installation or an add-on has.
 const GAME_FILES: [&str; 6] = ["e3d", "dds", "t3d", "scm", "fiz", "mmd"];
@@ -32,8 +34,9 @@ const COMMENTS: [(&str, &str); 11] = [
     ("lua", "--"),
 ];
 /// What a file of the C++ repository may end with. Tests and tools are ported too.
-const ORIGINS: [&str; 14] = [
-    "cpp", "h", "hpp", "inl", "c", "cc", "py", "lua", "glsl", "vert", "frag", "comp", "hlsl", "md",
+const ORIGINS: [&str; 16] = [
+    "cpp", "h", "hpp", "inl", "c", "cc", "mm", "py", "lua", "glsl", "vert", "frag", "comp", "hlsl", "md",
+    "json",
 ];
 /// Longer files are read up to here; a header is at the top, and a mention further down is not worth more.
 const MAX_BYTES: u64 = 4 << 20;
@@ -167,7 +170,8 @@ fn look_at_header(name: &str, comment: &str, lines: &[String], cpp: Option<&Path
             .iter()
             .map_while(|l| l.strip_prefix(comment))
             .any(|l| l.contains("Copyright (C) ") || l.contains("Copyright (c) "));
-    if lines.get(start) != Some(&spdx) && !taken_over {
+    let given_away = lines.get(start) == Some(&format!("{comment} {GIVEN_AWAY}"));
+    if lines.get(start) != Some(&spdx) && !taken_over && !given_away {
         report
             .errors
             .push(format!("{name}:{}: expected `{spdx}`", start + 1));
@@ -229,6 +233,8 @@ fn paths_in(text: &str) -> impl Iterator<Item = &str> {
                     && !word.starts_with('/')
                     && !word.contains("..")
                     && ORIGINS.contains(&extension)
+                    // others write files of settings and the like, which are told of by their name alone
+                    && (extension != "json" || word.contains('/'))
             })
         })
 }
@@ -293,6 +299,29 @@ mod tests {
         ] {
             assert_eq!(errors(&[("a.rs", text)]).len(), 1, "{text:?}");
         }
+    }
+
+    #[test]
+    fn what_was_given_to_everybody_needs_no_more_than_its_line() {
+        let dir = repository(&[(
+            "crates/a/given.min.js",
+            "// SPDX-License-Identifier: Unlicense\n/* by A. Nobody */\n",
+        )]);
+        assert_eq!(scan_with(dir.path(), None).unwrap().errors, [""; 0]);
+    }
+
+    #[test]
+    fn a_part_in_another_language_is_an_origin_too() {
+        let words = |text| paths_in(text).collect::<Vec<_>>();
+        assert_eq!(
+            words("rendering/vulkan14/vulkan14metalfx.mm"),
+            ["rendering/vulkan14/vulkan14metalfx.mm"]
+        );
+        assert_eq!(
+            words("openvrconfig/openvr_actions.json, no file"),
+            ["openvrconfig/openvr_actions.json"]
+        );
+        assert!(words("writes crash.json").is_empty());
     }
 
     #[test]

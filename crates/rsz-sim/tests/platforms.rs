@@ -11,7 +11,7 @@ use rsz_sim::{Rules, Simulation, walker_of};
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
 /// A block of 2.9 by 14 m, its top 1.6 m over its origin.
-const SLAB: &str = include_str!("script/engine.t3d");
+const SLAB: &str = include_str!("fixtures/script/engine.t3d");
 const SCENERY: &str = "time 10:00 6:00 19:30 endtime
 node -1 0 ground triangles grass
   -50 0 -50 0 1 0 0 0 end

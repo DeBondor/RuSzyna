@@ -57,11 +57,17 @@ fn begin_on(name: &str, wish: Wish, line: &str) -> Play {
         include_str!("../../rsz-physics/src/diesel/fixtures/diesel_shunter.fiz").replace("L=6.94", "L=14.0");
     for (file, text) in [
         ("dynamic/made/engine.fiz", engine.as_str()),
-        ("dynamic/made/engine.mmd", include_str!("script/engine.mmd")),
-        ("dynamic/made/engine.t3d", include_str!("script/engine.t3d")),
+        (
+            "dynamic/made/engine.mmd",
+            include_str!("fixtures/script/engine.mmd"),
+        ),
+        (
+            "dynamic/made/engine.t3d",
+            include_str!("fixtures/script/engine.t3d"),
+        ),
         (
             "dynamic/made/engine.walk.toml",
-            include_str!("script/engine.walk.toml"),
+            include_str!("fixtures/script/engine.walk.toml"),
         ),
         ("climate/stations.txt", CLIMATE),
         ("scenery/line.scn", line),

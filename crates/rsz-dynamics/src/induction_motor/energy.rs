@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/inductionmotor.h (ElectrodynamicBrakeLevels), traction.cpp (electrodynamicLevelShare, electrodynamicPowerLimit, brakingResistorShare, updateBrakingResistorShare, followResistorShare, brakingResistorCurrent, lineCurrentReturned)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/inductionmotor.h (ElectrodynamicBrakeLevels), physics/components/traction.cpp (electrodynamicLevelShare, electrodynamicPowerLimit, brakingResistorShare, updateBrakingResistorShare, followResistorShare, brakingResistorCurrent, lineCurrentReturned)
 //! Where the energy of the electrodynamic brake goes, back to the line or to the resistors, and what that leaves of the brake.
 //! The keys of it (`PhRes`, `RecupOff`, `RecupVMax`, `EimEDLevel:`) are in the newer original only (feat/br189-physics);
 //! a vehicle without them has the formulas there always were.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/inductionmotor.h, traction.cpp (InductionMotorTractionForce, InductionMotorDrive, InductionMotorForceLimits, TakeElectrodynamicLosses)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/inductionmotor.h, physics/components/traction.cpp (InductionMotorTractionForce, InductionMotorDrive, InductionMotorForceLimits, TakeElectrodynamicLosses)
 //! The drive of asynchronous motors fed by inverters: its definition, its state and the characteristic, from the voltage and
 //! the force asked to the frequency, the currents, the moment and the force.
 //!

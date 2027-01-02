@@ -24,11 +24,11 @@ use rsz_sim::{Action, Rules, Saved, Simulation, walker_of};
 use rsz_text::Severity;
 use rsz_vfs::{Layer, LayerSource, Vfs};
 
-const LOCOMOTIVE: &str = include_str!("steam/parowoz.fiz");
-const CAB: &str = include_str!("steam/parowoz.mmd");
-const WALK: &str = include_str!("steam/parowoz.walk.toml");
-const TENDER: &str = include_str!("steam/tender.fiz");
-const COACH: &str = include_str!("steam/wagon.fiz");
+const LOCOMOTIVE: &str = include_str!("fixtures/steam/parowoz.fiz");
+const CAB: &str = include_str!("fixtures/steam/parowoz.mmd");
+const WALK: &str = include_str!("fixtures/steam/parowoz.walk.toml");
+const TENDER: &str = include_str!("fixtures/steam/tender.fiz");
+const COACH: &str = include_str!("fixtures/steam/wagon.fiz");
 /// The coaches of the train.
 const COACHES: usize = 10;
 /// A piece of the track \[m\].

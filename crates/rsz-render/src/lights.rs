@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): rendering/common/locallights.cpp, rendering/common/scenewalk.cpp,
-// shaders/ogl46/light_cluster.comp
+// shaders/vk14/cluster_cull.comp
 //! Many small lights: which of them are lit, and which of them light which part of the view.
 
 use bytemuck::{Pod, Zeroable};

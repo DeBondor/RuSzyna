@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The small station of `docs/SCENERY-LUA.md` (`tests/script/`), made up to the last file, with a script of the test on it.
+//! The small station of `docs/SCENERY-LUA.md` (`tests/fixtures/script/`), made up to the last file, with a script of the test on it.
 #![allow(dead_code)] // each test takes its part
 
 use std::path::{Path, PathBuf};
@@ -13,11 +13,14 @@ use rsz_vfs::{Layer, LayerSource, Vfs};
 use rsz_weather::Date;
 
 const VEHICLES: [(&str, &str); 6] = [
-    ("engine.fiz", include_str!("../script/engine.fiz")),
-    ("engine.mmd", include_str!("../script/engine.mmd")),
-    ("engine.t3d", include_str!("../script/engine.t3d")),
-    ("engine.walk.toml", include_str!("../script/engine.walk.toml")),
-    ("wagon.fiz", include_str!("../script/wagon.fiz")),
+    ("engine.fiz", include_str!("../fixtures/script/engine.fiz")),
+    ("engine.mmd", include_str!("../fixtures/script/engine.mmd")),
+    ("engine.t3d", include_str!("../fixtures/script/engine.t3d")),
+    (
+        "engine.walk.toml",
+        include_str!("../fixtures/script/engine.walk.toml"),
+    ),
+    ("wagon.fiz", include_str!("../fixtures/script/wagon.fiz")),
     ("wagon.mmd", "models: wagon.t3d\nendmodels\n"),
 ];
 
@@ -55,7 +58,7 @@ pub fn yard(name: &str, more: &str, scripts: &[&str]) -> Arc<Content> {
     for (file, text) in VEHICLES {
         write(vehicles.join(file), text);
     }
-    let mut main = format!("{}\n{more}\n", include_str!("../script/yard.scn"));
+    let mut main = format!("{}\n{more}\n", include_str!("../fixtures/script/yard.scn"));
     for (number, script) in scripts.iter().enumerate() {
         let file = match number {
             0 => "station.lua".to_owned(),
@@ -64,9 +67,12 @@ pub fn yard(name: &str, more: &str, scripts: &[&str]) -> Arc<Content> {
         write(scenery.join(&file), script);
         main += &format!("lua {file}\n");
     }
-    main += include_str!("../script/train.scn");
+    main += include_str!("../fixtures/script/train.scn");
     write(scenery.join("yard.scn"), &main);
-    write(scenery.join("line.txt"), include_str!("../script/line.txt"));
+    write(
+        scenery.join("line.txt"),
+        include_str!("../fixtures/script/line.txt"),
+    );
     write(scenery.join("arrivals.txt"), "1012\n1020\n");
     let layer = Layer::scan(LayerSource::installation(root.clone())).expect("it was just written");
     let files = Vfs::new(vec![Arc::new(layer)]).expect("one layer");

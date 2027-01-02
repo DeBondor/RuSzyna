@@ -30,7 +30,7 @@ fn load(before: &str, more: &[(&str, &str)], wish: Wish) -> Arc<Content> {
     write("scenery/proba.scn", &scenery);
     write(
         "dynamic/zmyslone/wagon.fiz",
-        include_str!("../../../tests/steam/wagon.fiz"),
+        include_str!("../../../tests/fixtures/steam/wagon.fiz"),
     );
     write("dynamic/zmyslone/wagon.mmd", "models: wagon.t3d\nendmodels\n");
     for (path, text) in more {

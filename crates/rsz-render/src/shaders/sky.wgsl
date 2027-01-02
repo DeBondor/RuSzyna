@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/skydome.frag, shaders/ogl46/atmosphere_common.glsl,
-// shaders/ogl46/celestialbody.frag, shaders/ogl46/star.vert, shaders/ogl46/star.frag
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/vk14/sky_weather.frag, shaders/ogl46/atmosphere_common.glsl,
+// shaders/vk14/celestial.frag, shaders/vk14/stars.vert, shaders/vk14/stars.frag
 // The sky behind everything: the air, clouds, the sun, the moon and the stars.
 
 struct Whole {

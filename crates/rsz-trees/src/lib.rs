@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/trees/*, model/TreeGenXModels.*
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): world/trees/treeskeleton.cpp, world/trees/treemesh.cpp, world/trees/treespecies.cpp and the others there, model/TreeGenXModels.cpp
 //! The trees of TreeGenX: grown from the profile of a species, a seed and a height, the same on every machine.
 //!
 //! [`resolve_tree_model`] goes from the name a scenery uses to what is to be drawn, [`TreeLibrary`] does so for a whole scenery, and

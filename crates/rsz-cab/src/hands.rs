@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/cab/train.cpp (GetLabel, clamp_inside, point_inside), application/drivermouseinput.cpp, vehicle/cab/setup.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/cab/train.cpp (GetLabel, clamp_inside, point_inside), input/drivermouseinput.cpp, vehicle/cab/setup.cpp
 //! What the hands of a player need of a cab: which command a click on a submodel gives, where its levers are, where a sound comes from
 //! and how far he can move his head.
 

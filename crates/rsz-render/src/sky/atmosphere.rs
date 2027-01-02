@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/ogl46/atmosphere_common.glsl,
-// atmosphere_integrate.glsl, atmosphere_transmittance.comp, atmosphere_multiscattering.comp, atmosphere_ambient.comp,
+// shaders/vk14/atmosphere_integrate.glsl, shaders/vk14/atmosphere_transmittance.comp, shaders/vk14/atmosphere_multiscattering.comp, shaders/vk14/atmosphere_ambient.comp,
 // rendering/common/skylight.cpp
 //! The light of the sun scattered by the air, after S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere
 //! Rendering Technique" (EGSR 2020), at four wavelengths.

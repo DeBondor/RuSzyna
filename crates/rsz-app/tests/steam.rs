@@ -32,10 +32,10 @@ use rsz_render::{Gpu, GpuOptions};
 use rsz_texture::Image;
 use rsz_vehicle_def::fiz::Steam;
 
-const LOCOMOTIVE: &str = include_str!("../../rsz-sim/tests/steam/parowoz.fiz");
-const CAB: &str = include_str!("../../rsz-sim/tests/steam/parowoz.mmd");
-const WALK: &str = include_str!("../../rsz-sim/tests/steam/parowoz.walk.toml");
-const TENDER: &str = include_str!("../../rsz-sim/tests/steam/tender.fiz");
+const LOCOMOTIVE: &str = include_str!("../../rsz-sim/tests/fixtures/steam/parowoz.fiz");
+const CAB: &str = include_str!("../../rsz-sim/tests/fixtures/steam/parowoz.mmd");
+const WALK: &str = include_str!("../../rsz-sim/tests/fixtures/steam/parowoz.walk.toml");
+const TENDER: &str = include_str!("../../rsz-sim/tests/fixtures/steam/tender.fiz");
 
 const PARTS: &str = "animations: 6 -1 animwheelprefix: wheel
   animpistonprefix: tlok animconrodprefix: korbowod animreturnprefix: mimosrod animexplinkprefix: jarzmo

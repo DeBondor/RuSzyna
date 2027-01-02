@@ -38,13 +38,22 @@ fn content(name: &str) -> Arc<Content> {
         .replace("AllowedFlag=3", "AllowedFlag=127");
     let files = [
         ("dynamic/made/engine.fiz", engine.as_str()),
-        ("dynamic/made/engine.mmd", include_str!("script/engine.mmd")),
-        ("dynamic/made/engine.t3d", include_str!("script/engine.t3d")),
+        (
+            "dynamic/made/engine.mmd",
+            include_str!("fixtures/script/engine.mmd"),
+        ),
+        (
+            "dynamic/made/engine.t3d",
+            include_str!("fixtures/script/engine.t3d"),
+        ),
         (
             "dynamic/made/engine.walk.toml",
-            include_str!("script/engine.walk.toml"),
+            include_str!("fixtures/script/engine.walk.toml"),
         ),
-        ("dynamic/made/wagon.fiz", include_str!("script/wagon.fiz")),
+        (
+            "dynamic/made/wagon.fiz",
+            include_str!("fixtures/script/wagon.fiz"),
+        ),
         ("dynamic/made/wagon.mmd", "models: wagon.t3d\nendmodels\n"),
         ("scenery/line.scn", LINE),
     ];

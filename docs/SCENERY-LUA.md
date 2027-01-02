@@ -37,7 +37,7 @@ Two pieces of track of 500 m along `z` and a set of points: `track1`, `track2`, 
 `circuit1` and `circuit2`. There are the memory cells `cell1` (`SetVelocity 40 0`) and `cell2`, the models `signal1` (its first
 lamp lit) and `gate1`, the sound `bell1`, the power source `station1` with the wire `wire1`, a disconnector `switch1`, and the
 events `lamp_green` and `gate_opens`. A locomotive `ENGINE` with a driver and a wagon `WAGON` with 20 t of coal roll at 20 km/h
-along `track1`, 10 m before its end. The files are in `crates/rsz-sim/tests/script/`.
+along `track1`, 10 m before its end. The files are in `crates/rsz-sim/tests/fixtures/script/`.
 
 An example which needs more of the scenery says so above it, in a block of its own.
 

@@ -32,11 +32,17 @@ fn line(name: &str, kind: &str) -> Arc<Content> {
     let engine = with(include_str!(
         "../../rsz-physics/src/diesel/fixtures/diesel_shunter.fiz"
     ));
-    let wagon = with(include_str!("script/wagon.fiz"));
+    let wagon = with(include_str!("fixtures/script/wagon.fiz"));
     for (file, text) in [
         ("dynamic/made/engine.fiz", engine.as_str()),
-        ("dynamic/made/engine.mmd", include_str!("script/engine.mmd")),
-        ("dynamic/made/engine.t3d", include_str!("script/engine.t3d")),
+        (
+            "dynamic/made/engine.mmd",
+            include_str!("fixtures/script/engine.mmd"),
+        ),
+        (
+            "dynamic/made/engine.t3d",
+            include_str!("fixtures/script/engine.t3d"),
+        ),
         ("dynamic/made/wagon.fiz", wagon.as_str()),
         ("dynamic/made/wagon.mmd", "models: wagon.t3d\nendmodels\n"),
         ("scenery/line.scn", LINE),

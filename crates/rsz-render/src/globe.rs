@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): scene/planet.cpp in what it is for, done another way
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): scene/placedblocks.h in what it is for, done another way
 //! A scenery on a globe.
 //!
 //! The application gives all places on the plane of the scenery. Around the camera the plane is laid on the globe: where the camera stands it

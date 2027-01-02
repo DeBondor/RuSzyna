@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): scene/planet.cpp, environment/sun.cpp, environment/moon.cpp in what the
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): scene/placedblocks.h, environment/sun.cpp, environment/moon.cpp in what the
 // place of the camera does
 //! How a scenery on a globe is seen from a place.
 //!

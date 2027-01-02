@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/ai/engine.cpp (PrepareEngine), application/driverhints.cpp, physics/components/air.cpp (MainValveSupply)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/ai/engine.cpp (PrepareEngine), application/driverhints.cpp, physics/components/pneumatics.cpp (MainValveSupply)
 //! The steps which release the brakes, with that of the locomotive holding the train meanwhile.
 
 use rsz_brakes::{BrakeSubsystem, HandleKind, HandlePosition, UniversalButtons};

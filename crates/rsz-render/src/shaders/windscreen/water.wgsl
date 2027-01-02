@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/vk14/water_sim.glsl, water_trail.comp, water_spawn.comp,
-// water_move.comp, water_clear.comp, water_grid.comp, water_merge.comp, water_gather.comp, water_settle.comp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): shaders/vk14/water_sim.glsl, shaders/vk14/water_trail.comp, shaders/vk14/water_spawn.comp,
+// shaders/vk14/water_move.comp, shaders/vk14/water_clear.comp, shaders/vk14/water_grid.comp, shaders/vk14/water_merge.comp, shaders/vk14/water_gather.comp, shaders/vk14/water_settle.comp
 // The drops on the glass of a cab: they land, slide, are taken along by the blades, and flow together.
 
 @group(0) @binding(0) var<uniform> rules: GlassRules;

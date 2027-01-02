@@ -50,7 +50,10 @@ pub fn files() -> (tempfile::TempDir, Vfs) {
         std::fs::write(path, text).expect("a file");
     };
     write("scenery/linia.scn", &text());
-    write("dynamic/zmyslone/wagon.fiz", include_str!("../steam/wagon.fiz"));
+    write(
+        "dynamic/zmyslone/wagon.fiz",
+        include_str!("../fixtures/steam/wagon.fiz"),
+    );
     write("dynamic/zmyslone/wagon.mmd", "models: wagon.t3d\nendmodels\n");
     let layer = Layer::scan(LayerSource::installation(folder.path())).expect("it was just written");
     (folder, Vfs::new(vec![Arc::new(layer)]).expect("one layer"))

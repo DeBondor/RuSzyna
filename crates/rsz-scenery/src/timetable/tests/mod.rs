@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_timetable.cpp, test_timetable_start.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_timetable.cpp, tests/unit/test_timetable_start.cpp
 //! The timetables of the C++ tests, which are made up, not from the game.
 
 use proptest::prelude::*;

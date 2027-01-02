@@ -25,7 +25,7 @@ pub fn files() -> Vfs {
     let load = || {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/testowo");
         let layer = Layer::scan(LayerSource::installation(folder)).expect("the content is there");
-        let road = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/common/road");
+        let road = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/road");
         let road = Layer::scan(LayerSource::addon("road", road)).expect("it is there");
         Vfs::new(vec![Arc::new(layer), Arc::new(road)]).expect("they have no conflicts")
     };

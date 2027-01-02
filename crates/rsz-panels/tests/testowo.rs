@@ -33,7 +33,7 @@ fn load_testowo() -> Option<Arc<Content>> {
                 return None;
             }
             let layer = Layer::scan(LayerSource::installation(folder)).ok()?;
-            let road = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rsz-sim/tests/common/road");
+            let road = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rsz-sim/tests/fixtures/road");
             let mut layers = vec![Arc::new(layer)];
             if road.exists()
                 && let Ok(road_layer) = Layer::scan(LayerSource::addon("road", road))

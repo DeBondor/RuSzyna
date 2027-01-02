@@ -255,7 +255,7 @@ fn a_saved_drive_goes_on_in_the_middle_of_everything() {
 #[test]
 fn a_timetable_of_a_script_makes_the_train_go() {
     // the train waits for its departure, then goes to the next station at the speed it was given
-    let text = include_str!("script/run.txt");
+    let text = include_str!("fixtures/script/run.txt");
     let script = format!(
         "eu07.launch.after(1, function()
             print(eu07.driver.timetable('ENGINE', [[{text}]], 30))
@@ -343,7 +343,7 @@ mod session {
 
     #[test]
     fn a_script_reaches_the_train_of_a_guest() {
-        let text = include_str!("script/run.txt");
+        let text = include_str!("fixtures/script/run.txt");
         let script = format!(
             "eu07.launch.changed('cell2', function()
                 eu07.cell.set('cell1', {{ text = tostring(eu07.driver.timetable('ENGINE', [[{text}]], 30)) }})

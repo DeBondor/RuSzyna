@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/vehicletable.cpp (updateKinematicConsists and the functions it uses), vehicle/dynamic/update.cpp (EndKinematic), vehicle/dynamic/lod.h
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): vehicle/dynamic/vehicletable.cpp (updateKinematicConsists and the functions it uses), vehicle/dynamic/update.cpp (EndKinematic)
 //! The trains far from every player, wherever the one who looks at the picture is (`physics.lod`): they go at the speed their driver wants, without the forces, the brakes and the
 //! circuits of their vehicles. Their drivers go on as ever, and so do the commands, the doors and the stops.
 //!

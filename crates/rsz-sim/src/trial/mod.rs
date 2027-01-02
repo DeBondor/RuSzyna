@@ -141,8 +141,8 @@ mod tests {
     /// `test.roadtraffic`: the road vehicles go with the assets, but for those under test; the trains stay.
     #[test]
     fn road_vehicles_are_left_out_with_the_assets() {
-        const CAR: &str = include_str!("../../tests/common/road/dynamic/testowo/auto.fiz");
-        const COACH: &str = include_str!("../../tests/steam/wagon.fiz");
+        const CAR: &str = include_str!("../../tests/fixtures/road/dynamic/testowo/auto.fiz");
+        const COACH: &str = include_str!("../../tests/fixtures/steam/wagon.fiz");
         let folder = tempfile::tempdir().unwrap();
         let mut text = String::from("config test.vehicle auto3 endconfig\ntime 10:00 6:00 19:30 endtime\n");
         for (name, kind, x) in [("tor", "normal", 0), ("droga", "road", 50)] {

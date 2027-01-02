@@ -26,7 +26,7 @@ node -1 0 second dynamic road none car 0 headdriver 0 0 enddynamic
 endtrainset
 ";
 
-const CAR: &str = include_str!("common/road/dynamic/testowo/auto.fiz");
+const CAR: &str = include_str!("fixtures/road/dynamic/testowo/auto.fiz");
 
 fn begun(first: &str) -> (Arc<Content>, Simulation) {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bus-bay-{first}"));

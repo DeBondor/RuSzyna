@@ -217,7 +217,7 @@ nothing else. In `tests/session.rs`, over a line which loses, delays and mixes u
 speed, wagons coupled on, a player who is lost. `tests/handing.rs` has the trains which change hands with a state that is old, comes late,
 or speaks of trains it has nothing to do with.
 
-`tests/scenery_lua.rs` and `tests/scenery_lua_world.rs` have the scripts of sceneries, on a small station of their own (`tests/script/`).
+`tests/scenery_lua.rs` and `tests/scenery_lua_world.rs` have the scripts of sceneries, on a small station of their own (`tests/fixtures/script/`).
 
 `tests/session_world.rs` has what of the world is everybody's in a session: the climates, the clock, the debug mode, and who changes the cab by a key.
 
@@ -231,7 +231,7 @@ the faults told, a saved drive and a guest in a session.
 `tests/signals.rs` sets routes for the trains of `content/testowo`, alone and in a session, and tells of installed sceneries how many of
 their signals are understood (ignored).
 
-`tests/steam.rs` drives a made-up steam locomotive with ten coaches (`tests/steam/`): started and stopped by the computer, fired up again,
+`tests/steam.rs` drives a made-up steam locomotive with ten coaches (`tests/fixtures/steam/`): started and stopped by the computer, fired up again,
 saved and gone on from, written into the black box, handed over in a session. `cargo test -p rsz-sim --test steam -- --ignored` drives the
 20 km, 17 minutes of the line in two of the clock: on 31 December 2026 with 2.5 t of water and 281 kg of coal.
 

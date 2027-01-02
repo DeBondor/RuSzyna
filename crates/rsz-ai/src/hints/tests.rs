@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_driver_hints_characterisation.cpp, test_ai_hints.cpp
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): tests/unit/test_driver_hints_characterisation.cpp, tests/unit/test_ai_hints.cpp
 //! What each step takes back and in which states of a train it is done, by the table the original keeps of it. What the computer
 //! does for a step is tested where its commands are.
 

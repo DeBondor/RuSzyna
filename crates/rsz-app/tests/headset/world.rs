@@ -93,15 +93,15 @@ fn made_up(home: &Path) -> PathBuf {
         ("scenery/line.scn", LINE),
         (
             "dynamic/made/engine.fiz",
-            include_str!("../../../rsz-sim/tests/script/engine.fiz"),
+            include_str!("../../../rsz-sim/tests/fixtures/script/engine.fiz"),
         ),
         (
             "dynamic/made/engine.t3d",
-            include_str!("../../../rsz-sim/tests/script/engine.t3d"),
+            include_str!("../../../rsz-sim/tests/fixtures/script/engine.t3d"),
         ),
         (
             "dynamic/made/engine.walk.toml",
-            include_str!("../../../rsz-sim/tests/script/engine.walk.toml"),
+            include_str!("../../../rsz-sim/tests/fixtures/script/engine.walk.toml"),
         ),
         ("dynamic/made/engine.mmd", CAB),
         ("dynamic/made/engine_cab.t3d", &cab),

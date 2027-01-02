@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/traction.cpp (InductionMotorTractionForce, InductionMotorSpeedControl, SpeedControlByPosition, SpeedControlByTime, InductionMotorBrakeBlending, InductionMotorDynamicBrakeFlag, InductionMotorBrakeRatio, EDShare, electrodynamicForceDemanded, InductionMotorDrive, InductionMotorOff), inductionmotor.h (DriverLimitShare)
+// Ported from MaSzyna (https://github.com/MaSzyna-EU07/maszyna): physics/components/traction.cpp (InductionMotorTractionForce, InductionMotorSpeedControl, SpeedControlByPosition, SpeedControlByTime, InductionMotorBrakeBlending, InductionMotorDynamicBrakeFlag, InductionMotorBrakeRatio, EDShare, electrodynamicForceDemanded, InductionMotorDrive, InductionMotorOff), physics/components/inductionmotor.h (DriverLimitShare)
 //! Asynchronous motors fed by inverters. The motors themselves are in `rsz_dynamics::induction_motor`; here is what the
 //! vehicle asks of them: the controller and the speed control, the electrodynamic brake with its share of the pneumatic one,
 //! and the force taken off a slipping wheel.
