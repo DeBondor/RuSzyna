@@ -2,7 +2,7 @@
 
 Whoever goes on with the port begins here. The features and their states are in [PARITY.md](../PARITY.md).
 
-- Branch `port`, on top of `main` at `3412d9b`. All of the planned work is in it since 1 January 2027; `main` waits until its owner says so.
+- All of the planned work was done on the branch `port` by 1 January 2027 and is in `main` since 2 January 2027, released as 0.2.0.
 - C++: OLD is `60bdf66ce49793b4746af82fcad9eab832538dce` (22 December, what the port was made from), NEW is
   `a53a87580b146c3d8bf9937955989b8e14308ba9` (29 December). Get each with `git fetch --depth 1 origin <sha>` from
   https://github.com/MaSzyna-EU07/maszyna, outside of this repository.

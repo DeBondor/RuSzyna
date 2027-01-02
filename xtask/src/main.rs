@@ -12,6 +12,7 @@ mod licenses;
 mod macos;
 mod notices;
 mod package;
+mod version;
 mod workspace;
 
 use std::path::PathBuf;
@@ -44,6 +45,8 @@ enum Command {
     Doctor,
     /// Licence headers, and no files of the MaSzyna installation in the repository.
     Licenses,
+    /// The version of the program: print it, set it in both workspaces, or look whether it can be released.
+    Version(version::Args),
     /// The skeleton of an add-on.
     NewAddon(addon::Args),
 }
@@ -74,6 +77,7 @@ fn run(cli: &Cli) -> Result<bool> {
         Command::Dist(args) => dist::run(&workspace, args),
         Command::Doctor => doctor::run(&workspace),
         Command::Licenses => licenses::run(&workspace),
+        Command::Version(args) => version::run(&workspace, args),
         Command::NewAddon(args) => addon::run(args),
     }
 }

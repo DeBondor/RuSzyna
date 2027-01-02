@@ -12,6 +12,9 @@ cargo xtask test text -- comment # only the tests with "comment" in the name
 cargo xtask check --launcher     # fmt, clippy and tests of the launcher, whose workspace is separate
 cargo xtask launcher             # a release build of it
 cargo xtask dist                 # the package for players: dist/ruszyna-<version>-<system>-<processor>, .zip, .zip.sha256
+cargo xtask version              # the version; `version 0.3.0` sets it in both workspaces and their lock files
+cargo xtask version --check      # can it come after the last one: higher, and the formats of saved drives and the network looked at
+cargo xtask version --notes      # the text of the release, with what CHANGELOG.md says of the version
 cargo xtask licenses             # headers of the files, and no files of the game
 cargo xtask new-addon et22 --author "Jan" --with dynamic,sounds
 ```
@@ -38,6 +41,11 @@ Then open a new terminal and run the doctor.
   than AGENTS.md gives, or names no file, and when a `.e3d .dds .t3d .scm .fiz .mmd` file lies outside of a folder named
   `fixtures` or `content`. With `RSZ_CPP_DIR` set it also looks up the named files in the C++. A file which mentions a C++
   file but has no such line gets a note: only a person can tell a port from a mention.
+- `version`: the middle number goes up when something of an older version stops working (a saved drive, playing together) and for larger news, the
+  last one for repairs. The number in the repository is always that of the **next** release, so raise it right after one: the launcher looks for
+  versions higher than its own, and a build for trying things out would be taken for an old one. `--check` compares the formats of saved drives and of
+  the network with those of the last tag `v…`, so it needs the tags (`git fetch --tags`). To release: write `CHANGELOG.md`, look at `version --notes`,
+  then *Actions > Release* with `publish`.
 - `dist` packs the launcher, the game, the server, `rsz-pyhost`, `rsz-check`, the command line `ruszyna`, the readme for players in
   Polish and English (`tools/package/players`), `LICENSE`, `BUILD.txt` (commit, compiler), `THIRD-PARTY.txt` and `package.json`, the list by which
   the launcher installs and updates. `THIRD-PARTY.txt` has the licences of the libraries of both workspaces, of the letters and the shaders of GPUI,

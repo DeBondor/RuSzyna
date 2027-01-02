@@ -2,7 +2,7 @@
 
 A free railway simulator in Rust. Drive a train, leave the cab and walk through it, and work it together with other players.
 
-[Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Checks](#checks) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Contribute](CONTRIBUTING.md) · [Plan](docs/PLAN.md)
+[Status](#status) · [Coverage](#coverage) · [Physics](#physics) · [Checks](#checks) · [Speed](#speed) · [Cost](#cost) · [Build](#build) · [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [Plan](docs/PLAN.md)
 
 > [!NOTE]
 > Early development. Packages for Windows, Linux and macOS are under [Releases](https://github.com/DeBondor/RuSzyna/releases); you also

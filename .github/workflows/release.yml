@@ -4,6 +4,7 @@
 #   gh workflow run release.yml                                    builds all three, to be found at the run for a week
 #   gh workflow run release.yml -f systems=macOS                   builds one
 #   gh workflow run release.yml -f publish=true                    builds all three and makes the release v<version of Cargo.toml>
+# What is new comes from CHANGELOG.md; `cargo xtask version --notes` shows the text of the release.
 # The tag is made together with the release, and only when every package was built and tried.
 name: Release
 
@@ -39,7 +40,7 @@ jobs:
   plan:
     name: Plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.plan.outputs.version }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -47,6 +48,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # the version is compared with the last one
+          fetch-depth: 0
+      - name: Can this version be released
+        if: inputs.publish
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo run --locked -p xtask -- version --check
+          cargo run --locked -p xtask -- version --notes
       - id: plan
         env:
           SYSTEMS: ${{ inputs.systems }}
@@ -58,7 +67,7 @@ jobs:
           if [ "$PUBLISH" = true ]; then
             [ "$SYSTEMS" = all ] || { echo "::error::A release needs the packages for all systems"; exit 1; }
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" > /dev/null 2>&1; then
-              echo "::error::v$version is there already: raise the version in Cargo.toml and launcher/Cargo.toml"; exit 1
+              echo "::error::v$version is there already: raise it with: cargo xtask version <version>"; exit 1
             fi
           fi
           # an older Linux, as the programs need a glibc as new as that of the computer they were built on
@@ -153,6 +162,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          sed "s/{version}/$VERSION/g" tools/package/release.md > notes.md
+          rustup show active-toolchain || rustup toolchain install
+          cargo run --locked -p xtask -- version --notes > notes.md
           gh release create "v$VERSION" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "RuSzyna $VERSION (early development)" --notes-file notes.md
