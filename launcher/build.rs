@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What Windows wants to know of the launcher. The main thread gets more room: GPUI lays the whole window out there by
 //! functions which call each other, and Windows gives a program 1 MB unless it asks for more. And the program gets its icon,
-//! as an object file written here, since the resource compilers of Windows and of MinGW are not on every computer.
+//! as a file written here, since the resource compilers of Windows and of MinGW are not on every computer.
+//!
+//! GPUI brings resources as well: the manifest, without which Windows doesn't start the program. The linker of Microsoft puts files `.res` of
+//! both together. The resources of an object file it may only lay beside them, where Windows doesn't find the manifest: so it was with the
+//! launchers of 0.1.0 and 0.2.0 from GitHub.
 
 use std::path::Path;
 
@@ -26,14 +30,18 @@ fn main() {
         _ => return,
     };
     let icon = std::fs::read("assets/icon.ico").expect("assets/icon.ico is a part of the launcher");
-    let to = Path::new(&of("OUT_DIR")).join(if msvc { "icon.obj" } else { "icon.o" });
-    std::fs::write(&to, object(&icon, machine)).expect("the folder for what is built can be written");
+    let (name, content) = if msvc {
+        ("icon.res", resources(&icon))
+    } else {
+        ("icon.o", object(&icon, machine))
+    };
+    let to = Path::new(&of("OUT_DIR")).join(name);
+    std::fs::write(&to, content).expect("the folder for what is built can be written");
     println!("cargo:rustc-link-arg-bins={}", to.display());
 }
 
-/// An object file with the section `.rsrc`, in which the pictures of the icon stand (type 3) and the list of them (type 14,
-/// number 1, which GPUI looks for).
-fn object(icon: &[u8], (machine, relative): (u16, u16)) -> Vec<u8> {
+/// The pictures of an icon, and the list of them as it stands in a program.
+fn parts(icon: &[u8]) -> (Vec<&[u8]>, Vec<u8>) {
     let word = |at: usize| u16::from_le_bytes([icon[at], icon[at + 1]]);
     let long = |at: usize| u32::from_le_bytes([icon[at], icon[at + 1], icon[at + 2], icon[at + 3]]) as usize;
     let count = usize::from(word(4));
@@ -46,6 +54,37 @@ fn object(icon: &[u8], (machine, relative): (u16, u16)) -> Vec<u8> {
         group.extend((number as u16 + 1).to_le_bytes());
         pictures.push(&icon[long(entry + 12)..][..long(entry + 8)]);
     }
+    (pictures, group)
+}
+
+/// A file `.res` with the pictures of the icon (type 3) and the list of them (type 14, number 1, which GPUI looks for).
+fn resources(icon: &[u8]) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut add = |kind: u16, number: u16, data: &[u8]| {
+        file.extend((data.len() as u32).to_le_bytes());
+        file.extend(32_u32.to_le_bytes()); // the length of this head
+        for id in [kind, number] {
+            file.extend(0xffff_u16.to_le_bytes()); // a number and not a name
+            file.extend(id.to_le_bytes());
+        }
+        file.extend([0; 16]);
+        file.extend(data);
+        file.resize(file.len().next_multiple_of(4), 0);
+    };
+    // such a file begins with an empty one
+    add(0, 0, &[]);
+    let (pictures, group) = parts(icon);
+    for (number, picture) in pictures.iter().enumerate() {
+        add(3, number as u16 + 1, picture);
+    }
+    add(14, 1, &group);
+    file
+}
+
+/// An object file with the same in its section `.rsrc`.
+fn object(icon: &[u8], (machine, relative): (u16, u16)) -> Vec<u8> {
+    let (mut pictures, group) = parts(icon);
+    let count = pictures.len();
 
     let folder = |section: &mut Vec<u8>, entries: &[(usize, usize, bool)]| {
         section.extend([0; 12]);

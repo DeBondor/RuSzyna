@@ -104,6 +104,10 @@ jobs:
         if: runner.os != 'macOS'
         run: |
           unpacked=$(find dist -maxdepth 1 -mindepth 1 -type d)
+          # every program is started: one Windows can't load ends with an error or waits behind a message, as the launchers of 0.2.0 did
+          for program in ruszyna-launcher ruszyna-game rsz-server rsz-check; do
+            echo "$program"; timeout 60 "$unpacked/$program" --help > /dev/null
+          done
           "$unpacked/ruszyna" --home home program inspect dist/*.zip
           "$unpacked/ruszyna" --home home program install --to installed
           installed/ruszyna --home home program

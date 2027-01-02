@@ -3,6 +3,18 @@
 What players notice, the newest version first. The release page takes its text from here (`cargo xtask version --notes`), so each version has a part in
 English and one in Polish. How versions are numbered: [xtask](xtask/README.md).
 
+## 0.2.1
+
+### English
+
+- **Windows: the launcher starts.** That in the packages of 0.1.0 and 0.2.0 ended with "entry point not found" before it showed anything. They can't update themselves, so download this version by hand once.
+- All the rest is as in 0.2.0: [what is new in it](https://github.com/DeBondor/RuSzyna/blob/main/CHANGELOG.md#020). Who plays 0.2.0 can go on with the saved drives.
+
+### Polski
+
+- **Windows: launcher się uruchamia.** Ten z paczek 0.1.0 i 0.2.0 kończył się błędem „nie znaleziono punktu wejścia”, zanim cokolwiek pokazał. Nie umieją się same zaktualizować, więc tę wersję trzeba raz pobrać ręcznie.
+- Cała reszta jest taka jak w 0.2.0: [co w niej nowego](https://github.com/DeBondor/RuSzyna/blob/main/CHANGELOG.md#020). Jazdy zapisane w 0.2.0 działają dalej.
+
 ## 0.2.0
 
 ### English

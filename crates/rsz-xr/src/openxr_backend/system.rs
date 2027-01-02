@@ -25,6 +25,7 @@ impl Luid {
 }
 
 /// Picks the card with this number. A card which doesn't tell its number is none of them.
+#[cfg(any(windows, test))]
 pub(crate) fn pick<T>(cards: impl IntoIterator<Item = (Option<Luid>, T)>, wanted: Luid) -> Option<T> {
     let mut cards = cards.into_iter();
     cards
