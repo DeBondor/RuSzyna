@@ -505,15 +505,13 @@ fn scripts_need_a_decision() {
             scripts,
             ..InstallOptions::default()
         };
-        player
-            .store
-            .install(&plan, &options, Some(&game), &mut ())
-            .unwrap()
-            .package()
-            .scripts
+        let installed = player.store.install(&plan, &options, Some(&game), &mut ());
+        let package = installed.unwrap().package();
+        (package.scripts, package.scripts_left_out)
     };
-    assert_eq!(install(Scripts::LeaveOut), 0);
-    assert_eq!(install(Scripts::Install), 1);
+    // the one the game has is neither
+    assert_eq!(install(Scripts::LeaveOut), (0, 1));
+    assert_eq!(install(Scripts::Install), (1, 0));
     let folder = player.store.folder("s").unwrap();
     assert_eq!(tree(&folder), ["scripts/zly.py", GRASS]);
     player.store.roll_back("s").unwrap();

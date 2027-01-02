@@ -371,6 +371,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Zapamiętano miejsce {number}.",
     ),
     (
+        "say.scripts_missing",
+        "Screens of this cab are dark, a script isn't there: {script}. An add-on was installed without its scripts: install it again with them.",
+        "Część ekranów tej kabiny jest ciemna, bo brakuje skryptu: {script}. Dodatek zainstalowano bez skryptów: zainstaluj go jeszcze raz razem z nimi.",
+    ),
+    (
         "say.card_lost",
         "The graphics card stopped and was started again.",
         "Karta graficzna przestała odpowiadać i została uruchomiona ponownie.",

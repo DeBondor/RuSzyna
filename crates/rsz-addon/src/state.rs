@@ -48,6 +48,9 @@ pub struct Package {
     /// How many scripts were installed.
     #[serde(default)]
     pub scripts: u64,
+    /// How many scripts of the archive the player left out.
+    #[serde(default)]
+    pub scripts_left_out: u64,
     /// BLAKE3 of its content in hexadecimal digits: equal for players who have the same files.
     pub content: String,
     /// The name of the archive it came from.
@@ -209,6 +212,7 @@ pub(crate) mod tests {
             in_game: 0,
             size: 7,
             scripts: 1,
+            scripts_left_out: 0,
             content: "ab".into(),
             archive: "x.zip".into(),
             installed: 5,

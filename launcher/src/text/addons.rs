@@ -268,8 +268,8 @@ pub(super) const TEXTS: super::Table = &[
     ("scripts.title", "Scripts", "Skrypty"),
     (
         "scripts.warning",
-        "Scripts are programs. Install them only when you trust the author and expect them.",
-        "Skrypty to programy. Instaluj je tylko wtedy, gdy ufasz autorowi i wiesz, po co są.",
+        "Scripts are programs. Install them only when you trust the author. Screens in a cab which they draw stay dark without them.",
+        "Skrypty to programy. Instaluj je tylko wtedy, gdy ufasz autorowi. Bez nich ekrany w kabinie, które rysują, pozostają ciemne.",
     ),
     (
         "scripts.known",

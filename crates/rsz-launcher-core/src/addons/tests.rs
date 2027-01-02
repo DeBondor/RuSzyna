@@ -92,6 +92,14 @@ fn from_a_dropped_file_to_its_removal() {
     let wrong = install(&mut setup, &first, ScriptChoice::Install { seen: "x".to_owned() }).unwrap_err();
     assert_eq!(wrong.message.key, "addons.other_scripts");
     assert!(setup.store.addons().is_empty());
+    // without them its screens stay dark, which is said as long as it is so
+    install(&mut setup, &first, ScriptChoice::LeaveOut).unwrap();
+    let told = |setup: &Setup| -> Vec<String> {
+        let view = AddonsView::new(&setup.store).unwrap();
+        let notices = view.addons[0].notices.iter();
+        notices.map(|notice| notice.message.key.clone()).collect()
+    };
+    assert_eq!(told(&setup), ["addons.without_scripts"]);
     assert_eq!(
         install(
             &mut setup,
@@ -103,6 +111,7 @@ fn from_a_dropped_file_to_its_removal() {
         .unwrap(),
         "pack"
     );
+    assert!(told(&setup).is_empty());
 
     let view = AddonsView::new(&setup.store).unwrap();
     assert_eq!(

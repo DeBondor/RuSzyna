@@ -30,7 +30,7 @@ use rsz_script::screen::{ScreenKind, ScreenRequest as ScriptRequest};
 use rsz_vehicle_def::cab::CabPlace;
 use rsz_vehicle_def::cab::ScreenDef;
 use rsz_vehicle_def::screens::{Language, Screen};
-use rsz_vfs::UserDir;
+use rsz_vfs::{UserDir, Vfs};
 
 use crate::content::Content;
 use crate::content::materials::MaterialSpec;
@@ -203,6 +203,9 @@ pub struct Displays {
     given: Vec<InputEvent>,
     /// The artists whose end was told of.
     told_dark: HashSet<Artist>,
+    /// The scripts of screens which aren't there, as far as they were found, and those of them nobody was told of yet.
+    missing: HashSet<String>,
+    untold: Vec<String>,
     frame: u64,
     cab_generation: u64,
     waited: Duration,
@@ -251,6 +254,13 @@ fn screens_on(kind: &VehicleKind, which: VehicleModel) -> Vec<(CabPlace, usize, 
     .collect()
 }
 
+/// Whether a script in Python is nowhere where the process of the screens looks for it.
+fn is_missing(files: &Vfs, script: &str) -> bool {
+    let name = script.rsplit('/').next().unwrap_or(script);
+    let places = [format!("{script}.py"), format!("python/local/{name}.py")];
+    places.iter().all(|place| files.find(place).is_none())
+}
+
 /// Which vehicle an instance of the stage is of, and which of its models.
 fn vehicle_of(instance: u64) -> Option<(VehicleId, VehicleModel)> {
     let own = instance
@@ -296,6 +306,8 @@ impl Displays {
             held: Vec::new(),
             given: Vec::new(),
             told_dark: HashSet::new(),
+            missing: HashSet::new(),
+            untold: Vec::new(),
             frame: 0,
             cab_generation: 0,
             waited: Duration::ZERO,
@@ -343,6 +355,12 @@ impl Displays {
     /// The commands of the screens the player has at hand since this was asked last, to be given as the player's own.
     pub fn take_commands(&mut self) -> Vec<InputEvent> {
         std::mem::take(&mut self.given)
+    }
+
+    /// The scripts of the screens of the cab which aren't there, each once in a drive: an add-on can be installed without its scripts, and
+    /// then its screens are dark.
+    pub fn take_missing(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.untold)
     }
 
     /// Goes on by a picture of the game. The screens are added to `instances`, what the stage draws.
@@ -581,6 +599,9 @@ impl Displays {
         match screen.language {
             Language::Python => {
                 let script = rsz_vehicle_def::screens::script_path(&kind.folder, &screen.script)?;
+                if is_missing(&self.content.files, &script) && self.missing.insert(script.clone()) {
+                    self.untold.push(script.clone());
+                }
                 self.artists.add_python(rsz_pyhost::ScreenRequest {
                     script,
                     parameters,

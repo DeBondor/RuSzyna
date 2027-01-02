@@ -58,3 +58,17 @@ fn a_submodel_has_one_screen_and_the_own_cab_goes_first() {
     );
     assert_eq!(seen(&[], front), Vec::<&str>::new());
 }
+
+#[test]
+fn a_script_an_addon_was_installed_without_is_missed() {
+    let folder = tempfile::tempdir().expect("a folder");
+    for file in ["scripts/etcs.py", "python/local/radio.py"] {
+        let path = folder.path().join(file);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        std::fs::write(path, "").expect("a file");
+    }
+    let layer = rsz_vfs::Layer::scan(rsz_vfs::LayerSource::installation(folder.path())).expect("a layer");
+    let files = Vfs::new(vec![Arc::new(layer)]).expect("one layer");
+    assert!(!is_missing(&files, "scripts/etcs") && !is_missing(&files, "dynamic/pkp/ep09/radio"));
+    assert!(is_missing(&files, "dynamic/pkp/impuls_2_v1/ekrany/ekran_koliber"));
+}

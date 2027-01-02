@@ -8,6 +8,11 @@ pub(super) const TEXTS: super::Table = &[
         "„{place}” nie jest folderem gry: {reason}",
     ),
     (
+        "addons.without_scripts",
+        "Installed without its scripts ({count}). Screens and signs they draw stay dark. Install the archive again with the scripts to have them.",
+        "Zainstalowano bez skryptów ({count}). Ekrany i tablice, które one rysują, pozostają ciemne. Aby działały, zainstaluj archiwum jeszcze raz, razem ze skryptami.",
+    ),
+    (
         "addons.other_scripts",
         "{file} has other scripts than those which were shown. Look at it again before installing it.",
         "{file} ma inne skrypty niż te, które pokazano. Obejrzyj je ponownie przed instalacją.",

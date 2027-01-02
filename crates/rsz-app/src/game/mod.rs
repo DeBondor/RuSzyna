@@ -47,7 +47,7 @@ use crate::session::{Again, SessionAct, SessionScene, Ways, screens as session};
 use crate::settings::wishes::Wishes;
 use crate::shell::guard::CardGuard;
 use crate::sound::{Details, Mixing, Sound};
-use crate::text::{say, say_with_message};
+use crate::text::{say, say_with, say_with_message};
 use crate::ui::canvas::Slot;
 use crate::ui::paint::Painter;
 use crate::ui::{Ui, UiInput};
@@ -942,6 +942,12 @@ impl Game {
                     play.update(&mut self.renderer, seconds, false);
                 }
                 self.tell_left_out();
+                let missing = play.displays_mut().take_missing();
+                if !missing.is_empty() {
+                    let script = missing.join(", ");
+                    self.toasts
+                        .say(say_with("say.scripts_missing", &[("script", &script)]));
+                }
                 self.follow_windows(&mut play, seconds);
                 if self.phone.is_on() && self.over.is_none() {
                     let (is_open, language) = (self.menus.contains(&Menu::Phone), self.language());

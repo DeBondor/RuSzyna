@@ -226,6 +226,10 @@ impl Store {
             scripts: kept()
                 .filter(|record| kind_of(&record.path) == Kind::Scripts)
                 .count() as u64,
+            scripts_left_out: match options.scripts {
+                Scripts::LeaveOut => plan.scripts.iter().filter(|script| !script.in_game).count() as u64,
+                _ => 0,
+            },
             content: String::new(),
             archive: plan
                 .archive

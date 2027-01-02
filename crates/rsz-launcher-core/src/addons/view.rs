@@ -158,7 +158,13 @@ impl AddonView {
                 .map(other)
                 .collect(),
             documents: documents.collect(),
-            notices: Vec::new(),
+            notices: match now.scripts_left_out {
+                0 => Vec::new(),
+                count => vec![note(
+                    Level::Warning,
+                    say!("addons.without_scripts", count = count),
+                )],
+            },
         }
     }
 }
