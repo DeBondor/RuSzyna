@@ -6,9 +6,11 @@
 //!   disconnectors and overlaps which aren't insulated;
 //! - a substation goes in where a disconnector of a feeder leads to, otherwise with one cable to the nearest end of a span which
 //!   names it. A sectioning cabin without such disconnectors, and a power source of the scenery, go into every part which names them;
+//! - a power source of the scenery which has no place goes into every chain of those parts. In the original it goes in where the part is
+//!   nearest to 0 0 0, which may be 17 km from its other end, and an engine there opens its main switch for want of voltage;
 //! - the resistance of a span is that of its wires and of the track under it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rsz_core::glam::DVec3;
 
@@ -86,6 +88,8 @@ pub struct Supplier {
     /// Without entrances it feeds each separate part of the line which names it, such as the two tracks of a line, not only the
     /// nearest one: a power source of the scenery, which can't say where its cables go.
     pub each_part: bool,
+    /// Nobody said where it is: it feeds each chain of those parts right where that is, as such a source feeds each old wire which names it.
+    pub placeless: bool,
     /// Where its cables go in. None: the nearest end of a span.
     pub entrances: Vec<Entrance>,
     /// The breakers of its outlets.
@@ -157,6 +161,8 @@ struct Builder<'a> {
     outlets: HashMap<(usize, usize), usize>,
     /// The nearest end for a cable: by the substation, and for one which feeds every part by the part of the line as well.
     nearest: BTreeMap<(usize, usize), (f64, usize)>,
+    /// More cables of the substations without a place: the end for each, by the substation and the chain.
+    more: BTreeMap<(usize, usize), usize>,
     wiring: Wiring,
 }
 
@@ -183,6 +189,7 @@ pub fn wire(
         buses: HashMap::new(),
         outlets: HashMap::new(),
         nearest: BTreeMap::new(),
+        more: BTreeMap::new(),
         wiring: Wiring {
             circuit: Circuit::new(resistances),
             branches: vec![[None; 2]; spans.len()],
@@ -195,6 +202,7 @@ pub fn wire(
     builder.join_ends();
     let branches = builder.lay_spans();
     builder.find_nearest();
+    builder.find_more();
     builder.lay_outlets();
     builder.lay_cables();
     builder.lay_bridges();
@@ -349,6 +357,45 @@ impl Builder<'_> {
         }
     }
 
+    /// The chains a substation without a place feeds besides those its first cables go to: what they reach over closed disconnectors.
+    fn find_more(&mut self) {
+        let is_placeless = |which: usize| self.suppliers[which].placeless;
+        let first = self.nearest.iter().filter(|((which, _), _)| is_placeless(*which));
+        let first: Vec<(usize, usize)> = first.map(|((which, _), (_, end))| (*which, *end)).collect();
+        if first.is_empty() {
+            return;
+        }
+        let mut live = self.parent.clone();
+        let mut join = |a: usize, b: usize| {
+            let (from, to) = (root(&mut live, a), root(&mut live, b));
+            live[from] = to;
+        };
+        for (index, _) in (self.spans.iter().enumerate()).filter(|(_, span)| span.gap().is_none()) {
+            join(2 * index, 2 * index + 1);
+        }
+        let closed = |bridge: &&Bridge| bridge.state == Switch::Closed && self.is_bridge(bridge);
+        for bridge in self.bridges.iter().filter(closed) {
+            let [a, b] = bridge.ends.map(|(span, end)| 2 * span + end);
+            join(a, b);
+        }
+        let has_cable: BTreeSet<_> = (first.iter())
+            .map(|(which, end)| (*which, self.spans[end / 2].chain))
+            .collect();
+        let reached: BTreeSet<_> = (first.iter())
+            .map(|(which, end)| (*which, root(&mut live, *end)))
+            .collect();
+        for (index, span) in self.spans.iter().enumerate() {
+            let (Some(which), Some(chain)) = (self.names.get(&*span.power).copied(), span.chain) else {
+                continue;
+            };
+            let end = 2 * index;
+            if !has_cable.contains(&(which, Some(chain))) && reached.contains(&(which, root(&mut live, end)))
+            {
+                self.more.entry((which, chain)).or_insert(end);
+            }
+        }
+    }
+
     fn lay_outlets(&mut self) {
         for (index, supplier) in self.suppliers.iter().enumerate() {
             for (outlet, breaker) in supplier.outlets.iter().enumerate() {
@@ -419,7 +466,10 @@ impl Builder<'_> {
     }
 
     fn lay_cables(&mut self) {
-        for ((supplier, _), (_, end)) in std::mem::take(&mut self.nearest) {
+        let nearest = std::mem::take(&mut self.nearest).into_iter();
+        let nearest = nearest.map(|((supplier, _), (_, end))| (supplier, end));
+        let more = std::mem::take(&mut self.more).into_iter();
+        for (supplier, end) in nearest.chain(more.map(|((supplier, _), end)| (supplier, end))) {
             let node = self.node(end);
             self.cable(supplier, node, Some(0));
         }

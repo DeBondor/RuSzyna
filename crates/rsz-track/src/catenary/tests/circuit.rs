@@ -136,6 +136,46 @@ fn energy_the_line_cannot_take_is_cut_down() {
     assert_eq!(hash(&trace), "8ad70305a34256cf");
 }
 
+/// A braking train gives back more than the others take: these live on it, and the rectifier rests. Whatever the balance, no voltage and no
+/// current is one which can't be.
+#[test]
+fn trains_live_on_what_a_braking_one_gives_back() {
+    let currents = [0.1, 20.0, 145.0, 147.0, 147.1, 900.0];
+    for (taken, ohms) in currents
+        .into_iter()
+        .flat_map(|taken| [(taken, 0.4), (taken, 1.5)])
+    {
+        for given in [0.05, 147.0, 2000.0] {
+            let mut circuit = with_nodes(3);
+            circuit.add_branch([0, 1], ohms, None);
+            circuit.add_branch([1, 2], ohms, None);
+            circuit.add_feed(Feed {
+                tripping: Tripping {
+                    current: 12000.0,
+                    ..Tripping::default()
+                },
+                ..feed(0, 3480.0, 0.2, false)
+            });
+            circuit.add_load(0, taken, 0.5);
+            circuit.add_load(1, -given, 0.5);
+            for _ in 0..5 {
+                circuit.solve(0.02);
+                let feed = &circuit.feeds()[0];
+                let told = format!("{taken} A taken, {given} A given, {ohms} ohm: {feed:?}");
+                assert!(!feed.breaker.open, "{told}");
+                for node in 0..3 {
+                    let voltage = circuit.voltage(node);
+                    let lowest = 3479.0 - taken * (0.2 + ohms);
+                    assert!((lowest..3901.0).contains(&voltage), "{voltage} V, {told}");
+                }
+                // what isn't given comes from the substation, and nothing goes back into it
+                let given = given * circuit.taken(1);
+                assert!((feed.current - (taken - given)).abs() < 0.01, "{told}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_source_over_the_limit_with_hardly_any_energy_given_back() {
     let mut circuit = with_nodes(2);

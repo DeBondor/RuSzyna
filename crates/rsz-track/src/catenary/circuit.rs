@@ -481,20 +481,15 @@ impl Circuit {
             if self.switch_rectifiers(index, &factors, &x) {
                 continue;
             }
-            // the line doesn't take all of the energy given back. The voltage goes with the part it takes in a straight line,
-            // so two solutions tell which one keeps it at the limit
-            if gives && highest(&x) > limit + 0.5 {
-                let top = highest(&x);
-                let bottom = highest(&self.linear(index, &mut factors, &load, &given, 0.0));
-                scale = if top > bottom {
-                    (scale * (limit - bottom) / (top - bottom)).max(0.0)
-                } else {
-                    0.0
-                };
-                x = self.linear(index, &mut factors, &load, &given, scale);
-                self.switch_rectifiers(index, &factors, &x);
+            if !gives || highest(&x) <= limit + 0.5 {
+                break;
             }
-            break;
+            (scale, x) = self.cut_down(index, &mut factors, [&load, &given], scale, highest(&x));
+            if !self.switch_rectifiers(index, &factors, &x) {
+                break;
+            }
+            // a substation far from who gives the energy starts again: a little less is given, so that it has something to give as well
+            scale *= 1.0 - 1.0e-6;
         }
         for (node, voltage) in factors.node.iter().zip(&x) {
             self.voltages[*node] = *voltage;
@@ -502,6 +497,42 @@ impl Circuit {
         let island = &mut self.islands[index];
         island.taken = scale;
         island.factors = Some(factors);
+    }
+
+    /// How much of the energy given back keeps the line at its limit, and the voltages then. With all of it the highest is `top`.
+    fn cut_down(
+        &self,
+        index: usize,
+        factors: &mut Factors,
+        [load, given]: [&[f64]; 2],
+        scale: f64,
+        top: f64,
+    ) -> (f64, Vec<f64>) {
+        let limit = self.resistances.regeneration_limit;
+        let drawn: f64 = load.iter().sum();
+        let held = self.islands[index]
+            .feeds
+            .iter()
+            .any(|feed| self.feeds[*feed].is_on());
+        if drawn > 0.0 && !held {
+            // No source holds the line: those who draw live on what is given, so the currents tell how much that is. The voltage only hangs
+            // on the leakage, at any height, and those who give hold it at the limit. The original cuts all of it here: the line falls to
+            // some millions of volts below the rails, and the breaker of the substation opens.
+            let given_back = -given.iter().sum::<f64>();
+            let scale = scale.min(drawn / given_back);
+            let mut x = self.linear(index, factors, load, given, scale);
+            let above = x.iter().copied().fold(f64::MIN, f64::max) - limit;
+            x.iter_mut().for_each(|voltage| *voltage -= above);
+            return (scale, x);
+        }
+        // the voltage goes with the part it takes in a straight line, so two solutions tell which one keeps it at the limit
+        let bottom = highest(&self.linear(index, factors, load, given, 0.0));
+        let scale = if top > bottom {
+            (scale * (limit - bottom) / (top - bottom)).max(0.0)
+        } else {
+            0.0
+        };
+        (scale, self.linear(index, factors, load, given, scale))
     }
 
     /// The part of the energy given back which the line around a node took in the last step, 0 to 1.

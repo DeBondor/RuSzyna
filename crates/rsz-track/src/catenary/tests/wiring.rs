@@ -315,6 +315,50 @@ fn a_source_of_the_scenery_feeds_each_part_but_not_one_which_is_cut_off() {
     }
 }
 
+/// A line of three chains, 6 km each, and a fourth one behind an open disconnector. A source with a place feeds its near end, so there is
+/// little left at the far one. One without a place feeds each chain, and still not the one which is cut off.
+#[test]
+fn a_source_without_a_place_feeds_each_chain_where_it_is() {
+    let span = |chain: usize| SpanLoad {
+        power: "S".to_owned(),
+        chain: Some(chain),
+        ends: [0.0, 6000.0].map(|along| DVec3::new(6000.0 * chain as f64 + along, 0.0, 0.0)),
+        ..SpanLoad::default()
+    };
+    let spans = [0, 1, 2, 3].map(span);
+    let bridge = |after: usize, state| Bridge {
+        name: format!("od{after}"),
+        ends: [(after, 1), (after + 1, 0)],
+        state,
+        resistance: 0.0,
+    };
+    let bridges = [
+        bridge(0, Switch::Closed),
+        bridge(1, Switch::Closed),
+        bridge(2, Switch::Open),
+    ];
+    let far = |placeless| {
+        let supplier = Supplier {
+            each_part: true,
+            placeless,
+            ..substation()
+        };
+        let resistances = Resistances::default();
+        let mut wiring = wire(&spans, &[supplier], &bridges, resistances, &Circuit::default());
+        assert_eq!(wiring.circuit.feeds().len(), 1, "one source with one breaker");
+        let (branch, along) = wiring.locate(2, 1.0).expect("it is fed");
+        assert_eq!(wiring.locate(3, 0.5), None, "behind the open disconnector");
+        wiring.circuit.add_load(branch, 1000.0, along);
+        wiring.circuit.solve(0.01);
+        let feed = &wiring.circuit.feeds()[0];
+        feed.output - wiring.circuit.voltage_at(branch, along, 1000.0)
+    };
+    // 18 km of 0.09 ohm a kilometre, against the 6 km of its own chain
+    let (placed, placeless) = (far(false), far(true));
+    assert!((1500.0..1700.0).contains(&placed), "{placed}");
+    assert!((200.0..600.0).contains(&placeless), "{placeless}");
+}
+
 /// The poles of the two chains of an overlap stand 23 m apart: the nearest ends are joined all the same.
 #[test]
 fn an_overlap_on_poles_apart() {

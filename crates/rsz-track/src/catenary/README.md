@@ -84,10 +84,13 @@ nominal voltage, and nothing switches it. Otherwise the spans are resistances (c
 
 - the cable of an outlet goes in at its `disconnector ... to cable -`, or else at the nearest end of a span which names the substation; a
   `cabin` joins all parts which name it;
+- a `tractionpowersource` feeds every part of the line which names it. One at 0 0 0 has no place: it feeds each chain of those parts where that
+  is. The original feeds such a part at its end nearest to 0 0 0, so in Tomaszewo an engine 17 km away got 2100 of 3480 V and opened its main
+  switch;
 - chains are joined by overlaps which aren't insulated, by connectors (0642, 0648; 0650, 0652 by a feeder) and by disconnectors; a section
   insulator parts a chain;
 - substations have an inner resistance and a rectifier: energy goes back only into one with `recuperation`. What the line can't take is cut
-  down so that it stays under 3900 V;
+  down so that it stays under 3900 V. Where braking trains feed all the others, the original cut all of it and its substation opened its breaker;
 - outlets have fast breakers. They try to close after testing the line, some times, and then stay open for longer; a partner opens with
   them. An earthed disconnector joins its second place to the rails.
 
