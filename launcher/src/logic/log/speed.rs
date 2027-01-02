@@ -57,13 +57,16 @@ fn grid(highest: f32) -> (f32, f32) {
     (step, (highest / step).ceil().max(1.0) * step)
 }
 
+/// No train gets there, km/h: a file with more is broken, and such numbers leave nothing of the picture.
+const ABSURD: f32 = 1e6;
+
 /// Makes the picture. Nothing when there is too little to see.
 pub fn chart(points: &[TracePoint]) -> Option<Chart> {
     let points: Vec<TracePoint> = points
         .iter()
-        .filter(|point| point.km.is_finite() && point.speed_kmh.is_finite())
+        .filter(|point| point.km.is_finite() && point.speed_kmh.abs() < ABSURD)
         .map(|point| TracePoint {
-            limit_kmh: point.limit_kmh.filter(|limit| limit.is_finite()),
+            limit_kmh: point.limit_kmh.filter(|limit| limit.abs() < ABSURD),
             ..*point
         })
         .collect();
@@ -420,6 +423,22 @@ mod tests {
         let first = drawn.over[0][0];
         assert!((first.0 - 0.205).abs() < 1e-4 && (first.1 - (1.0 - 41.0 / 80.0)).abs() < 1e-4);
         assert_eq!(drawn.over[0].last(), Some(&(0.5, 0.125)));
+    }
+
+    #[test]
+    fn a_speed_no_train_has_is_left_out() {
+        let usual = [
+            point(2.0, 0.0, Some(40.0)),
+            point(3.0, 50.0, None),
+            point(4.0, 0.0, None),
+        ];
+        let mut broken = usual.to_vec();
+        broken.insert(1, point(2.5, 3e38, None));
+        broken[0].limit_kmh = Some(40.0);
+        assert_eq!(chart(&broken), chart(&usual));
+        broken[1] = point(2.5, f32::NAN, None);
+        broken[2].limit_kmh = Some(-3e38);
+        assert_eq!(chart(&broken), chart(&usual));
     }
 
     #[test]
