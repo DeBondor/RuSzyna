@@ -17,15 +17,14 @@ changes. It is an unofficial project, not affiliated with the MaSzyna team.
 
 | | |
 | --- | --- |
-| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. A debug window shows the inside of vehicles, drivers, events and the weather. On the map an instructor sets routes and works single lamps, end signals and couplers. Sceneries may use the whole Lua interface. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
-| **Written, never tried for real** | Playing over a network with more than two players (two have played together, and four games on one computer), a session through the relay of our own between two homes, joining somebody through Discord, DLSS, driving desks, motion platforms and head trackers, Linux, macOS. |
-| **Written in part** | The terrain to the horizon and the round planet are worked out but not drawn. A steam locomotive drives, and its rods, its smoke, its fire and its sounds are there for a model which has them, but no vehicle of MaSzyna does. Headsets and their controllers are written and were tried with a stand-in only; the game doesn't use them yet. |
-| **Missing** | Ray-traced shadows and light of the surroundings, frame generation, cab screens in windows of their own. |
-| **Known faults** | A train longer than the siding it begins on derails at once; the launcher warns of it. Drives saved before 25 December 2026 don't open. |
+| **Works in the game** | Driving with the cab, brakes, couplers and accidents, also with road vehicles. Computer drivers who keep to signals and timetables. Sounds, cab screens, weather, snow that lies on the track until a train clears it, animals, walking. Playing together with a code or from Discord, chat and voices; one of the players can be the conductor, who works the doors and gives the signal to go. Where a router lets nobody in, a [relay](docs/RELAY.md) carries the session. The wipers in the models work, also those which stand still in MaSzyna. Saving a drive and going back to it. A debug window shows the inside of vehicles, drivers, events and the weather. On the map an instructor sets routes and works single lamps, end signals and couplers. Sceneries may use the whole Lua interface. Lessons teach driving step by step. Switched on in the settings: hills to the horizon and a round planet, real weather at the train, generated trees, reflections by ray tracing, a picture between every two drawn ones, and screens, panels and side views on other monitors. Friends in Discord see what is driven, and where to, and Steam counts the time as time in MaSzyna. The launcher and the dedicated server. |
+| **Written, never tried for real** | Headsets and their controllers (tried with a stand-in only), a second monitor, playing over a network with more than two players (two have played together, and four games on one computer), a session through the relay of our own between two homes, joining somebody through Discord, the timetable and cab screens on a real phone, DLSS, driving desks, motion platforms and head trackers, Linux. On [macOS](docs/MACOS.md) the game runs and draws on a Mac mini with an M4, but nobody has driven a train there yet. A steam locomotive drives, smokes and sounds, but no vehicle of MaSzyna has the figures for one. |
+| **Missing** | Ray-traced shadows and light of the surroundings, which MaSzyna hasn't either; its scenery editor, left out on purpose. |
+| **Known faults** | A train longer than the siding it begins on derails at once; the launcher warns of it. Drives saved by an older version don't open. Two EU04 in multiple pass a signal at danger from 52 and 64 km/h. In one scenario of MaSzyna's own tests a goods train halts 18 m short of where it may. |
 
 ## Coverage
 
-![204 of 217 features of MaSzyna are written, 200 of them work in the game. 10 are written in part and 3 are open.](docs/charts/coverage.svg)
+![216 of 219 features of MaSzyna are written, 213 of them work in the game. 3 are written in part and none is open.](docs/charts/coverage.svg)
 
 Counted from [docs/PARITY.md](docs/PARITY.md), which lists every feature of MaSzyna's development version. "Written" means that the
 code is there with tests, not that you can play it. 11 more features are left out on purpose.
@@ -46,8 +45,8 @@ other five within 4.3 · 10⁻⁷.
 
 | What is checked | Result |
 | --- | --- |
-| Automatic tests | 5,975 run in the night to 30 December 2026, those of the launcher among them, and all passed. 547 more need an installation of MaSzyna or take long, and are run by hand |
-| The scenarios with which MaSzyna tests itself | 117 of 158 pass. 29 fail only because they look for a line of MaSzyna's log which ours never has, 2 fail for other reasons, 2 are marked there as expected to fail, 8 were left out as slow or for want of a file |
+| Automatic tests | Over 7,200 run on 2 January 2027, those of the launcher among them, and all passed. 673 more need an installation of MaSzyna or take long, and are run by hand |
+| The scenarios with which MaSzyna tests itself | 154 of the 158 of 22 December 2026 pass, and 2 of the other 4 are marked there as expected to fail. Of 86 which came after, 63 pass |
 | Every kind of cab in an installation, 190 of them | Each moving part is moved and the drawn picture compared: 13,613 of 13,786 change it. The mouse moves 6,740 controls |
 
 The pictures are compared because a lever can move in the simulation and still stand on the screen. The search for such faults found 68
@@ -78,6 +77,21 @@ eightfold in both. The second one is MaSzyna with maps of 8192 and sixteenfold f
 with an i7-13700F and a Radeon RX 9070 XT, with no other work on the computer. The two pictures are close but not the same, so a few frames
 more or less mean nothing. How the renderer got there is in its [README](crates/rsz-render/README.md).
 
+Most of what came since costs nothing unless it is switched on. At l053_poranek, where a picture of 1920x1080 at High takes the card 2.0 ms and the
+processor 1.0 ms, each of these adds, in milliseconds (one run each, so
+the last digit means little):
+
+| Switched on | Card | Processor |
+| --- | ---: | ---: |
+| Reflections by ray tracing | 0.29 | 0.39 |
+| Grass wherever the ground is green | 0.18 | 0.16 |
+| Dust on the overhead line | 0.10 | 0.09 |
+| A round planet | 0.10 | 0.12 |
+| Hills to the horizon | 0.08 | 0.05 |
+
+Generated trees in place of flat ones cost the most: in a forest the card needed 9.1 ms instead of 1.9. The detailed overhead line is on from the
+start. In Tomaszewo, which is full of it, it takes some 0.7 ms of the processor and 350 MB of the card, and can be switched off.
+
 ## Cost
 
 ![Estimated cost by area of work, about $4,829 for 16,396 calls and 6.0 billion tokens.](docs/charts/cost.svg)
@@ -101,7 +115,7 @@ MSVC build tools. `cargo xtask doctor` tells what is missing on your system.
 
 | Folder | What is in it |
 | --- | --- |
-| [`crates`](crates) | The engine and the game, 39 crates, almost all with a `README.md` of their own |
+| [`crates`](crates) | The engine and the game, 40 crates, almost all with a `README.md` of their own |
 | [`launcher`](launcher) | The launcher |
 | [`content`](content) | What the game tells Discord, and a line for tests |
 | [`tools`](tools) | The C++ reference for the comparisons, and the charts on this page |

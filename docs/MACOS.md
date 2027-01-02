@@ -25,9 +25,10 @@ RuSzyna is structured differently:
 - **Python cab screens (`rsz-pyhost`)**: currently sandboxed on Windows and Linux only. On macOS,
   `rsz-pyhost` builds cleanly and reports that Python cab screens are unsupported on macOS
   (screens remain dark rather than running unsandboxed scripts).
-- **MetalFX upscaling and frame generation**: not implemented in `rsz-render` yet (see section 7).
-  `rsz-render` falls back to its WGSL FSR 3.1 compute upscaler (`Method::Fsr`) or temporal blend
-  (`Method::Blend`).
+- **MetalFX (`rsz-render`)**: the temporal scaler is one more way to enlarge the picture (`graphics.upscaling = "metalfx"`, *Apple
+  MetalFX* in the settings), off unless chosen. FSR takes its place where it is missing (`crates/rsz-render/src/upscaling/README.md`).
+  `graphics.frame_generation = "metalfx"` lets it make the pictures between the drawn ones from macOS 26 on
+  (`crates/rsz-render/src/between/README.md`).
 
 ## 2. Building on macOS
 
@@ -235,32 +236,40 @@ Note: `launcher/` is a separate workspace (GPUI) and requires Apple's macOS fram
 - **Needs somebody at an unlocked screen**: full screen (behind the lock no window of any program gets it), `Cmd+Q` by
   the keyboard, a trackpad, a Retina screen and a change of `ScaleFactorChanged`, a second monitor, the pictures of the
   launcher after its first one (it draws nothing while it isn't seen), sound as it is heard, a microphone, notarisation.
-- **Quit by the system (`rsz-app`)**: *Quit* in the Dock and logging out end the game at once. The player isn't asked, and
-  `logs/run.json` stays, so the next start tells of a crash there was none of. Only `Cmd+Q` and the button of the window ask.
-- **Clock of the card (`rsz-render`)**: cards of Apple read it only at the edges of a pass. Single passes are measured so
-  (`timers.rs`), but the time of a whole picture comes out far too short, for the passes which only read the clock run
-  beside the others. What goes by that time, as the render scale which follows the speed, can't be relied on. It would need
-  `timestamp_writes` on the first and the last real pass.
+- **Quit by the system (`rsz-app`)**: *Quit* in the Dock asks as the button of the window does (`hear_quitting` in
+  `crates/rsz-app/src/shell/mac.rs`), and asked a second time the game ends. Tried with the same request the Dock sends. Who logs
+  out gets the question too, and the session stays: it has to be ended again after the game, as with any program which asks.
+- **Clock of the card (`rsz-render`)**: cards of Apple read it only at the edges of a pass, and passes which need nothing of each
+  other run side by side. So the passes which end a picture read it themselves (`Timers::ends` in `timers.rs`), and a picture
+  counts from the end of the one before it if the card began it sooner. They are collected once the card is done with the picture:
+  before, the last of them were those of an older one. A program has some thirty sets of times at most, so a renderer takes
+  one. In 2560x1440 the clock says 11.1 ms where pictures come every 11.0 ms, so the render scale which follows the speed can go
+  by it. The times of single passes still come from passes made for the clock alone, and say less.
 - **Programs of the card (`rsz-render`)**: the compiler of Apple ends with "Failed to encode." (in wgpu:
   `XPC_ERROR_CONNECTION_INTERRUPTED`) on programs which are too much for it. So loops have a counter on a Mac, and panes have
   a program of their own (`APART` in `pipelines.rs`). Whoever lets the program for all kinds of surfaces grow should run
   `cargo test -p rsz-render --test together` on a Mac.
-- **Fullscreen on macOS (`rsz-app`)**: `crates/rsz-app/src/shell/window.rs` (`full_screen`)
-  currently picks `Fullscreen::Exclusive` for `WindowMode::Fullscreen`. On macOS, native Spaces
-  fullscreen (`Fullscreen::Borderless(monitor)`, matching C++ `application/macoswindow.mm`'s
-  `toggleFullScreen:`) is preferred for Game Mode and MacBook notch safe areas.
+- **Full screen (`rsz-app`)**: both kinds of the settings are a space of its own on a Mac (`toggleFullScreen:`, as in C++
+  `application/macoswindow.mm`), and the screen keeps its mode (`captures` in `crates/rsz-app/src/shell/mac.rs`). It is asked for
+  once the window is seen, and the key which switches it goes by what the window is, for the green button switches it, too. A
+  size chosen in the settings while the game leaves full screen is not taken: the window gets the one it had. Written and tested without a player: behind
+  the lock the system refuses, and the game goes on in its window.
+- **Trackpad and wheel (`rsz-app`, `rsz-input`)**: 60 points of the fingers are a notch of a wheel, on a Retina screen too. Lists go
+  along with the fingers, and for what goes by steps, as a lever, the parts are added up and the rest counts for the next step. A
+  slow notch of a mouse, which is a tenth of a line on a Mac, is a whole one. How it feels nobody has tried.
 - **Retina sizing & scale factor (`rsz-app`)**: the sizes of the window are points on a Mac
   (`crates/rsz-app/src/shell/mac.rs`), `WindowEvent::ScaleFactorChanged` is followed, and `Cmd+Q`
   closes the game as the button of the window does: the menu winit makes by itself, which would end it
-  at once, is left out. On a screen with the scale 1 the window has the size it should. The accumulation of the pixel
-  deltas of a trackpad is open.
+  at once, is left out. On a screen with the scale 1 the window has the size it should.
 - **Metal GPU memory query (`rsz-render`)**: `crates/rsz-render/src/memory.rs` (`of_card`) asks for
   `recommendedMaxWorkingSetSize`, 12.7 GB on the Mac mini with 16 GB.
 - **Windows beside that of the game (`rsz-app`)**: views of the world on other monitors fill them as
-  `Fullscreen::Borderless`. Never tried on a Mac, nor how they go with Spaces.
-- **MetalFX (`rsz-render`)**: `MTLFXTemporalScaler` and macOS 26 `MTLFXFrameInterpolator`
-  (C++ `rendering/vulkan14/vulkan14metalfx.mm`) are not implemented yet; `Method::Fsr` runs via
-  WGSL compute shaders instead.
+  `Fullscreen::Borderless`, once they are seen. Never tried on a Mac, nor how they go with Spaces.
+- **MetalFX (`rsz-render`)**: `MTLFXTemporalScaler` is there (`crates/rsz-render/src/upscaling/metalfx.rs`), looks better than FSR
+  at half the size and takes the card less than half the time. The library of Apple ended the tests a few times for a reason nobody
+  knows (see the README beside it), which a game can't catch: one more reason for it to stay off unless chosen. `MTLFXFrameInterpolator` of
+  macOS 26 is there, too (`crates/rsz-render/src/between/metalfx.rs`): a third cheaper than the way of the other systems, and a little worse.
+  How it looks in motion on a screen nobody has seen yet.
 - **Python cab screens (`rsz-pyhost`)**: sandboxed on Windows and Linux only; disabled on macOS, and its tests are skipped.
 - **macOS keyboard shortcuts**: by default macOS intercepts `Ctrl+Left/Right` (Spaces),
   `Ctrl+Up/Down` (Mission Control), `Ctrl+F1..F8` (keyboard focus), and `F1..F12` (media keys
@@ -272,15 +281,29 @@ On the Mac mini named above, 1 January 2027:
 
 - `cargo xtask doctor`, clippy and the tests of both workspaces pass, but for `etcs_line` of `rsz-sim`, which needs a newer
   Testowo than there was.
-- Pictures of Testowo, `td` and `zwierzyniec_sm42` by day, at night, in the rain and from the cab look right, but for white
-  bars on the edge of the side window of the SM42 in the rain. Whether they are there on other systems isn't known.
+- Pictures of Testowo, `td` and `zwierzyniec_sm42` by day, at night, in the rain and from the cab look right. White
+  bars of drops on the seal of the side window of the SM42, first seen there, were on every system and are mended.
 - The game opens its window in 1280x720 points, and opens the sound of CoreAudio (the Mac was muted).
 - `cargo xtask dist --locked --sign - --dmg` makes an app whose signature is sound. It starts from the DMG, has its icon, finds
   MaSzyna in `~/Games` by itself, and is started by `ruszyna://` links.
 
-Speed of the release build, from the cab by day, without a window in 2560x1440 (the middle of 120 pictures):
+Speed of the release build, from the cab by day, without a window in 2560x1440. Milliseconds of the card for a picture; each is the middle of
+three runs of 120 to 240 pictures, one after another with nothing else to do:
 
-| Scenery | Low | Medium | High |
-| --- | --- | --- | --- |
-| `td` | 2.9 ms | not measured | 16.5 ms |
-| `zwierzyniec_sm42` | 5.5 ms | 21.5 ms | 22.9 ms |
+| Scenery | Level | As it is | MetalFX, 0.67 | MetalFX, 0.5 | FSR, 0.67 | FSR, 0.5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `td` | Low | 2.9 | 6.7 | 5.5 | 11.9 | 9.8 |
+| `td` | Medium | 10.4 | 11.9 | 10.5 | 16.9 | 14.5 |
+| `td` | High | 16.5 | 14.7 | 12.6 | 20.0 | 16.6 |
+| `zwierzyniec_sm42` | Low | 5.8 | 8.0 | 6.3 | 12.8 | 10.4 |
+| `zwierzyniec_sm42` | Medium | 20.6 | 14.7 | 12.1 | 20.0 | 16.3 |
+| `zwierzyniec_sm42` | High | 23.0 | 17.4 | 14.0 | 22.5 | 18.1 |
+
+The numbers behind the names are the scale of the drawn picture. "As it is" has no upscaler: Low draws at 0.8 without anti-aliasing and only
+stretches the picture, Medium and High draw the full size with two and four samples.
+
+- **On this Mac MetalFX is the one to choose where an upscaler is wanted.** It was 4 to 5 ms quicker than FSR at the same scale in every one of
+  these runs, and FSR at 0.67 is hardly quicker than the full size, or slower.
+- It pays where the scene is heavy: High at `zwierzyniec_sm42` goes from 43 to 57 pictures a second at 0.67, and to 71 at 0.5. At Low it only
+  costs, and at Medium it gains nothing at `td`.
+- The first runs after the computer was busy took up to a quarter longer. One run alone says little.

@@ -2,7 +2,7 @@
 
 Whoever goes on with the port begins here. The features and their states are in [PARITY.md](../PARITY.md).
 
-- Branch `port`, on top of `main` at `3412d9b` since 31 December 2026. It is pushed as parts of it are finished; `main` waits until the whole is ready.
+- Branch `port`, on top of `main` at `3412d9b`. All of the planned work is in it since 1 January 2027; `main` waits until its owner says so.
 - C++: OLD is `60bdf66ce49793b4746af82fcad9eab832538dce` (22 December, what the port was made from), NEW is
   `a53a87580b146c3d8bf9937955989b8e14308ba9` (29 December). Get each with `git fetch --depth 1 origin <sha>` from
   https://github.com/MaSzyna-EU07/maszyna, outside of this repository.
@@ -11,35 +11,53 @@ Whoever goes on with the port begins here. The features and their states are in 
 
 | Stage | What | State |
 |---|---|---|
-| 1 | Signalling and routes, the full Lua interface, a steam locomotive, points of protection and ETCS, far terrain and the planet, power lines, generated trees, the diagnostic channel | the crates are done and here; still to join in the game: far terrain, the planet, what one sees and hears of a steam locomotive |
-| 2 | Everything which is written but not yet in the game, joined in `rsz-app` and `rsz-render` | in the game: routes and the tools of an instructor on the map, generated trees, the diagnostic channel, the debug window; under way: what stands along the line, the weather of now at the train, sound details |
-| 3 | What PARITY calls done, compared with the C++; every difference confirmed and repaired | compared; repaired: sound, profiles of tracks and roads, network, cab and computer drivers, world and weather, camera and keys; under way: light and materials; open: nature, settings |
-| 4 | Logic by regions, debug panels, all scenarios of the test mode, headsets, macOS | headsets (`rsz-xr`) and macOS are written and were never tried on the real thing; the debug window is in the game; scenarios under way; regions not begun |
-| 5 | What changed between OLD and NEW, by `docs/behaviour-changes.md`, without the scenery editor | all 237 entries looked at: 115 to port, 68 were here already, 54 don't concern us; tracks, roads, the overhead line, physics, drivers, sceneries and sounds are here; under way: what the picture and the windows need, a few keys of vehicles |
-| 6 | The open rows of PARITY which are left: ray-traced reflections, frame generation, extra windows | in the game: ray-traced reflections; the rest not begun |
+| 1 | Signalling and routes, the full Lua interface, a steam locomotive, points of protection and ETCS, far terrain and the planet, power lines, generated trees, the diagnostic channel | done |
+| 2 | Everything which was written but not yet in the game, joined in `rsz-app` and `rsz-render` | done |
+| 3 | What PARITY calls done, compared with the C++; every difference confirmed and repaired | done |
+| 4 | Logic by regions, debug panels, all scenarios of the test mode, headsets, macOS | done; headsets were tried with a stand-in only, macOS as [MACOS.md](../MACOS.md) says |
+| 5 | What changed between OLD and NEW, by `docs/behaviour-changes.md`, without the scenery editor | done: all 237 entries looked at, 115 of them to port, 68 were here already, 54 don't concern us |
+| 6 | Ray-traced reflections, frame generation, extra windows | done, all off by default |
 
-## Not in the game yet, though its crate can do it
+## Never tried for real
 
-- A steam locomotive: its sounds, the colour of the smoke, moving rods, the glow of the fire, default keys. No installed vehicle has the figures for one.
-- Drawing of the terrain to the horizon and of the round planet; dust and snow on wires and poles; lamps of whole power lines; the springs, variants and levels of EU07M models.
+Nobody had what these need. Each has tests, with a stand-in where one was possible.
 
-- Headsets: the game doesn't ask for one, and `rsz-render` lacks what `crates/rsz-xr/README.md` names.
-- The weather of now at the train, jumps of the clock, and the body of a player who changes the cab by a key.
+- A headset and its controllers. The loader of OpenXR (`openxr_loader.dll`) goes into a package only with `xtask dist --openxr-loader <file>`.
+- A card of NVIDIA with the SDK for DLSS, a PoKeys55 card, `.ktx2` files, world packages, motion platforms, head trackers.
+- A second monitor, and how evenly the pictures of the frame generation come in a real window.
+- The timetable and the cab screens on a real phone.
+- A steam locomotive from MaSzyna: no installed vehicle has the figures for one.
+- More than two people playing together, and a session through a relay of our own between two homes.
+- macOS with somebody in front of the screen: full screen, a trackpad, a Retina screen, and the pictures MetalFX makes in motion
+  ([MACOS.md](../MACOS.md), section 7). The library of Apple ended the tests of MetalFX four times in forty runs at first and never since; it is off
+  unless chosen.
+- The Polish texts added since 31 December were read by nobody but their writers.
 
 ## Known to fail
 
-- The handcar `dr2` of the installation doesn't move since trains are handed over as in the original; MaSzyna has the same fault. Being repaired.
 - `st43_steel_td_downgrade12_long` of the scenarios of MaSzyna: the train halts 18 m short of where it may, then goes on.
 - Two EU04 in multiple pass a signal at danger from 52 and 64 km/h; they did so before.
+- In Tomaszewo a chain of the overhead line ends in mid-air near (-105250, -26390); it did before the real parts, too.
 
-## Open before this may go to `main`
+## Speed against `main`
 
-- The frame times of the new graphics were not compared with `main`. Generated trees are off by default for the flat trees of old sceneries; switched on in a
-  forest they took the card from about 2 to 9 ms in a first rough run.
+Measured without a window, the two games in turn, at High and 1920x1080 on an i7-13700F with a Radeon RX 9070 XT: the middle of three runs, in
+milliseconds for a picture. A second measurement at the end, on a busier computer, showed no difference beyond its noise.
+
+| Scenery | Card, `main` | Card, `port` | Processor, `main` | Processor, `port` |
+|---|---:|---:|---:|---:|
+| td | 1.09 | 1.05 | 0.54 | 0.56 |
+| baltyk_skm1 | 2.05 | 2.06 | 0.91 | 0.96 |
+| l053_poranek | 2.01 | 2.02 | 0.93 | 1.00 |
+
+What each new effect costs is in the [README](../../README.md#speed). The parts of the overhead line are the one thing on by
+default which costs something worth a word: in Tomaszewo about 0.7 ms of the processor for a picture and 350 MB on the card. Without them
+(`graphics.line_parts`) it is as fast as `main`.
 
 ## To say when this is released
 
-- No drive saved by an older build can be restored: the state of the vehicles has more values in it, and the physics moved on. The game says so.
-- All who play together need the same version: that of the network is 5 now.
+- No drive saved by an older build can be restored: the state of the vehicles has more values in it, and the physics moved on. Saved drives
+  are of version 9 now. The game says so.
+- All who play together need the same version: that of the network is 6 now.
 - Each scenery loads longer once, as its cache is made anew.
 - A server lets in only players whose files are the same as its own, unless `session.same_files` is switched off.
